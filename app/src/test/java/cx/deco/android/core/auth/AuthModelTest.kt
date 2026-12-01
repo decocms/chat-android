@@ -4,12 +4,10 @@ import cx.deco.android.core.chat.ChatOAuth
 import cx.deco.android.core.chat.ChatSession
 import cx.deco.android.core.chat.assertThrows
 import cx.deco.android.core.chat.AuthException
-import kotlinx.coroutines.CoroutineScope
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -21,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.TimeUnit
 
@@ -40,7 +39,9 @@ class AuthModelTest {
     private lateinit var server: MockWebServer
     private lateinit var store: InMemoryTokenStore
     private lateinit var auth: AuthModel
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Cancelled and drained by the rule when the test ends. */
+    @get:Rule val main = MainDispatcherRule()
+    private val scope = main.scope(Dispatchers.IO)
     private var clock = 1_000L
 
     @Before fun setUp() {
@@ -50,7 +51,6 @@ class AuthModelTest {
     }
 
     @After fun tearDown() {
-        scope.cancel()
         server.close()
     }
 

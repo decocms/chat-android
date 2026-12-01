@@ -2,10 +2,8 @@ package cx.deco.android.core.chat
 
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.auth.InMemoryTokenStore
-import kotlinx.coroutines.CoroutineScope
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -13,6 +11,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 class ChatHttpTest {
@@ -20,7 +19,9 @@ class ChatHttpTest {
     private lateinit var store: InMemoryTokenStore
     private lateinit var auth: AuthModel
     private lateinit var api: ChatApi
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Cancelled and drained by the rule when the test ends. */
+    @get:Rule val main = MainDispatcherRule()
+    private val scope = main.scope(Dispatchers.IO)
     private val now = 1_000L
 
     @Before fun setUp() = runBlocking {
@@ -32,7 +33,6 @@ class ChatHttpTest {
     }
 
     @After fun tearDown() {
-        scope.cancel()
         server.close()
     }
 

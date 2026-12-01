@@ -22,6 +22,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build, unit test, lint
         run: ./gradlew assembleDebug testDebugUnitTest lintDebug
+      # A failing test's XML has the whole stack trace, including the suppressed exceptions an
+      # UncaughtExceptionsBeforeTest carries (they name the test that really leaked).
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v4

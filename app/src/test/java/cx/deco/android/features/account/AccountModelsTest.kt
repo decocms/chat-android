@@ -7,15 +7,11 @@ import cx.deco.android.core.chat.Grant
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.chat.RoomSocket
-import kotlinx.coroutines.CoroutineScope
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -34,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 
@@ -43,8 +40,9 @@ import java.util.Collections
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountModelsTest {
+    @get:Rule val main = MainDispatcherRule(Dispatchers.Unconfined)
     private lateinit var server: MockWebServer
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = main.scope(Dispatchers.Default)
     private val requests: MutableList<RecordedRequest> = Collections.synchronizedList(mutableListOf())
     private val frames: MutableList<String> = Collections.synchronizedList(mutableListOf())
     /** path → response; the default answers {}. */
@@ -56,7 +54,6 @@ class AccountModelsTest {
     private fun json(body: String, code: Int = 200) = { MockResponse.Builder().code(code).body(body).build() }
 
     @Before fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
@@ -75,9 +72,7 @@ class AccountModelsTest {
     }
 
     @After fun tearDown() {
-        scope.cancel()
         server.close()
-        Dispatchers.resetMain()
     }
 
     /** A room that sends `state` on open and answers every command. */
@@ -106,7 +101,7 @@ class AccountModelsTest {
         routes["/api/agents"] = json("""{"agents":[{"id":"g1","client":"Claude Code","connected_at":1,"used_at":null}]}""")
         routes["/api/freestyle"] = json("""{"connected":true}""")
         me.load()
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         until("loaded") { model.state.value.handle != null && model.state.value.logins != null && model.state.value.grants?.isNotEmpty() == true }
         val s = model.state.value
         assertEquals("dex", s.handle)
@@ -118,7 +113,7 @@ class AccountModelsTest {
 
     @Test fun loginsFailureOffersRetry() = runBlocking {
         routes["/api/me/logins"] = json("""{"error":"boom"}""", 500)
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         until("failed") { model.state.value.loginsFailed }
         routes["/api/me/logins"] = json("""{"logins":[]}""")
         model.loadLogins()
@@ -126,7 +121,7 @@ class AccountModelsTest {
     }
 
     @Test fun anInvalidHandleNeverReachesTheServer() = runBlocking {
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         model.saveHandle("a")
         until("refused") { model.state.value.notice == SettingsModel.Notice.InvalidHandle }
         delay(100)
@@ -135,7 +130,7 @@ class AccountModelsTest {
 
     @Test fun aValidHandleIsNormalizedSavedAndRefreshesMe() = runBlocking {
         routes["POST /api/me/handle"] = json("""{"handle":"gui"}""")
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         val before = requests.count { it.url.encodedPath == "/api/me" }
         model.saveHandle(" @Gui")
         until("saved") { model.state.value.notice == SettingsModel.Notice.Saved }
@@ -146,7 +141,7 @@ class AccountModelsTest {
 
     @Test fun aRefusedHandleSaysWhy() = runBlocking {
         routes["POST /api/me/handle"] = json("""{"error":"Alguém já usa esse @."}""", 409)
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         model.saveHandle("taken")
         until("failed") { model.state.value.notice is SettingsModel.Notice.Failed }
         assertEquals("Alguém já usa esse @.", (model.state.value.notice as SettingsModel.Notice.Failed).message)
@@ -155,7 +150,7 @@ class AccountModelsTest {
     @Test fun readReceiptsFlipAndRevertWhenRefused() = runBlocking {
         routes["POST /api/me/read-receipts"] = json("""{"error":"no"}""", 500)
         me.load()
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         model.setReadReceipts(false)
         until("failed") { model.state.value.notice is SettingsModel.Notice.Failed }
         assertNull("back to what /api/me says", model.state.value.readReceipts)
@@ -169,7 +164,7 @@ class AccountModelsTest {
     }
 
     @Test fun nameTooLongIsRefusedLocally() = runBlocking {
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         model.saveName("x".repeat(61))
         until("refused") { model.state.value.notice == SettingsModel.Notice.NameTooLong }
         assertTrue(posted("/api/me").isEmpty())
@@ -180,7 +175,7 @@ class AccountModelsTest {
 
     @Test fun photoUploadsAsJpegAndKeepsTheNewVersion() = runBlocking {
         routes["POST /api/me/avatar"] = json("""{"avatar":42}""")
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         model.uploadPhoto(byteArrayOf(1, 2, 3))
         until("saved") { model.state.value.photoVersion == 42.0 }
         assertEquals("image/jpeg", posted("/api/me/avatar").single().headers["Content-Type"]?.substringBefore(';'))
@@ -190,7 +185,7 @@ class AccountModelsTest {
 
     @Test fun revokeRemovesTheGrant() = runBlocking {
         routes["/api/agents"] = json("""{"agents":[{"id":"g1","client":"A","connected_at":1},{"id":"g2","client":"B","connected_at":1}]}""")
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         until("grants") { model.state.value.grants?.size == 2 }
         model.revoke(Grant("g1", "A"))
         until("removed") { model.state.value.grants?.map { it.id } == listOf("g2") }
@@ -198,7 +193,7 @@ class AccountModelsTest {
     }
 
     @Test fun cloudKeySaveAndRemove() = runBlocking {
-        val model = SettingsModel(api, me)
+        val model = main.model { SettingsModel(api, me) }
         model.saveFreestyleKey("k".repeat(20))
         until("connected") { model.state.value.freestyle == true && model.state.value.notice == SettingsModel.Notice.Saved }
         model.saveFreestyleKey(null)
@@ -212,7 +207,7 @@ class AccountModelsTest {
             "totals":{"tokens":2e7,"messages":10,"deploys":1,"limits":0},"days":[{"day":"2026-11-30","tokens":5}],
             "limits":{"five_hour":{"p":81,"r":1700000000}},"hits":[{"kind":"seven_day","at":1}]}""",
         )
-        val model = ProfileModel(api, null) { "dex@x" }
+        val model = main.model { ProfileModel(api, null) { "dex@x" } }
         until("loaded") { model.state.value is ProfileModel.State.Loaded }
         val p = (model.state.value as ProfileModel.State.Loaded).profile
         assertEquals("/u/dex/avatar?v=3", p.avatar)
@@ -223,7 +218,7 @@ class AccountModelsTest {
 
     @Test fun aMissingProfileIsNotAnError() = runBlocking {
         routes["/auth/profile/@nobody"] = json("""{"error":"not found"}""", 404)
-        val model = ProfileModel(api, "@nobody") { "dex@x" }
+        val model = main.model { ProfileModel(api, "@nobody") { "dex@x" } }
         until("missing") { model.state.value == ProfileModel.State.Missing }
     }
 
@@ -232,7 +227,7 @@ class AccountModelsTest {
         val ask = Me.Wait(bookId = "room1", room = "Sala", ref = "a77", thread = "ep1", text = "⏸ Seu Claude pede", ts = 1.0,
             about = """{"options":["Aprovar","Negar"]}""")
         routes["/api/me"] = json("""{"email":"dex@x","waits":[]}""")
-        val model = UserCenterModel(api, realtime, me)
+        val model = main.model { UserCenterModel(api, realtime, me) }
         until("agent state") { model.state.value.agentConnected == false }
         val before = requests.count { it.url.encodedPath == "/api/me" }
         model.approve(ask)
@@ -252,7 +247,7 @@ class AccountModelsTest {
     }
 
     @Test fun approveIsOnlyForPermissions() = runBlocking {
-        val model = UserCenterModel(api, realtime, me)
+        val model = main.model { UserCenterModel(api, realtime, me) }
         model.approve(Me.Wait(bookId = "room1", ref = "a7", about = """{"options":["Sim","Não"]}"""))
         delay(200)
         assertTrue(frames.isEmpty())

@@ -1,12 +1,11 @@
 package cx.deco.android.features.auth
 
 import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -17,12 +16,14 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoomGateModelTest {
+    @get:Rule val main = MainDispatcherRule(Dispatchers.Unconfined)
     private lateinit var server: MockWebServer
     private val requests: MutableList<RecordedRequest> = Collections.synchronizedList(mutableListOf())
     @Volatile private var access = """{"state":"ask","title":"Sala do time","email":"dex@x"}"""
@@ -30,7 +31,6 @@ class RoomGateModelTest {
     private lateinit var api: ChatApi
 
     @Before fun setUp() {
-        Dispatchers.setMain(Dispatchers.Unconfined)
         server = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
@@ -46,7 +46,6 @@ class RoomGateModelTest {
 
     @After fun tearDown() {
         server.close()
-        Dispatchers.resetMain()
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
@@ -54,7 +53,7 @@ class RoomGateModelTest {
         assertTrue(what, condition())
     }
 
-    private fun gate(known: Boolean = false, pollMs: Long = 50) = RoomGateModel(api, "r1", known, { changed.incrementAndGet() }, pollMs)
+    private fun gate(known: Boolean = false, pollMs: Long = 50) = main.model { RoomGateModel(api, "r1", known, { changed.incrementAndGet() }, pollMs) }
 
     @Test fun aMemberGoesStraightInWithoutAsking() = runBlocking {
         val model = gate(known = true)

@@ -1,0 +1,149 @@
+name: Release
+
+# Every merge to main: a signed, R8-shrunk release APK (+ AAB for Play) that passed a
+# smoke test on an emulator, published as a GitHub prerelease android-<versionName>-<run>
+# and as the rolling "android-latest" release, whose asset URL never changes:
+#   https://github.com/decocms/chat-android/releases/download/android-latest/deco-chat-android.apk
+# A PR that touches the build, R8 rules or this workflow runs the same build + smoke, without publishing.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - app/build.gradle.kts
+      - app/proguard-rules.pro
+      - gradle/**
+      - .github/workflows/release.yml
+      - scripts/smoke-release.sh
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The upload key's certificate (~/.android-keys/README). A release signed with anything
+  # else (the debug key, when the secrets are missing) is never published.
+  UPLOAD_CERT_SHA256: fd93893903f9a8092e8b0d385aad99795080ee9bf76775ce87171b6c91e29519
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # versionCode = commit count
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Version
+        id: version
+        run: |
+          code=$(git rev-list --count HEAD)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then name="${GITHUB_REF_NAME#v}"; else name="0.1.$code"; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "tag=android-$name-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "versionCode=$code versionName=$name"
+
+      - name: Upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the build is signed with the debug key and is not published."; exit 0; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          echo "DECO_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK and AAB
+        env:
+          DECO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          DECO_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          DECO_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          DECO_VERSION_CODE: ${{ steps.version.outputs.code }}
+          DECO_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: ./gradlew assembleRelease bundleRelease
+
+      - name: Check the signature
+        id: signature
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          cert=$("$apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          echo "signed by $cert"
+          if [ "$cert" = "$UPLOAD_CERT_SHA256" ]; then echo "upload=true" >> "$GITHUB_OUTPUT"; else echo "upload=false" >> "$GITHUB_OUTPUT"; fi
+          rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Smoke test on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: scripts/smoke-release.sh app/build/outputs/apk/release/app-release.apk
+
+      - name: Smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke
+          path: artifacts/smoke
+          if-no-files-found: ignore
+
+      - name: Collect
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/deco-chat-android.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/deco-chat-android.aab
+          cp app/build/outputs/mapping/release/mapping.txt dist/mapping.txt
+
+      - name: Build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: deco-chat-android-${{ steps.version.outputs.name }}
+          path: dist
+
+      - name: Publish
+        if: github.event_name != 'pull_request' && steps.signature.outputs.upload == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          latest="https://github.com/$GITHUB_REPOSITORY/releases/download/android-latest/deco-chat-android.apk"
+          notes=$(printf 'deco.chat Android %s (versionCode %s), %s.\n\nInstall: open the APK on the phone (GitHub login needed: the repo is private).\nAlways the newest: %s\n\nAssets: the APK (sideload), the AAB (Play upload), mapping.txt (R8, for crash stack traces).' "$NAME" "$CODE" "${GITHUB_SHA::7}" "$latest")
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --prerelease --title "Android $NAME ($GITHUB_RUN_NUMBER)" --notes "$notes"
+          # The rolling release: same tag, same asset name, so the download URL never changes.
+          git tag -f android-latest "$GITHUB_SHA"
+          git push -f origin refs/tags/android-latest
+          if gh release view android-latest > /dev/null 2>&1; then
+            gh release upload android-latest dist/* --clobber
+            gh release edit android-latest --prerelease --title "Android latest ($NAME)" --notes "$notes"
+          else
+            gh release create android-latest dist/* --prerelease --title "Android latest ($NAME)" --notes "$notes"
+          fi
+          {
+            echo "### Android $NAME"
+            echo "- Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+            echo "- Latest APK: $latest"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Not published
+        if: github.event_name != 'pull_request' && steps.signature.outputs.upload != 'true'
+        run: |
+          echo "::error::The release APK is not signed with the upload key (missing ANDROID_KEYSTORE_* secrets?): not published."
+          exit 1
