@@ -294,6 +294,23 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** A room file's bytes (images, the viewer, a card's JSON). */
     suspend fun file(bookId: String, fileId: String): ByteArray = get(url("api/books", bookId, "files", fileId))
 
+    // Room files that are more than files
+
+    /**
+     * Saves a reminder, the file `reminders/<name>.md` (same name = replace it;
+     * reminders.edit). The server reads its schedule from the text: returns its
+     * complaint ("say when it runs"), or null when it parsed. iOS: `uploadReminder`.
+     */
+    suspend fun uploadReminder(bookId: String, name: String, text: String): String? {
+        val request = Request.Builder()
+            .url(url("api/books", bookId, "files"))
+            .post(text.toRequestBody(MARKDOWN))
+            .header("x-filename", java.net.URLEncoder.encode("reminders/$name.md", "UTF-8").replace("+", "%20"))
+            .build()
+        val reminder = decode<UploadResult>(call(request)).reminder
+        return if (reminder != null && !reminder.ok) reminder.error ?: "lembrete inválido" else null
+    }
+
     // Agents (Settings)
 
     /** Your connected Claudes, one per grant (agents.connections). */
@@ -361,11 +378,15 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class ClaudeResult(@kotlinx.serialization.SerialName("claude_on") val claudeOn: Boolean = false)
     @Serializable private data class PersonaResult(val id: String? = null)
     @Serializable private data class StudioProjectsResult(val projects: List<StudioProject> = emptyList())
+    @Serializable private data class UploadResult(val reminder: ReminderResult? = null) {
+        @Serializable data class ReminderResult(val ok: Boolean = true, val error: String? = null)
+    }
 
     private companion object {
         val JSON = "application/json".toMediaType()
         val JPEG = "image/jpeg".toMediaType()
         val PNG = "image/png".toMediaType()
+        val MARKDOWN = "text/markdown".toMediaType()
     }
 }
 

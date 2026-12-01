@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
@@ -21,6 +22,8 @@ sealed interface RoomEvent {
     data class Reactions(val id: Long, val reactions: Map<String, List<String>>) : RoomEvent
     data class Moved(val id: Long, val thread: String) : RoomEvent
     data class Epics(val epics: List<Epic>) : RoomEvent
+    /** Only the threads that changed, plus the whole order (the server's usual epics push). */
+    data class EpicsPatch(val changed: List<Epic>, val order: List<String>) : RoomEvent
     data class Online(val online: List<String>) : RoomEvent
     data class Members(
         val members: List<String>,
@@ -33,6 +36,10 @@ sealed interface RoomEvent {
     ) : RoomEvent
     data class Doc(val text: String, val epic: String?) : RoomEvent
     data class DocStale(val epic: String?) : RoomEvent
+    /** The answer to doc.versions: [epic] "" = the room's doc. */
+    data class DocVersions(val epic: String, val versions: List<DocVersion>) : RoomEvent
+    /** The answer to doc.version: one old version's text. */
+    data class DocVersionOpened(val version: DocVersionText) : RoomEvent
     data class Files(val files: List<Attachment>) : RoomEvent
     data class FileAdd(val file: Attachment) : RoomEvent
     data class Pins(val pins: List<Pin>) : RoomEvent
@@ -92,6 +99,17 @@ sealed interface RoomEvent {
                 "reactions" -> Reactions(long("id") ?: return null, decodeOr(p["reactions"], emptyMap()))
                 "moved" -> Moved(long("id") ?: return null, str("thread") ?: return null)
                 "epics" -> Epics(decode(p["epics"] ?: return null))
+                "epicsPatch" -> EpicsPatch(decodeOr(p["changed"], emptyList()), decode(p["order"] ?: return null))
+                "docVersions" -> DocVersions(str("epic").orEmpty(), decodeOr(p["versions"], emptyList()))
+                "docVersion" -> DocVersionOpened(
+                    DocVersionText(
+                        id = long("id") ?: return null,
+                        epic = str("epic").orEmpty(),
+                        text = str("text").orEmpty(),
+                        by = decodeOr(p["by"], emptyList()),
+                        ts = (p["ts"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+                    ),
+                )
                 "online" -> Online(decode(p["online"] ?: return null))
                 "members" -> Members(
                     members = decodeOr(p["members"], emptyList()),

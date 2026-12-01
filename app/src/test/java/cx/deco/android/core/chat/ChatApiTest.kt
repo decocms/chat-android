@@ -8,6 +8,7 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -172,5 +173,17 @@ class ChatApiTest {
         api.post("b1", "oi", "main", clientId = "c1", files = listOf("f1"))
         val body = server.takeRequest().body!!.utf8()
         assertTrue(body.contains("\"files\":[\"f1\"]"))
+    }
+
+    @Test fun aReminderIsAMarkdownFileAndTheServerJudgesItsSchedule() = runBlocking {
+        ok("""{"id":"f1","name":"reminders/bom dia.md","reminder":{"ok":false,"error":"diga quando"}}""")
+        ok("""{"id":"f2","name":"reminders/x.md","reminder":{"ok":true,"every":"todo dia"}}""")
+        assertEquals("diga quando", api.uploadReminder("b1", "bom dia", "poste o status"))
+        assertNull(api.uploadReminder("b1", "x", "todo dia às 9h"))
+        val first = server.takeRequest()
+        assertEquals("POST /api/books/b1/files", "${first.method} ${first.url.encodedPath}")
+        assertEquals("reminders%2Fbom%20dia.md", first.headers["x-filename"])
+        assertTrue(first.headers["content-type"]!!.startsWith("text/markdown"))
+        assertEquals("poste o status", first.body!!.utf8())
     }
 }
