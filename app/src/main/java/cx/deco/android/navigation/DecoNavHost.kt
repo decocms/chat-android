@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -24,9 +23,11 @@ import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.features.account.ProfileScreen
 import cx.deco.android.features.account.SettingsScreen
 import cx.deco.android.features.auth.LoginScreen
-import cx.deco.android.features.home.HomeModel
+import cx.deco.android.features.home.ArchivedScreen
+import cx.deco.android.features.home.CompanyRoomsScreen
 import cx.deco.android.features.home.HomeScreen
 import cx.deco.android.features.home.InboxScreen
+import cx.deco.android.features.home.homeModel
 import cx.deco.android.features.room.RoomScreen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -42,6 +43,10 @@ import kotlinx.serialization.Serializable
 /** A room, opened on [threadId] (null = main), scrolled to [messageId] when set. */
 @Serializable data class Room(val roomId: String, val threadId: String? = null, val messageId: Long? = null)
 @Serializable data object Settings
+/** Salas arquivadas (home.archived). */
+@Serializable data object Archived
+/** Salas da empresa (home.company-rooms). */
+@Serializable data object Company
 /** A person's card: an email or a handle; null = you. */
 @Serializable data class Profile(val who: String? = null)
 
@@ -83,13 +88,17 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
         composable<Login> { LoginScreen(state = state, onSignIn = onSignIn) }
         composable<Home> {
             HomeScreen(
-                model = viewModel { HomeModel(container.me, container.api) },
+                model = homeModel(container),
                 onOpenSettings = { nav.navigate(Settings) },
-                onOpenInbox = { nav.navigate(Inbox) },
+                onOpenArchived = { nav.navigate(Archived) },
+                onOpenCompany = { nav.navigate(Company) },
+                onSignOut = { scope.launch { auth.signOut() } },
                 onOpenRoom = openRoom,
             )
         }
-        composable<Inbox> { InboxScreen(onBack = { nav.popBackStack() }, onOpenRoom = openRoom) }
+        composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom) }
+        composable<Archived> { ArchivedScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
+        composable<Company> { CompanyRoomsScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Room> { entry ->
             val route = entry.toRoute<Room>()
             RoomScreen(
