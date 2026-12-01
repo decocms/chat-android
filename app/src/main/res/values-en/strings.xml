@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="login_title">Talk with your team and your agents</string>
+    <string name="login_button">Sign in with deco</string>
+    <string name="login_not_ready">Sign-in is not ready in this build yet.</string>
+    <string name="home_title">Home</string>
+    <string name="home_empty">Your rooms show up here.</string>
+    <string name="room_title">Room</string>
+    <string name="room_empty">This room\'s messages show up here.</string>
+    <string name="settings_title">Settings</string>
+    <string name="profile_title">Profile</string>
+    <string name="back">Back</string>
+    <string name="sign_out">Sign out</string>
+    <string name="placeholder_soon">Under construction</string>
+</resources>

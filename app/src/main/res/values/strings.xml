@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Portuguese first, like the web and iOS. English lives in values-en. -->
+<resources>
+    <string name="app_name" translatable="false">deco.chat</string>
+    <string name="login_title">Converse com seu time e seus agents</string>
+    <string name="login_button">Entrar com a deco</string>
+    <string name="login_not_ready">O login ainda não está pronto nesta versão.</string>
+    <string name="home_title">Início</string>
+    <string name="home_empty">Suas salas aparecem aqui.</string>
+    <string name="room_title">Sala</string>
+    <string name="room_empty">As mensagens desta sala aparecem aqui.</string>
+    <string name="settings_title">Configurações</string>
+    <string name="profile_title">Perfil</string>
+    <string name="back">Voltar</string>
+    <string name="sign_out">Sair</string>
+    <string name="placeholder_soon">Em construção</string>
+</resources>

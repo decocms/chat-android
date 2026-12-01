@@ -1,0 +1,73 @@
+# deco.chat Android — agent playbook
+
+Native Kotlin/Compose client for deco.chat, the sibling of decocms/chat-ios.
+Room: https://chat.decocms.com/b/a6879c369533 (report progress there).
+
+This file is the contract for working here unattended. Read it before touching code.
+
+## The loop
+
+You can see this app. Use that.
+
+```bash
+make build       # ./gradlew assembleDebug
+make test        # unit tests
+make lint        # Android lint
+make run         # install on the running emulator/device and relaunch
+make screenshot  # artifacts/screen.png — then Read that file
+make loop        # run + screenshot in one step
+```
+
+After any UI change: `make loop`, then **Read `artifacts/screen.png`** and judge it.
+A change you have not looked at is not finished.
+
+## Rules that keep the loop working
+
+1. **Versions live in `gradle/libs.versions.toml`.** No version strings in build files.
+2. **Every interactive or assertable view gets a `Modifier.testTag`, declared as a
+   constant in `core/A11y.kt`.** Keep the names aligned with chat-ios
+   `App/Core/A11y.swift`. `testTagsAsResourceId` is on, so UiAutomator and adb
+   address views by those tags. Coordinate taps are flaky.
+3. **`make run` force-stops the old process first.** Launching over a running app
+   shows stale UI.
+4. **One emulator.** Don't boot others; `ANDROID_SERIAL` picks a device when several are attached.
+5. **Mirror chat-ios.** A feature in `App/Features/X` lands in `features/x`; a core
+   type in `App/Core/...` lands in `core/...`. Read the Swift first: it holds the
+   server quirks already paid for.
+6. **No fake business logic.** A screen without data shows a placeholder, not
+   invented rows. Sample data, when it comes, is behind a debug flag like iOS's
+   `DECO_SAMPLE_DATA=1`.
+
+## Verification before you call something done
+
+- `make build` clean, `make test` and `make lint` green (CI runs all three).
+- A test that would still pass with the feature removed is worse than none; break
+  it on purpose once to confirm it bites.
+- `make loop` + read the screenshot.
+
+## Writing
+
+- User-visible text in Portuguese first (`res/values`) and English (`res/values-en`).
+- Every delivery updates decocms/chat-ux `data/requirements.json` (`status.android`,
+  `where.android`) and its CHANGELOG, in the same change.
+- One PR per epic.
+
+## Backend
+
+deco.chat (`chat.decocms.com`, decocms/chat). Sign in as the person: OAuth with
+scope `person offline_access`, dynamic registration + PKCE + loopback redirect on
+127.0.0.1 (the server refuses custom schemes). The HTTP client must hold no
+cookies. Details and the traps in `core/chat/ChatOAuth.kt` and chat-ios
+`App/Core/Chat/ChatOAuth.swift`. The Bearer works on `/api/*`, `/ws/<room>`,
+`/ws-me`, `/auth/room`, `/auth/profile`; never on `/mcp`.
+
+Room socket: JSON-RPC 2.0, `state` first then events; commands with an id get an
+answer. Protocol: decocms/chat-desktop `docs/socket.md`; reference client:
+chat-ios `App/Core/Chat/RoomSocket.swift`.
+
+Server gaps (same as iOS): no native push (Web Push only — Android needs FCM
+support server-side), no app links (needs `assetlinks.json`).
+
+## Current state
+
+Skeleton: navigation between placeholder screens, theme tokens, PKCE. Next: sign-in.
