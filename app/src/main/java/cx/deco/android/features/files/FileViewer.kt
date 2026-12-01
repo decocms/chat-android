@@ -1,5 +1,6 @@
 package cx.deco.android.features.files
 
+import cx.deco.android.core.ui.IconSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -131,7 +132,7 @@ fun VersionPicker(versions: List<Attachment>, current: Attachment, onPick: (Atta
     Box {
         TextButton(onClick = { open = true }, modifier = Modifier.testTag(A11y.Files.VERSION_PICKER)) {
             Text("v${versions.size - versions.indexOf(current).coerceAtLeast(0)}", fontWeight = FontWeight.Medium)
-            Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = stringResource(R.string.files_version), modifier = Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = stringResource(R.string.files_version), modifier = Modifier.size(IconSize.md))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             versions.forEach { v ->

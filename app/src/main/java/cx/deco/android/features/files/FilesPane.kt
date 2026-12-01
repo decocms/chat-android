@@ -1,5 +1,8 @@
 package cx.deco.android.features.files
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
 import android.app.Application
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -244,7 +247,7 @@ private fun FilesList(
                                     model.open(files.firstOrNull { it.id == tf.id } ?: Attachment(tf.id, tf.name, tf.type))
                                 },
                                 label = { Text(if (tf.n > 1) "${FilesModel.baseName(tf.name)} · ${tf.n}×" else FilesModel.baseName(tf.name), maxLines = 1) },
-                                leadingIcon = { Icon(painterResource(kindIcon(FilesModel.kind(tf.type, tf.name))), contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                leadingIcon = { Icon(painterResource(kindIcon(FilesModel.kind(tf.type, tf.name))), contentDescription = null, modifier = Modifier.size(IconSize.md)) },
                                 modifier = Modifier.testTag(A11y.Files.threadFile(tf.id)),
                             )
                         }
@@ -256,16 +259,16 @@ private fun FilesList(
         if (listing.dir.isNotEmpty()) {
             item(key = "up") {
                 TextButton(onClick = { model.up() }, modifier = Modifier.padding(horizontal = 4.dp).testTag(A11y.Files.UP)) {
-                    Icon(painterResource(R.drawable.ic_files_chevron_left), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_files_chevron_left), contentDescription = null, modifier = Modifier.size(IconSize.md))
                     Text(stringResource(if (listing.dir.contains('/')) R.string.files_back else R.string.files_all_folders))
                 }
-                Text(listing.dir, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Text(listing.dir, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp))
             }
         }
         items(listing.folders, key = { "dir:${it.first}" }) { (folder, count) ->
             Row(
                 Modifier.fillMaxWidth().clickable { model.folder(if (listing.dir.isEmpty()) folder else "${listing.dir}/$folder") }
-                    .padding(horizontal = 16.dp, vertical = 12.dp).testTag(A11y.Files.folder(folder)),
+                    .padding(horizontal = Spacing.screen, vertical = 12.dp).testTag(A11y.Files.folder(folder)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -286,16 +289,16 @@ private fun FileRow(room: String, row: FilesModel.Row, name: (String) -> String,
     val file = row.file
     val origin = LocalChatOrigin.current
     Row(
-        Modifier.fillMaxWidth().clickable { model.open(file) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag(A11y.Files.file(file.id)),
+        Modifier.fillMaxWidth().clickable { model.open(file) }.padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Files.file(file.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val kind = FilesModel.kind(file)
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
             if (kind == "img" && origin != null) {
                 AsyncImage(ChatImages.file(origin, room, file.id), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
-                Icon(painterResource(kindIcon(kind)), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                Icon(painterResource(kindIcon(kind)), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.lg))
             }
         }
         Column(Modifier.weight(1f)) {
