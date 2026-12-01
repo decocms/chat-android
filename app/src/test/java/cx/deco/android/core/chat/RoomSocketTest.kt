@@ -1,8 +1,7 @@
 package cx.deco.android.core.chat
 
-import kotlinx.coroutines.CoroutineScope
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,13 +22,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 
 /** The room socket against a real WebSocket server (MockWebServer upgrades). */
 class RoomSocketTest {
     private lateinit var server: MockWebServer
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Cancelled and drained by the rule when the test ends. */
+    @get:Rule val main = MainDispatcherRule()
+    private val scope = main.scope(Dispatchers.Default)
     private val events: MutableList<RoomEvent> = Collections.synchronizedList(mutableListOf())
     private val fast = RoomSocket.Backoff(initialMs = 50, maxMs = 200)
 
@@ -38,7 +40,6 @@ class RoomSocketTest {
     }
 
     @After fun tearDown() {
-        scope.cancel()
         server.close()
     }
 

@@ -5,22 +5,11 @@ import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomSocket
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -37,6 +26,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 
@@ -45,11 +35,9 @@ import java.util.Collections
 class DocsModelTest {
     private lateinit var server: MockWebServer
     private val room = FakeRoom()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    /** Owns the models: cleared in tearDown so nothing of theirs resumes on a Main that is gone. */
-    private val store = ViewModelStore()
-    private val sessions = mutableListOf<RoomSession>()
-    private val models = mutableListOf<DocsModel>()
+    /** Owns the models, the sessions' scope and Main: everything is stopped and drained before Main goes. */
+    @get:Rule val main = MainDispatcherRule()
+    private val scope = main.scope()
 
     /** Answers every command; doc.versions and doc.version answer like the Book does. */
     private class FakeRoom : WebSocketListener() {
@@ -78,30 +66,21 @@ class DocsModelTest {
     }
 
     @Before fun setUp() {
-        Dispatchers.setMain(Dispatchers.Default)
         server = MockWebServer().apply { start() }
         server.enqueue(MockResponse.Builder().webSocketUpgrade(room).build())
     }
 
     @After fun tearDown() {
-        // Cancelling is not finishing: a model's coroutine resumes on Main to end, so wait for that before
-        // Main goes away (else the next runTest reports it as an uncaught exception).
-        val jobs = models.map { it.viewModelScope.coroutineContext.job }
-        store.clear()
-        sessions.forEach { it.stop() }
-        scope.cancel()
-        runBlocking { withTimeout(5_000) { (jobs + scope.coroutineContext.job).forEach { it.join() } } }
         server.close()
-        Dispatchers.resetMain()
     }
 
     private fun session(): RoomSession {
         val socket = RoomSocket(OkHttpClient(), server.url("/"), "/ws/r1", MAIN_THREAD, token = { "tok" }, backoff = RoomSocket.Backoff(50, 200))
-        return RoomSession("r1", socket, scope).also { it.start(MutableStateFlow(true)); sessions += it }
+        return RoomSession("r1", socket, scope).also { session -> session.start(MutableStateFlow(true)); main.onEnd { session.stop() } }
     }
 
     private fun model(session: RoomSession): DocsModel =
-        ViewModelProvider.create(store, viewModelFactory { initializer { DocsModel(session, ChatApi(server.url("/"), OkHttpClient()), "r1") } })[DocsModel::class].also { models += it }
+        main.model { DocsModel(session, ChatApi(server.url("/"), OkHttpClient()), "r1") }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
         withTimeout(5_000) { while (!condition()) delay(10) }

@@ -1,22 +1,21 @@
 package cx.deco.android.core.chat
 
-import kotlinx.coroutines.CoroutineScope
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.net.Socket
 
 class LoopbackListenerTest {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    @After fun tearDown() = scope.cancel()
+    /** Cancelled and drained by the rule when the test ends. */
+    @get:Rule val main = MainDispatcherRule()
+    private val scope = main.scope(Dispatchers.IO)
 
     private fun get(port: Int, target: String): String = Socket("127.0.0.1", port).use { s ->
         s.getOutputStream().write("GET $target HTTP/1.1\r\nHost: 127.0.0.1:$port\r\n\r\n".toByteArray())

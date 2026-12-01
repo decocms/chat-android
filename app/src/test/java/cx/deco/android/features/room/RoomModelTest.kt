@@ -7,13 +7,12 @@ import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomSocket
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Suggestion
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -30,12 +29,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
 
 /** The room shell's commands, against a real WebSocket (MockWebServer upgrade). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RoomModelTest {
+    @get:Rule val main = MainDispatcherRule()
     private lateinit var server: MockWebServer
     private val room = FakeRoom()
 
@@ -60,19 +61,19 @@ class RoomModelTest {
     }
 
     @Before fun setUp() {
-        Dispatchers.setMain(Dispatchers.Default)
         server = MockWebServer().apply { start() }
         server.enqueue(MockResponse.Builder().webSocketUpgrade(room).build())
     }
 
     @After fun tearDown() {
         server.close()
-        Dispatchers.resetMain()
     }
 
-    private fun model(thread: String = MAIN_THREAD) = RoomModel("r1", thread, MutableStateFlow(true)) { scope ->
-        val socket = RoomSocket(OkHttpClient(), server.url("/"), "/ws/r1", MAIN_THREAD, token = { "tok" }, backoff = RoomSocket.Backoff(50, 200))
-        RoomSession("r1", socket, scope, thread)
+    private fun model(thread: String = MAIN_THREAD) = main.model {
+        RoomModel("r1", thread, MutableStateFlow(true)) { scope ->
+            val socket = RoomSocket(OkHttpClient(), server.url("/"), "/ws/r1", MAIN_THREAD, token = { "tok" }, backoff = RoomSocket.Backoff(50, 200))
+            RoomSession("r1", socket, scope, thread)
+        }
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {

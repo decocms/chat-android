@@ -3,17 +3,13 @@ package cx.deco.android.features.agents
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.SandboxCard
+import cx.deco.android.testing.MainDispatcherRule
 import java.util.Collections
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -32,23 +28,23 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 /** The panes' models and the terminal against MockWebServer (REST and a real WebSocket upgrade). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AgentsModelsTest {
+    @get:Rule val main = MainDispatcherRule()
     private lateinit var server: MockWebServer
     private lateinit var api: ChatApi
 
     @Before fun setUp() {
-        Dispatchers.setMain(Dispatchers.Default)
         server = MockWebServer().apply { start() }
         api = ChatApi(server.url("/"), OkHttpClient())
     }
 
     @After fun tearDown() {
         server.close()
-        Dispatchers.resetMain()
     }
 
     private fun ok(body: String = """{"ok":true}""") = server.enqueue(MockResponse.Builder().code(200).body(body).build())
@@ -63,7 +59,7 @@ class AgentsModelsTest {
 
     @Test fun theSetupCardSaysWhenYourAgentConnects() = runBlocking {
         ok(none); ok(one)
-        val model = AgentsModel(api, "b1", me = { "dex@x" })
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }
         model.refresh()
         assertFalse(model.state.value.justConnected)
         model.refresh()
@@ -72,7 +68,7 @@ class AgentsModelsTest {
 
     @Test fun anAgentAlreadyThereIsNotNews() = runBlocking {
         ok(one); ok(one)
-        val model = AgentsModel(api, "b1", me = { "dex@x" })
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }
         model.refresh(); model.refresh()
         assertFalse(model.state.value.justConnected)
     }
@@ -80,7 +76,7 @@ class AgentsModelsTest {
     @Test fun wsMeAgentsPokeRefetchesThisRoomOnly() = runBlocking {
         ok(none); ok(one)
         val changes = MutableSharedFlow<String>(extraBufferCapacity = 4)
-        val model = AgentsModel(api, "b1", me = { "dex@x" }, changes = changes)
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }, changes = changes) }
         until("subscribed") { changes.subscriptionCount.value > 0 }
         changes.emit("other-room")
         changes.emit("b1")
@@ -93,7 +89,7 @@ class AgentsModelsTest {
     @Test fun aRefusedSwitchStaysOnScreenAfterTheReload() = runBlocking {
         server.enqueue(MockResponse.Builder().code(400).body("""{"error":"this agent follows its sandbox's switch"}""").build())
         ok(one)
-        val model = AgentsModel(api, "b1", me = { "dex@x" })
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }
         val row = Agents.Mine("ag1", "claude", null, Agents.RowStatus.Listening, true, Agents.Switch(agent = "ag1"), null)
         model.setDelivery(row, false)
         until("reloaded") { model.state.value.room != null && "ag1" !in model.state.value.busy }
@@ -106,7 +102,7 @@ class AgentsModelsTest {
 
     @Test fun toggleUsesTheServersAnswer() = runBlocking {
         ok("""{"ok":true,"claude_on":true}"""); ok(one)
-        val model = AgentsModel(api, "b1", me = { "dex@x" })
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }
         model.setClaude(true)
         until("done") { model.state.value.room?.claudeOn == true && AgentsModel.TOGGLE !in model.state.value.busy }
         assertEquals("/api/books/b1/claude", server.takeRequest().url.encodedPath)
@@ -115,7 +111,7 @@ class AgentsModelsTest {
     @Test fun pauseOrStartFollowsTheCardAndSetupShowsItsLog() = runBlocking {
         ok(); ok("""{"connected":true,"claude":true,"sandboxes":[]}""")
         ok("""{"ok":true,"log":"npm i ok"}"""); ok("""{"connected":true,"claude":true,"sandboxes":[]}""")
-        val model = SandboxesModel(api, "b1")
+        val model = main.model { SandboxesModel(api, "b1") }
         model.power(SandboxCard(id = "s1", state = "running", ready = true))
         until("reloaded") { model.state.value.list != null && "s1" !in model.state.value.busy }
         assertEquals("/api/sandboxes/s1/pause", server.takeRequest().url.encodedPath)
@@ -127,7 +123,7 @@ class AgentsModelsTest {
 
     @Test fun studioProjectsLoadOncePerOrg() = runBlocking {
         ok("""{"projects":[{"id":"p1","title":"Loja"}]}""")
-        val model = SandboxesModel(api, "b1")
+        val model = main.model { SandboxesModel(api, "b1") }
         model.loadProjects("deco")
         until("projects") { model.state.value.projects["deco"] != null }
         model.loadProjects("deco")
@@ -165,7 +161,7 @@ class AgentsModelsTest {
         val pty = Pty()
         ok("""{"token":"tok-1","url":"wss://api.freestyle.sh/v5/vms/vm1/pty?slug=claude&exec=x"}""")
         server.enqueue(MockResponse.Builder().webSocketUpgrade(pty).build())
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = main.scope()
         val local = server.url("/pty")
         var checked: String? = null
         val session = TerminalSession(api, SandboxCard(id = "s1", vmId = "vm1", state = "running", ready = true), scope, OkHttpClient()) { url, vm ->
@@ -185,17 +181,15 @@ class AgentsModelsTest {
         session.send("exit\r")
         until("exited") { session.state.value.phase == TerminalSession.Phase.Exited }
         session.close()
-        scope.cancel()
     }
 
     @Test fun terminalRefusesAnEndpointThatIsNotFreestyles() = runBlocking {
         ok("""{"token":"tok-1","url":"wss://evil.example/v5/vms/vm1/pty?slug=claude&exec=x"}""")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val scope = main.scope()
         val session = TerminalSession(api, SandboxCard(id = "s1", vmId = "vm1"), scope, OkHttpClient())
         session.connect(80, 24)
         until("failed") { session.state.value.phase == TerminalSession.Phase.Failed }
         assertEquals(1, server.requestCount)
         assertNull("nothing typed reaches anyone", runCatching { session.send("x") }.exceptionOrNull())
-        scope.cancel()
     }
 }

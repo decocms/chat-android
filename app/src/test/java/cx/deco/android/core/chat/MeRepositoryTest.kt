@@ -1,10 +1,8 @@
 package cx.deco.android.core.chat
 
 import cx.deco.android.core.LocalCache
-import kotlinx.coroutines.CoroutineScope
+import cx.deco.android.testing.MainDispatcherRule
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -22,12 +20,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
 class MeRepositoryTest {
     private lateinit var server: MockWebServer
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Cancelled and drained by the rule when the test ends. */
+    @get:Rule val main = MainDispatcherRule()
+    private val scope = main.scope(Dispatchers.Default)
     private val meCalls = AtomicInteger()
     @Volatile private var meBody = """{"email":"dex@x","name":"Dex","books":[{"id":"b1","title":"Nova"}]}"""
     @Volatile private var person: WebSocket? = null
@@ -56,7 +57,6 @@ class MeRepositoryTest {
     }
 
     @After fun tearDown() {
-        scope.cancel()
         server.close()
     }
 
