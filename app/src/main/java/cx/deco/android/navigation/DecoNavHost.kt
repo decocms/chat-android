@@ -98,6 +98,7 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
                 messageId = route.messageId,
                 onBack = { nav.popBackStack() },
                 onOpenProfile = { who -> nav.navigate(Profile(who)) },
+                onOpenRoom = openRoom,
             )
         }
         composable<Settings> {
