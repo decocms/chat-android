@@ -2,6 +2,7 @@ package cx.deco.android.features.chat
 
 import cx.deco.android.core.chat.Ack
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Receipt
 import cx.deco.android.core.chat.RoomState
 import java.time.Instant
 import java.time.LocalDate
@@ -82,46 +83,142 @@ object Timeline {
     }
 }
 
-/** chat.acks / chat.receipts / chat.thinking, from the room's state. iOS: `RoomModel` footers. */
+/**
+ * chat.acks / chat.receipts / chat.thinking, from the room's state: the web's
+ * `messageFooters` (decocms/chat `web/features/chat/model.ts`), so the phone
+ * shows the same faces under the same messages.
+ */
 object Footers {
     const val FRESH_MS = 20 * 60 * 1000.0
+    private const val GROUP_MS = 5 * 60 * 1000
 
     fun isFresh(ack: Ack, now: Long) = now - ack.ts < FRESH_MS
 
-    /** What an ack says under a message, or null when it says nothing. */
-    sealed interface Line {
-        data class Blocked(val who: String, val note: String?) : Line
-        data class Doing(val who: String, val since: Double) : Line
-        data class Stopped(val agent: String) : Line
-        data class Done(val who: String) : Line
+    /** What an agent's latest ack on a message says. */
+    enum class Kind { Blocked, Doing, Waiting, Done, Idle }
+
+    /** One agent on one message; [owners] = who the thread it opened waits on ("⏳ aguardando Ana"). */
+    data class Status(val ack: Ack, val kind: Kind, val owners: List<String> = emptyList())
+
+    /** Someone whose read point reached this message: [read] = read it, else only delivered ("recebeu"). */
+    data class Reader(val receipt: Receipt, val read: Boolean)
+
+    /**
+     * [statuses]: lines under the message (blocked, doing, waiting). [readers]: the faces, read first, people
+     * first. [passed]: agents that looked and stopped or finished: a face too, "parou"/"terminou" in Visto por.
+     */
+    data class Footer(val statuses: List<Status>, val readers: List<Reader>, val passed: List<Status>) {
+        val isEmpty get() = statuses.isEmpty() && readers.isEmpty() && passed.isEmpty()
+        val readCount get() = readers.count { it.read }
     }
 
-    fun lines(state: RoomState, message: Message, now: Long, of: (String, String) -> String): List<Line> =
-        state.acks(message.id).mapNotNull { ack ->
-            val agent = ack.name ?: ack.who
-            val who = of(agent, state.displayName(ack.email))
-            when {
-                ack.status == "blocked" -> Line.Blocked(who, ack.note)
-                ack.status == "doing" && isFresh(ack, now) -> Line.Doing(who, ack.ts)
-                ack.status == "doing" -> Line.Stopped(agent)
-                ack.status == "done" -> Line.Done(who)
-                else -> null
+    /** Which agent an ack or a receipt is: its @name here, else its model (older rows). */
+    fun agentOf(name: String?, who: String) = name?.takeIf { it.isNotEmpty() } ?: who
+
+    private class Building {
+        val statuses = mutableListOf<Status>()
+        val readers = mutableListOf<Reader>()
+        val passed = mutableListOf<Status>()
+    }
+
+    /** The web's `continues`: the "seen" of a run of one person's messages goes to the run's last one. */
+    private fun continues(previous: Message, current: Message) =
+        current.replyTo == null && previous.author == current.author && previous.kind == current.kind &&
+            previous.tag == current.tag && current.ts - previous.ts < GROUP_MS && previous.poll == null && current.poll == null
+
+    /** Every footer of [thread], by message id. */
+    fun of(state: RoomState, thread: String, now: Long): Map<Long, Footer> {
+        val footers = LinkedHashMap<Long, Building>()
+        fun at(id: Long) = footers.getOrPut(id) { Building() }
+        val seen = HashSet<String>()
+        val latest = HashSet<String>()
+        for (ack in state.acks.sortedByDescending { it.ts }) {
+            val key = "${ack.msgId}|${agentOf(ack.name, ack.who)}|${ack.email}"
+            if (!latest.add(key)) continue
+            if (ack.status == "dismissed") continue
+            val owners = state.epics.filter { it.fromMsg == ack.msgId && !it.done }
+                .flatMap { e -> e.tasks.filter { it.status != "done" && !it.done }.mapNotNull { it.owner } }
+                .distinct()
+            val kind = when {
+                ack.status == "blocked" -> Kind.Blocked
+                ack.status == "doing" && isFresh(ack, now) -> Kind.Doing
+                ack.status == "done" -> Kind.Done
+                owners.isNotEmpty() -> Kind.Waiting
+                else -> Kind.Idle
             }
+            seen += key
+            val status = Status(ack, kind, owners)
+            // An agent that looked and stopped, or finished, is a face beside the readers, not a line.
+            if (kind == Kind.Idle || kind == Kind.Done) at(ack.msgId).passed += status else at(ack.msgId).statuses += status
         }
+        val list = state.messages(thread).filter { it.tag != "fire" && !Timeline.isHidden(it, state.me) }
+        val merged = LinkedHashMap<String, Receipt>()
+        for (r in state.receipts) {
+            val key = "${agentOf(r.name, r.who)}|${r.email}"
+            val previous = merged[key]
+            merged[key] = if (previous == null) r else r.copy(read = maxOf(previous.read, r.read), delivered = maxOf(previous.delivered, r.delivered))
+        }
+        for (r in merged.values) {
+            val person = r.person == true
+            // Your own read point is not news to you; nobody's face sits on their own message.
+            if (person && r.email == state.me) continue
+            val upto = maxOf(r.read, r.delivered)
+            val message = list.lastOrNull { m ->
+                m.id <= upto && !(if (person) m.author == r.email && !m.isAgent else m.isAgent && m.author == r.email)
+            } ?: continue
+            if ("${message.id}|${agentOf(r.name, r.who)}|${r.email}" in seen) continue
+            at(message.id).readers += Reader(r, r.read >= message.id)
+        }
+        // One "seen" per run of messages from the same person: readers and passed agents move to the run's last.
+        for (i in 0 until list.size - 1) {
+            val from = footers[list[i].id] ?: continue
+            if (!continues(list[i], list[i + 1])) continue
+            val to = at(list[i + 1].id)
+            val last = list[i + 1].id
+            fun has(who: String, email: String) =
+                to.readers.any { agentOf(it.receipt.name, it.receipt.who) == who && it.receipt.email == email } ||
+                    to.passed.any { agentOf(it.ack.name, it.ack.who) == who && it.ack.email == email }
+            for (r in from.readers) if (!has(agentOf(r.receipt.name, r.receipt.who), r.receipt.email)) to.readers += Reader(r.receipt, r.receipt.read >= last)
+            for (p in from.passed) if (!has(agentOf(p.ack.name, p.ack.who), p.ack.email)) to.passed += p
+            from.readers.clear()
+            from.passed.clear()
+            if (from.statuses.isEmpty()) footers.remove(list[i].id)
+        }
+        return footers.mapValues { (_, b) ->
+            // Read before delivered; people before agents.
+            Footer(
+                statuses = b.statuses.sortedBy { it.ack.ts },
+                readers = b.readers.sortedWith(compareByDescending<Reader> { it.read }.thenByDescending { it.receipt.person == true }),
+                passed = b.passed.sortedBy { it.ack.ts },
+            )
+        }.filterValues { !it.isEmpty }
+    }
+
+    /** The faces under a message: readers, then the agents that passed (one face each). */
+    sealed interface Face {
+        val email: String
+        data class Person(override val email: String, val read: Boolean) : Face
+        data class Agent(override val email: String, val name: String, val read: Boolean?) : Face
+    }
+
+    fun faces(footer: Footer): List<Face> {
+        val readers = footer.readers.map { r ->
+            if (r.receipt.person == true) Face.Person(r.receipt.email, r.read)
+            else Face.Agent(r.receipt.email, agentOf(r.receipt.name, r.receipt.who), r.read)
+        }
+        val passed = footer.passed
+            .filter { p -> footer.readers.none { agentOf(it.receipt.name, it.receipt.who) == agentOf(p.ack.name, p.ack.who) && it.receipt.email == p.ack.email } }
+            .map { Face.Agent(it.ack.email, agentOf(it.ack.name, it.ack.who), null) }
+        return readers + passed
+    }
 
     /** Agents working in the thread on screen (chat.thinking): "claude-2 de Gui". */
     fun workers(state: RoomState, thread: String, now: Long, of: (String, String) -> String): List<String> {
         val ids = state.messages(thread).map { it.id }.toSet()
-        return state.acks.filter { it.msgId in ids && it.status == "doing" && isFresh(it, now) }
+        // The latest ack per message and agent: one that said "doing" and then dismissed or finished is not working.
+        val latest = state.acks.groupBy { "${it.msgId}|${agentOf(it.name, it.who)}|${it.email}" }.values.map { rows -> rows.maxBy { it.ts } }
+        return latest.filter { it.msgId in ids && it.status == "doing" && isFresh(it, now) }
             .map { of(it.name ?: it.who, state.displayName(it.email)) }
             .distinct().sorted()
-    }
-
-    /** "visto por n de m" on your own message: n readers out of the room's other people. */
-    fun seen(state: RoomState, message: Message): Pair<List<String>, Int>? {
-        if (message.author != state.me) return null
-        val readers = state.readers(message)
-        if (readers.isEmpty()) return null
-        return readers to maxOf(0, state.members.size - 1)
     }
 }
