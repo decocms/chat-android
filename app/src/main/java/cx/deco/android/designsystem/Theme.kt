@@ -2,10 +2,14 @@ package cx.deco.android.designsystem
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 /**
  * The web's tokens (decocms/chat `web/styles/tailwind.css`), light and dark.
@@ -75,7 +79,31 @@ private val DarkScheme = darkColorScheme(
     error = DecoColors.destructive,
 )
 
+/**
+ * The type scale of the web on a phone (decocms/chat `tailwind.css` `--text-*`, `Message.svelte` `max-md:`), in
+ * Material's roles, so every `MaterialTheme.typography.*` already has the web's size and its near-zero tracking
+ * (Material's own labels are tracked wide). A message's text and its author's name are the same size (17), as on
+ * the web phone and iOS's body; only the weight differs.
+ */
+private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
+    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
+
+val DecoTypography = Typography(
+    displaySmall = style(31, 38, FontWeight.SemiBold),     // text-3xl
+    headlineMedium = style(28, 34, FontWeight.SemiBold),
+    headlineSmall = style(24, 31, FontWeight.SemiBold),    // text-2xl
+    titleLarge = style(20, 28, FontWeight.SemiBold),       // text-xl: a screen's title
+    titleMedium = style(17, 24, FontWeight.SemiBold),      // text-lg, phone: a pane's title, a message's author
+    titleSmall = style(15, 22, FontWeight.SemiBold),       // text-base: a row's title, a section
+    bodyLarge = style(17, 24),                             // a message on a phone
+    bodyMedium = style(15, 22),                            // text-base: body text in panes and sheets
+    bodySmall = style(13, 18),                             // a preview, secondary lines
+    labelLarge = style(14, 20, FontWeight.Medium),         // text-sm: buttons, chips
+    labelMedium = style(12, 16, FontWeight.Medium),        // text-xs: meta, badges
+    labelSmall = style(11, 16, FontWeight.Medium),         // text-2xs: time, footers
+)
+
 @Composable
 fun DecoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, content = content)
+    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = DecoTypography, content = content)
 }
