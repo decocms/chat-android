@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="alerts_notifications">Notifications</string>
+    <string name="alerts_notifications_hint">Get notified on this device when someone talks to you, even with the app closed.</string>
+    <string name="alerts_notifications_hint_poll">No push on this server: with the app closed, a notification can take up to 15 minutes.</string>
+    <string name="alerts_sound">New message sound</string>
+    <string name="alerts_sound_hint">Play a sound for new messages while the app is open.</string>
+    <string name="alerts_denied">Blocked on this device. Allow deco.chat notifications in Android settings.</string>
+    <string name="alerts_how_allow">How to allow</string>
+    <string name="alerts_allow_steps">Open Settings › Apps › deco.chat › Notifications and turn on \"All deco.chat notifications\". Then come back and turn this switch on.</string>
+    <string name="alerts_open_settings">Open settings</string>
+
+    <string name="alerts_channel">For you</string>
+    <string name="alerts_channel_description">Mentions, DMs, people waiting on your answer and what your agent asks.</string>
+    <string name="alerts_ask">%1$s is waiting for your answer</string>
+    <string name="alerts_agent">Your agent asks</string>
+    <string name="alerts_review">Your review is requested</string>
+    <string name="alerts_someone">Someone</string>
+    <string name="alerts_in_room">%1$s · %2$s</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Track H (notificações, som e push). Words from the web's pwa/copy.ts and the iOS app. -->
+<resources>
+    <string name="alerts_notifications">Notificações</string>
+    <string name="alerts_notifications_hint">Receba avisos neste aparelho quando falarem com você, mesmo com o app fechado.</string>
+    <string name="alerts_notifications_hint_poll">Sem push neste servidor: com o app fechado, o aviso pode levar até 15 minutos.</string>
+    <string name="alerts_sound">Som de mensagem nova</string>
+    <string name="alerts_sound_hint">Toca um som para novas mensagens enquanto o app está aberto.</string>
+    <string name="alerts_denied">Bloqueadas no aparelho. Permita as notificações do deco.chat nas configurações do Android.</string>
+    <string name="alerts_how_allow">Como permitir</string>
+    <string name="alerts_allow_steps">Abra Configurações › Apps › deco.chat › Notificações e ligue \"Todas as notificações do deco.chat\". Depois volte e ligue esta chave.</string>
+    <string name="alerts_open_settings">Abrir configurações</string>
+
+    <string name="alerts_channel">Para você</string>
+    <string name="alerts_channel_description">Menções, DMs, quem espera sua resposta e o que seu agent pergunta.</string>
+    <string name="alerts_ask">%1$s espera sua resposta</string>
+    <string name="alerts_agent">Seu agent pergunta</string>
+    <string name="alerts_review">Pedem sua revisão</string>
+    <string name="alerts_someone">Alguém</string>
+    <string name="alerts_in_room">%1$s · %2$s</string>
+</resources>
