@@ -1,0 +1,130 @@
+package cx.deco.android.core.chat
+
+import cx.deco.android.core.LocalCache
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * `/api/me` kept fresh: the last good copy at once from the disk cache, the
+ * server's after, and again whenever the person's channel (`/ws-me`) says it
+ * changed — at most every [debounceMs], and once on every (re)connect, as the
+ * desktop does. iOS: the loading half of `HomeModel`.
+ */
+class MeRepository(
+    private val api: ChatApi,
+    private val realtime: ChatRealtime,
+    private val scope: CoroutineScope,
+    private val cache: LocalCache? = null,
+    private val debounceMs: Long = 300,
+) {
+    data class State(
+        val me: Me? = null,
+        val loading: Boolean = true,
+        /** Set only when there is nothing to show; a failed refresh keeps the last list. */
+        val error: String? = null,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    /** DM contacts with the app open (/ws-me presence). */
+    private val _online = MutableStateFlow<Set<String>>(emptySet())
+    val online: StateFlow<Set<String>> = _online.asStateFlow()
+
+    /** Rooms with something for you while you're elsewhere (/ws-me alert). */
+    private val _alerts = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val alerts: SharedFlow<String> = _alerts.asSharedFlow()
+
+    private var socket: RoomSocket? = null
+    private var liveJob: Job? = null
+    private var reload: Job? = null
+    private val loadLock = Mutex()
+
+    suspend fun load() = loadLock.withLock {
+        if (_state.value.me == null) {
+            cache?.read(CACHE)?.let { bytes ->
+                runCatching { ChatJson.decodeFromString<Me>(bytes.decodeToString()) }.getOrNull()?.let { cached ->
+                    _state.value = State(me = cached, loading = false)
+                }
+            }
+        }
+        if (_state.value.me == null) _state.update { it.copy(loading = true, error = null) }
+        try {
+            val (fresh, raw) = api.meWithBytes()
+            cache?.write(CACHE, raw)
+            _state.value = State(me = fresh, loading = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Keep showing the last good list; say so only when there is none.
+            _state.update { if (it.me == null) it.copy(loading = false, error = e.message ?: e.toString()) else it.copy(loading = false) }
+        }
+    }
+
+    /** Listens on /ws-me while [active] (the app in the foreground). */
+    fun start(active: Flow<Boolean>) {
+        if (liveJob != null) return
+        val socket = realtime.me()
+        socket.onEvent = { event ->
+            when (event) {
+                RoomEvent.MeChanged -> scheduleLoad()
+                is RoomEvent.Alert -> _alerts.tryEmit(event.book)
+                is RoomEvent.Presence -> _online.update { current ->
+                    val base = if (event.all) emptySet() else current
+                    base + event.people.filterValues { it }.keys - event.people.filterValues { !it }.keys
+                }
+                else -> Unit
+            }
+        }
+        socket.onConnected = { up -> if (up) scheduleLoad() }
+        this.socket = socket
+        liveJob = socket.runWhile(scope, active)
+    }
+
+    fun stop() {
+        liveJob?.cancel()
+        liveJob = null
+        socket?.stop()
+        socket = null
+    }
+
+    /** A local change shown at once (mark read, archive), before the server's copy replaces it. */
+    fun update(transform: (Me) -> Me) {
+        _state.update { s -> s.me?.let { s.copy(me = transform(it)) } ?: s }
+    }
+
+    /** Signed out: nothing of this person stays. */
+    fun clear() {
+        stop()
+        cache?.clear()
+        _state.value = State()
+        _online.value = emptySet()
+    }
+
+    fun scheduleLoad() {
+        if (reload?.isActive == true) return
+        reload = scope.launch {
+            delay(debounceMs)
+            // Changes during the load schedule another one.
+            reload = null
+            load()
+        }
+    }
+
+    private companion object {
+        const val CACHE = "me.json"
+    }
+}

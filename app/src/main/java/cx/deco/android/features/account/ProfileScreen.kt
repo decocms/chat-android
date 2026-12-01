@@ -11,9 +11,13 @@ import cx.deco.android.core.A11y
 import cx.deco.android.designsystem.DecoTopBar
 import cx.deco.android.designsystem.Placeholder
 
-/** The person's public profile. iOS: `App/Features/Account/ProfileView.swift` (`/auth/profile/<handle>`). */
+/**
+ * A person's card (profile.page, profile.person-card). iOS:
+ * `App/Features/Account/ProfileView.swift` (`/auth/profile/<who>`). [who] is an
+ * email or a handle; null = you (`LocalAppContainer.current.me`).
+ */
 @Composable
-fun ProfileScreen(onBack: () -> Unit) {
+fun ProfileScreen(who: String?, onBack: () -> Unit) {
     Scaffold(
         modifier = Modifier.testTag(A11y.Profile.ROOT),
         topBar = { DecoTopBar(stringResource(R.string.profile_title), onBack = onBack) },

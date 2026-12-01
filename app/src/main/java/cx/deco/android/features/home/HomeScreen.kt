@@ -43,7 +43,12 @@ import cx.deco.android.designsystem.Placeholder
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(model: HomeModel, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    model: HomeModel,
+    onOpenSettings: () -> Unit,
+    onOpenInbox: () -> Unit,
+    onOpenRoom: (roomId: String, threadId: String?) -> Unit,
+) {
     val state by model.state.collectAsStateWithLifecycle()
     Scaffold(
         modifier = Modifier.testTag(A11y.Home.ROOT),

@@ -1,0 +1,133 @@
+package cx.deco.android.core.chat
+
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * What the room and person sockets push, the part this app applies
+ * (shared/events.ts, shared/person.ts; notes in chat-desktop `docs/socket.md`).
+ * iOS: `RoomEvent` in `App/Core/Chat/RoomSocket.swift`.
+ */
+sealed interface RoomEvent {
+    data class State(val snapshot: RoomSnapshot) : RoomEvent
+    data class NewMessage(val message: Message) : RoomEvent
+    data class Edited(val id: Long, val text: String, val deleted: Boolean) : RoomEvent
+    data class Reactions(val id: Long, val reactions: Map<String, List<String>>) : RoomEvent
+    data class Moved(val id: Long, val thread: String) : RoomEvent
+    data class Epics(val epics: List<Epic>) : RoomEvent
+    data class Online(val online: List<String>) : RoomEvent
+    data class Members(
+        val members: List<String>,
+        val names: Map<String, String>,
+        val avatars: Map<String, Double>,
+        val pending: List<String>,
+        val invited: List<String>,
+        val requests: List<AccessRequest>,
+    ) : RoomEvent
+    data class Doc(val text: String, val epic: String?) : RoomEvent
+    data class DocStale(val epic: String?) : RoomEvent
+    data class Files(val files: List<Attachment>) : RoomEvent
+    data class FileAdd(val file: Attachment) : RoomEvent
+    data class Pins(val pins: List<Pin>) : RoomEvent
+    data class Decisions(val decisions: List<Decision>) : RoomEvent
+    data class Reminders(val reminders: List<Reminder>) : RoomEvent
+    data class Meta(val title: String?) : RoomEvent
+    /** The room refused this socket: removed from it, or never had access. */
+    data class AccessLost(val removed: Boolean) : RoomEvent
+    data class PollChanged(val poll: Poll) : RoomEvent
+    data class Acks(val acks: List<Ack>, val merge: Boolean) : RoomEvent
+    data class Receipts(val receipts: List<Receipt>) : RoomEvent
+    data class Typing(val id: Long, val mode: String?, val note: String?) : RoomEvent
+    data class Delta(val id: Long, val text: String) : RoomEvent
+    data class Closed(val id: Long, val choices: String) : RoomEvent
+    data class Card(val id: Long, val card: String) : RoomEvent
+    data class Older(val thread: String, val messages: List<Message>, val more: Boolean) : RoomEvent
+    /** /ws-me: something in /api/me changed. */
+    data object MeChanged : RoomEvent
+    /** /ws-me: something in a room you don't have open is for you (the chime). */
+    data class Alert(val book: String) : RoomEvent
+    /** /ws-me: which DM contacts have the app open; `all` = the full list. */
+    data class Presence(val people: Map<String, Boolean>, val all: Boolean) : RoomEvent
+    /** The answer to a command sent with an id: null = ok, else the refusal. */
+    data class Reply(val id: String, val error: String?) : RoomEvent
+
+    companion object {
+        /** One JSON-RPC 2.0 text frame → an event, or null for what the app ignores. */
+        fun parse(text: String): RoomEvent? = try {
+            parse(ChatJson.parseToJsonElement(text) as? JsonObject ?: return null)
+        } catch (_: Exception) {
+            null
+        }
+
+        private fun parse(frame: JsonObject): RoomEvent? {
+            val id = frame["id"].stringOrNull()
+            val method = frame["method"].stringOrNull()
+            if (id != null && method == null) {
+                val error = frame["error"]?.takeIf { it !is JsonNull }
+                val message = (error as? JsonObject)?.get("message").stringOrNull()
+                return Reply(id, if (error == null) null else message ?: "recusado")
+            }
+            method ?: return null
+            val p = frame["params"] as? JsonObject ?: JsonObject(emptyMap())
+            fun str(key: String) = p[key].stringOrNull()
+            fun long(key: String) = (p[key] as? JsonPrimitive)?.longOrNull
+            fun bool(key: String) = (p[key] as? JsonPrimitive)?.booleanOrNull
+            fun present(key: String) = p[key] != null && p[key] !is JsonNull
+            return when (method) {
+                "state" -> State(decode(p))
+                "msg" -> NewMessage(decode(p["m"] ?: return null))
+                "msgEdit" -> Edited(long("id") ?: return null, str("text").orEmpty(), present("deleted"))
+                "reactions" -> Reactions(long("id") ?: return null, decodeOr(p["reactions"], emptyMap()))
+                "moved" -> Moved(long("id") ?: return null, str("thread") ?: return null)
+                "epics" -> Epics(decode(p["epics"] ?: return null))
+                "online" -> Online(decode(p["online"] ?: return null))
+                "members" -> Members(
+                    members = decodeOr(p["members"], emptyList()),
+                    names = decodeOr(p["names"], emptyMap()),
+                    avatars = decodeOr(p["avatars"], emptyMap()),
+                    pending = decodeOr(p["pending"], emptyList()),
+                    invited = decodeOr(p["invited"], emptyList()),
+                    requests = decodeOr(p["requests"], emptyList()),
+                )
+                "doc" -> if (bool("stale") == true) DocStale(str("epic")) else Doc(str("text").orEmpty(), str("epic"))
+                "files" -> Files(decode(p["files"] ?: return null))
+                "fileAdd" -> FileAdd(decode(p["file"] ?: return null))
+                "pins" -> Pins(decode(p["pins"] ?: return null))
+                "decisions" -> Decisions(decode(p["decisions"] ?: return null))
+                "reminders" -> Reminders(decode(p["reminders"] ?: return null))
+                "meta" -> Meta(str("title"))
+                "poll" -> PollChanged(decode(p["poll"] ?: return null))
+                "acks", "ackRows" -> Acks(decode(p["acks"] ?: return null), merge = method == "ackRows")
+                "receipts" -> Receipts(decode(p["receipts"] ?: return null))
+                "typing" -> Typing(long("id") ?: return null, str("mode"), str("note"))
+                "delta" -> Delta(long("id") ?: return null, str("text").orEmpty())
+                "closed" -> Closed(long("id") ?: return null, str("choices") ?: return null)
+                "msgCard" -> Card(long("id") ?: return null, str("card") ?: return null)
+                "older" -> Older(str("thread") ?: return null, decodeOr(p["messages"], emptyList()), bool("more") ?: false)
+                "me" -> MeChanged
+                "alert" -> Alert(str("book") ?: return null)
+                "presence" -> Presence(
+                    people = (p["people"] as? JsonArray).orEmpty().mapNotNull { row ->
+                        val o = row as? JsonObject ?: return@mapNotNull null
+                        val email = o["email"].stringOrNull() ?: return@mapNotNull null
+                        email to ((o["online"] as? JsonPrimitive)?.booleanOrNull ?: false)
+                    }.toMap(),
+                    all = present("all") && (p["all"] as? JsonPrimitive)?.booleanOrNull != false,
+                )
+                else -> null
+            }
+        }
+
+        private inline fun <reified T> decode(element: JsonElement): T = ChatJson.decodeFromJsonElement(element)
+
+        private inline fun <reified T> decodeOr(element: JsonElement?, fallback: T): T =
+            if (element == null || element is JsonNull) fallback else runCatching { decode<T>(element) }.getOrDefault(fallback)
+    }
+}
+

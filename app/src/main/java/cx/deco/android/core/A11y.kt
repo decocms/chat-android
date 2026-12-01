@@ -21,9 +21,16 @@ object A11y {
         const val SIGN_OUT = "home.signOut"
     }
 
+    object Inbox {
+        const val LIST = "inbox.list"
+    }
+
     object Room {
         const val ROOT = "room.root"
         const val BACK = "room.back"
+        const val TIMELINE = "room.timeline"
+        const val COMPOSER = "room.composer"
+        const val SEND = "room.send"
     }
 
     object Settings {

@@ -1,0 +1,167 @@
+package cx.deco.android.core.chat
+
+/**
+ * Everything one room's socket has said, folded into one immutable value.
+ * iOS: the stored state of `RoomModel` and its `apply(_:)`; how the web applies
+ * each event: decocms/chat `web/app/roomStore.ts`.
+ */
+data class RoomState(
+    val title: String = "",
+    val me: String? = null,
+    val names: Map<String, String> = emptyMap(),
+    val avatars: Map<String, Double> = emptyMap(),
+    val handles: Map<String, String> = emptyMap(),
+    val members: List<String> = emptyList(),
+    val online: List<String> = emptyList(),
+    val epics: List<Epic> = emptyList(),
+    /** Threads with a line you haven't seen. */
+    val unreadThreads: Set<String> = emptySet(),
+    val pending: List<String> = emptyList(),
+    val invited: List<String> = emptyList(),
+    val requests: List<AccessRequest> = emptyList(),
+    val files: List<Attachment> = emptyList(),
+    val pins: List<Pin> = emptyList(),
+    val decisions: List<Decision> = emptyList(),
+    val reminders: List<Reminder> = emptyList(),
+    val counts: Map<String, Int> = emptyMap(),
+    val polls: Map<String, Poll> = emptyMap(),
+    val acks: List<Ack> = emptyList(),
+    val receipts: List<Receipt> = emptyList(),
+    /** Agent placeholders still thinking: message id → note (null = "pensando…"). */
+    val typing: Map<Long, String?> = emptyMap(),
+    /** Docs by thread ("" = the room's own doc), as last fetched. */
+    val docs: Map<String, String> = emptyMap(),
+    /** Removed from the room (true) or never in it (false); null = fine. */
+    val lost: Boolean? = null,
+    val loaded: Boolean = false,
+    /** Threads with nothing older to fetch (sent whole, or paged to the start). */
+    val complete: Set<String> = emptySet(),
+    val byId: Map<Long, Message> = emptyMap(),
+) {
+    /** A thread's messages, oldest first. */
+    fun messages(thread: String): List<Message> = byId.values.filter { it.thread == thread }.sortedBy { it.id }
+
+    fun message(id: Long): Message? = byId[id]
+
+    fun epic(thread: String): Epic? = epics.firstOrNull { it.id == thread }
+
+    fun hasOlder(thread: String): Boolean = thread !in complete
+
+    fun displayName(email: String): String = names[email] ?: email.substringBefore('@')
+
+    /** "claude-2 de Gui" for an agent ([of] is the localized "%1$s de %2$s"), the person's name otherwise. */
+    fun name(message: Message, of: (agent: String, person: String) -> String): String {
+        val person = displayName(message.author)
+        return if (message.isAgent) of(message.agentName ?: message.via ?: "agent", person) else person
+    }
+
+    /** The latest ack per agent on a message, oldest first (chat.acks). */
+    fun acks(message: Long): List<Ack> =
+        acks.filter { it.msgId == message }
+            .groupBy { "${it.email}/${it.name ?: it.who}" }
+            .map { (_, rows) -> rows.maxBy { it.ts } }
+            .sortedBy { it.ts }
+
+    /** People (not you, not the author) who read up to this message (chat.receipts). */
+    fun readers(message: Message): List<String> =
+        receipts.filter { it.person == true && it.read >= message.id && it.email != message.author && it.email != me }
+            .map { displayName(it.email) }
+
+    /** Threads as the drawer shows them: parents, each followed by its sub-threads, with their depth. */
+    fun nested(list: List<Epic>): List<Pair<Epic, Int>> {
+        val ids = list.map { it.id }.toSet()
+        fun children(of: String?, depth: Int): List<Pair<Epic, Int>> =
+            list.filter { (it.parent?.takeIf { p -> p in ids }) == of }
+                .flatMap { listOf(it to depth) + children(it.id, depth + 1) }
+        return children(null, 0)
+    }
+
+    fun apply(event: RoomEvent, openThread: String): RoomState = when (event) {
+        is RoomEvent.State -> event.snapshot.let { s ->
+            copy(
+                title = s.book?.title?.takeIf { it.isNotEmpty() } ?: title,
+                me = s.me ?: me,
+                names = s.names ?: names,
+                avatars = s.avatars ?: avatars,
+                handles = s.handles ?: handles,
+                members = s.members ?: members,
+                online = s.online ?: online,
+                epics = s.epics ?: epics,
+                unreadThreads = s.unread.orEmpty().toSet() - openThread,
+                // Paged to the start stays so; a reconnect only adds threads sent whole.
+                complete = complete + s.full.orEmpty(),
+                pending = s.pending ?: pending,
+                invited = s.invited ?: invited,
+                requests = s.requests ?: requests,
+                files = s.files ?: files,
+                pins = s.pins ?: pins,
+                decisions = s.decisions ?: decisions,
+                reminders = s.reminders ?: reminders,
+                counts = s.counts ?: counts,
+                polls = s.polls ?: polls,
+                acks = s.acks ?: acks,
+                receipts = s.receipts ?: receipts,
+                docs = docs + s.docs.orEmpty() + listOfNotNull(s.doc?.let { "" to it }),
+                // A reconnect's snapshot is the newest page: keep older pages already loaded.
+                byId = byId + s.messages.associateBy { it.id },
+                loaded = true,
+                lost = null,
+            )
+        }
+        is RoomEvent.NewMessage -> {
+            val m = event.message
+            val unread = if (m.thread != openThread && m.author != me && !m.quiet) unreadThreads + m.thread else unreadThreads
+            copy(byId = byId + (m.id to m), unreadThreads = unread, typing = if (m.text.isNotEmpty()) typing - m.id else typing)
+        }
+        is RoomEvent.Edited -> change(event.id) {
+            it.copy(text = if (event.deleted) "" else event.text, deleted = event.deleted, edited = !event.deleted)
+        }
+        is RoomEvent.Reactions -> change(event.id) { it.copy(reactions = event.reactions) }
+        is RoomEvent.Moved -> change(event.id) { it.copy(thread = event.thread) }
+        is RoomEvent.Epics -> copy(epics = event.epics)
+        is RoomEvent.Online -> copy(online = event.online)
+        is RoomEvent.Members -> {
+            // room-shell.access-lost: the member list no longer has you.
+            val removed = me != null && loaded && event.members.isNotEmpty() && me !in event.members
+            copy(
+                members = event.members,
+                names = names + event.names,
+                avatars = avatars + event.avatars,
+                pending = event.pending,
+                invited = event.invited,
+                requests = event.requests,
+                lost = if (removed) true else lost,
+            )
+        }
+        is RoomEvent.Doc -> copy(docs = docs + ((event.epic ?: "") to event.text))
+        is RoomEvent.Files -> copy(files = event.files)
+        is RoomEvent.FileAdd -> copy(files = listOf(event.file) + files.filter { it.id != event.file.id })
+        is RoomEvent.Pins -> copy(pins = event.pins)
+        is RoomEvent.Decisions -> copy(decisions = event.decisions)
+        is RoomEvent.Reminders -> copy(reminders = event.reminders)
+        is RoomEvent.Meta -> if (event.title.isNullOrEmpty()) this else copy(title = event.title)
+        is RoomEvent.AccessLost -> copy(lost = event.removed, loaded = true)
+        is RoomEvent.PollChanged -> copy(polls = polls + (event.poll.id to event.poll))
+        is RoomEvent.Acks -> if (event.merge) {
+            val keys = event.acks.map { Triple(it.msgId, it.email, it.name) }.toSet()
+            copy(acks = acks.filter { Triple(it.msgId, it.email, it.name) !in keys } + event.acks)
+        } else {
+            copy(acks = event.acks)
+        }
+        is RoomEvent.Receipts -> copy(receipts = event.receipts)
+        is RoomEvent.Typing -> copy(typing = typing + (event.id to (event.note ?: event.mode)))
+        is RoomEvent.Delta -> change(event.id) { it.copy(text = event.text) }.copy(typing = typing - event.id)
+        is RoomEvent.Closed -> change(event.id) { it.copy(choices = event.choices) }
+        is RoomEvent.Card -> change(event.id) { it.copy(card = event.card) }
+        is RoomEvent.Older -> copy(
+            byId = byId + event.messages.associateBy { it.id },
+            complete = if (event.more) complete else complete + event.thread,
+        )
+        is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert -> this
+    }
+
+    private inline fun change(id: Long, transform: (Message) -> Message): RoomState {
+        val current = byId[id] ?: return this
+        return copy(byId = byId + (id to transform(current)))
+    }
+}
