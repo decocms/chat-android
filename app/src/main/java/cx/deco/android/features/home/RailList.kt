@@ -1,5 +1,8 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,7 +85,7 @@ internal fun OrderChip(model: HomeModel) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_nav_drag), contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        Icon(painterResource(R.drawable.ic_nav_drag), contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(IconSize.sm))
         Text(
             stringResource(if (mine) R.string.nav_order_mine else R.string.nav_order_recent),
             color = scheme.onSurfaceVariant,
@@ -295,11 +298,11 @@ private fun FolderRow(entry: Rail.Entry.Folder, open: Boolean, me: Me?, handle: 
     val signals = Rail.signals(me, entry.rooms)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier.weight(1f).padding(horizontal = Spacing.screen, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(tint.copy(alpha = 0.18f)),
+                Modifier.size(48.dp).clip(Radius.cardShape).background(tint.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.ic_nav_folder), contentDescription = null, tint = tint) }
             Spacer(Modifier.width(12.dp))
@@ -338,7 +341,7 @@ private fun FolderRow(entry: Rail.Entry.Folder, open: Boolean, me: Me?, handle: 
 private fun FolderMarks(signals: Rail.Signals) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (signals.call) {
-            Icon(painterResource(R.drawable.ic_nav_call), contentDescription = stringResource(R.string.nav_call_on), tint = DecoColors.Light.brandGreenText, modifier = Modifier.size(16.dp))
+            Icon(painterResource(R.drawable.ic_nav_call), contentDescription = stringResource(R.string.nav_call_on), tint = DecoColors.Light.brandGreenText, modifier = Modifier.size(IconSize.sm))
         }
         if (signals.waits > 0) WaitBadge(signals.waits)
         when (val u = signals.unread) {

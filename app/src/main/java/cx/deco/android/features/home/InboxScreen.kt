@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -128,7 +129,7 @@ fun InboxList(model: HomeModel, modifier: Modifier = Modifier, onOpen: (InboxIte
             LazyColumn(Modifier.fillMaxSize().testTag(A11y.Inbox.LIST)) {
                 item(key = "filter") {
                     SingleChoiceSegmentedButtonRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(A11y.Inbox.FILTER),
+                        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Inbox.FILTER),
                     ) {
                         InboxKind.entries.forEachIndexed { i, k ->
                             SegmentedButton(
@@ -219,7 +220,7 @@ private fun InboxRow(
     onReview: (String) -> Unit,
     onSend: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 10.dp).testTag(A11y.Inbox.item(item.id))) {
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Inbox.item(item.id))) {
         Row(Modifier.fillMaxWidth().clickable(onClick = onOpen), verticalAlignment = Alignment.Top) {
             Text(
                 when (item.kind) {

@@ -1,5 +1,8 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.AvatarSize
 import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -210,7 +213,7 @@ private fun Header(
     var plusMenu by remember { mutableStateOf(false) }
     var accountMenu by remember { mutableStateOf(false) }
 
-    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+    Column(Modifier.padding(horizontal = Spacing.screen).padding(bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.home_conversations),
@@ -245,7 +248,7 @@ private fun Header(
                     Modifier.clip(CircleShape).clickable { accountMenu = true }
                         .testTag(A11y.Home.ACCOUNT).semantics { contentDescription = accountLabel },
                 ) {
-                    Avatar(me?.email.orEmpty(), me?.name ?: me?.email ?: "?", size = 36.dp, photoVersion = me?.avatar)
+                    Avatar(me?.email.orEmpty(), me?.name ?: me?.email ?: "?", size = AvatarSize.list, photoVersion = me?.avatar)
                 }
                 if (waiting > 0) {
                     // user-center.count: what waits on you, on your face.
@@ -263,7 +266,7 @@ private fun Header(
                 DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
                     me?.email?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp))
                     }
                     DropdownMenuItem(text = { Text(stringResource(R.string.settings_title)) }, onClick = { accountMenu = false; onOpenSettings() },
                         modifier = Modifier.testTag(A11y.Home.SETTINGS))
@@ -304,7 +307,7 @@ private fun SearchPill(query: String, onChange: (String) -> Unit) {
         Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
+        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = muted, modifier = Modifier.size(IconSize.md))
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) Text(stringResource(R.string.home_search), color = muted, fontSize = 17.sp)
@@ -534,7 +537,7 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
         ) {
             Box(
                 Modifier.weight(1f).clip(CircleShape).background(scheme.surface).border(1.dp, scheme.outline, CircleShape)
-                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                    .padding(horizontal = Spacing.screen, vertical = 11.dp),
             ) {
                 if (text.isEmpty()) Text(stringResource(R.string.home_ask_hint), color = scheme.onSurfaceVariant)
                 BasicTextField(

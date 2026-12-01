@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,7 @@ fun RoomSwitcher(current: String?, onDismiss: () -> Unit, onHome: () -> Unit, on
             item(key = "home") {
                 val waits = me?.waits?.size ?: 0
                 Row(
-                    Modifier.fillMaxWidth().clickable { close(onHome) }.padding(horizontal = 16.dp, vertical = 12.dp)
+                    Modifier.fillMaxWidth().clickable { close(onHome) }.padding(horizontal = Spacing.screen, vertical = 12.dp)
                         .testTag(A11y.Nav.SWITCHER_HOME),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

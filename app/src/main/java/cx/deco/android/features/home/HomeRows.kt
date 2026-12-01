@@ -1,5 +1,8 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.AvatarSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,7 +65,7 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val waits = me?.waitCount(book.id) ?: 0
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
@@ -73,12 +76,12 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
                 Avatar(
                     peer, title,
                     Modifier.testTag(if (isOnline) A11y.Home.online(book.id) else A11y.Home.offline(book.id)),
-                    size = 48.dp,
+                    size = AvatarSize.row,
                     photoVersion = book.peerAvatar ?: if (peer == me.email) me.avatar else null,
                     online = isOnline,
                 )
             } else {
-                RoomIcon(book, size = 48.dp)
+                RoomIcon(book, size = AvatarSize.row)
             }
             // inbox.wait-badges: the red number of what waits on you here, on the face (web WaitBadge).
             if (waits > 0) WaitBadge(waits, Modifier.align(Alignment.TopEnd).testTag(A11y.Home.waits(book.id)))
@@ -227,10 +230,10 @@ private fun Marks(book: Book, mentions: Boolean) {
 @Composable
 fun RequestRow(request: Me.FriendRequest, onAccept: () -> Unit, onDecline: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(A11y.Home.request(request.email)),
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.request(request.email)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(request.email, request.name ?: request.email, size = 48.dp, photoVersion = request.avatar)
+        Avatar(request.email, request.name ?: request.email, size = AvatarSize.row, photoVersion = request.avatar)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(request.name ?: request.email, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -256,11 +259,11 @@ fun RequestRow(request: Me.FriendRequest, onAccept: () -> Unit, onDecline: () ->
 @Composable
 fun InviteRow(invite: Me.Invite, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp).testTag(A11y.Home.invite(invite.bookId)),
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.invite(invite.bookId)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+            Modifier.size(48.dp).clip(Radius.cardShape).background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) { Text("✉", fontSize = 20.sp) }
         Spacer(Modifier.width(12.dp))
@@ -279,10 +282,10 @@ fun InviteRow(invite: Me.Invite, onOpen: () -> Unit) {
 @Composable
 fun SentRow(sent: Me.SentRequest) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(A11y.Home.sent(sent.email)),
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.sent(sent.email)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(sent.email, sent.email, size = 48.dp)
+        Avatar(sent.email, sent.email, size = AvatarSize.row)
         Spacer(Modifier.width(12.dp))
         Column {
             Text(sent.email, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -307,7 +310,7 @@ fun SectionHeader(text: String) {
 
 @Composable
 fun SearchThreadRow(thread: SearchResult.Thread, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp).testTag(A11y.Home.searchThread(thread.id))) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.searchThread(thread.id))) {
         Text(thread.title)
         Text(thread.room, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -315,7 +318,7 @@ fun SearchThreadRow(thread: SearchResult.Thread, onOpen: () -> Unit) {
 
 @Composable
 fun SearchMessageRow(hit: SearchResult.Hit, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 8.dp).testTag(A11y.Home.searchMessage(hit.id))) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.searchMessage(hit.id))) {
         Text(hit.snippet, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             "${hit.room} · ${hit.topic ?: stringResource(R.string.home_main_thread)}",
