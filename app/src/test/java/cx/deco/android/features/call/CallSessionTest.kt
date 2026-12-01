@@ -22,6 +22,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The call's negotiation against a fake SFU: MockWebServer answers the Worker's /call routes the
@@ -32,7 +33,7 @@ class CallSessionTest {
     private lateinit var server: MockWebServer
     private lateinit var sfu: FakeSfu
     private lateinit var media: FakeMedia
-    private val commands = Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
+    private val commands = CopyOnWriteArrayList<Pair<String, JsonObject>>()
     // The rule drains the session's coroutines when the test ends (testing/MainDispatcherRule):
     // one thread, like the app's Main, so the session's steps never run at once.
     @get:Rule val main = MainDispatcherRule()
@@ -224,8 +225,8 @@ class CallSessionTest {
         private var nextMid = 0
         private val mids = mutableMapOf<String, String>()
         private val pending = mutableListOf<String>()
-        val remote = Collections.synchronizedList(mutableListOf<Pair<String, String>>())
-        val limited = Collections.synchronizedList(mutableListOf<String>())
+        val remote = CopyOnWriteArrayList<Pair<String, String>>()
+        val limited = CopyOnWriteArrayList<String>()
         val volumes = java.util.concurrent.ConcurrentHashMap<String, Double>()
 
         override fun openMic(noise: Boolean) = micOpens
