@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,7 +133,7 @@ fun SeenFaces(state: RoomState, message: Message, footer: Footers.Footer, now: L
     val more = faces.size - shown.size
     val ring = MaterialTheme.colorScheme.background
     Row(
-        Modifier.clip(RoundedCornerShape(6.dp))
+        Modifier.clip(RoundedCornerShape(Radius.sm))
             .clickable(role = Role.Button) { open = true }
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .semantics { contentDescription = label }
@@ -225,7 +227,7 @@ private fun SeenSheet(state: RoomState, footer: Footers.Footer, now: Long, onDis
         Text(text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = muted)
 
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(A11y.Chat.SEEN_BY)) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        Column(Modifier.padding(horizontal = Spacing.screen).padding(bottom = 16.dp)) {
             Text(stringResource(R.string.chat_seen_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (people.isNotEmpty()) {

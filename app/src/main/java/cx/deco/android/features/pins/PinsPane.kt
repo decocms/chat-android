@@ -1,5 +1,6 @@
 package cx.deco.android.features.pins
 
+import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -170,7 +171,7 @@ private fun PinRow(pin: Pin, target: PinTarget, name: (String) -> String, onOpen
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Icon(painterResource(icon(target)), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Icon(painterResource(icon(target)), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.lg))
         Column(Modifier.weight(1f)) {
             Text(target.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
             val detail = when (target) {

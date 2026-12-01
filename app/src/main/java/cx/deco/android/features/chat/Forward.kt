@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.AvatarSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -114,7 +116,7 @@ fun ForwardSheet(
         stringResource(R.string.chat_forward_attachments),
     )
     DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.chat_forward_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { close() }) { Text(stringResource(R.string.chat_cancel)) }
@@ -135,7 +137,7 @@ fun ForwardSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            RoomIcon(book, size = 30.dp)
+                            RoomIcon(book, size = AvatarSize.list)
                             Text(roomName(book), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }

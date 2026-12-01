@@ -1,5 +1,6 @@
 package cx.deco.android.features.account
 
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,7 +153,7 @@ fun UserCenterBox(model: UserCenterModel, onOpen: (roomId: String, thread: Strin
     val asks = AccountRules.agentAsks(account.me)
     if (asks.isEmpty() && state.agentConnected != false) return
     val ask = asks.firstOrNull()
-    Surface(modifier.fillMaxWidth().testTag(A11y.Home.USER_CENTER), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(modifier.fillMaxWidth().testTag(A11y.Home.USER_CENTER), shape = Radius.cardShape, color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("✻", color = MaterialTheme.colorScheme.primary)
@@ -181,7 +182,7 @@ fun UserCenterBox(model: UserCenterModel, onOpen: (roomId: String, thread: Strin
 private fun AskRow(ask: Me.Wait, state: UserCenterModel.State, model: UserCenterModel, onOpen: (String, String, Long?) -> Unit) {
     val approve = AccountRules.askApprove(ask)
     val open = { onOpen(ask.bookId, ask.thread ?: MAIN_THREAD, AccountRules.askMessage(ask)) }
-    Surface(Modifier.fillMaxWidth().testTag(A11y.Home.agentAsk(ask.id)), shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxWidth().testTag(A11y.Home.agentAsk(ask.id)), shape = Radius.controlShape, color = MaterialTheme.colorScheme.background) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(ask.room.orEmpty(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(AccountRules.askLine(ask), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)

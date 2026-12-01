@@ -1,5 +1,9 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.AvatarSize
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -155,7 +159,7 @@ fun ThreadsList(
             ThreadRow(
                 title = roomTitle,
                 subtitle = stringResource(R.string.room_main_conversation),
-                leading = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = 24.dp) },
+                leading = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.sm) },
                 unread = MAIN_THREAD in state.unreadThreads,
                 selected = thread == MAIN_THREAD,
                 waits = RoomShell.waits(me, roomId, MAIN_THREAD),
@@ -198,7 +202,7 @@ fun ThreadsList(
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 12.dp),
                 )
             }
         }
@@ -242,7 +246,7 @@ fun ThreadsList(
                 ThreadRow(
                     title = s.title,
                     subtitle = stringResource(R.string.suggestion_badge),
-                    leading = { Icon(painterResource(R.drawable.ic_room_sparkles), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
+                    leading = { Icon(painterResource(R.drawable.ic_room_sparkles), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.md)) },
                     id = "suggestion.$i",
                     tag = A11y.Room.suggestion(i),
                     onClick = { preview = i },
@@ -346,7 +350,7 @@ private fun EpicRow(
             title = epic.title,
             subtitle = subtitle,
             leading = {
-                Icon(painterResource(ThreadStatus.icon(status)), contentDescription = stringResource(ThreadStatus.label(status)), tint = ThreadStatus.color(status), modifier = Modifier.size(20.dp))
+                Icon(painterResource(ThreadStatus.icon(status)), contentDescription = stringResource(ThreadStatus.label(status)), tint = ThreadStatus.color(status), modifier = Modifier.size(IconSize.md))
             },
             unread = epic.id in state.unreadThreads,
             selected = selected,
@@ -425,7 +429,7 @@ private fun ThreadRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Radius.controlShape)
             .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(start = 8.dp + (depth * 18).dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
@@ -497,7 +501,7 @@ private fun SuggestionPreview(suggestion: Suggestion, onAccept: () -> Unit, onDi
         suggestion.why?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         suggestion.tasks.forEach { task ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_room_circle), contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(painterResource(R.drawable.ic_room_circle), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(task)
             }
         }

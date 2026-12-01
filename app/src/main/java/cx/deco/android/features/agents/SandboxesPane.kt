@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -318,7 +319,7 @@ private fun ChoiceRow(label: String, selected: Boolean, modifier: Modifier = Mod
 @Composable
 private fun LogSheet(log: String, onDismiss: () -> Unit) {
     DecoSheet(onDismiss = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp).testTag(A11y.Sandboxes.LOG_VIEW)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(bottom = 24.dp).testTag(A11y.Sandboxes.LOG_VIEW)) {
             Text(stringResource(R.string.sandboxes_log_title), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {

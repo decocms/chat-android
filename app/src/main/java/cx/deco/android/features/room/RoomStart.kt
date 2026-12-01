@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.Radius
 import android.content.ClipData
 import android.content.Context
 import androidx.compose.foundation.background
@@ -90,7 +91,7 @@ fun StartCard(state: RoomState, me: String?, onAgents: () -> Unit, onPeople: () 
     val here = RoomStart.agentHere(state, me)
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag(A11y.Room.START),
-        shape = RoundedCornerShape(12.dp),
+        shape = Radius.cardShape,
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
@@ -171,7 +172,7 @@ fun WelcomeDialog(inviter: String, room: String?, origin: String, roomId: String
                         prompt,
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
                     )
                     TextButton(
                         onClick = { scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(copied, prompt))) } },

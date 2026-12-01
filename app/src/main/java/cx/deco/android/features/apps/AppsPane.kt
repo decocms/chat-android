@@ -1,5 +1,7 @@
 package cx.deco.android.features.apps
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
 import android.app.Application
 import androidx.core.net.toUri
@@ -305,7 +307,7 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
         HorizontalDivider(Modifier.padding(top = 8.dp))
         Section("${c.title} · ${stringResource(if (c.scope == "room") R.string.apps_scope_room_short else R.string.apps_scope_me_short)}")
         if (!c.signedIn) {
-            OutlinedButton(onClick = { model.signIn(c) }, modifier = Modifier.padding(horizontal = 16.dp).testTag(A11y.Apps.signin(c.id))) {
+            OutlinedButton(onClick = { model.signIn(c) }, modifier = Modifier.padding(horizontal = Spacing.screen).testTag(A11y.Apps.signin(c.id))) {
                 Text(stringResource(R.string.apps_signin, c.host))
             }
         } else {
@@ -322,7 +324,7 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
         c.apps.forEach { a -> AppLine(a.title ?: a.tool, a.description, A11y.Apps.app(c.id, a.tool)) { model.open(AppSource.Connection(c.id, a.tool, a.title ?: a.tool)) } }
         TextButton(onClick = { tools = !tools }, modifier = Modifier.padding(horizontal = 8.dp).testTag(A11y.Apps.tools(c.id))) {
             Text(androidx.compose.ui.res.pluralStringResource(R.plurals.apps_tools, c.tools.size, c.tools.size))
-            Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(IconSize.md))
         }
         if (tools) {
             c.tools.forEach { t ->
@@ -345,7 +347,7 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
 @Composable
 private fun AppLine(title: String, description: String?, tag: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -366,7 +368,7 @@ private fun Section(text: String) {
 
 @Composable
 private fun Muted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 6.dp))
 }
 
 /** apps.connect: the MCP server's URL, a name, and Quem pode usar. */

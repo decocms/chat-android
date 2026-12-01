@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.core.ui.Spacing
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -154,7 +155,7 @@ private fun AgentsList(
 
     LazyColumn(modifier) {
         item(key = "state") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 12.dp)) {
                 Text(
                     statusText(summary),
                     style = MaterialTheme.typography.titleSmall,
@@ -213,7 +214,7 @@ private fun AgentsList(
                     stringResource(R.string.agents_queue_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(A11y.Agents.QUEUE_EMPTY),
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp).testTag(A11y.Agents.QUEUE_EMPTY),
                 )
             }
         }
@@ -221,7 +222,7 @@ private fun AgentsList(
             Column(
                 Modifier.fillMaxWidth()
                     .clickable { room.openThread(item.message.thread, item.message.id) }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = Spacing.screen, vertical = 8.dp)
                     .testTag(A11y.Agents.queued(item.message.id)),
             ) {
                 Text(stripMarkdownForPreview(item.message.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -255,13 +256,13 @@ private fun AgentsList(
         item(key = "add") {
             OutlinedButton(
                 onClick = onAdd,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(A11y.Agents.ADD),
+                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 12.dp).testTag(A11y.Agents.ADD),
             ) { Text("+ " + stringResource(R.string.agents_add)) }
         }
 
         // agents.setup
         if (!hasAgent) {
-            item(key = "setup") { SetupCard(room, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+            item(key = "setup") { SetupCard(room, Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp)) }
         }
 
         ui.error?.let { failure ->
@@ -320,7 +321,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(A11y.Agents.mine(row.key))) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Agents.mine(row.key))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("✻ @${row.name}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -421,7 +422,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
 /** Someone else's agent: ✻ @name de Pessoa · folder, listening or when seen, and its context and limits. */
 @Composable
 private fun OtherRow(agent: RoomAgent, state: RoomState) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(A11y.Agents.other(agent.id))) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Agents.other(agent.id))) {
         Text(
             "✻ " + stringResource(R.string.agents_of, agent.name ?: agent.who, state.displayName(agent.email)),
             fontWeight = FontWeight.Medium,

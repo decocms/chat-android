@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.Radius
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -467,7 +469,7 @@ private fun QuoteChips(quotes: List<AppQuote>, onRemove: (Int) -> Unit) {
                 label = { Text(quote.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 trailingIcon = {
                     IconButton(onClick = { onRemove(i) }, modifier = Modifier.size(24.dp).testTag(A11y.Chat.appQuoteRemove(i))) {
-                        Icon(painterResource(R.drawable.ic_chat_close), contentDescription = "$remove: ${quote.label}", modifier = Modifier.size(16.dp))
+                        Icon(painterResource(R.drawable.ic_chat_close), contentDescription = "$remove: ${quote.label}", modifier = Modifier.size(IconSize.sm))
                     }
                 },
                 modifier = Modifier.testTag(A11y.Chat.appQuote(i)),
@@ -540,7 +542,7 @@ private fun ProductionBanner(prod: Epic.Production, epic: Epic, messages: List<M
     val changedSince = !epic.isDone && messages.any { it.author == me && it.ts > (prod.at ?: Double.MAX_VALUE) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        Modifier.fillMaxWidth().padding(14.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(12.dp)
+        Modifier.fillMaxWidth().padding(14.dp).background(MaterialTheme.colorScheme.surfaceVariant, Radius.cardShape).padding(12.dp)
             .testTag(A11y.Interactive.PRODUCTION),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -572,9 +574,9 @@ private fun Skeleton() {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(32.dp).background(muted, CircleShape))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(4.dp)))
-                    Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(4.dp)))
-                    if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(4.dp)))
+                    Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(Radius.xs)))
+                    Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
+                    if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
                 }
             }
         }

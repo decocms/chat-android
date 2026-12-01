@@ -1,5 +1,9 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -121,7 +125,7 @@ private fun CallLine(message: Message, state: RoomState) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_chat_phone), null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_chat_phone), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(6.dp))
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -198,18 +202,19 @@ private fun FullRow(
         }
         Row(
             Modifier.offset { IntOffset(shown.roundToInt(), 0) }
-                .padding(start = if (selecting) 34.dp else 14.dp, end = 14.dp, top = if (grouped) 2.dp else 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(start = if (selecting) 36.dp else Spacing.screen, end = Spacing.screen, top = if (grouped) Spacing.xxs else Spacing.lg),
+            // The web's message row: a 40 dp face, then the text (shape.ts MESSAGE_ROW / MESSAGE_AVATAR).
+            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
             if (grouped) {
-                Spacer(Modifier.width(32.dp))
+                Spacer(Modifier.width(AvatarSize.message))
             } else {
                 // A tap on a face opens the person's card (profile.person-card).
                 Box(
-                    Modifier.size(32.dp).clip(CircleShape).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
+                    Modifier.size(AvatarSize.message).clip(CircleShape).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
                         .semantics { contentDescription = state.displayName(message.author) },
                 ) {
-                    Avatar(message.author, state.displayName(message.author), photoVersion = state.avatars[message.author], isAgent = message.isAgent)
+                    Avatar(message.author, state.displayName(message.author), size = AvatarSize.message, photoVersion = state.avatars[message.author], isAgent = message.isAgent)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -217,14 +222,14 @@ private fun FullRow(
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             authorName(state, message),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            // As big as the message under it; only the weight differs (web Message.svelte).
+                            style = MaterialTheme.typography.titleMedium,
                             color = if (message.isAgent) agentNameColor() else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
-                        Text(RelativeTime.clock(message.ts), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(RelativeTime.clock(message.ts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 message.replyTo?.let { Quote(state, message, it, actions) }
@@ -278,7 +283,7 @@ private fun Body(state: RoomState, message: Message, actions: RowActions) {
             if (message.text.isNotEmpty()) {
                 val bubble = if (message.isAgent) {
                     // Agents get a bubble of their own (chat.agent-style).
-                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(10.dp)
+                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant, Radius.cardShape).padding(10.dp)
                 } else {
                     Modifier
                 }

@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
 import android.webkit.WebView
 import androidx.compose.foundation.Canvas
@@ -109,7 +111,7 @@ private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
             val on = option in picked
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, Radius.controlShape)
                     .clickable(enabled = canAnswer) { if (permission) confirming = option else model.pick(option, message) }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag(A11y.Interactive.option(message.id, option)),
@@ -123,7 +125,7 @@ private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
                         else -> muted
                     },
                 )
-                if (on) Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+                if (on) Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.md), tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
         if (canAnswer && !permission) {
@@ -160,11 +162,11 @@ private fun PollView(poll: Poll, state: RoomState) {
     val total = maxOf(1, poll.votes.sumOf { it.size })
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(12.dp),
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(R.drawable.ic_chat_poll), null, Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_chat_poll), null, Modifier.size(IconSize.md))
             Text(poll.question, fontWeight = FontWeight.SemiBold)
         }
         poll.options.forEachIndexed { i, option ->
@@ -241,8 +243,8 @@ private fun CardView(message: Message, state: RoomState) {
     }
     Column(
         Modifier.fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface, Radius.cardShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape)
             .padding(12.dp)
             .testTag(A11y.Interactive.card(message.id)),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -349,7 +351,7 @@ private fun CardElement(
             AsyncImage(
                 model = if (link?.file != null) fileUrl(link.roomId, link.file) else url,
                 contentDescription = text("alt"),
-                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(Radius.controlShape),
                 contentScale = ContentScale.Fit,
             )
         }
@@ -483,7 +485,7 @@ private fun PlainEmbed(file: Message.File, room: String, height: androidx.compos
     val api = LocalAppContainer.current.api
     var html by remember(file.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(file.id) { html = runCatching { api.file(room, file.id).decodeToString() }.getOrDefault("") }
-    Box(Modifier.fillMaxWidth().height(height).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).padding(1.dp)) {
+    Box(Modifier.fillMaxWidth().height(height).border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape).padding(1.dp)) {
         html?.let { WebHtml(it, Modifier.fillMaxSize()) }
     }
     if (full) {

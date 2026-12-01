@@ -1,5 +1,6 @@
 package cx.deco.android.features.account
 
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,7 +115,7 @@ private fun ProfileBody(profile: Profile, who: String) {
 
 @Composable
 private fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(modifier, shape = Radius.cardShape, color = MaterialTheme.colorScheme.surfaceVariant) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
     }
 }

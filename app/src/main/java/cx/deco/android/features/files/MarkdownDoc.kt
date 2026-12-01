@@ -1,5 +1,6 @@
 package cx.deco.android.features.files
 
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -157,7 +158,7 @@ fun MarkdownView(text: String, modifier: Modifier = Modifier) {
                     )
                 }
                 is MarkdownDoc.Block.Code -> Box(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(codeBg).horizontalScroll(rememberScrollState()).padding(10.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(codeBg).horizontalScroll(rememberScrollState()).padding(10.dp),
                 ) {
                     Text(block.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                 }

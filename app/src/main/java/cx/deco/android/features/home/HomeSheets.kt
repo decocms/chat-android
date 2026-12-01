@@ -1,5 +1,8 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.AvatarSize
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -90,7 +93,7 @@ private fun sheetError(model: HomeModel): String? {
 
 @Composable
 private fun ErrorLine(error: String?) {
-    error?.let { Text(it, color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp)) }
+    error?.let { Text(it, color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = Spacing.screen)) }
 }
 
 /**
@@ -122,7 +125,7 @@ fun NewRoomSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Un
             Text(
                 stringResource(R.string.home_new_room_question),
                 style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp),
             )
             OutlinedTextField(
                 value = text,
@@ -130,7 +133,7 @@ fun NewRoomSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Un
                 placeholder = { Text(stringResource(R.string.home_new_room_hint)) },
                 minLines = 3,
                 maxLines = 8,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(A11y.Home.NEW_ROOM_TEXT),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).testTag(A11y.Home.NEW_ROOM_TEXT),
             )
             Text(
                 stringResource(R.string.home_new_room_footer),
@@ -176,7 +179,7 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
                 placeholder = { Text(stringResource(R.string.home_new_message_search)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(A11y.Home.NEW_MESSAGE_SEARCH),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).testTag(A11y.Home.NEW_MESSAGE_SEARCH),
             )
             ErrorLine(error)
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
@@ -195,7 +198,7 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
                             value = text,
                             onValueChange = { text = it },
                             placeholder = { Text(stringResource(R.string.home_first_message)) },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen),
                         )
                         TextButton(onClick = { write(email) }, modifier = Modifier.padding(horizontal = 8.dp).testTag(A11y.Home.WRITE_TO)) {
                             Text(stringResource(R.string.home_write_to, email))
@@ -205,11 +208,11 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
                 item(key = "people") { SectionHeader(stringResource(R.string.home_people_from_rooms)) }
                 items(people, key = { it.email }) { person ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { write(person.email) }.padding(horizontal = 16.dp, vertical = 8.dp)
+                        Modifier.fillMaxWidth().clickable { write(person.email) }.padding(horizontal = Spacing.screen, vertical = 8.dp)
                             .testTag(A11y.Home.person(person.email)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(person.email, person.name ?: person.email, size = 36.dp, photoVersion = person.avatar)
+                        Avatar(person.email, person.name ?: person.email, size = AvatarSize.list, photoVersion = person.avatar)
                         Spacer(Modifier.width(10.dp))
                         Column {
                             Text(person.name ?: person.email)
@@ -239,13 +242,13 @@ fun RouteSheet(model: HomeModel, text: String, suggestion: RouteSuggestion, onDi
         Column(Modifier.padding(bottom = 24.dp)) {
             SheetBar(stringResource(R.string.home_route_title), { close() })
             SectionHeader(stringResource(R.string.home_route_your_message))
-            Text(text, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(text, modifier = Modifier.padding(horizontal = Spacing.screen))
             SectionHeader(stringResource(R.string.home_route_send_to))
             picks.forEach { pick ->
                 Column(
                     Modifier.fillMaxWidth()
                         .clickable(enabled = !busy) { run { if (model.sendRouted(pick, text)) close { sent(pick.bookId, pick.epicId) } } }
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .padding(horizontal = Spacing.screen, vertical = 8.dp)
                         .testTag(A11y.Home.routePick(pick.bookId)),
                 ) {
                     Text(pick.bookTitle, fontWeight = if (pick == suggestion.pick) FontWeight.SemiBold else FontWeight.Normal)
@@ -260,12 +263,12 @@ fun RouteSheet(model: HomeModel, text: String, suggestion: RouteSuggestion, onDi
                 "+ " + stringResource(R.string.home_route_new, suggestion.newRoomTitle),
                 modifier = Modifier.fillMaxWidth()
                     .clickable(enabled = !busy) { run { model.startRoom(text)?.let { sent(it, null) } } }
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = Spacing.screen, vertical = 12.dp)
                     .testTag(A11y.Home.ROUTE_NEW),
             )
             ErrorLine(error)
             suggestion.reason?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.screen))
             }
         }
     }
@@ -312,16 +315,16 @@ fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
                     modifier = Modifier.testTag(A11y.Home.EDIT_SAVE),
                 ) { Text(stringResource(R.string.home_save), fontWeight = FontWeight.SemiBold) }
             }
-            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(horizontal = Spacing.screen), verticalAlignment = Alignment.CenterVertically) {
                 val shown = preview
                 if (shown != null) {
                     androidx.compose.foundation.Image(
                         shown.asImageBitmap(),
                         contentDescription = null,
-                        modifier = Modifier.size(56.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)),
+                        modifier = Modifier.size(56.dp).clip(Radius.cardShape),
                     )
                 } else {
-                    RoomIcon(book.copy(tint = tint), size = 56.dp)
+                    RoomIcon(book.copy(tint = tint), size = AvatarSize.header)
                 }
                 Spacer(Modifier.width(14.dp))
                 Button(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
@@ -333,10 +336,10 @@ fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
                 onValueChange = { title = it },
                 label = { Text(stringResource(R.string.home_room_name)) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(A11y.Home.EDIT_TITLE),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).testTag(A11y.Home.EDIT_TITLE),
             )
-            Text(stringResource(R.string.home_color), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.home_color), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = Spacing.screen))
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen), horizontalArrangement = Arrangement.SpaceBetween) {
                 Swatch(null, tint == null, stringResource(R.string.home_no_color)) { tint = null }
                 Tint.entries.forEach { t -> Swatch(t.color, tint == t.id, stringResource(t.label)) { tint = t.id } }
             }

@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -203,7 +204,7 @@ private fun Bar(accent: Color, title: String, text: String, close: String, tag: 
             Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onClose, modifier = Modifier.size(32.dp).semantics { contentDescription = close }) {
-            Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(IconSize.md), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

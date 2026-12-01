@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +122,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
                     Text(inline(block.text), Modifier.padding(start = 10.dp), style = body.copy(color = muted))
                 }
                 is MarkdownBlock.Code -> Box(
-                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.md))
                         .horizontalScroll(rememberScrollState()),
                 ) {
                     Text(block.text, Modifier.padding(10.dp), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = color))
@@ -139,7 +140,7 @@ private fun MarkdownTable(table: MarkdownBlock.Table, body: TextStyle) {
     // Each column as wide as its longest cell, within reason; rows wrap together.
     val widths = (0 until columns).map { c -> (all.maxOf { it.getOrElse(c) { "" }.length } * 8 + 8).coerceIn(48, 240).dp }
     Box(
-        Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+        Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(Radius.md))
             .horizontalScroll(rememberScrollState()),
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

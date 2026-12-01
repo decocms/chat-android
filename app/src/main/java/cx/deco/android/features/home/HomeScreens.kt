@@ -1,5 +1,8 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.AvatarSize
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +86,7 @@ fun ArchivedScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) -> Uni
                     item { Muted(stringResource(R.string.archived_empty)) }
                 }
                 items(rooms.orEmpty(), key = { it.id }) { room ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(room.title)
                             room.archivedAt?.let { at ->
@@ -135,8 +138,8 @@ fun CompanyRoomsScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) ->
                     }
                 }
                 items(result?.rooms.orEmpty(), key = { it.id }) { room ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoomIcon(room.id, room.title, room.icon, null, size = 40.dp)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RoomIcon(room.id, room.title, room.icon, null, size = AvatarSize.row)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -147,7 +150,7 @@ fun CompanyRoomsScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) ->
                                         stringResource(R.string.company_new),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.primary)
+                                        modifier = Modifier.clip(RoundedCornerShape(Radius.sm)).background(MaterialTheme.colorScheme.primary)
                                             .padding(horizontal = 5.dp, vertical = 1.dp),
                                     )
                                 }
@@ -247,7 +250,7 @@ fun OnboardingView(model: HomeModel, modifier: Modifier = Modifier, opened: (Str
                         stringResource(R.string.onboarding_command),
                         fontFamily = FontFamily.Monospace,
                         style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md))
                             .background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
                     )
                 }

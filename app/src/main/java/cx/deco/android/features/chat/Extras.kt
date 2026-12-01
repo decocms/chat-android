@@ -1,5 +1,8 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.AvatarSize
 import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -107,7 +110,7 @@ fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Avatar(email, state.displayName(email), size = 22.dp, photoVersion = state.avatars[email])
+                Avatar(email, state.displayName(email), size = AvatarSize.sm, photoVersion = state.avatars[email])
                 Text(state.displayName(email), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
             }
         }
@@ -183,10 +186,10 @@ fun AttachmentCards(ui: ChatUi, onRemove: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(painterResource(if (file.type.startsWith("image/")) R.drawable.ic_chat_image else R.drawable.ic_chat_file), null, Modifier.size(16.dp))
+                Icon(painterResource(if (file.type.startsWith("image/")) R.drawable.ic_chat_image else R.drawable.ic_chat_file), null, Modifier.size(IconSize.sm))
                 Text(file.name, Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { onRemove(file.id) }, modifier = Modifier.size(28.dp).semantics { contentDescription = remove }) {
-                    Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(14.dp))
+                    Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(IconSize.sm))
                 }
             }
         }
@@ -245,7 +248,7 @@ fun PollCreateSheet(onPost: (String, List<String>, Boolean) -> Unit, onDismiss: 
     var multi by remember { mutableStateOf(false) }
     val valid = question.isNotBlank() && options.count { it.isNotBlank() } >= 2
     DecoSheet(onDismiss = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.chat_poll_new), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
                 question, { question = it }, Modifier.fillMaxWidth().testTag(A11y.Interactive.POLL_QUESTION),

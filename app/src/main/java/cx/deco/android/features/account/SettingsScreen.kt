@@ -1,5 +1,7 @@
 package cx.deco.android.features.account
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.AvatarSize
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -124,7 +126,7 @@ private fun Notice(state: SettingsModel.State, model: SettingsModel, modifier: M
     ) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 10.dp),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
             color = if (failed) DecoColors.destructive else MaterialTheme.colorScheme.onSurface,
@@ -166,7 +168,7 @@ private fun LazyListScope.profileSection(me: Me, state: SettingsModel.State, mod
             if (uri != null) scope.launch { model.uploadPhoto(AvatarImage.squareJpeg(context, uri)) }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(email = me.email, name = me.name.orEmpty(), size = 56.dp, photoVersion = state.photoVersion ?: me.avatar)
+            Avatar(email = me.email, name = me.name.orEmpty(), size = AvatarSize.header, photoVersion = state.photoVersion ?: me.avatar)
             Spacer(Modifier.width(14.dp))
             OutlinedButton(
                 onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },

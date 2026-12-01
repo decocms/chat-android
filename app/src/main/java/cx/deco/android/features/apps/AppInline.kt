@@ -1,5 +1,6 @@
 package cx.deco.android.features.apps
 
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -92,7 +93,7 @@ fun InlineApp(
     LaunchedEffect(web, html) { html?.let { AppWebView.load(web, it, measure = fixedHeight == null) } }
     val shownFull = (full || wantsFull) && html != null && error == null
     val height = fixedHeight ?: asked.dp.coerceAtMost(maxHeight)
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Radius.controlShape
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
@@ -143,7 +144,7 @@ fun InlineConsent(consent: AppHost.Consent, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Radius.controlShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(12.dp)
             .testTag(A11y.Apps.CONSENT),

@@ -1,5 +1,7 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,7 +101,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(A11y.Doc.LIVE_STATUS),
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp).testTag(A11y.Doc.LIVE_STATUS),
                 )
                 LiveDocEditor(
                     roomId = room.roomId,
@@ -234,7 +236,7 @@ private fun Unsaved(text: String, onUse: () -> Unit, onDiscard: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         Modifier.fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.error, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .border(1.dp, MaterialTheme.colorScheme.error, Radius.controlShape)
             .padding(12.dp)
             .testTag(A11y.Doc.UNSAVED),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -287,7 +289,7 @@ private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneS
 private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestore: (String) -> Unit, onClose: () -> Unit) {
     val version = state.docVersion?.takeIf { it.id == id }
     Column(
-        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(12.dp).testTag(A11y.Doc.OLD_VERSION),
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape).padding(12.dp).testTag(A11y.Doc.OLD_VERSION),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (version == null) {
@@ -310,11 +312,11 @@ private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestor
 @Composable
 private fun VersionsList(versions: List<DocVersion>?, state: RoomState, onCurrent: () -> Unit, onOpen: (DocVersion) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        Text(stringResource(R.string.doc_versions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(stringResource(R.string.doc_versions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp))
         Text(
             stringResource(R.string.doc_current_live),
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onCurrent).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onCurrent).padding(horizontal = Spacing.screen, vertical = 12.dp),
         )
         HorizontalDivider()
         when {
@@ -322,7 +324,7 @@ private fun VersionsList(versions: List<DocVersion>?, state: RoomState, onCurren
             versions.isEmpty() -> Text(stringResource(R.string.doc_versions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             else -> LazyColumn {
                 items(versions, key = { it.id }) { v ->
-                    Column(Modifier.fillMaxWidth().clickable { onOpen(v) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag(A11y.Doc.version(v.id))) {
+                    Column(Modifier.fillMaxWidth().clickable { onOpen(v) }.padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Doc.version(v.id))) {
                         Text(when_(v.ts))
                         Text(
                             v.by.joinToString(", ") { state.displayName(it) },

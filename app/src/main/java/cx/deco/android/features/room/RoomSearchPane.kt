@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -136,7 +137,7 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
             }
             if (state.members.size > 1) {
                 item(key = "people") {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
+                    Column(Modifier.padding(horizontal = Spacing.screen)) {
                         Text(stringResource(R.string.search_filter_person), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             state.members.forEach { email ->
@@ -171,7 +172,7 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
             items(search.hits, key = { "hit:${it.id}" }) { hit ->
                 Column(
                     Modifier.fillMaxWidth().clickable { room.openThread(hit.thread, hit.id) }
-                        .padding(horizontal = 16.dp, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),
+                        .padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
