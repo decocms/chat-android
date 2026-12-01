@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -61,6 +63,10 @@ import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.core.ui.RelativeTime
+import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.features.agents.Agents
+import cx.deco.android.features.agents.Limits
+import cx.deco.android.features.agents.WARN
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -410,35 +416,82 @@ private fun Member(
     }
 }
 
-/** One agent: ✻ @name · repo, listening / when seen, context used. */
+/**
+ * One agent: ✻ @name · repo, listening / when seen, context used, and a thin context bar
+ * (green, yellow from 60 %, red from 80 %). A tap opens its card: Contexto, Sessão de 5h
+ * and Semana with when they reset (room-sidebar.agent-presence, web AgentPresenceRows).
+ */
 @Composable
 private fun AgentLine(agent: RoomAgent, modifier: Modifier = Modifier) {
-    Row(modifier.testTag(A11y.Pane.agent(agent.id)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("✻", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column {
-            Text(
-                "@${agent.name ?: agent.who}" + (agent.repo?.let { " · $it" } ?: ""),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val status = when {
-                agent.listening -> stringResource(R.string.agent_listening)
-                agent.seenAt != null -> stringResource(
-                    R.string.agent_seen,
-                    RelativeTime.relative(agent.seenAt),
+    var open by remember { mutableStateOf(false) }
+    val percent = agent.context?.percent
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = stringResource(R.string.agent_details)) { open = !open }
+            .testTag(A11y.Pane.agent(agent.id)),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box {
+                Text("✻", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(6.dp).clip(CircleShape)
+                        .background(if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant),
                 )
-                else -> stringResource(R.string.agent_off)
             }
-            val context = agent.context?.percent?.let { stringResource(R.string.agent_context, it) }
-            Text(
-                listOfNotNull(status, context).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "@${agent.name ?: agent.who}" + (agent.repo?.let { " · $it" } ?: ""),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val status = when {
+                    agent.listening -> stringResource(R.string.agent_listening)
+                    agent.seenAt != null -> stringResource(
+                        R.string.agent_seen,
+                        RelativeTime.relative(agent.seenAt),
+                    )
+                    else -> stringResource(R.string.agent_off)
+                }
+                val context = percent?.let { stringResource(R.string.agent_context, it) }
+                Text(
+                    listOfNotNull(status, context).joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (percent != null && !open) {
+            LinearProgressIndicator(
+                progress = { (percent / 100f).coerceIn(0f, 1f) },
+                color = toneColor(percent.toDouble()),
+                drawStopIndicator = {},
+                modifier = Modifier.padding(start = 20.dp, top = 2.dp).fillMaxWidth().height(3.dp).testTag(A11y.Pane.agentBar(agent.id)),
             )
         }
+        if (open) {
+            if (Agents.meters(agent.context).isEmpty()) {
+                Text(
+                    stringResource(R.string.agent_no_context),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, top = 4.dp),
+                )
+            } else {
+                Limits(agent.context, Modifier.padding(start = 20.dp, top = 4.dp, bottom = 4.dp))
+            }
+        }
     }
+}
+
+@Composable
+private fun toneColor(percent: Double): Color = when (Agents.tone(percent)) {
+    Agents.Tone.Bad -> DecoColors.destructive
+    Agents.Tone.Warn -> WARN
+    Agents.Tone.Ok -> ONLINE
 }
 
 /** An invite: "aguardando" (copiar, reenviar, ×) or "recusou". */

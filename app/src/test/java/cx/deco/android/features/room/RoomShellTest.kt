@@ -3,6 +3,8 @@ package cx.deco.android.features.room
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.ThreadFile
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Suggestion
 import org.junit.Assert.assertEquals
@@ -73,6 +75,20 @@ class RoomShellTest {
         assertNull(RoomShell.move(epics, "a", up = true))
     }
 
+    @Test fun draggingTakesTheTargetsSlotAmongOpenSiblings() {
+        assertEquals(listOf("b", "a", "c", "d", "e"), RoomShell.place(epics, "a", "b"))
+        val four = (1..4).map { Epic("x$it", "X$it") }
+        assertEquals(listOf("x4", "x1", "x2", "x3"), RoomShell.place(four, "x4", "x1"))
+        assertEquals(listOf("x2", "x3", "x1", "x4"), RoomShell.place(four, "x1", "x3"))
+        // Done threads keep their place; a done one sits between open siblings untouched.
+        val mixed = listOf(Epic("p", "P"), Epic("q", "Q", status = "done"), Epic("r", "R"))
+        assertEquals(listOf("r", "q", "p"), RoomShell.place(mixed, "r", "p"))
+        // Not siblings, a done thread, or itself: no move.
+        assertNull(RoomShell.place(epics, "d", "a"))
+        assertNull(RoomShell.place(epics, "c", "a"))
+        assertNull(RoomShell.place(epics, "a", "a"))
+    }
+
     @Test fun backClosesThePaneThenGoesToMainThenLeaves() {
         assertEquals(RoomShell.Back.ClosePane, RoomShell.back(paneOpenAlone = true, thread = "a"))
         assertEquals(RoomShell.Back.MainThread, RoomShell.back(false, "a"))
@@ -129,6 +145,26 @@ class RoomShellTest {
         assertEquals("a", card.epic.id)
         assertEquals(4, card.replies)
         assertNull(ThreadCardInfo.of(s, 8))
+    }
+
+    @Test fun threadCardListsTheFilesOfTheThreadAndItsSubThreadsOnePerName() {
+        val epics = listOf(
+            Epic("a", "A", fromMsg = 7, files = listOf(ThreadFile("f0", "plano.md", "text/markdown", n = 3))),
+            Epic("b", "B", parent = "a"),
+            Epic("c", "C"),
+        )
+        val messages = listOf(
+            Message(10, thread = "a", files = listOf(Message.File("f1", "foto.png", "image/png"))),
+            Message(11, thread = "b", files = listOf(Message.File("f2", "foto.png", "image/png"), Message.File("f3", "log.txt", "text/plain"))),
+            Message(12, thread = "c", files = listOf(Message.File("f4", "other.txt", "text/plain"))),
+        )
+        val s = state.copy(epics = epics, byId = messages.associateBy { it.id })
+        val files = ThreadCardInfo.of(s, 7)!!.files
+        // Newest first: foto.png's newest upload (f2, in the sub-thread) with both versions seen.
+        assertEquals(listOf("foto.png", "log.txt", "plano.md"), files.map { it.name })
+        assertEquals(ThreadFile("f2", "foto.png", "image/png", n = 2), files[0])
+        assertEquals(3, files[2].n)
+        assertTrue(files.none { it.name == "other.txt" })
     }
 
     @Test fun searchHighlightsTheWords() {

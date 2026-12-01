@@ -161,7 +161,7 @@ class AgentsModelsTest {
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = webSocket.close(code, null).let {}
     }
 
-    @Test fun terminalConnectsWithTheCredentialAndShowsPlainText() = runBlocking {
+    @Test fun terminalConnectsWithTheCredentialAndDrawsTheScreen() = runBlocking {
         val pty = Pty()
         ok("""{"token":"tok-1","url":"wss://api.freestyle.sh/v5/vms/vm1/pty?slug=claude&exec=x"}""")
         server.enqueue(MockResponse.Builder().webSocketUpgrade(pty).build())
@@ -181,7 +181,9 @@ class AgentsModelsTest {
         assertEquals("""{"type":"resize","cols":80,"rows":24}""", pty.received.first())
 
         session.send("ls\r")
-        until("echo") { session.state.value.screen.endsWith("ls\n") }
+        until("echo") { session.state.value.screen == "café $ ls" && session.state.value.cursorLine == 1 }
+        // The prompt keeps its color: "café" in green (SGR 32), the rest plain.
+        assertEquals(2, session.state.value.lines[0].first { it.text == "café" }.style.fg)
         session.send("exit\r")
         until("exited") { session.state.value.phase == TerminalSession.Phase.Exited }
         session.close()

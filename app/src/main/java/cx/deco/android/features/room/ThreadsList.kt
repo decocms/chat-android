@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -25,7 +27,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -37,13 +38,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -99,8 +108,48 @@ fun ThreadsList(
         ThreadsSkeleton(modifier)
         return
     }
-    val (rows, hidden) = RoomShell.visibleThreads(state, tab, thread, expanded)
-    LazyColumn(modifier.fillMaxWidth().testTag(A11y.Room.THREADS + ".list")) {
+    // room-sidebar.reorder: in "Ordenar", a row's handle drags it among its open siblings. While
+    // dragging (and until the room answers) the list draws [draft]; the drop sends epic.order once.
+    val list = rememberLazyListState()
+    var draft by remember { mutableStateOf<List<String>?>(null) }
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val epicsNow by rememberUpdatedState(state.epics)
+    fun ordered(ids: List<String>): List<Epic> {
+        val byId = epicsNow.associateBy { it.id }
+        return ids.mapNotNull { byId[it] } + epicsNow.filter { it.id !in ids }
+    }
+    val shown = draft?.let { state.copy(epics = ordered(it)) } ?: state
+    val drag = remember(model) {
+        object : ThreadDrag {
+            override fun start(id: String) {
+                dragId = id
+                dragOffset = 0f
+                draft = draft ?: epicsNow.map { it.id }
+            }
+
+            override fun by(dy: Float) {
+                val id = dragId ?: return
+                dragOffset += dy
+                val items = list.layoutInfo.visibleItemsInfo
+                val me = items.firstOrNull { it.key == id } ?: return
+                val center = me.offset + dragOffset + me.size / 2f
+                val over = items.firstOrNull { it.key != id && center > it.offset && center < it.offset + it.size } ?: return
+                val next = RoomShell.place(ordered(draft ?: return), id, over.key as? String ?: return) ?: return
+                draft = next
+                dragOffset += me.offset - over.offset
+            }
+
+            override fun end() {
+                val ids = draft
+                dragId = null
+                dragOffset = 0f
+                if (ids != null && ids != epicsNow.map { it.id }) model.reorder(ids) { draft = null } else draft = null
+            }
+        }
+    }
+    val (rows, hidden) = RoomShell.visibleThreads(shown, tab, thread, expanded)
+    LazyColumn(modifier.fillMaxWidth().testTag(A11y.Room.THREADS + ".list"), state = list) {
         // room-sidebar.header: the room's own row opens the main conversation.
         item(key = "main") {
             ThreadRow(
@@ -154,7 +203,14 @@ fun ThreadsList(
             }
         }
         items(rows, key = { it.first.id }) { (epic, depth) ->
+            val dragging = epic.id == dragId
             EpicRow(
+                modifier = if (dragging) {
+                    Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; shadowElevation = 8f }
+                } else {
+                    Modifier.animateItem()
+                },
+                drag = drag,
                 epic = epic,
                 depth = depth,
                 state = state,
@@ -164,7 +220,7 @@ fun ThreadsList(
                 onOpen = { onOpen(epic.id) },
                 onStatus = { model.setStatus(epic.id, it) },
                 onMove = { up ->
-                    RoomShell.move(state.epics, epic.id, up)?.let(model::reorder)
+                    RoomShell.move(state.epics, epic.id, up)?.let { model.reorder(it) }
                 },
                 onCopyLink = {
                     copy(context, RoomShell.threadLink(origin, roomId, epic.id))
@@ -238,8 +294,17 @@ private fun SectionTitle(text: String) {
  * tarefas" with its bar, what waits on you; a long press opens the
  * thread menu (room-sidebar.thread-menu); in "Ordenar", ↑ ↓.
  */
+/** What a row's drag handle reports while it is dragged (room-sidebar.reorder). */
+private interface ThreadDrag {
+    fun start(id: String)
+    fun by(dy: Float)
+    fun end()
+}
+
 @Composable
 private fun EpicRow(
+    modifier: Modifier,
+    drag: ThreadDrag,
     epic: Epic,
     depth: Int,
     state: RoomState,
@@ -260,7 +325,23 @@ private fun EpicRow(
             "${state.displayName(m.author).substringBefore(' ')}: ${cx.deco.android.core.chat.stripMarkdownForPreview(m.text)}"
         }
     }
-    Box {
+    val up = stringResource(R.string.thread_move_up, epic.title)
+    val down = stringResource(R.string.thread_move_down, epic.title)
+    Box(
+        modifier.then(
+            if (reordering) {
+                // TalkBack can't drag: the same moves as custom actions.
+                Modifier.semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(up) { onMove(true); true },
+                        CustomAccessibilityAction(down) { onMove(false); true },
+                    )
+                }
+            } else {
+                Modifier
+            },
+        ),
+    ) {
         ThreadRow(
             title = epic.title,
             subtitle = subtitle,
@@ -277,12 +358,23 @@ private fun EpicRow(
             onLongClick = { menu = true },
             trailing = if (reordering) {
                 {
-                    IconButton(onClick = { onMove(true) }, modifier = Modifier.size(36.dp).testTag(A11y.Room.threadUp(epic.id))) {
-                        Icon(painterResource(R.drawable.ic_room_arrow_up), contentDescription = stringResource(R.string.thread_move_up, epic.title))
-                    }
-                    IconButton(onClick = { onMove(false) }, modifier = Modifier.size(36.dp).testTag(A11y.Room.threadDown(epic.id))) {
-                        Icon(painterResource(R.drawable.ic_room_arrow_down), contentDescription = stringResource(R.string.thread_move_down, epic.title))
-                    }
+                    Icon(
+                        painterResource(R.drawable.ic_room_drag),
+                        contentDescription = stringResource(R.string.thread_drag, epic.title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .pointerInput(epic.id) {
+                                detectDragGestures(
+                                    onDragStart = { drag.start(epic.id) },
+                                    onDragEnd = { drag.end() },
+                                    onDragCancel = { drag.end() },
+                                    onDrag = { change, amount -> change.consume(); drag.by(amount.y) },
+                                )
+                            }
+                            .padding(6.dp)
+                            .testTag(A11y.Room.threadDrag(epic.id)),
+                    )
                 }
             } else {
                 null

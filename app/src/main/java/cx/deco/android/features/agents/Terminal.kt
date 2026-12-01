@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +37,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -71,10 +87,10 @@ import okio.ByteString
 import okio.ByteString.Companion.encodeUtf8
 
 /**
- * sandboxes.terminal: the machine's shell over freestyle's pty socket, as plain
- * text (escapes dropped), with the keys a phone lacks. iOS: `TerminalView`
- * (text only, too); the web: terminalSession.ts. The socket goes straight to
- * freestyle with a one-time credential, never with the deco.chat Bearer.
+ * sandboxes.terminal: the machine's shell over freestyle's pty socket, drawn by
+ * a [TerminalScreen] (colors, cursor, full-screen programs), with the keys a
+ * phone lacks. The web: terminalSession.ts + xterm.js. The socket goes straight
+ * to freestyle with a one-time credential, never with the deco.chat Bearer.
  */
 class TerminalSession(
     private val api: ChatApi,
@@ -86,7 +102,17 @@ class TerminalSession(
 ) {
     enum class Phase { Connecting, Connected, Closed, Exited, Failed }
 
-    data class State(val phase: Phase = Phase.Connecting, val screen: String = "")
+    /**
+     * [lines] = scrollback then screen rows as styled runs; [cursorLine]/[cursorCol] = where the
+     * cursor is drawn (null line = hidden); [screen] = the same as plain text.
+     */
+    data class State(
+        val phase: Phase = Phase.Connecting,
+        val lines: List<List<TerminalScreen.Run>> = emptyList(),
+        val cursorLine: Int? = null,
+        val cursorCol: Int = 0,
+        val screen: String = "",
+    )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -96,6 +122,7 @@ class TerminalSession(
         .onMalformedInput(CodingErrorAction.REPLACE)
         .onUnmappableCharacter(CodingErrorAction.REPLACE)
     private var pending = ByteArray(0)
+    private val term = TerminalScreen()
 
     fun connect(cols: Int, rows: Int) {
         if (started) return
@@ -121,6 +148,20 @@ class TerminalSession(
         if (_state.value.phase == Phase.Connected) socket?.send(text.encodeUtf8())
     }
 
+    /** The view's size in cells changed: the screen reflows and the pty is told. */
+    fun resize(cols: Int, rows: Int) {
+        synchronized(term) { term.resize(cols, rows) }
+        publish()
+        if (_state.value.phase == Phase.Connected) socket?.send(Sandboxes.resize(cols, rows))
+    }
+
+    private fun publish() = synchronized(term) {
+        val lines = term.lines()
+        _state.update {
+            it.copy(lines = lines, cursorLine = term.cursorLine, cursorCol = term.cursorCol, screen = lines.joinToString("\n") { l -> l.joinToString("") { r -> r.text } }.trimEnd('\n'))
+        }
+    }
+
     fun close() {
         socket?.close(1000, null)
         socket = null
@@ -141,13 +182,15 @@ class TerminalSession(
 
     private inner class Listener(private val cols: Int, private val rows: Int) : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            synchronized(term) { term.resize(cols, rows) }
             _state.update { it.copy(phase = Phase.Connected) }
             webSocket.send(Sandboxes.resize(cols, rows))
         }
 
         override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
             val text = decode(bytes.toByteArray())
-            _state.update { it.copy(screen = Sandboxes.append(it.screen, text)) }
+            synchronized(term) { term.feed(text) }
+            publish()
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
@@ -173,7 +216,52 @@ class TerminalSession(
     }
 }
 
-private val TERMINAL_GREEN = Color(0xFF33FF66)
+/** The terminal's typing field: one placeholder character with the cursor after it (see [Sandboxes.keystrokes]). */
+private fun typingField() = TextFieldValue(Sandboxes.TYPING_SENTINEL, TextRange(Sandboxes.TYPING_SENTINEL.length))
+
+/** xterm.js's default foreground on black, like the web's terminal. */
+private val TERMINAL_FG = Color(0xFFE5E5E5)
+
+private fun termColor(color: Int): Color? = TerminalScreen.argb(color)?.let { Color(0xFF000000 or it.toLong()) }
+
+/** One terminal line as styled text; the cursor, when on it, is a block in inverse colors. */
+internal fun terminalLine(runs: List<TerminalScreen.Run>, cursorCol: Int?): AnnotatedString = buildAnnotatedString {
+    fun span(text: String, style: TerminalScreen.Style, cursor: Boolean = false) {
+        var fg = termColor(style.fg) ?: TERMINAL_FG
+        var bg = termColor(style.bg)
+        if (style.inverse != cursor) {
+            val swap = bg ?: Color.Black
+            bg = fg
+            fg = swap
+        }
+        if (style.dim) fg = fg.copy(alpha = 0.6f)
+        withStyle(
+            SpanStyle(
+                color = fg,
+                background = bg ?: Color.Unspecified,
+                fontWeight = if (style.bold) FontWeight.Bold else null,
+                fontStyle = if (style.italic) FontStyle.Italic else null,
+                textDecoration = if (style.underline) TextDecoration.Underline else null,
+            ),
+        ) { append(text) }
+    }
+    var col = 0
+    for (run in runs) {
+        val at = cursorCol?.minus(col)
+        if (at != null && at in run.text.indices) {
+            span(run.text.substring(0, at), run.style)
+            span(run.text.substring(at, at + 1), run.style, cursor = true)
+            span(run.text.substring(at + 1), run.style)
+        } else {
+            span(run.text, run.style)
+        }
+        col += run.text.length
+    }
+    if (cursorCol != null && cursorCol >= col) {
+        append(" ".repeat(cursorCol - col))
+        span(" ", TerminalScreen.PLAIN, cursor = true)
+    }
+}
 
 @Composable
 internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Unit) {
@@ -181,12 +269,14 @@ internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Un
     val session = remember(card.id) { TerminalSession(api, card, scope) }
     DisposableEffect(session) { onDispose { session.close() } }
     val state by session.state.collectAsStateWithLifecycle()
-    var input by remember { mutableStateOf("") }
-    val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 15.sp, color = TERMINAL_GREEN)
+    var field by remember { mutableStateOf(typingField()) }
+    val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 15.sp, color = TERMINAL_FG)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val scroll = rememberScrollState()
-    LaunchedEffect(state.screen) { scroll.animateScrollTo(scroll.maxValue) }
+    val list = rememberLazyListState()
+    LaunchedEffect(state.lines.size, state.cursorLine) {
+        if (state.lines.isNotEmpty()) list.scrollToItem(state.lines.lastIndex)
+    }
 
     Dialog(onDismissRequest = { session.close(); onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize().testTag(A11y.Sandboxes.TERMINAL_VIEW)) {
@@ -216,7 +306,18 @@ internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Un
                     val cols = with(density) { ((maxWidth.toPx() - 16.dp.toPx()) / cell.width.coerceAtLeast(1)).toInt() }.coerceIn(20, 300)
                     val rows = with(density) { ((maxHeight.toPx() - 16.dp.toPx()) / cell.height.coerceAtLeast(1)).toInt() }.coerceIn(5, 200)
                     LaunchedEffect(session) { session.connect(cols, rows) }
-                    Text(state.screen, style = style, modifier = Modifier.fillMaxSize().verticalScroll(scroll).padding(8.dp))
+                    LaunchedEffect(cols, rows) { session.resize(cols, rows) }
+                    val live = state.phase == TerminalSession.Phase.Connected
+                    LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(8.dp).testTag(A11y.Sandboxes.TERMINAL_SCREEN)) {
+                        itemsIndexed(state.lines) { index, line ->
+                            Text(
+                                terminalLine(line, if (live && index == state.cursorLine) state.cursorCol else null),
+                                style = style,
+                                softWrap = false,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
@@ -231,27 +332,33 @@ internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Un
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    fun submit() {
-                        session.send(input + "\r")
-                        input = ""
-                    }
+                    // Typing goes straight to the machine, key by key, as in xterm: the field only
+                    // holds a placeholder character, and what changes around it is sent.
                     OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        placeholder = { Text(stringResource(R.string.sandboxes_terminal_input)) },
+                        value = field,
+                        onValueChange = { v ->
+                            val typed = Sandboxes.keystrokes(Sandboxes.TYPING_SENTINEL, v.text)
+                            if (typed.isNotEmpty()) session.send(typed)
+                            field = typingField()
+                        },
+                        label = { Text(stringResource(R.string.sandboxes_terminal_input)) },
                         singleLine = true,
                         textStyle = TextStyle(fontFamily = FontFamily.Monospace),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.None,
                             autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Ascii,
+                            keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Send,
                         ),
-                        keyboardActions = KeyboardActions(onSend = { submit() }),
-                        modifier = Modifier.weight(1f).testTag(A11y.Sandboxes.INPUT),
+                        keyboardActions = KeyboardActions(onSend = { session.send("\r") }),
+                        modifier = Modifier.weight(1f).testTag(A11y.Sandboxes.INPUT).onPreviewKeyEvent { e ->
+                            val keys = if (e.type == KeyEventType.KeyDown) Sandboxes.hardwareKey(e.key.nativeKeyCode) else null
+                            if (keys != null) session.send(keys)
+                            keys != null
+                        },
                     )
                     TextButton(
-                        onClick = { submit() },
+                        onClick = { session.send("\r") },
                         enabled = state.phase == TerminalSession.Phase.Connected,
                         modifier = Modifier.testTag(A11y.Sandboxes.SEND),
                     ) { Text(stringResource(R.string.sandboxes_terminal_send)) }

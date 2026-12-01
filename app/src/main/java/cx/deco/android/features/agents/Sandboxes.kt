@@ -58,6 +58,32 @@ object Sandboxes {
         "/" to "/",
     )
 
+    /** What the terminal's typing field holds between keys (a space: something for ⌫ to delete). */
+    const val TYPING_SENTINEL = " "
+
+    /**
+     * What to send to the pty when the typing field went from [before] to [after]: what was added
+     * (a new line is Enter), or one DEL per character removed; an IME that rewrote the end sends
+     * DELs back to where both agree, then the new text.
+     */
+    fun keystrokes(before: String, after: String): String {
+        val common = before.commonPrefixWith(after).length
+        val erase = "\u007f".repeat(before.length - common)
+        return erase + after.substring(common).replace("\r\n", "\r").replace('\n', '\r')
+    }
+
+    /** A hardware key the field doesn't turn into text: arrows, Enter, Esc, Tab (Android key codes). */
+    fun hardwareKey(code: Int): String? = when (code) {
+        19 -> "\u001b[A" // DPAD_UP
+        20 -> "\u001b[B" // DPAD_DOWN
+        21 -> "\u001b[D" // DPAD_LEFT
+        22 -> "\u001b[C" // DPAD_RIGHT
+        66, 160 -> "\r" // ENTER, NUMPAD_ENTER
+        111 -> "\u001b" // ESCAPE
+        61 -> "\t" // TAB
+        else -> null
+    }
+
     /**
      * The pty socket the server handed out, only if it is freestyle's own
      * (`wss://api.freestyle.sh/v5/vms/<vm>/pty`, slug claude, an exec): the
