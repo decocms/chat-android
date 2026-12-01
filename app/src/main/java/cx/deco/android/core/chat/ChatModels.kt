@@ -58,7 +58,13 @@ data class Me(
     val requests: List<FriendRequest> = emptyList(),
     val sent: List<SentRequest> = emptyList(),
     val people: List<Person> = emptyList(),
+    /** Your folders on the rail (navigation.folders); each room names its own ([Book.railFolder]). */
+    val folders: List<Folder> = emptyList(),
 ) {
+    /** A folder of yours on the rail: only you see it. */
+    @Serializable
+    data class Folder(val id: String, val name: String? = null, val tint: String? = null, val position: Double? = null)
+
     @Serializable
     data class Wait(
         @SerialName("book_id") val bookId: String,
@@ -124,8 +130,21 @@ data class Book(
     val members: String? = null,
     val tint: String? = null,
     val owner: String? = null,
+    /** Your place for it on the rail (navigation.reorder); null = never placed. */
+    val position: Double? = null,
+    @SerialName("created_at") val createdAt: Double = 0.0,
+    /** The folder of yours it is in (navigation.folders, [Me.folders]). */
+    @SerialName("rail_folder") val railFolder: String? = null,
+    /** A call is on: who is in it, as a JSON array of names (null = no call). */
+    @SerialName("in_call") val inCall: String? = null,
 ) {
     val isDM: Boolean get() = dm
+
+    /** Who is in the room's call (navigation.room-badges' green speaker); empty = no call. */
+    val callNames: List<String>
+        get() = inCall?.takeIf { it.startsWith("[") }?.let { raw ->
+            runCatching { ChatJson.decodeFromString<List<String?>>(raw).filterNotNull().filter { it.isNotBlank() } }.getOrNull()
+        }.orEmpty()
 
     sealed interface Unread {
         data object None : Unread

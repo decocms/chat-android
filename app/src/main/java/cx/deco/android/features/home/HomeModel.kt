@@ -37,6 +37,8 @@ class HomeModel(
     private val api: ChatApi,
     private val commands: RoomCommands,
     private val onboarding: OnboardingStore,
+    /** The list's order and open folders on this device (navigation.reorder / folders). */
+    private val prefs: HomePrefs = MemoryHomePrefs(),
     /** Sends that must survive leaving the screen (a pending resolve). */
     outlive: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val searchDelayMs: Long = 250,
@@ -70,6 +72,13 @@ class HomeModel(
 
     private val _onboardingDone = MutableStateFlow(onboarding.done)
     val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
+
+    private val _order = MutableStateFlow(prefs.order)
+    /** Recentes (newest first) or Minha ordem (your rail, with folders). */
+    val order: StateFlow<HomeOrder> = _order.asStateFlow()
+
+    private val _openFolders = MutableStateFlow(prefs.openFolders)
+    val openFolders: StateFlow<Set<String>> = _openFolders.asStateFlow()
 
     private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
     /** A failed action, said once (a snackbar). */
@@ -170,6 +179,57 @@ class HomeModel(
     // Room menu (navigation.room-menu, inbox.mark-read, navigation.leave-archive)
 
     fun markRead(book: Book) = change({ it.replacing(book.id) { b -> b.withRead() } }) { api.markRead(book.id) }
+
+    // Your rail (navigation.reorder, navigation.folders)
+
+    fun setOrder(order: HomeOrder) {
+        prefs.order = order
+        _order.value = order
+    }
+
+    fun toggleFolder(id: String) {
+        val open = _openFolders.value.let { if (id in it) it - id else it + id }
+        prefs.openFolders = open
+        _openFolders.value = open
+    }
+
+    /** "Fechar todas as pastas". */
+    fun closeFolders() {
+        prefs.openFolders = emptySet()
+        _openFolders.value = emptySet()
+    }
+
+    /** The rail as it is now. */
+    fun railShape(): List<Rail.Item> = Rail.shape(Rail.entries(repo.state.value.me))
+
+    /** A new order or folders: drawn at once, saved whole (POST /api/rail), the server's copy after. */
+    fun saveRail(shape: List<Rail.Item>) {
+        if (shape == railShape()) return
+        change({ Rail.applied(it, shape) }) { api.saveRail(shape.map { it.folder to it.rooms }) }
+    }
+
+    /** "Mover ▸ Nova pasta": the new folder opens, so its room stays in sight. */
+    fun newFolder(room: String) {
+        val id = Rail.newFolderId()
+        toggleFolder(id)
+        saveRail(Rail.newFolder(railShape(), room, id))
+    }
+
+    /** "Marcar pasta como lida": every room in it. */
+    fun markFolderRead(rooms: List<Book>) {
+        val unread = rooms.filter { it.unread != Book.Unread.None }
+        if (unread.isEmpty()) return
+        val ids = unread.map { it.id }.toSet()
+        change({ me -> me.copy(books = me.books.map { if (it.id in ids) it.withRead() else it }) }) { unread.forEach { api.markRead(it.id) } }
+    }
+
+    /** "Configurações da pasta…": its name (blank = "Pasta") and colour. */
+    fun saveFolder(id: String, name: String, tint: String?) {
+        val clean = name.trim().ifEmpty { null }
+        change({ me -> me.copy(folders = me.folders.map { if (it.id == id) it.copy(name = clean, tint = tint) else it }) }) {
+            api.setRailFolder(id, clean, tint)
+        }
+    }
 
     fun archive(book: Book) = change({ it.removing(book.id) }) { api.setArchived(book.id, true) }
 

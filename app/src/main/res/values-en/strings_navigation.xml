@@ -8,4 +8,28 @@
         <item quantity="one">Back. %d notice for you</item>
         <item quantity="other">Back. %d notices for you</item>
     </plurals>
+    <string name="nav_order_mine">My order</string>
+    <string name="nav_order_recent">Recent</string>
+    <string name="nav_drag">Drag to reorder</string>
+    <string name="nav_move">Move…</string>
+    <string name="nav_move_up">Up</string>
+    <string name="nav_move_down">Down</string>
+    <string name="nav_new_folder">New folder</string>
+    <string name="nav_to_folder">To %1$s</string>
+    <string name="nav_take_out">Out of the folder</string>
+    <string name="nav_folder">Folder</string>
+    <string name="nav_folder_read">Mark folder as read</string>
+    <string name="nav_folder_settings">Folder settings…</string>
+    <string name="nav_folders_close">Close all folders</string>
+    <string name="nav_folder_name">Folder name</string>
+    <string name="nav_folder_color">Color</string>
+    <string name="nav_folder_no_color">No color</string>
+    <string name="nav_save">Save</string>
+    <string name="nav_cancel">Cancel</string>
+    <plurals name="nav_folder_rooms">
+        <item quantity="one">%d room</item>
+        <item quantity="other">%d rooms</item>
+    </plurals>
+    <string name="nav_call_cd">Call on: %1$s</string>
+    <string name="nav_call_on">Call on</string>
 </resources>

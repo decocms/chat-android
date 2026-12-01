@@ -9,4 +9,28 @@
         <item quantity="one">Voltar. %d aviso pra você</item>
         <item quantity="other">Voltar. %d avisos pra você</item>
     </plurals>
+    <string name="nav_order_mine">Minha ordem</string>
+    <string name="nav_order_recent">Recentes</string>
+    <string name="nav_drag">Arrastar para mudar a ordem</string>
+    <string name="nav_move">Mover…</string>
+    <string name="nav_move_up">Para cima</string>
+    <string name="nav_move_down">Para baixo</string>
+    <string name="nav_new_folder">Nova pasta</string>
+    <string name="nav_to_folder">Para %1$s</string>
+    <string name="nav_take_out">Tirar da pasta</string>
+    <string name="nav_folder">Pasta</string>
+    <string name="nav_folder_read">Marcar pasta como lida</string>
+    <string name="nav_folder_settings">Configurações da pasta…</string>
+    <string name="nav_folders_close">Fechar todas as pastas</string>
+    <string name="nav_folder_name">Nome da pasta</string>
+    <string name="nav_folder_color">Cor</string>
+    <string name="nav_folder_no_color">Sem cor</string>
+    <string name="nav_save">Salvar</string>
+    <string name="nav_cancel">Cancelar</string>
+    <plurals name="nav_folder_rooms">
+        <item quantity="one">%d sala</item>
+        <item quantity="other">%d salas</item>
+    </plurals>
+    <string name="nav_call_cd">Call agora: %1$s</string>
+    <string name="nav_call_on">Call agora</string>
 </resources>
