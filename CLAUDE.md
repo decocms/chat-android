@@ -97,6 +97,8 @@ features/room/             RoomScreen (adaptive shell, top bar, status pill), Ro
                            (the pane registry), ThreadsList (drawer/sidebar), PeoplePane,
                            RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession
 features/chat/             ChatPane: timeline (messages, markdown) + composer
+features/agents/           AgentsPane (✻: state, switches, queue, Adicionar agent, setup) and
+                           SandboxesPane (Agents na nuvem, terminal); pure rules in Agents/Sandboxes
 features/account/          SettingsScreen, ProfileScreen
 designsystem/              DecoTheme (web tokens), DecoTopBar, Placeholder
 ```
@@ -149,7 +151,7 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
 Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`).
 Data layer done and tested (`core/chat/*`, MockWebServer, real WebSocket
 upgrades). Home and the inbox are live from `container.me.state`, Settings signs out; the room shell (top bar,
-threads, panes, Pessoas, Busca) is done, Doc/Files/Agents… panes are `SoonPane`s; Chat and
+threads, panes, Pessoas, Busca) is done, Agents and Agents na nuvem are live (features/agents), Doc/Files… panes are `SoonPane`s; Chat and
 Profile are placeholders. There is no debug login skip: to reach Home, sign in
 for real. Server: `BuildConfig.CHAT_ORIGIN` (`-PdecoChatOrigin=...`, default
 https://chat.decocms.com).

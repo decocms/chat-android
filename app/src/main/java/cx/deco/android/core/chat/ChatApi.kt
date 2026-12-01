@@ -184,6 +184,91 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         return decode(get(u.build()))
     }
 
+    // A room's agents (agents.*): the ✻ pane. iOS: ChatAPI "MARK: Agents".
+
+    /** The whole `GET /api/books/:id/agents`: your switch, everyone's agents, your machines and agents. */
+    suspend fun agentsRoom(bookId: String): AgentsRoom = decode(get(url("api/books", bookId, "agents")))
+
+    /** "Ligar / Desligar agent" (agents.toggle): your seats here; returns the new state. */
+    suspend fun setClaude(bookId: String, on: Boolean): Boolean =
+        decode<ClaudeResult>(send("POST", url("api/books", bookId, "claude"), json { put("on", on) })).claudeOn
+
+    /** One switch of yours here: an agent (persona), a machine (`sb_<id>` = a sandbox), a one-off session; or all. */
+    suspend fun setDelivery(bookId: String, on: Boolean, persona: String? = null, machine: String? = null, agent: String? = null, all: Boolean = false) {
+        send(
+            "POST",
+            url("api/books", bookId, "delivery"),
+            json {
+                put("on", on)
+                if (persona != null) put("persona", persona)
+                if (machine != null) put("machine", machine)
+                if (agent != null) put("agent", agent)
+                if (all) put("all", true)
+            },
+        )
+    }
+
+    /** "Adicionar agent" on a computer (agents.personas): on in [book] when given; returns its id. */
+    suspend fun createPersona(machine: String, kind: String, name: String?, book: String?): String? =
+        decode<PersonaResult>(
+            send(
+                "POST",
+                url("api/personas"),
+                json {
+                    put("machine", machine)
+                    put("kind", kind)
+                    if (!name.isNullOrBlank()) put("name", name)
+                    if (book != null) put("book", book)
+                },
+            ),
+        ).id
+
+    suspend fun renamePersona(id: String, name: String) {
+        send("PATCH", url("api/personas", id), json { put("name", name) })
+    }
+
+    suspend fun deletePersona(id: String) {
+        send("DELETE", url("api/personas", id), json {})
+    }
+
+    // Agents na nuvem (sandboxes.*)
+
+    suspend fun sandboxes(bookId: String): SandboxList = decode(get(url("api/books", bookId, "sandboxes")))
+
+    /** A freestyle.sh machine for the room, or a deco Studio agent ([studioOrg] + [studioProject]; no project = the org's). */
+    suspend fun createSandbox(bookId: String, name: String? = null, studioOrg: String? = null, studioProject: String? = null) {
+        send(
+            "POST",
+            url("api/books", bookId, "sandboxes"),
+            json {
+                if (!name.isNullOrBlank()) put("name", name)
+                if (studioOrg != null) {
+                    put("studio", buildJsonObject { put("org", studioOrg); if (studioProject != null) put("project", studioProject) })
+                }
+            },
+        )
+    }
+
+    /** [action]: pause or start. */
+    suspend fun sandboxPower(id: String, action: String) {
+        require(action == "pause" || action == "start") { "pause or start" }
+        send("POST", url("api/sandboxes", id, action), json {})
+    }
+
+    /** "Rodar setup": runs the machine's setup again; the log comes back. */
+    suspend fun sandboxSetup(id: String): SandboxSetup = decode(send("POST", url("api/sandboxes", id, "setup"), json {}))
+
+    suspend fun deleteSandbox(id: String) {
+        send("DELETE", url("api/sandboxes", id), json {})
+    }
+
+    /** A one-time credential for the machine's pty socket (sandboxes.terminal). */
+    suspend fun sandboxTerminal(id: String): SandboxTerminal = decode(send("POST", url("api/sandboxes", id, "terminal"), json {}))
+
+    /** The projects of a deco Studio organization (sandboxes.studio-agent). */
+    suspend fun studioProjects(org: String): List<StudioProject> =
+        decode<StudioProjectsResult>(get(url("api/studio/orgs", org, "projects"))).projects
+
     // Agents (Settings)
 
     /** Your connected Claudes, one per grant (agents.connections). */
@@ -248,6 +333,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
     @Serializable private data class ConnectResult(val id: String? = null)
     @Serializable private data class ConnectedResult(val connected: Boolean = false)
+    @Serializable private data class ClaudeResult(@kotlinx.serialization.SerialName("claude_on") val claudeOn: Boolean = false)
+    @Serializable private data class PersonaResult(val id: String? = null)
+    @Serializable private data class StudioProjectsResult(val projects: List<StudioProject> = emptyList())
 
     private companion object {
         val JSON = "application/json".toMediaType()

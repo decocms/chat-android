@@ -165,7 +165,7 @@ data class RoomState(
             byId = byId + event.messages.associateBy { it.id },
             complete = if (event.more) complete else complete + event.thread,
         )
-        is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert -> this
+        is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert, is RoomEvent.AgentsChanged -> this
     }
 
     private inline fun change(id: Long, transform: (Message) -> Message): RoomState {

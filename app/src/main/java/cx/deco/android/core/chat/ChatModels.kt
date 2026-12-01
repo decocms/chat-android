@@ -520,13 +520,30 @@ data class RoomAgent(
     val context: Context? = null,
     /** Its @name in the room: claude, claude-2, codex or its role. */
     val name: String? = null,
+    /** Only on your own agents: its agent id (the delivery switch of a one-off session). */
+    @SerialName("id") val agentId: String? = null,
+    /** Only on your own agents: the machine that runs it (null = one-off; `sb_<id>` = a sandbox). */
+    val machine: String? = null,
+    /** Only on your own agents: the agent (persona) it is a process of; null = a session opened by hand. */
+    val persona: String? = null,
+    /** Only on your own agents: messages here are delivered to it. */
+    val delivery: Boolean? = null,
 ) {
     @Serializable
-    data class Context(val tokens: Double? = null, val window: Double? = null) {
+    data class Context(
+        val tokens: Double? = null,
+        val window: Double? = null,
+        /** The plan's limits (`five_hour`, `seven_day`): % used and when it resets (epoch seconds). */
+        val limits: Map<String, Limit>? = null,
+    ) {
         /** Context used, 0–100; null when unknown. */
         val percent: Int?
             get() = if (tokens == null || window == null || window <= 0) null else Math.round(tokens / window * 100).toInt()
     }
+
+    /** [p] = % used, [r] = when it resets (epoch seconds). */
+    @Serializable
+    data class Limit(val p: Double = 0.0, val r: Double = 0.0)
 
     val id: String get() = "$email/${name ?: who}"
 }

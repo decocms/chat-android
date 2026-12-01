@@ -54,6 +54,8 @@ sealed interface RoomEvent {
     data object MeChanged : RoomEvent
     /** /ws-me: something in a room you don't have open is for you (the chime). */
     data class Alert(val book: String) : RoomEvent
+    /** /ws-me: a room's agents or sandboxes changed ("*" = every room): refetch `GET /api/books/<id>/agents`. */
+    data class AgentsChanged(val book: String) : RoomEvent
     /** /ws-me: which DM contacts have the app open; `all` = the full list. */
     data class Presence(val people: Map<String, Boolean>, val all: Boolean) : RoomEvent
     /** The answer to a command sent with an id: null = ok, else the refusal. */
@@ -116,6 +118,7 @@ sealed interface RoomEvent {
                 "older" -> Older(str("thread") ?: return null, decodeOr(p["messages"], emptyList()), bool("more") ?: false)
                 "me" -> MeChanged
                 "alert" -> Alert(str("book") ?: return null)
+                "agents" -> AgentsChanged(str("book") ?: "*")
                 "presence" -> Presence(
                     people = (p["people"] as? JsonArray).orEmpty().mapNotNull { row ->
                         val o = row as? JsonObject ?: return@mapNotNull null

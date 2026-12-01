@@ -1,0 +1,226 @@
+package cx.deco.android.features.agents
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import cx.deco.android.core.chat.AgentsRoom
+import cx.deco.android.core.chat.ApiException
+import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.core.chat.SandboxCard
+import cx.deco.android.core.chat.SandboxList
+import cx.deco.android.core.chat.StudioProject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** A refused action: the HTTP status (0 = no answer) and the server's words. */
+data class Failure(val status: Int, val message: String)
+
+private fun Throwable.failure() = Failure((this as? ApiException)?.status ?: 0, message ?: javaClass.simpleName)
+
+/**
+ * The ✻ pane's REST side (agents.*): `GET /api/books/:id/agents`, refetched
+ * when /ws-me says this room's agents changed, and the switches. iOS: the
+ * `load` / `run` of `AgentsPane`.
+ */
+class AgentsModel(
+    private val api: ChatApi,
+    private val roomId: String,
+    /** You in this room (the room state's `me`); null until the socket says. */
+    private val me: () -> String?,
+    changes: Flow<String>? = null,
+) : ViewModel() {
+    data class State(
+        val room: AgentsRoom? = null,
+        val loading: Boolean = true,
+        /** The list didn't load (the last good one stays). */
+        val loadError: Failure? = null,
+        /** An action was refused. */
+        val error: Failure? = null,
+        /** Rows with an action on the way (their switch waits). */
+        val busy: Set<String> = emptySet(),
+        /** The setup card was up and an agent of yours just connected: "✓ Seu agent conectou". */
+        val justConnected: Boolean = false,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+    private var waited = false
+
+    init {
+        if (changes != null) viewModelScope.launch { changes.collect { if (it == roomId || it == "*") load() } }
+    }
+
+    fun load() {
+        viewModelScope.launch { refresh() }
+    }
+
+    suspend fun refresh() {
+        try {
+            val room = api.agentsRoom(roomId)
+            val has = Agents.hasAgent(room, me())
+            val connected = has && waited
+            if (!has) waited = true
+            _state.update { it.copy(room = room, loading = false, loadError = null, justConnected = it.justConnected || connected) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(loading = false, loadError = e.failure()) }
+        }
+    }
+
+    /** "Ligar / Desligar agent" (agents.toggle). */
+    fun setClaude(on: Boolean) = act(TOGGLE) {
+        val now = api.setClaude(roomId, on)
+        _state.update { s -> s.copy(room = s.room?.copy(claudeOn = now)) }
+    }
+
+    /** One agent's delivery here (agents.personas). */
+    fun setDelivery(row: Agents.Mine, on: Boolean) {
+        val switch = row.switch ?: return
+        act(row.key) { api.setDelivery(roomId, on, persona = switch.persona, machine = switch.machine, agent = switch.agent) }
+    }
+
+    fun rename(persona: String, name: String, done: () -> Unit) = act(persona) { api.renamePersona(persona, name.trim()); done() }
+
+    fun remove(persona: String) = act(persona) { api.deletePersona(persona) }
+
+    /** Adicionar agent › Computador: a named agent on that machine, on in this room. */
+    fun addOnComputer(machine: String, kind: String, name: String, done: () -> Unit) =
+        act(ADD) { api.createPersona(machine, kind, name.trim().ifBlank { null }, roomId); done() }
+
+    /** Adicionar agent › Nuvem: a sandbox for this room. */
+    fun addInCloud(name: String, done: () -> Unit) = act(ADD) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }
+
+    fun clearError() = _state.update { it.copy(error = null) }
+
+    private fun act(key: String, block: suspend () -> Unit) {
+        if (key in _state.value.busy) return
+        _state.update { it.copy(busy = it.busy + key, error = null) }
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.failure()) }
+            } finally {
+                _state.update { it.copy(busy = it.busy - key) }
+            }
+            // The server's copy wins over anything assumed here.
+            refresh()
+        }
+    }
+
+    companion object {
+        const val TOGGLE = "toggle"
+        const val ADD = "add"
+    }
+}
+
+/**
+ * Agents na nuvem (sandboxes.*): your machines in this room and the deco
+ * Studio agent. iOS: `SandboxesPane`'s `load` / `run`.
+ */
+class SandboxesModel(
+    private val api: ChatApi,
+    private val roomId: String,
+    changes: Flow<String>? = null,
+) : ViewModel() {
+    data class State(
+        val list: SandboxList? = null,
+        val loading: Boolean = true,
+        /** The list didn't load (the last good one stays). */
+        val loadError: Failure? = null,
+        /** An action was refused. */
+        val error: Failure? = null,
+        val busy: Set<String> = emptySet(),
+        /** Projects per Studio organization, as loaded. */
+        val projects: Map<String, List<StudioProject>> = emptyMap(),
+        val projectsFailed: Set<String> = emptySet(),
+        /** A log to show: "Ver log", or what "Rodar setup" answered. */
+        val log: String? = null,
+    )
+
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    init {
+        if (changes != null) viewModelScope.launch { changes.collect { if (it == roomId || it == "*") load() } }
+    }
+
+    fun load() {
+        viewModelScope.launch { refresh() }
+    }
+
+    suspend fun refresh() {
+        try {
+            val list = api.sandboxes(roomId)
+            _state.update { it.copy(list = list, loading = false, loadError = null) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _state.update { it.copy(loading = false, loadError = e.failure()) }
+        }
+    }
+
+    /** Pausar / Ligar (sandboxes.power). */
+    fun power(card: SandboxCard) = act(card.id) { api.sandboxPower(card.id, if (card.running) "pause" else "start") }
+
+    /** Rodar setup: its log comes back and shows. */
+    fun setup(card: SandboxCard) = act(card.id) {
+        val r = api.sandboxSetup(card.id)
+        _state.update { it.copy(log = listOfNotNull(r.log.takeIf { l -> l.isNotBlank() }, r.error).joinToString("\n")) }
+    }
+
+    fun remove(card: SandboxCard) = act(card.id) { api.deleteSandbox(card.id) }
+
+    /** Criar sandbox (sandboxes.create). */
+    fun create(name: String, done: () -> Unit = {}) = act(CREATE) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }
+
+    /** Criar agent do Studio: [project] null = the organization's agent (sandboxes.studio-agent). */
+    fun createStudio(org: String, project: String?) = act(STUDIO) { api.createSandbox(roomId, studioOrg = org, studioProject = project) }
+
+    fun loadProjects(org: String) {
+        if (org in _state.value.projects) return
+        viewModelScope.launch {
+            try {
+                val projects = api.studioProjects(org)
+                _state.update { it.copy(projects = it.projects + (org to projects), projectsFailed = it.projectsFailed - org) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _state.update { it.copy(projectsFailed = it.projectsFailed + org) }
+            }
+        }
+    }
+
+    fun showLog(text: String?) = _state.update { it.copy(log = text) }
+
+    fun clearError() = _state.update { it.copy(error = null) }
+
+    private fun act(key: String, block: suspend () -> Unit) {
+        if (key in _state.value.busy) return
+        _state.update { it.copy(busy = it.busy + key, error = null) }
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.failure()) }
+            } finally {
+                _state.update { it.copy(busy = it.busy - key) }
+            }
+            refresh()
+        }
+    }
+
+    companion object {
+        const val CREATE = "create"
+        const val STUDIO = "studio"
+    }
+}
