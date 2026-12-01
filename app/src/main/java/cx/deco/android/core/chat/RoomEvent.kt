@@ -47,6 +47,8 @@ sealed interface RoomEvent {
     data class Reminders(val reminders: List<Reminder>) : RoomEvent
     data class Suggestions(val suggestions: List<Suggestion>) : RoomEvent
     data class Meta(val title: String?) : RoomEvent
+    /** The room's MCP connections changed (`conns`): the Apps pane reads its list again. */
+    data object Connections : RoomEvent
     /** The room refused this socket: removed from it, or never had access. */
     data class AccessLost(val removed: Boolean) : RoomEvent
     data class PollChanged(val poll: Poll) : RoomEvent
@@ -128,6 +130,7 @@ sealed interface RoomEvent {
                 "reminders" -> Reminders(decode(p["reminders"] ?: return null))
                 "suggestions" -> Suggestions(decodeOr(p["suggestions"], emptyList()))
                 "meta" -> Meta(str("title"))
+                "conns" -> Connections
                 "poll" -> PollChanged(decode(p["poll"] ?: return null))
                 "acks", "ackRows" -> Acks(decode(p["acks"] ?: return null), merge = method == "ackRows")
                 "receipts" -> Receipts(decode(p["receipts"] ?: return null))

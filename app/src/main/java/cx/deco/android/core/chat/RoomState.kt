@@ -45,6 +45,8 @@ data class RoomState(
     /** Threads with nothing older to fetch (sent whole, or paged to the start). */
     val complete: Set<String> = emptySet(),
     val byId: Map<Long, Message> = emptyMap(),
+    /** Bumped on `conns`, so the Apps pane reads the room's connections again. */
+    val connectionsVersion: Int = 0,
 ) {
     /** A thread's messages, oldest first. */
     fun messages(thread: String): List<Message> = byId.values.filter { it.thread == thread }.sortedBy { it.id }
@@ -159,6 +161,7 @@ data class RoomState(
         is RoomEvent.Reminders -> copy(reminders = event.reminders)
         is RoomEvent.Suggestions -> copy(suggestions = event.suggestions)
         is RoomEvent.Meta -> if (event.title.isNullOrEmpty()) this else copy(title = event.title)
+        RoomEvent.Connections -> copy(connectionsVersion = connectionsVersion + 1)
         is RoomEvent.AccessLost -> copy(lost = event.removed, loaded = true)
         is RoomEvent.PollChanged -> copy(polls = polls + (event.poll.id to event.poll))
         is RoomEvent.Acks -> if (event.merge) {

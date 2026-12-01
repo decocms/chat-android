@@ -270,6 +270,57 @@ object A11y {
         fun project(id: String) = "sandboxes.project.$id"
     }
 
+    /** Arquivos and Fixados (features/files, features/pins). Tags as chat-ios `A11y.Files` / `A11y.Pane.file/pin`. */
+    object Files {
+        const val UPLOAD = "files.upload"
+        const val UP = "files.up"
+        const val PIN_LINK = "files.pinLink"
+        const val PIN_URL = "files.pinURL"
+        const val PIN_SAVE = "files.pinSave"
+        const val TEXT = "files.text"
+        const val VIEWER = "files.viewer"
+        const val VIEWER_CLOSE = "files.viewerClose"
+        const val VIEWER_MENU = "files.viewerMenu"
+        const val VIEWER_POSITION = "files.viewerPosition"
+        const val VERSION_PICKER = "files.versionPicker"
+        const val THREAD_FILES = "files.threadFiles"
+        const val LIVE = "files.live"
+        const val LIVE_CLOSE = "files.liveClose"
+        const val LIVE_RELOAD = "files.liveReload"
+        fun tab(id: String) = "files.tab.$id"
+        fun folder(name: String) = "files.folder.$name"
+        fun versions(name: String) = "files.versions.$name"
+        fun version(id: String) = "files.version.$id"
+        fun threadFile(id: String) = "files.threadFile.$id"
+        /** A file row in Arquivos (`pane.file.<id>`). */
+        fun file(id: String) = "pane.file.$id"
+        /** A pin in Fixados (`pane.pin.<id>`). */
+        fun pin(id: String) = "pane.pin.$id"
+        fun unpin(id: String) = "files.unpin.$id"
+    }
+
+    /** Apps and MCP connections (features/apps). Tags as chat-ios `A11y.Apps`. */
+    object Apps {
+        const val WEB = "apps.web"
+        const val RELOAD = "apps.reload"
+        const val EXPAND = "apps.expand"
+        const val CLOSE_FULL = "apps.closeFull"
+        const val CLOSE = "apps.close"
+        const val CONNECT = "apps.connect"
+        const val CONNECT_SAVE = "apps.connectSave"
+        const val URL = "apps.url"
+        const val CONFIRM_REMOVE = "apps.confirmRemove"
+        const val ALLOW = "apps.allow"
+        const val DENY = "apps.deny"
+        const val SIGNIN_WEB = "apps.signinWeb"
+        fun room(name: String) = "apps.room.$name"
+        fun app(cid: String, tool: String) = "apps.app.$cid.$tool"
+        fun signin(cid: String) = "apps.signin.$cid"
+        fun signout(cid: String) = "apps.signout.$cid"
+        fun remove(cid: String) = "apps.remove.$cid"
+        fun tools(cid: String) = "apps.tools.$cid"
+    }
+
     object Settings {
         const val ROOT = "settings.root"
         const val PROFILE = "settings.profile"

@@ -17,6 +17,9 @@ import cx.deco.android.features.docs.DecisionsPane
 import cx.deco.android.features.docs.DocPane
 import cx.deco.android.features.docs.RemindersPane
 import cx.deco.android.features.docs.TasksPane
+import cx.deco.android.features.apps.AppsPane
+import cx.deco.android.features.files.FilesPane
+import cx.deco.android.features.pins.PinsPane
 
 /**
  * Where a pane's button sits in the room's top bar (room-shell.top-bar).
@@ -113,6 +116,12 @@ class RoomPaneScope(
     fun notify(text: String) = actions.notify(text)
 }
 
+/**
+ * The open room's [RoomActions], for what the room hosts outside a pane (the
+ * chat opens Arquivos for a file card). null outside a room.
+ */
+val LocalRoomActions = androidx.compose.runtime.staticCompositionLocalOf<RoomActions?> { null }
+
 /** The room screen's side of [RoomPaneScope]; a test or preview passes its own. */
 interface RoomActions {
     fun openThread(thread: String, messageId: Long?)
@@ -155,9 +164,9 @@ object RoomPanes {
         // Track E
         TasksPane,
         // Track F (files/pins/apps)
-        SoonPane("files", R.string.pane_files, R.drawable.ic_room_files),
-        SoonPane("apps", R.string.pane_apps, R.drawable.ic_room_apps),
-        SoonPane("pins", R.string.pane_pins, R.drawable.ic_room_pin),
+        FilesPane,
+        AppsPane,
+        PinsPane,
         // Track E
         DecisionsPane,
         RemindersPane,

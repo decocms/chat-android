@@ -142,7 +142,7 @@ fun RoomScreen(
         }
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
-        CompositionLocalProvider(LocalRoomSession provides model.session) {
+        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions) {
             Scaffold(
                 topBar = {
                     TopAppBar(

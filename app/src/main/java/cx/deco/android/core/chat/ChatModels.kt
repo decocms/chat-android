@@ -217,6 +217,8 @@ data class Epic(
     val created: Double = 0.0,
     /** The message it was made from (its card shows under that message). */
     @SerialName("from_msg") val fromMsg: Long? = null,
+    /** files.thread-files: the files attached in this thread, one per name (the newest), [ThreadFile.n] uploads of it. */
+    val files: List<ThreadFile>? = null,
     /** A sub-thread's parent thread. */
     val parent: String? = null,
     @Serializable(with = FlexBool::class) val pinned: Boolean = false,
@@ -292,6 +294,10 @@ data class RoomSnapshot(
 }
 
 /** A file in a room (shared/room.ts AttachmentSchema). */
+/** One name among a thread's files (shared/room.ts EpicSchema.files). */
+@Serializable
+data class ThreadFile(val id: String, val name: String = "", val type: String = "", val n: Int = 1)
+
 @Serializable
 data class Attachment(
     val id: String,
@@ -303,7 +309,15 @@ data class Attachment(
 )
 
 @Serializable
-data class Pin(val id: String, val kind: String = "", val ref: String = "", val title: String? = null)
+data class Pin(
+    val id: String,
+    /** "link", "live" (an https site shown in the room), "file" (ref = file id) or "app" (ref = `[<connection>|room/]<tool>`). */
+    val kind: String = "",
+    val ref: String = "",
+    val title: String? = null,
+    /** Who pinned it (a live site's "fixado por"). */
+    val author: String? = null,
+)
 
 @Serializable
 data class Decision(
