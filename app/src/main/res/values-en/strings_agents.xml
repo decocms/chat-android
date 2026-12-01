@@ -121,6 +121,6 @@
     <string name="sandboxes_terminal_closed">Connection closed. Close and reopen the terminal to connect again.</string>
     <string name="sandboxes_terminal_exited">The command ended.</string>
     <string name="sandboxes_terminal_failed">Could not open the terminal. Check the machine before trying again.</string>
-    <string name="sandboxes_terminal_input">command</string>
-    <string name="sandboxes_terminal_send">Send</string>
+    <string name="sandboxes_terminal_input">Type into the terminal</string>
+    <string name="sandboxes_terminal_send">Enter ↵</string>
 </resources>

@@ -132,6 +132,6 @@
     <string name="sandboxes_terminal_closed">Conexão encerrada. Feche e abra o terminal para conectar novamente.</string>
     <string name="sandboxes_terminal_exited">O comando terminou.</string>
     <string name="sandboxes_terminal_failed">Não foi possível abrir o terminal. Confira a máquina antes de tentar novamente.</string>
-    <string name="sandboxes_terminal_input">comando</string>
-    <string name="sandboxes_terminal_send">Enviar</string>
+    <string name="sandboxes_terminal_input">Digite no terminal</string>
+    <string name="sandboxes_terminal_send">Enter ↵</string>
 </resources>

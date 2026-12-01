@@ -39,7 +39,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -209,6 +216,9 @@ class TerminalSession(
     }
 }
 
+/** The terminal's typing field: one placeholder character with the cursor after it (see [Sandboxes.keystrokes]). */
+private fun typingField() = TextFieldValue(Sandboxes.TYPING_SENTINEL, TextRange(Sandboxes.TYPING_SENTINEL.length))
+
 /** xterm.js's default foreground on black, like the web's terminal. */
 private val TERMINAL_FG = Color(0xFFE5E5E5)
 
@@ -259,7 +269,7 @@ internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Un
     val session = remember(card.id) { TerminalSession(api, card, scope) }
     DisposableEffect(session) { onDispose { session.close() } }
     val state by session.state.collectAsStateWithLifecycle()
-    var input by remember { mutableStateOf("") }
+    var field by remember { mutableStateOf(typingField()) }
     val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 15.sp, color = TERMINAL_FG)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -322,27 +332,33 @@ internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Un
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    fun submit() {
-                        session.send(input + "\r")
-                        input = ""
-                    }
+                    // Typing goes straight to the machine, key by key, as in xterm: the field only
+                    // holds a placeholder character, and what changes around it is sent.
                     OutlinedTextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        placeholder = { Text(stringResource(R.string.sandboxes_terminal_input)) },
+                        value = field,
+                        onValueChange = { v ->
+                            val typed = Sandboxes.keystrokes(Sandboxes.TYPING_SENTINEL, v.text)
+                            if (typed.isNotEmpty()) session.send(typed)
+                            field = typingField()
+                        },
+                        label = { Text(stringResource(R.string.sandboxes_terminal_input)) },
                         singleLine = true,
                         textStyle = TextStyle(fontFamily = FontFamily.Monospace),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.None,
                             autoCorrectEnabled = false,
-                            keyboardType = KeyboardType.Ascii,
+                            keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Send,
                         ),
-                        keyboardActions = KeyboardActions(onSend = { submit() }),
-                        modifier = Modifier.weight(1f).testTag(A11y.Sandboxes.INPUT),
+                        keyboardActions = KeyboardActions(onSend = { session.send("\r") }),
+                        modifier = Modifier.weight(1f).testTag(A11y.Sandboxes.INPUT).onPreviewKeyEvent { e ->
+                            val keys = if (e.type == KeyEventType.KeyDown) Sandboxes.hardwareKey(e.key.nativeKeyCode) else null
+                            if (keys != null) session.send(keys)
+                            keys != null
+                        },
                     )
                     TextButton(
-                        onClick = { submit() },
+                        onClick = { session.send("\r") },
                         enabled = state.phase == TerminalSession.Phase.Connected,
                         modifier = Modifier.testTag(A11y.Sandboxes.SEND),
                     ) { Text(stringResource(R.string.sandboxes_terminal_send)) }

@@ -86,4 +86,18 @@ class SandboxesTest {
         assertEquals(Sandboxes.SCROLLBACK, long.length)
         assertEquals("\u001b[A", Sandboxes.KEYS["↑"])
     }
+
+    @Test
+    fun `typing sends what changed around the placeholder`() {
+        val s = Sandboxes.TYPING_SENTINEL
+        assertEquals("l", Sandboxes.keystrokes(s, "$s" + "l"))
+        assertEquals("ls", Sandboxes.keystrokes(s, "$s" + "ls"))
+        assertEquals("\u007f", Sandboxes.keystrokes(s, ""))
+        assertEquals("\r", Sandboxes.keystrokes(s, "$s\n"))
+        // An IME that rewrites the word: back to where both agree, then the new text.
+        assertEquals("\u007f\u007fis", Sandboxes.keystrokes("$s" + "ls", "$s" + "is"))
+        assertEquals("\u001b[A", Sandboxes.hardwareKey(19))
+        assertEquals("\r", Sandboxes.hardwareKey(66))
+        assertEquals(null, Sandboxes.hardwareKey(29))
+    }
 }
