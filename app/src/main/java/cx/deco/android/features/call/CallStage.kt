@@ -44,7 +44,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -85,6 +84,7 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.CallPeer
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.Avatar
+import cx.deco.android.designsystem.DecoSheet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -237,12 +237,12 @@ fun CallStage(
         )
     }
     menuFor?.let { email ->
-        ModalBottomSheet(onDismissRequest = { menuFor = null }) {
+        DecoSheet(onDismiss = { menuFor = null }) {
             PersonMenu(email, room.state.displayName(email), session, view)
         }
     }
     if (showMore) {
-        ModalBottomSheet(onDismissRequest = { showMore = false }) {
+        DecoSheet(onDismiss = { showMore = false }) {
             MoreOptions(hub, session, view, room)
         }
     }
