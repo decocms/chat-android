@@ -193,6 +193,20 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/agents/revoke"), json { putJsonArray("ids") { ids.forEach { add(JsonPrimitive(it)) } } })
     }
 
+    // Agents na nuvem (Settings; sandboxes.credentials): sealed on the server, only "connected" comes back.
+
+    suspend fun freestyleConnected(): Boolean = decode<ConnectedResult>(get(url("api/freestyle"))).connected
+
+    /** null removes the key. */
+    suspend fun setFreestyleKey(key: String?) {
+        if (key != null) send("POST", url("api/freestyle"), json { put("key", key) }) else send("DELETE", url("api/freestyle"), json {})
+    }
+
+    /** null removes the token. */
+    suspend fun setClaudeToken(token: String?) {
+        if (token != null) send("POST", url("api/claude-token"), json { put("token", token) }) else send("DELETE", url("api/claude-token"), json {})
+    }
+
     // Transport
 
     private fun url(path: String, vararg segments: String): HttpUrl =
@@ -233,6 +247,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
     @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
     @Serializable private data class ConnectResult(val id: String? = null)
+    @Serializable private data class ConnectedResult(val connected: Boolean = false)
 
     private companion object {
         val JSON = "application/json".toMediaType()

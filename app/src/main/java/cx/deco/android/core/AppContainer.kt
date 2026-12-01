@@ -25,7 +25,11 @@ interface AppContainer {
     val cache: LocalCache
     /** Coil over the authenticated client (also Coil's singleton, so a bare AsyncImage works). */
     val imageLoader: ImageLoader
-    /** True while a screen of the app is visible: sockets live only then. */
+    /**
+     * True while a screen of the app is visible and the device is online:
+     * sockets live only then (offline they stop, and reconnect at once when
+     * the network is back).
+     */
     val foreground: StateFlow<Boolean>
 
     /**

@@ -3,6 +3,7 @@ package cx.deco.android.navigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,8 +12,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -20,8 +23,14 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import cx.deco.android.core.AppContainer
 import cx.deco.android.core.auth.AuthModel
+import cx.deco.android.features.account.ProfileModel
 import cx.deco.android.features.account.ProfileScreen
+import cx.deco.android.features.account.SettingsModel
 import cx.deco.android.features.account.SettingsScreen
+import cx.deco.android.features.account.UserCenterBox
+import cx.deco.android.features.account.UserCenterModel
+import cx.deco.android.features.auth.RoomGate
+import cx.deco.android.features.auth.RoomGateModel
 import cx.deco.android.features.auth.LoginScreen
 import cx.deco.android.features.home.ArchivedScreen
 import cx.deco.android.features.home.CompanyRoomsScreen
@@ -94,6 +103,13 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
                 onOpenCompany = { nav.navigate(Company) },
                 onSignOut = { scope.launch { auth.signOut() } },
                 onOpenRoom = openRoom,
+                userCenter = {
+                    UserCenterBox(
+                        model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
+                        onOpen = { roomId, thread, messageId -> nav.navigate(Room(roomId, thread, messageId)) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                },
             )
         }
         composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom) }
@@ -101,22 +117,39 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
         composable<Company> { CompanyRoomsScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Room> { entry ->
             val route = entry.toRoute<Room>()
-            RoomScreen(
-                roomId = route.roomId,
-                threadId = route.threadId,
-                messageId = route.messageId,
+            // auth.access-request / invite-accept / room-missing: a room you are not in yet asks first.
+            RoomGate(
+                model = viewModel {
+                    val known = container.me.state.value.me?.books?.any { it.id == route.roomId } == true
+                    RoomGateModel(container.api, route.roomId, known, onChanged = { container.me.load() })
+                },
                 onBack = { nav.popBackStack() },
-                onOpenProfile = { who -> nav.navigate(Profile(who)) },
-                onOpenRoom = openRoom,
-            )
+                onOpenHome = { nav.popBackStack(Home, inclusive = false) },
+            ) {
+                RoomScreen(
+                    roomId = route.roomId,
+                    threadId = route.threadId,
+                    messageId = route.messageId,
+                    onBack = { nav.popBackStack() },
+                    onOpenProfile = { who -> nav.navigate(Profile(who)) },
+                    onOpenRoom = openRoom,
+                )
+            }
         }
         composable<Settings> {
             SettingsScreen(
+                model = viewModel { SettingsModel(container.api, container.me) },
                 onBack = { nav.popBackStack() },
                 onOpenProfile = { nav.navigate(Profile()) },
                 onSignOut = { scope.launch { auth.signOut() } },
             )
         }
-        composable<Profile> { entry -> ProfileScreen(who = entry.toRoute<Profile>().who, onBack = { nav.popBackStack() }) }
+        composable<Profile> { entry ->
+            val who = entry.toRoute<Profile>().who
+            ProfileScreen(
+                model = viewModel { ProfileModel(container.api, who) { container.me.state.value.me?.email ?: container.api.me().email } },
+                onBack = { nav.popBackStack() },
+            )
+        }
     }
 }

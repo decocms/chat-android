@@ -66,6 +66,12 @@ object A11y {
         fun invite(roomId: String) = "home.invite.$roomId"
         fun chip(filter: String) = "home.chip.$filter"
         fun routePick(roomId: String) = "home.routePick.$roomId"
+        // User center (track D)
+        const val USER_CENTER = "home.userCenter"
+        fun agentAsk(id: String) = "home.agentAsk.$id"
+        fun askApprove(id: String) = "home.askApprove.$id"
+        fun askDetails(id: String) = "home.askDetails.$id"
+        fun askReply(id: String) = "home.askReply.$id"
     }
 
     /** Esperando você. */
@@ -163,5 +169,65 @@ object A11y {
 
     object Profile {
         const val ROOT = "profile.root"
+        const val MISSING = "profile.missing"
+        const val ERROR = "profile.error"
+        const val CARD = "profile.card"
+        const val TITLE = "profile.title"
+        const val OPEN = "profile.open"
+        const val DAYS = "profile.days"
+        const val LIMITS = "profile.limits"
+        fun axis(axis: String) = "profile.axis.$axis"
+        fun badge(axis: String) = "profile.badge.$axis"
+    }
+
+    /** Configurações and the account (chat-ios A11y.Account). */
+    object Account {
+        const val SETTINGS = "account.settings"
+        const val OPEN = "account.open"
+        const val MY_PROFILE = "account.myProfile"
+        const val MENU_SIGN_OUT = "account.menuSignOut"
+        const val DONE = "account.done"
+        const val STATUS = "account.status"
+        const val PHOTO = "account.photo"
+        const val NAME = "account.name"
+        const val HANDLE = "account.handle"
+        const val PUBLIC_PROFILE = "account.public"
+        const val THEME = "account.theme"
+        fun theme(key: String) = "account.theme.$key"
+        const val LANGUAGE = "account.language"
+        fun language(tag: String) = "account.language.$tag"
+        const val FACE_ID = "account.faceID"
+        const val READ_RECEIPTS = "account.readReceipts"
+        const val LOGINS = "account.logins"
+        const val PROFILE = "account.profile"
+        const val LOCK = "account.lock"
+        const val UNLOCK = "account.unlock"
+    }
+
+    /** A room opened from a link: access, invite, missing (chat-ios A11y.Gate). */
+    object Gate {
+        const val ROOT = "gate.root"
+        const val ASK = "gate.ask"
+        const val ASKED = "gate.asked"
+        const val ACCEPT = "gate.accept"
+        const val DECLINE = "gate.decline"
+        const val MISSING = "gate.missing"
+        const val HOME = "gate.home"
+    }
+
+    object Agents {
+        const val GRANTS = "agents.grants"
+        fun revoke(id: String) = "agents.revoke.$id"
+    }
+
+    object Sandboxes {
+        const val KEY = "sandboxes.key"
+        const val SAVE_KEY = "sandboxes.saveKey"
+        const val TOKEN = "sandboxes.token"
+        const val SAVE_TOKEN = "sandboxes.saveToken"
+    }
+
+    object System {
+        const val OFFLINE = "system.offline"
     }
 }
