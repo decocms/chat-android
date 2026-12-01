@@ -64,6 +64,9 @@ sealed interface ChatNotice {
     data class Forwarded(val room: String) : ChatNotice
     data class CantOpen(val name: String) : ChatNotice
     data object NoDictation : ChatNotice
+    /** composer.dictation: the microphone is blocked, or dictation stopped by itself; the draft stays. */
+    data object MicBlocked : ChatNotice
+    data object DictationStopped : ChatNotice
     /** The room's refusal or a network error, as it came. */
     data class Failed(val reason: String) : ChatNotice
 }
@@ -123,6 +126,12 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
 
     fun setDraft(text: String, thread: String = currentThread()) {
         _ui.update { it.copy(drafts = it.drafts + (thread to text), sendError = null) }
+        Drafts.save(room.roomId, _ui.value.drafts)
+    }
+
+    /** composer.drafts: "Descartar rascunho" on a draft whose thread is gone. */
+    fun discardDraft(thread: String) {
+        _ui.update { it.copy(drafts = it.drafts - thread) }
         Drafts.save(room.roomId, _ui.value.drafts)
     }
 
@@ -396,17 +405,5 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
         const val MAX_FILES = 10
         const val FILE_LIMIT = 10_000_000
         const val AUDIO_LIMIT = 50_000_000
-    }
-}
-
-/** Drafts outlive the room screen while the app runs (composer.drafts): leave a room, come back, it's there. */
-object Drafts {
-    private val byRoom = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
-
-    fun of(room: String): Map<String, String> = byRoom[room].orEmpty()
-
-    fun save(room: String, drafts: Map<String, String>) {
-        val kept = drafts.filterValues { it.isNotEmpty() }
-        if (kept.isEmpty()) byRoom.remove(room) else byRoom[room] = kept
     }
 }

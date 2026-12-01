@@ -1,10 +1,7 @@
 package cx.deco.android.features.chat
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.graphics.Paint
 import android.net.Uri
-import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -194,24 +191,6 @@ fun AttachmentCards(ui: ChatUi, onRemove: (String) -> Unit) {
             }
         }
         if (ui.uploading > 0) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-    }
-}
-
-/** composer.dictation: the phone's speech recognizer writes into the draft. */
-@Composable
-fun rememberDictation(onText: (String) -> Unit, onUnavailable: () -> Unit): () -> Unit {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onText)
-    }
-    return {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
-        try {
-            launcher.launch(intent)
-        } catch (_: ActivityNotFoundException) {
-            onUnavailable()
-        }
     }
 }
 

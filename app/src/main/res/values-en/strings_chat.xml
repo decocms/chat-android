@@ -115,4 +115,16 @@
     <string name="chat_forwarded_from">Forwarded from %1$s</string>
     <string name="chat_forward_attachment">Attachment: %1$s</string>
     <string name="chat_forward_attachments">Attachments: %1$s</string>
+    <string name="chat_orphans">Drafts from removed conversations: %1$d</string>
+    <string name="chat_orphan_review">Review draft</string>
+    <string name="chat_orphan_body">The original conversation is no longer available. Copy or discard this local draft. Nothing will be sent or moved.</string>
+    <string name="chat_orphan_original">Original draft</string>
+    <string name="chat_orphan_copy">Copy</string>
+    <string name="chat_orphan_discard">Discard draft</string>
+    <string name="chat_orphan_close">Close</string>
+    <string name="chat_mic_blocked">The microphone is blocked for the app. The draft stayed.</string>
+    <string name="chat_dictation_stopped">Dictation stopped. The draft stayed.</string>
+    <string name="chat_dictate_stop">Stop dictating</string>
+    <string name="chat_dictate_discard">Discard dictation</string>
+    <string name="chat_dictate_listening">Listening… tap stop when you are done.</string>
 </resources>
