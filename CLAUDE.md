@@ -96,7 +96,11 @@ features/home/             Home (rooms list, chips, search, room menu, sheets), 
 features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
                            (the pane registry), ThreadsList (drawer/sidebar), PeoplePane,
                            RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession
-features/chat/             ChatPane: timeline (messages, markdown) + composer
+features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (composer state, commands; JVM-tested
+                           with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText
+                           (blocks, inline spans, chips, mentions), Interactive + CardSpec (choices, polls,
+                           cards, charts, embeds), Composer + Extras (mentions, attachments, emoji,
+                           dictation, polls, selection), Forward, Files (previews, viewer, audio)
 features/agents/           AgentsPane (✻: state, switches, queue, Adicionar agent, setup) and
                            SandboxesPane (Agents na nuvem, terminal); pure rules in Agents/Sandboxes
 features/account/          SettingsScreen, ProfileScreen
@@ -151,10 +155,21 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
 Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`).
 Data layer done and tested (`core/chat/*`, MockWebServer, real WebSocket
 upgrades). Home and the inbox are live from `container.me.state`, Settings signs out; the room shell (top bar,
-threads, panes, Pessoas, Busca) is done, Agents and Agents na nuvem are live (features/agents), Doc/Files… panes are `SoonPane`s; Chat and
-Profile are placeholders. There is no debug login skip: to reach Home, sign in
+threads, panes, Pessoas, Busca) is done, Agents and Agents na nuvem are live (features/agents), Doc/Files… panes are `SoonPane`s. The chat
+(`features/chat`) is done: timeline, rich text, long-press actions, interactive messages,
+composer extras and forwarding (see below). There is no debug login skip: to reach Home, sign in
 for real. Server: `BuildConfig.CHAT_ORIGIN` (`-PdecoChatOrigin=...`, default
 https://chat.decocms.com).
+
+Chat notes:
+- Nothing is appended on send; the `msg` event brings it. An unanswered send keeps the
+  draft and offers "Enviar de novo" with the same `client_id`; the `msg` with that
+  `client_id` settles it (ChatModel.settle).
+- `RoomSession.focus` = a message to scroll to and light up (the route's `messageId`,
+  in-room `#m<id>` links); the chat clears it once shown.
+- Links leave the room through `LocalChatNavigator` (provided around RoomScreen in
+  DecoNavHost); faces open D's `PersonCardSheet`.
+- Strings live in `strings_chat.xml`, icons are `ic_chat_*`.
 
 Socket notes (beyond chat-desktop `docs/socket.md`):
 - `connected` is true from the handshake: `/ws-me` may send nothing for a while.
