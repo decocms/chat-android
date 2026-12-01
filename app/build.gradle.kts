@@ -42,6 +42,12 @@ android {
         buildConfig = true
     }
 
+    // The in-app language picker (system.i18n) needs every language in the install:
+    // a Play bundle split by language would ship only the device's.
+    bundle {
+        language { enableSplit = false }
+    }
+
     lint {
         warningsAsErrors = false
         abortOnError = true

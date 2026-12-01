@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Track D (conta, perfil, sistema, acesso por link). Words from the web's AccountPanel, profile/copy.ts and the iOS app. -->
+<resources>
+    <string name="loading">Carregando…</string>
+    <string name="save">Salvar</string>
+    <string name="remove">Remover</string>
+    <string name="cancel">Cancelar</string>
+
+    <!-- Configurações -->
+    <string name="settings_profile">Perfil</string>
+    <string name="settings_agents">Seus agents conectados</string>
+    <string name="settings_cloud">Agents na nuvem</string>
+    <string name="settings_device">Este aparelho</string>
+    <string name="settings_account">Conta</string>
+    <string name="settings_saved">Salvo</string>
+    <string name="settings_waiting">Esperando confirmação…</string>
+    <string name="photo_change">Trocar foto</string>
+    <string name="photo_unreadable">Não deu pra ler essa imagem. Use PNG, JPEG ou WebP.</string>
+    <string name="name_label">Nome</string>
+    <string name="name_placeholder">Seu nome</string>
+    <string name="name_too_long">Use até 60 caracteres.</string>
+    <string name="handle_label">Seu @</string>
+    <string name="handle_help">É como te chamam numa mensagem. Seu nome pode repetir; o @ é só seu.</string>
+    <string name="handle_invalid">Use de 2 a 24 letras minúsculas, números, ponto, _ ou -.</string>
+    <string name="profile_public">Perfil público</string>
+    <string name="profile_see_mine">Ver meu perfil</string>
+    <string name="logins_title">Como você entra</string>
+    <string name="logins_failed">Não deu para carregar o histórico de entrada.</string>
+    <string name="logins_used">%1$s · %2$d×</string>
+    <string name="logins_always">sempre funciona</string>
+    <string name="logins_never">ainda não usou</string>
+    <string name="login_studio">Conta deco</string>
+    <string name="login_email">Código por email</string>
+    <string name="login_invite">Link de convite</string>
+    <string name="agents_none">Nenhum agent conectado.</string>
+    <string name="agents_used">usado %1$s</string>
+    <string name="agents_never_used">nunca usado</string>
+    <string name="agents_remove_confirm">Remover %1$s? Ele deixa de acessar suas salas.</string>
+    <string name="cloud_connected">conectado</string>
+    <string name="cloud_key">Chave do freestyle.sh</string>
+    <string name="cloud_remove_key">Remover chave</string>
+    <string name="cloud_remove_confirm">Remover a chave do freestyle.sh?</string>
+    <string name="cloud_token">Token do Claude (sk-ant-…)</string>
+    <string name="theme_label">Tema</string>
+    <string name="theme_auto">Automático</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Escuro</string>
+    <string name="language_label">Idioma</string>
+    <string name="language_system">Sistema</string>
+    <string name="lock_label">Exigir desbloqueio ao abrir</string>
+    <string name="lock_unavailable">Não disponível: o aparelho não tem biometria nem bloqueio de tela.</string>
+    <string name="lock_footer">Com a trava, abrir o app ou voltar depois de 5 minutos pede a biometria ou o PIN do aparelho.</string>
+    <string name="lock_enable_prompt">Ativar a trava do deco.chat</string>
+    <string name="lock_prompt">Desbloquear o deco.chat</string>
+    <string name="lock_title">deco.chat está travado</string>
+    <string name="lock_unlock">Desbloquear</string>
+    <string name="sign_out_here">Sair deste aparelho</string>
+    <string name="sign_out_confirm">Sair deste aparelho? As salas guardadas aqui são apagadas.</string>
+    <string name="email_label">Email</string>
+    <string name="read_receipts">Confirmação de leitura</string>
+    <string name="read_receipts_footer">Com a confirmação desligada, ninguém vê quando você leu uma DM, e você também não vê a dos outros.</string>
+
+    <!-- Perfil -->
+    <string name="profile_tokens">Tokens gastos</string>
+    <string name="profile_messages">Mensagens</string>
+    <string name="profile_deploys">Deploys</string>
+    <string name="profile_limits">Limites batidos</string>
+    <string name="profile_next">%1$s pro próximo: %2$s</string>
+    <string name="profile_top">Topo da trilha</string>
+    <string name="profile_last30">Tokens nos últimos 30 dias</string>
+    <string name="profile_limits_now">Limites do plano agora</string>
+    <string name="profile_five_hour">Sessão de 5 horas</string>
+    <string name="profile_seven_day">Semana</string>
+    <string name="profile_resets">renova %1$s</string>
+    <string name="profile_hits" formatted="false">Quando bateu 100%</string>
+    <string name="profile_no_hits">Nunca bateu o limite. Ainda.</string>
+    <string name="profile_no_limits">Sem leitura recente: ligue `deco-chat statusline` no Claude Code.</string>
+    <string name="profile_since">no deco.chat desde %1$s</string>
+    <string name="profile_missing">Perfil não encontrado</string>
+    <string name="profile_missing_body">Este perfil não existe ou não é público.</string>
+    <string name="profile_failed">Não deu pra carregar o perfil.</string>
+    <string name="profile_open">Ver perfil</string>
+    <string name="profile_how">Os números vêm dos seus Claudes: tokens que a CLI lê do Claude Code, mensagens, deploys (🚀) e limites batidos.</string>
+
+    <!-- Central do usuário -->
+    <string name="account_label">Conta</string>
+    <string name="archived_rooms">Salas arquivadas</string>
+    <string name="company_rooms">Salas da empresa</string>
+    <string name="your_agent">Seu agent</string>
+    <string name="agent_needs_you">Seu agent precisa de você</string>
+    <plurals name="agents_need_you">
+        <item quantity="one">%1$d agent precisa de você</item>
+        <item quantity="many">%1$d agents precisam de você</item>
+        <item quantity="other">%1$d agents precisam de você</item>
+    </plurals>
+    <string name="agent_connected">conectado</string>
+    <string name="agent_not_connected">não conectado</string>
+    <string name="ask_approving">Aprovando…</string>
+    <string name="ask_details">Detalhes</string>
+    <string name="ask_reply">Responder</string>
+    <string name="ask_failed">A sala não confirmou. Abra a mensagem e responda por lá.</string>
+
+    <!-- Sistema -->
+    <string name="offline_banner">Sem conexão. Tentando reconectar…</string>
+
+    <!-- Sala por link (RoomGate) -->
+    <string name="gate_not_in">Você ainda não está nesta sala.</string>
+    <string name="gate_ask">Pedir acesso</string>
+    <string name="gate_asked">Pedido enviado.</string>
+    <string name="gate_asked_body">Quando liberarem, você recebe um email com o link, e a sala abre aqui sozinha.</string>
+    <string name="gate_invited_by">%1$s te chamou pra esta sala. Você só entra se quiser.</string>
+    <string name="gate_invited">Você foi chamado pra esta sala. Você só entra se quiser.</string>
+    <string name="gate_accept">Entrar na sala</string>
+    <string name="gate_decline">Recusar</string>
+    <string name="gate_declined">Convite recusado.</string>
+    <string name="gate_missing">Sala não encontrada</string>
+    <string name="gate_missing_body">O link pode estar errado, ou a sala não existe mais.</string>
+    <string name="gate_open_home">Abrir o deco.chat</string>
+</resources>

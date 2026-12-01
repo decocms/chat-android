@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="loading">Loading…</string>
+    <string name="save">Save</string>
+    <string name="remove">Remove</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="settings_profile">Profile</string>
+    <string name="settings_agents">Your connected agents</string>
+    <string name="settings_cloud">Cloud agents</string>
+    <string name="settings_device">This device</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_saved">Saved</string>
+    <string name="settings_waiting">Waiting for confirmation…</string>
+    <string name="photo_change">Change photo</string>
+    <string name="photo_unreadable">Couldn\'t read that image. Use PNG, JPEG or WebP.</string>
+    <string name="name_label">Name</string>
+    <string name="name_placeholder">Your name</string>
+    <string name="name_too_long">Use up to 60 characters.</string>
+    <string name="handle_label">Your @</string>
+    <string name="handle_help">How people call you in a message. Your name can repeat; your @ is yours alone.</string>
+    <string name="handle_invalid">Use 2 to 24 lowercase letters, numbers, dot, _ or -.</string>
+    <string name="profile_public">Public profile</string>
+    <string name="profile_see_mine">View my profile</string>
+    <string name="logins_title">How you sign in</string>
+    <string name="logins_failed">Could not load sign-in history.</string>
+    <string name="logins_used">%1$s · %2$d×</string>
+    <string name="logins_always">always works</string>
+    <string name="logins_never">not used yet</string>
+    <string name="login_studio">deco account</string>
+    <string name="login_email">Email code</string>
+    <string name="login_invite">Invite link</string>
+    <string name="agents_none">No agent connected.</string>
+    <string name="agents_used">used %1$s</string>
+    <string name="agents_never_used">never used</string>
+    <string name="agents_remove_confirm">Remove %1$s? It stops reaching your rooms.</string>
+    <string name="cloud_connected">connected</string>
+    <string name="cloud_key">freestyle.sh key</string>
+    <string name="cloud_remove_key">Remove key</string>
+    <string name="cloud_remove_confirm">Remove the freestyle.sh key?</string>
+    <string name="cloud_token">Claude token (sk-ant-…)</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_auto">Automatic</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="language_label">Language</string>
+    <string name="language_system">System</string>
+    <string name="lock_label">Require unlock to open</string>
+    <string name="lock_unavailable">Not available: this device has no biometrics or screen lock.</string>
+    <string name="lock_footer">With the lock, opening the app or coming back after 5 minutes asks for the device\'s biometrics or PIN.</string>
+    <string name="lock_enable_prompt">Turn on the deco.chat lock</string>
+    <string name="lock_prompt">Unlock deco.chat</string>
+    <string name="lock_title">deco.chat is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="sign_out_here">Sign out of this device</string>
+    <string name="sign_out_confirm">Sign out of this device? The rooms kept here are erased.</string>
+    <string name="email_label">Email</string>
+    <string name="read_receipts">Read receipts</string>
+    <string name="read_receipts_footer">With read receipts off, nobody sees when you read a DM, and you don\'t see theirs either.</string>
+
+    <string name="profile_tokens">Tokens spent</string>
+    <string name="profile_messages">Messages</string>
+    <string name="profile_deploys">Deploys</string>
+    <string name="profile_limits">Limits hit</string>
+    <string name="profile_next">%1$s to the next: %2$s</string>
+    <string name="profile_top">Top of the track</string>
+    <string name="profile_last30">Tokens in the last 30 days</string>
+    <string name="profile_limits_now">Plan limits now</string>
+    <string name="profile_five_hour">5-hour session</string>
+    <string name="profile_seven_day">Week</string>
+    <string name="profile_resets">resets %1$s</string>
+    <string name="profile_hits" formatted="false">When it hit 100%</string>
+    <string name="profile_no_hits">Never hit the limit. Yet.</string>
+    <string name="profile_no_limits">No recent reading: turn on `deco-chat statusline` in Claude Code.</string>
+    <string name="profile_since">on deco.chat since %1$s</string>
+    <string name="profile_missing">Profile not found</string>
+    <string name="profile_missing_body">This profile does not exist or is not public.</string>
+    <string name="profile_failed">Couldn\'t load the profile.</string>
+    <string name="profile_open">View profile</string>
+    <string name="profile_how">The numbers come from your Claudes: tokens the CLI reads from Claude Code, messages, deploys (🚀) and limits hit.</string>
+
+    <string name="account_label">Account</string>
+    <string name="archived_rooms">Archived rooms</string>
+    <string name="company_rooms">Company rooms</string>
+    <string name="your_agent">Your agent</string>
+    <string name="agent_needs_you">Your agent needs you</string>
+    <plurals name="agents_need_you">
+        <item quantity="one">%1$d agent needs you</item>
+        <item quantity="other">%1$d agents need you</item>
+    </plurals>
+    <string name="agent_connected">connected</string>
+    <string name="agent_not_connected">not connected</string>
+    <string name="ask_approving">Approving…</string>
+    <string name="ask_details">Details</string>
+    <string name="ask_reply">Reply</string>
+    <string name="ask_failed">The room didn\'t confirm. Open the message and answer there.</string>
+
+    <string name="offline_banner">No connection. Trying to reconnect…</string>
+
+    <string name="gate_not_in">You are not in this room yet.</string>
+    <string name="gate_ask">Ask for access</string>
+    <string name="gate_asked">Request sent.</string>
+    <string name="gate_asked_body">When they let you in, you get an email with the link, and the room opens here by itself.</string>
+    <string name="gate_invited_by">%1$s invited you to this room. You only join if you want to.</string>
+    <string name="gate_invited">You were invited to this room. You only join if you want to.</string>
+    <string name="gate_accept">Join the room</string>
+    <string name="gate_decline">Decline</string>
+    <string name="gate_declined">Invite declined.</string>
+    <string name="gate_missing">Room not found</string>
+    <string name="gate_missing_body">The link may be wrong, or the room no longer exists.</string>
+    <string name="gate_open_home">Open deco.chat</string>
+</resources>

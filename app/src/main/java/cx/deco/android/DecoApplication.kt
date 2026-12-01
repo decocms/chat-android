@@ -7,6 +7,9 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import cx.deco.android.core.AppContainer
 import cx.deco.android.core.AppForeground
+import cx.deco.android.core.AppLock
+import cx.deco.android.core.Connectivity
+import cx.deco.android.core.Prefs
 import cx.deco.android.core.FileCache
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.auth.DataStoreTokenStore
@@ -20,6 +23,11 @@ import cx.deco.android.core.ui.chatImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
@@ -43,7 +51,18 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     override val cache by lazy { FileCache(File(cacheDir, "chat")) }
     override val me by lazy { MeRepository(api, realtime, appScope, cache) }
 
-    override val foreground get() = AppForeground.visible
+    /** This device's preferences: theme, language, lock. */
+    val prefs by lazy { Prefs(Prefs.store(this)) }
+    val lock by lazy { AppLock(enabled = { prefs.lockEnabled }) }
+
+    /**
+     * Visible and online: sockets stop while there is no network and reconnect
+     * the moment it is back, instead of waiting out the backoff.
+     */
+    override val foreground: StateFlow<Boolean> by lazy {
+        combine(AppForeground.visible, Connectivity.online) { visible, online -> visible && online }
+            .stateIn(appScope, SharingStarted.Eagerly, AppForeground.visible.value && Connectivity.online.value)
+    }
 
     override val imageLoader by lazy { chatImageLoader(this, http) }
 
@@ -52,6 +71,11 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     override fun onCreate() {
         super.onCreate()
         AppForeground.install()
+        Connectivity.install(this)
+        // The lock counts its 5 minutes from when the last screen left.
+        appScope.launch {
+            AppForeground.visible.drop(1).collect { visible -> if (visible) lock.willEnterForeground() else lock.didEnterBackground() }
+        }
         appScope.launch {
             auth.restore()
             // /ws-me lives while signed in and in the foreground; signing out forgets the person's data.
