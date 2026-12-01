@@ -3,40 +3,275 @@ package cx.deco.android.features.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.Inbox
+import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
+import cx.deco.android.core.chat.RouteSuggestion
+import cx.deco.android.core.chat.SearchResult
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 
 /**
- * Home's data. iOS: `App/Features/Home/HomeModel.swift`. The rooms and who you
- * are come from [MeRepository] (cached, live over /ws-me); this model only
- * asks it to refresh and fetches your handle.
+ * Home's data and actions. iOS: `App/Features/Home/HomeModel.swift`. The list
+ * itself is [MeRepository]'s (`/api/me`, live over `/ws-me`, drawn at once from
+ * the disk cache); this adds the chips, the search, the inbox and the writes.
  */
-class HomeModel(private val me: MeRepository, private val api: ChatApi) : ViewModel() {
-    val state: StateFlow<MeRepository.State> = me.state
+class HomeModel(
+    private val repo: MeRepository,
+    private val api: ChatApi,
+    private val commands: RoomCommands,
+    private val onboarding: OnboardingStore,
+    /** Sends that must survive leaving the screen (a pending resolve). */
+    outlive: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    private val searchDelayMs: Long = 250,
+    undoWindowMs: Long = 5_000,
+) : ViewModel() {
+    val me: StateFlow<MeRepository.State> = repo.state
+    /** DM contacts with the app open (/ws-me presence). */
+    val online: StateFlow<Set<String>> = repo.online
 
-    private val _handle = MutableStateFlow<String?>(null)
-    val handle: StateFlow<String?> = _handle.asStateFlow()
+    private val _filter = MutableStateFlow(HomeFilter.All)
+    val filter: StateFlow<HomeFilter> = _filter.asStateFlow()
 
-    init {
-        load()
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    private val _search = MutableStateFlow<SearchResult?>(null)
+    /** Threads and messages from the server's search (navigation.search). */
+    val search: StateFlow<SearchResult?> = _search.asStateFlow()
+
+    private val _inbox = MutableStateFlow<Inbox?>(null)
+    val inbox: StateFlow<Inbox?> = _inbox.asStateFlow()
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
+    private val _agentConnected = MutableStateFlow<Boolean?>(null)
+    /** Whether one of your Claudes is connected (onboarding's second step). */
+    val agentConnected: StateFlow<Boolean?> = _agentConnected.asStateFlow()
+
+    private val _onboardingDone = MutableStateFlow(onboarding.done)
+    val onboardingDone: StateFlow<Boolean> = _onboardingDone.asStateFlow()
+
+    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** A failed action, said once (a snackbar). */
+    val errors: SharedFlow<String> = _errors.asSharedFlow()
+
+    private val resolver = UndoableResolve(viewModelScope, undoWindowMs, outlive) { item ->
+        if (attempt { api.resolveWait(item.bookId, item.ref) } != null) {
+            _inbox.update { it?.without(item) }
+            repo.update { it.withoutWait(item) }
+        }
     }
 
-    fun load() {
+    /** The item just resolved, while "Desfazer" can bring it back. */
+    val resolving: StateFlow<InboxItem?> = resolver.pending
+
+    private var searchJob: Job? = null
+
+    init {
+        // The cache draws at once; the server's copy follows.
+        viewModelScope.launch { repo.load() }
+    }
+
+    // Loading
+
+    /** Pull to refresh, back from a room, back from the background. */
+    fun refresh() {
         viewModelScope.launch {
-            me.load()
-            val email = me.state.value.me?.email ?: return@launch
-            // The handle is an extra: the card shows without it.
-            _handle.value = try {
-                api.profile(email).handle
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                _handle.value
+            _refreshing.value = true
+            try {
+                repo.load()
+                if (_filter.value == HomeFilter.Waiting) loadInbox()
+            } finally {
+                _refreshing.value = false
             }
         }
     }
+
+    private var appeared = false
+
+    /** The home is on screen again (back from a room): counts moved. Silent; the first time is [init]'s. */
+    fun reappeared() {
+        if (!appeared) {
+            appeared = true
+            return
+        }
+        viewModelScope.launch {
+            repo.load()
+            if (_filter.value == HomeFilter.Waiting) loadInbox()
+        }
+    }
+
+    suspend fun loadInbox() {
+        quiet { api.inbox() }?.let { _inbox.value = it }
+    }
+
+    fun setFilter(filter: HomeFilter) {
+        _filter.value = filter
+        if (filter == HomeFilter.Waiting) viewModelScope.launch { loadInbox() }
+    }
+
+    // Search (navigation.search)
+
+    fun setQuery(text: String) {
+        _query.value = text
+        searchJob?.cancel()
+        val q = text.trim()
+        if (q.length < 2) {
+            _search.value = null
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(searchDelayMs)
+            quiet { api.search(q) }?.let { _search.value = it }
+        }
+    }
+
+    // Inbox (inbox.resolve, inbox.reply-inline, inbox.task-review)
+
+    fun resolve(item: InboxItem) = resolver.resolve(item)
+
+    fun undoResolve() = resolver.undo()
+
+    /** Answers in the item's own thread, and resolves it with the answer when asked. */
+    suspend fun reply(item: InboxItem, text: String, alsoResolve: Boolean): Boolean {
+        attempt { api.post(item.bookId, text.trim(), item.thread) } ?: return false
+        if (alsoResolve) resolve(item)
+        return true
+    }
+
+    /** Aprovar ("done") / Reprovar ("todo") a task in review; then it leaves the inbox. */
+    fun review(task: Inbox.Task, status: String) {
+        viewModelScope.launch {
+            val sent = attempt { commands.send(task.bookId, "task.status", params { put("id", task.taskId); put("status", status) }) }
+            if (sent != null) resolve(InboxItem.Task(task))
+        }
+    }
+
+    // Room menu (navigation.room-menu, inbox.mark-read, navigation.leave-archive)
+
+    fun markRead(book: Book) = change({ it.replacing(book.id) { b -> b.withRead() } }) { api.markRead(book.id) }
+
+    fun archive(book: Book) = change({ it.removing(book.id) }) { api.setArchived(book.id, true) }
+
+    fun leave(book: Book) = change({ it.removing(book.id) }) { api.leave(book.id) }
+
+    /** Shown at once; the server's copy replaces it (or puts it back on failure). */
+    private fun change(local: (Me) -> Me, write: suspend () -> Unit) {
+        repo.update(local)
+        viewModelScope.launch {
+            attempt { write() }
+            repo.load()
+        }
+    }
+
+    /** "Editar sala…": name over the room's socket, colour and icon over HTTP. */
+    suspend fun saveRoom(book: Book, title: String, tint: String?, png: ByteArray?): Boolean {
+        val done = attempt {
+            val name = title.trim()
+            if (name.isNotEmpty() && name != book.title) commands.send(book.id, "title", params { put("title", name) })
+            if (tint != book.tint) api.setTint(book.id, tint)
+            if (png != null) api.setIcon(book.id, png)
+        } != null
+        repo.load()
+        return done
+    }
+
+    // DMs (dms.requests, dms.new-message)
+
+    /** "Aceitar": the DM opens; returns its id. */
+    suspend fun accept(email: String): String? = attempt { api.connect(email) }?.value?.also { repo.load() }
+
+    fun decline(email: String) = change({ me -> me.copy(requests = me.requests.filter { it.email != email }) }) { api.dismissRequest(email) }
+
+    /**
+     * Write to someone: [Written.Open] with the DM's id, or [Written.Requested]
+     * when it went as a request (someone outside your rooms). Null = failed.
+     */
+    suspend fun write(email: String, text: String?): Written? {
+        val id = attempt { api.connect(email, text?.trim()?.takeIf { it.isNotEmpty() }) } ?: return null
+        repo.load()
+        return id.value?.let(Written::Open) ?: Written.Requested
+    }
+
+    sealed interface Written {
+        data class Open(val roomId: String) : Written
+        data object Requested : Written
+    }
+
+    // New room, ask router (home.new-room, home.ask-router)
+
+    suspend fun startRoom(text: String): String? = attempt { api.startRoom(text.trim()).id }?.value?.also { repo.load() }
+
+    suspend fun route(text: String): RouteSuggestion? = attempt { api.route(text.trim()) }?.value
+
+    suspend fun sendRouted(pick: RouteSuggestion.Pick, text: String): Boolean =
+        attempt { api.post(pick.bookId, text, pick.epicId ?: MAIN_THREAD, routed = true) } != null
+
+    // Onboarding (onboarding.steps, onboarding.agent-wait)
+
+    suspend fun setName(name: String): Boolean = attempt { api.setName(name.trim()) } != null
+
+    /** Polls every [everyMs], at most [times] (as the web), until a Claude shows up. */
+    suspend fun waitForAgent(everyMs: Long = 4_000, times: Int = 150) {
+        repeat(times) {
+            if (quiet { api.agentsConnected() } == true) {
+                _agentConnected.value = true
+                return
+            }
+            delay(everyMs)
+        }
+    }
+
+    fun finishOnboarding() {
+        onboarding.done = true
+        _onboardingDone.value = true
+        viewModelScope.launch { repo.load() }
+    }
+
+    // Plumbing
+
+    override fun onCleared() {
+        // A resolve still in its undo window is sent, not lost.
+        resolver.flush()
+    }
+
+    /** Runs [block]; a failure is said once on [errors] and gives null. */
+    private suspend fun <T> attempt(block: suspend () -> T): Box<T>? = try {
+        Box(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        _errors.tryEmit(e.message ?: e.toString())
+        null
+    }
+
+    /** Runs [block]; a failure is silent (background reads). */
+    private suspend fun <T> quiet(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** A result that may itself be null (a connect without an id). */
+    private class Box<T>(val value: T)
 }

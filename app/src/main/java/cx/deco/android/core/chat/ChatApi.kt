@@ -106,13 +106,39 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun join(bookId: String): Boolean =
         decode<JoinResult>(send("POST", url("api/books", bookId, "request"), json {})).member == true
 
-    /** A post over HTTP (inbox replies), as the web's. */
-    suspend fun post(bookId: String, text: String, thread: String, clientId: String = UUID.randomUUID().toString()) {
+    /** A post over HTTP (inbox replies, the ask router's with [routed]), as the web's. */
+    suspend fun post(bookId: String, text: String, thread: String, clientId: String = UUID.randomUUID().toString(), routed: Boolean = false) {
         val result = decode<PostResult>(
-            send("POST", url("api/books", bookId, "post"), json { put("text", text); put("thread", thread); put("client_id", clientId) }),
+            send("POST", url("api/books", bookId, "post"), json {
+                put("text", text); put("thread", thread); put("client_id", clientId)
+                if (routed) put("routed", true)
+            }),
         )
         if (!result.ok) throw ApiException(400, result.error ?: "recusado")
     }
+
+    /** "O que é e com quem?": titles the room, posts the text, invites who it names. */
+    suspend fun startRoom(text: String): StartedRoom = decode(send("POST", url("api/books/start"), json { put("text", text) }))
+
+    /** "O que vamos resolver?": where this text should go. */
+    suspend fun route(text: String): RouteSuggestion = decode(send("POST", url("api/route"), json { put("text", text) }))
+
+    /** "Recusar" a message request. */
+    suspend fun dismissRequest(email: String) {
+        call(Request.Builder().url(url("api/friends", email)).delete().build())
+    }
+
+    /** A room's colour on your list (yours only); null clears it. */
+    suspend fun setTint(bookId: String, tint: String?) {
+        send("POST", url("api/books", bookId, "tint"), json { put("tint", tint) })
+    }
+
+    /** A PNG of at most 256 KB; returns the new icon version. */
+    suspend fun setIcon(bookId: String, png: ByteArray): Double? =
+        decode<IconResult>(send("POST", url("api/books", bookId, "icon"), png.toRequestBody(PNG))).icon
+
+    /** Whether one of your Claudes is connected (onboarding waits for one). */
+    suspend fun agentsConnected(): Boolean = grants().isNotEmpty()
 
     suspend fun search(query: String): SearchResult =
         decode(get(url("api/search").newBuilder().addQueryParameter("q", query).build()))
@@ -203,6 +229,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class ArchivedResult(val books: List<ArchivedRoom> = emptyList())
     @Serializable private data class JoinResult(val member: Boolean? = null)
     @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
+    @Serializable private data class IconResult(val icon: Double? = null)
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
     @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
     @Serializable private data class ConnectResult(val id: String? = null)
@@ -210,6 +237,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     private companion object {
         val JSON = "application/json".toMediaType()
         val JPEG = "image/jpeg".toMediaType()
+        val PNG = "image/png".toMediaType()
     }
 }
 
