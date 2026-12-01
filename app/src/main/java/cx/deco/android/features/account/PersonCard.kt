@@ -1,5 +1,7 @@
 package cx.deco.android.features.account
 
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.AvatarSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -153,7 +155,7 @@ fun HoloCard(profile: Profile, who: String, onOpenProfile: (() -> Unit)?, modifi
         Avatar(
             email = who.takeIf { '@' in it && !it.startsWith("@") } ?: profile.handle,
             name = profile.name ?: profile.handle,
-            size = 72.dp,
+            size = AvatarSize.hero,
             // A public photo by handle (`/u/<handle>/avatar?v=`), on the chat's origin.
             url = profile.avatar?.let { path -> origin?.resolve(path)?.toString() },
             modifier = Modifier.padding(top = 8.dp),
@@ -188,7 +190,7 @@ private val HoloMuted = Color.White.copy(alpha = 0.65f)
 private fun Badge(rank: Titles.Rank, modifier: Modifier) {
     Column(
         modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Radius.md))
             .background(Color.White.copy(alpha = 0.08f))
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .testTag(A11y.Profile.badge(rank.axis.name.lowercase())),
