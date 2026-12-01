@@ -69,6 +69,16 @@ sealed interface RoomEvent {
     data class AgentsChanged(val book: String) : RoomEvent
     /** /ws-me: which DM contacts have the app open; `all` = the full list. */
     data class Presence(val people: Map<String, Boolean>, val all: Boolean) : RoomEvent
+    /** Who is in the room's call, and the call's thread, ring and recording consent (src/calls.ts). */
+    data class Call(
+        val call: List<CallPeer>,
+        val thread: String?,
+        val ring: CallRing?,
+        val consent: CallConsent?,
+        val transcriptOff: Boolean?,
+    ) : RoomEvent
+    /** /ws-me: a DM's call rings you ([from] until [until]); no [from] = that room's ring stopped. */
+    data class Ring(val book: String, val from: String?, val until: Double?, val name: String?, val avatar: Double?) : RoomEvent
     /** The answer to a command sent with an id: null = ok, else the refusal. */
     data class Reply(val id: String, val error: String?) : RoomEvent
 
@@ -140,6 +150,20 @@ sealed interface RoomEvent {
                 "msgCard" -> Card(long("id") ?: return null, str("card") ?: return null)
                 "history" -> History(long("id") ?: return null, decodeOr(p["versions"], emptyList()))
                 "older" -> Older(str("thread") ?: return null, decodeOr(p["messages"], emptyList()), bool("more") ?: false)
+                "call" -> Call(
+                    call = decodeOr(p["call"], emptyList()),
+                    thread = str("thread"),
+                    ring = decodeOr<CallRing?>(p["ring"], null),
+                    consent = decodeOr<CallConsent?>(p["consent"], null),
+                    transcriptOff = bool("transcriptOff"),
+                )
+                "ring" -> Ring(
+                    book = str("book") ?: return null,
+                    from = str("from"),
+                    until = (p["until"] as? JsonPrimitive)?.doubleOrNull,
+                    name = str("name"),
+                    avatar = (p["avatar"] as? JsonPrimitive)?.doubleOrNull,
+                )
                 "me" -> MeChanged
                 "alert" -> Alert(str("book") ?: return null)
                 "agents" -> AgentsChanged(str("book") ?: "*")
