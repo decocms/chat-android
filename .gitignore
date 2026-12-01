@@ -17,6 +17,9 @@ captures/
 *.keystore
 keystore.properties
 
+# Firebase config: CI writes it from the GOOGLE_SERVICES_JSON secret
+app/google-services.json
+
 # Screenshots and other run output
 artifacts/
 

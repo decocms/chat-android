@@ -20,6 +20,14 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # Push (FCM): the Firebase config of project deco-chat-android, from the repo secret
+      # GOOGLE_SERVICES_JSON (base64). Without it (a fork) the app builds without FCM.
+      - name: Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "::warning::No GOOGLE_SERVICES_JSON secret: the app is built without FCM."; exit 0; fi
+          echo "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
       - name: Build, unit test, lint
         run: ./gradlew assembleDebug testDebugUnitTest lintDebug
       # A failing test's XML has the whole stack trace, including the suppressed exceptions an
