@@ -25,11 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.ui.Spacing
 import cx.deco.android.deco
 
 /**
@@ -58,7 +58,7 @@ fun DeviceAlertRows(modifier: Modifier = Modifier) {
     }
     val on = wanted && permission == Permission.Granted
 
-    Column(modifier.padding(top = 8.dp)) {
+    Column(modifier.padding(top = Spacing.md)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.alerts_notifications), style = MaterialTheme.typography.bodyLarge)
@@ -75,7 +75,7 @@ fun DeviceAlertRows(modifier: Modifier = Modifier) {
                     modifier = Modifier.testTag(A11y.Account.NOTIFICATIONS_HINT),
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Spacing.lg))
             Switch(
                 checked = on,
                 enabled = permission != Permission.Blocked || on,
@@ -91,12 +91,12 @@ fun DeviceAlertRows(modifier: Modifier = Modifier) {
         }
         if (permission == Permission.Blocked) BlockedHelp()
 
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.alerts_sound), style = MaterialTheme.typography.bodyLarge)
                 Text(stringResource(R.string.alerts_sound_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Spacing.lg))
             Switch(checked = sound, onCheckedChange = prefs::setSound, modifier = Modifier.testTag(A11y.Account.SOUND))
         }
     }
@@ -107,18 +107,18 @@ fun DeviceAlertRows(modifier: Modifier = Modifier) {
 private fun BlockedHelp() {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
-    Column(Modifier.padding(top = 4.dp)) {
+    Column(Modifier.padding(top = Spacing.xs)) {
         Text(
             stringResource(R.string.alerts_how_allow),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clickable { open = !open }.padding(vertical = 4.dp).testTag(A11y.Account.NOTIFICATIONS_HELP),
+            modifier = Modifier.clickable { open = !open }.padding(vertical = Spacing.xs).testTag(A11y.Account.NOTIFICATIONS_HELP),
         )
         if (open) {
             Text(stringResource(R.string.alerts_allow_steps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(
                 onClick = { runCatching { context.startActivity(SystemNotifications.settingsIntent(context)) } },
-                modifier = Modifier.padding(top = 4.dp).testTag(A11y.Account.NOTIFICATIONS_SETTINGS),
+                modifier = Modifier.padding(top = Spacing.xs).testTag(A11y.Account.NOTIFICATIONS_SETTINGS),
             ) { Text(stringResource(R.string.alerts_open_settings)) }
         }
     }
