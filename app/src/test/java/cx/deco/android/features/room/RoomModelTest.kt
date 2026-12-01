@@ -1,0 +1,124 @@
+package cx.deco.android.features.room
+
+import cx.deco.android.R
+import cx.deco.android.core.chat.ChatJson
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.RoomSession
+import cx.deco.android.core.chat.RoomSocket
+import cx.deco.android.core.chat.Suggestion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.Collections
+
+/** The room shell's commands, against a real WebSocket (MockWebServer upgrade). */
+@OptIn(ExperimentalCoroutinesApi::class)
+class RoomModelTest {
+    private lateinit var server: MockWebServer
+    private val room = FakeRoom()
+
+    private class FakeRoom : WebSocketListener() {
+        val received: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+
+        override fun onOpen(webSocket: WebSocket, response: Response) {
+            webSocket.send("""{"jsonrpc":"2.0","method":"state","params":{"me":"dex@x","epics":[{"id":"e1","title":"T"}],"suggestions":[{"title":"S","tasks":["a"]}]}}""")
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = webSocket.close(code, null).let {}
+
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            val frame = ChatJson.parseToJsonElement(text).jsonObject
+            received += frame
+            val id = frame["id"]!!.jsonPrimitive.content
+            val refused = frame["method"]!!.jsonPrimitive.content == "suggestion"
+            webSocket.send(if (refused) """{"jsonrpc":"2.0","id":"$id","error":{"message":"suggestion changed"}}""" else """{"jsonrpc":"2.0","id":"$id","result":null}""")
+        }
+
+        fun frames(method: String) = received.filter { it["method"]?.jsonPrimitive?.content == method }
+    }
+
+    @Before fun setUp() {
+        Dispatchers.setMain(Dispatchers.Default)
+        server = MockWebServer().apply { start() }
+        server.enqueue(MockResponse.Builder().webSocketUpgrade(room).build())
+    }
+
+    @After fun tearDown() {
+        server.close()
+        Dispatchers.resetMain()
+    }
+
+    private fun model(thread: String = MAIN_THREAD) = RoomModel("r1", thread, MutableStateFlow(true)) { scope ->
+        val socket = RoomSocket(OkHttpClient(), server.url("/"), "/ws/r1", MAIN_THREAD, token = { "tok" }, backoff = RoomSocket.Backoff(50, 200))
+        RoomSession("r1", socket, scope, thread)
+    }
+
+    private suspend fun until(what: String, condition: () -> Boolean) {
+        withTimeout(5_000) { while (!condition()) delay(10) }
+        assertTrue(what, condition())
+    }
+
+    @Test fun aDeepLinkedThreadIsOpenedOnceTheSocketIsUp() = runBlocking {
+        val m = model(thread = "e1")
+        until("thread.open sent") { room.frames("thread.open").isNotEmpty() }
+        assertEquals("e1", room.frames("thread.open").single()["params"]!!.jsonObject["thread"]!!.jsonPrimitive.content)
+        assertEquals("e1", m.session.thread.value)
+        m.session.stop()
+    }
+
+    @Test fun statusOrderAndSuggestionGoOutAsRoomCommands() = runBlocking {
+        val m = model()
+        until("state") { m.session.state.value.loaded }
+        m.setStatus("e1", "done")
+        until("epic.status") { room.frames("epic.status").isNotEmpty() }
+        val status = room.frames("epic.status").single()["params"]!!.jsonObject
+        assertEquals("done", status["status"]!!.jsonPrimitive.content)
+        assertEquals("menu", status["via"]!!.jsonPrimitive.content)
+        until("notice") { m.notice.value?.res == R.string.thread_marked_done }
+
+        m.reorder(listOf("e2", "e1"))
+        until("epic.order") { room.frames("epic.order").isNotEmpty() }
+        assertEquals(listOf("e2", "e1"), room.frames("epic.order").single()["params"]!!.jsonObject["ids"]!!.jsonArray.map { it.jsonPrimitive.content })
+
+        m.answer(0, Suggestion("S", listOf("a")), accept = true)
+        until("suggestion") { room.frames("suggestion").isNotEmpty() }
+        val s = room.frames("suggestion").single()["params"]!!.jsonObject
+        assertEquals("S", s["expected"]!!.jsonObject["title"]!!.jsonPrimitive.content)
+        assertEquals("true", s["accept"]!!.jsonPrimitive.content)
+        // The room refused it: the toast says why instead of "sent".
+        until("refusal shown") { m.notice.value?.text == "suggestion changed" }
+        m.session.stop()
+    }
+
+    @Test fun theSameButtonClosesThePane() = runBlocking {
+        val m = model()
+        m.togglePane("people")
+        assertEquals("people", m.pane.value)
+        m.togglePane("doc")
+        assertEquals("doc", m.pane.value)
+        m.togglePane("doc")
+        assertNull(m.pane.value)
+        m.session.stop()
+    }
+}

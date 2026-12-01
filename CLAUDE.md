@@ -92,7 +92,9 @@ core/                      no UI; JVM-testable
     Images.kt              Coil ImageLoader over the Bearer client, ChatImages URLs, LocalChatOrigin
 navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
 features/home/             Home (rooms list, chips, search) + InboxScreen
-features/room/             RoomScreen: gate, top bar, threads drawer, panes; hosts ChatPane
+features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
+                           (the pane registry), ThreadsList (drawer/sidebar), PeoplePane,
+                           RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession
 features/chat/             ChatPane: timeline (messages, markdown) + composer
 features/account/          SettingsScreen, ProfileScreen
 designsystem/              DecoTheme (web tokens), DecoTopBar, Placeholder
@@ -108,11 +110,45 @@ Bearer (Coil's singleton loader is `container.imageLoader`); the origin is
 thread, viewModelScope)` then `start(container.foreground)` / `stop()` in
 `onCleared`. Nothing is appended locally on send: the `msg` event brings it.
 
+## Room panes (features/room/RoomPane.kt)
+
+The room screen owns one `RoomSession` and provides it as `LocalRoomSession`
+(core/AppContainer.kt). `features/chat/ChatPane(roomId, threadId, modifier)`
+and every pane read it; never open a second socket for the same room.
+
+A pane is an `object` extending `RoomPane(id, @StringRes title, @DrawableRes
+icon, slot)` in its own feature package, listed once in `RoomPanes.all`:
+
+```kotlin
+object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_files /*, PaneSlot.More */) {
+    override fun available(state: RoomState, isDm: Boolean) = true      // optional
+    override fun badge(state: RoomState, thread: String): String? = null // optional ("2/4" by the icon)
+    @Composable override fun Content(room: RoomPaneScope, modifier: Modifier) {
+        val state by room.session.state.collectAsStateWithLifecycle()
+        // room.session.command(...) / room.api / room.openThread(t, msgId) / room.openRoom(id)
+        // room.openPane("tasks") / room.close() / room.notify("…") / room.isDm / room.roomId
+    }
+    @Composable override fun Actions(room: RoomPaneScope) { /* optional header buttons */ }
+}
+```
+
+- `PaneSlot.Bar` = a button in sight (Doc, Pessoas, Busca); `PaneSlot.More`
+  (default) = an item of ⋮, in list order.
+- The shell does the rest: bar button (`A11y.Pane.open(id)`), the content's tag
+  (`A11y.Pane.view(id)`), phone = pane replaces the chat with ← back; wider =
+  pane beside the chat with its own header and ×; the same button closes it.
+- Wave-2 panes are already listed as `SoonPane("files", …)` placeholders:
+  replace your line with your object, nothing else in features/room changes.
+- Per-pane state: `viewModel(key = "<id>/${room.roomId}") { … }` inside `Content`.
+- Strings: put yours in your own `res/values*/strings_<feature>.xml`
+  (room's are in `strings_room.xml`) so tracks don't collide on `strings.xml`.
+
 ## Current state
 
 Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`).
 Data layer done and tested (`core/chat/*`, MockWebServer, real WebSocket
-upgrades). Home shows you from `container.me.state`, Settings signs out; Inbox, Room, Chat and
+upgrades). Home shows you from `container.me.state`, Settings signs out; the room shell (top bar,
+threads, panes, Pessoas, Busca) is done, Doc/Files/Agents… panes are `SoonPane`s; Inbox, Chat and
 Profile are placeholders. There is no debug login skip: to reach Home, sign in
 for real. Server: `BuildConfig.CHAT_ORIGIN` (`-PdecoChatOrigin=...`, default
 https://chat.decocms.com).

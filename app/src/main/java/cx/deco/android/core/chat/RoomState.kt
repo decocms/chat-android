@@ -18,11 +18,15 @@ data class RoomState(
     val unreadThreads: Set<String> = emptySet(),
     val pending: List<String> = emptyList(),
     val invited: List<String> = emptyList(),
+    /** Invited and said no ("recusou"). */
+    val declined: List<String> = emptyList(),
     val requests: List<AccessRequest> = emptyList(),
     val files: List<Attachment> = emptyList(),
     val pins: List<Pin> = emptyList(),
     val decisions: List<Decision> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
+    /** @vibe's thread suggestions, in the server's order (answered by index). */
+    val suggestions: List<Suggestion> = emptyList(),
     val counts: Map<String, Int> = emptyMap(),
     val polls: Map<String, Poll> = emptyMap(),
     val acks: List<Ack> = emptyList(),
@@ -92,11 +96,13 @@ data class RoomState(
                 complete = complete + s.full.orEmpty(),
                 pending = s.pending ?: pending,
                 invited = s.invited ?: invited,
+                declined = s.declined ?: declined,
                 requests = s.requests ?: requests,
                 files = s.files ?: files,
                 pins = s.pins ?: pins,
                 decisions = s.decisions ?: decisions,
                 reminders = s.reminders ?: reminders,
+                suggestions = s.suggestions ?: suggestions,
                 counts = s.counts ?: counts,
                 polls = s.polls ?: polls,
                 acks = s.acks ?: acks,
@@ -129,6 +135,7 @@ data class RoomState(
                 avatars = avatars + event.avatars,
                 pending = event.pending,
                 invited = event.invited,
+                declined = event.declined,
                 requests = event.requests,
                 lost = if (removed) true else lost,
             )
@@ -139,6 +146,7 @@ data class RoomState(
         is RoomEvent.Pins -> copy(pins = event.pins)
         is RoomEvent.Decisions -> copy(decisions = event.decisions)
         is RoomEvent.Reminders -> copy(reminders = event.reminders)
+        is RoomEvent.Suggestions -> copy(suggestions = event.suggestions)
         is RoomEvent.Meta -> if (event.title.isNullOrEmpty()) this else copy(title = event.title)
         is RoomEvent.AccessLost -> copy(lost = event.removed, loaded = true)
         is RoomEvent.PollChanged -> copy(polls = polls + (event.poll.id to event.poll))

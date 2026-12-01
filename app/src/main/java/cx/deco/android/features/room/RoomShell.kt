@@ -1,0 +1,123 @@
+package cx.deco.android.features.room
+
+import cx.deco.android.core.chat.Epic
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.RoomState
+
+/**
+ * The room shell's decisions, pure so they are unit-tested: how the screen is
+ * laid out at a width, what the header says, which threads each tab lists and
+ * where ← goes.
+ */
+object RoomShell {
+    const val SIDEBAR_DP = 300
+    const val PANE_DP = 380
+    const val MIN_CHAT_DP = 360
+    /** From here the threads sidebar stays open (tablets, unfolded foldables in landscape). */
+    const val SIDEBAR_FROM_DP = 840
+
+    /**
+     * How the room uses its width. Phone: one column, a pane replaces the chat.
+     * Wider: the pane sits beside the chat; wider still, the threads sidebar is
+     * always there, and it steps aside when an open pane would squeeze the chat.
+     */
+    data class Layout(val sidebar: Boolean, val paneBeside: Boolean) {
+        val compact: Boolean get() = !paneBeside
+    }
+
+    fun layout(widthDp: Int, paneOpen: Boolean): Layout {
+        val paneBeside = widthDp >= PANE_DP + MIN_CHAT_DP
+        val roomForAll = widthDp >= SIDEBAR_DP + PANE_DP + MIN_CHAT_DP
+        val sidebar = widthDp >= SIDEBAR_FROM_DP && (!paneOpen || roomForAll)
+        return Layout(sidebar = sidebar, paneBeside = paneBeside)
+    }
+
+    /** The header's second line (room-shell.phone-header). */
+    sealed interface Subtitle {
+        data object Reconnecting : Subtitle
+        /** A DM whose other person has the room open. */
+        data object DmOnline : Subtitle
+        data object Alone : Subtitle
+        data class People(val count: Int) : Subtitle
+        data class Online(val online: Int, val people: Int) : Subtitle
+        /** In a thread: the room's name and its tasks. */
+        data class Thread(val room: String, val done: Int, val total: Int) : Subtitle
+        /** A DM with nobody online: no line. */
+        data object None : Subtitle
+    }
+
+    fun subtitle(state: RoomState, thread: String, connected: Boolean, isDm: Boolean): Subtitle {
+        if (!connected) return Subtitle.Reconnecting
+        state.epic(thread)?.let { return Subtitle.Thread(state.title, it.tasksDone, it.tasks.size) }
+        val others = state.online.count { it != state.me }
+        if (isDm) return if (others > 0) Subtitle.DmOnline else Subtitle.None
+        val people = state.members.size
+        return when {
+            others > 0 -> Subtitle.Online(others + 1, people)
+            people <= 1 -> Subtitle.Alone
+            else -> Subtitle.People(people)
+        }
+    }
+
+    /** The drawer's tabs (room-sidebar.tabs). */
+    enum class Tab(val key: String) { Mine("mine"), Open("open"), Done("done") }
+
+    fun threads(epics: List<Epic>, tab: Tab, me: String?): List<Epic> = when (tab) {
+        Tab.Mine -> epics.filter { e -> !e.isDone && !e.archived && (e.owner == me || e.tasks.any { it.owner == me }) }
+        Tab.Open -> epics.filter { !it.isDone && !it.archived }
+        Tab.Done -> epics.filter { it.isDone && !it.archived }
+    }
+
+    /**
+     * The list as drawn: sub-threads under their parent (room-sidebar.nested),
+     * at most [limit] rows unless [expanded] ("Ver mais (n)"), and the open
+     * thread always in. Returns the rows and how many were left out.
+     */
+    fun visibleThreads(
+        state: RoomState,
+        tab: Tab,
+        open: String,
+        expanded: Boolean,
+        limit: Int = 10,
+    ): Pair<List<Pair<Epic, Int>>, Int> {
+        val rows = state.nested(threads(state.epics, tab, state.me))
+        if (expanded || rows.size <= limit) return rows to 0
+        val shown = rows.take(limit).toMutableList()
+        rows.drop(limit).firstOrNull { it.first.id == open }?.let { shown += it }
+        return shown to rows.size - shown.size
+    }
+
+    /** The open list's new order after moving [id] one step (room-sidebar.reorder): only among siblings. */
+    fun move(epics: List<Epic>, id: String, up: Boolean): List<String>? {
+        val ids = epics.map { it.id }
+        val item = epics.firstOrNull { it.id == id } ?: return null
+        val parent = item.parent?.takeIf { p -> p in ids }
+        val siblings = epics.filter { (it.parent?.takeIf { p -> p in ids }) == parent && !it.isDone }
+        val i = siblings.indexOfFirst { it.id == id }
+        val j = if (up) i - 1 else i + 1
+        if (i < 0 || j !in siblings.indices) return null
+        val other = siblings[j].id
+        return ids.map { if (it == id) other else if (it == other) id else it }
+    }
+
+    /** Where ← goes (room-shell.phone-header / phone-sheet). */
+    enum class Back { ClosePane, MainThread, LeaveRoom }
+
+    fun back(paneOpenAlone: Boolean, thread: String): Back = when {
+        paneOpenAlone -> Back.ClosePane
+        thread != MAIN_THREAD -> Back.MainThread
+        else -> Back.LeaveRoom
+    }
+
+    /** The count over ←: what waits on you in your other rooms. */
+    fun waitingElsewhere(me: Me?, roomId: String): Int = me?.waits?.count { it.bookId != roomId } ?: 0
+
+    /** What waits on you in one thread of this room (room-sidebar.thread-row). */
+    fun waits(me: Me?, roomId: String, thread: String): Int =
+        me?.waits?.count { it.bookId == roomId && (it.thread ?: MAIN_THREAD) == thread } ?: 0
+
+    /** The thread's web link, as the web and iOS copy it. */
+    fun threadLink(origin: String, roomId: String, thread: String): String =
+        "${origin.trimEnd('/')}/b/$roomId" + if (thread == MAIN_THREAD) "" else "?t=$thread"
+}

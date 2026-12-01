@@ -1,25 +1,82 @@
 package cx.deco.android.features.room
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.LocalRoomSession
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
-import cx.deco.android.designsystem.DecoTopBar
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.features.chat.ChatPane
 
 /**
- * A room. iOS: `App/Features/Room/` — RoomGate (access), RoomView (top bar,
- * status bar), ThreadsSheet, RoomPanes (Doc, Tasks, People, Files, Pins,
- * Decisions, Reminders, Search), AgentsPane, AppsPane/AppHost, ForwardSheet.
- * The conversation itself (timeline + composer) is [ChatPane] in `features/chat`.
- * Data: `GET /auth/room/<id>` for the gate, then a
- * [cx.deco.android.core.chat.RoomSession] from `LocalAppContainer.current.roomSession(...)`.
+ * A room. iOS: `App/Features/Room/` — RoomView (top bar, status bar),
+ * ThreadsSheet, RoomPanes. The conversation itself (timeline + composer) is
+ * [ChatPane] in `features/chat`, hosted here with the room's session in
+ * [LocalRoomSession]; the side panes come from [RoomPanes].
+ *
+ * Adaptive (RoomShell.layout): a phone shows one column (a pane replaces the
+ * chat, ← goes back, threads in a drawer); a tablet or an unfolded foldable
+ * puts the pane beside the chat and, when wide enough, keeps the threads
+ * sidebar open.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoomScreen(
     roomId: String,
@@ -27,11 +84,361 @@ fun RoomScreen(
     messageId: Long?,
     onBack: () -> Unit,
     onOpenProfile: (who: String) -> Unit,
+    onOpenRoom: (roomId: String, threadId: String?) -> Unit = { _, _ -> },
 ) {
-    Scaffold(
-        modifier = Modifier.testTag(A11y.Room.ROOT),
-        topBar = { DecoTopBar(stringResource(R.string.room_title), onBack = onBack, backTag = A11y.Room.BACK) },
-    ) { padding ->
-        ChatPane(roomId = roomId, threadId = threadId ?: MAIN_THREAD, modifier = Modifier.padding(padding))
+    val container = LocalAppContainer.current
+    val model = viewModel(key = "room/$roomId") {
+        val start = threadId ?: MAIN_THREAD
+        RoomModel(roomId, start, container.foreground) { scope -> container.roomSession(roomId, start, scope) }
+    }
+    val state by model.session.state.collectAsStateWithLifecycle()
+    val thread by model.session.thread.collectAsStateWithLifecycle()
+    val connected by model.session.connected.collectAsStateWithLifecycle()
+    val paneId by model.pane.collectAsStateWithLifecycle()
+    val notice by model.notice.collectAsStateWithLifecycle()
+    val meState by container.me.state.collectAsStateWithLifecycle()
+    val me = meState.me
+    val book = me?.books?.firstOrNull { it.id == roomId }
+    val isDm = book?.isDM == true
+    val roomTitle = state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
+    val panes = RoomPanes.available(state, isDm)
+    val pane = RoomPanes.byId(paneId)?.takeIf { it in panes }
+    var showThreads by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+
+    LaunchedEffect(notice) {
+        val n = notice ?: return@LaunchedEffect
+        snackbar.showSnackbar(n.text ?: resources.getString(n.res ?: return@LaunchedEffect, n.arg))
+        model.clearNotice(n)
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize().testTag(A11y.Room.ROOT)) {
+        val layout = RoomShell.layout(maxWidth.value.toInt(), paneOpen = pane != null)
+        val compact by rememberUpdatedState(layout.compact)
+        val actions = remember(model) {
+            object : RoomActions {
+                override fun openThread(thread: String, messageId: Long?) {
+                    model.open(thread)
+                    if (compact) model.closePane()
+                }
+                override fun openRoom(roomId: String, thread: String?) = onOpenRoom(roomId, thread)
+                override fun openProfile(who: String) = onOpenProfile(who)
+                override fun openPane(id: String) = model.openPane(id)
+                override fun closePane() = model.closePane()
+                override fun notify(text: String) = model.notify(text)
+            }
+        }
+        val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }
+        val back = RoomShell.back(paneOpenAlone = layout.compact && pane != null, thread = thread)
+        val goBack = {
+            when (back) {
+                RoomShell.Back.ClosePane -> model.closePane()
+                RoomShell.Back.MainThread -> model.open(MAIN_THREAD)
+                RoomShell.Back.LeaveRoom -> onBack()
+            }
+        }
+        BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
+
+        CompositionLocalProvider(LocalRoomSession provides model.session) {
+            Scaffold(
+                topBar = {
+                    TopAppBar(
+                        navigationIcon = {
+                            BackButton(
+                                waiting = if (back == RoomShell.Back.LeaveRoom) RoomShell.waitingElsewhere(me, roomId) else 0,
+                                description = stringResource(
+                                    when (back) {
+                                        RoomShell.Back.ClosePane -> R.string.room_back_to_chat
+                                        RoomShell.Back.MainThread -> R.string.room_back_to_main
+                                        RoomShell.Back.LeaveRoom -> R.string.back
+                                    },
+                                ),
+                                onClick = goBack,
+                            )
+                        },
+                        title = {
+                            if (layout.compact && pane != null) {
+                                PaneTitle(stringResource(pane.title), roomTitle)
+                            } else {
+                                RoomTitle(
+                                    roomId = roomId,
+                                    book = book,
+                                    state = state,
+                                    roomTitle = roomTitle,
+                                    thread = thread,
+                                    subtitle = RoomShell.subtitle(state, thread, connected, isDm),
+                                    drawer = !layout.sidebar,
+                                    onClick = { showThreads = true },
+                                )
+                            }
+                        },
+                        actions = {
+                            if (layout.compact && pane != null) {
+                                pane.Actions(scope)
+                            } else {
+                                BarButtons(
+                                    panes = panes,
+                                    open = pane,
+                                    state = state,
+                                    thread = thread,
+                                    labels = layout.paneBeside,
+                                    threadsItem = !layout.sidebar,
+                                    unreadElsewhere = (state.unreadThreads - thread).isNotEmpty(),
+                                    onPane = model::togglePane,
+                                    onThreads = { showThreads = true },
+                                )
+                            }
+                        },
+                    )
+                },
+                snackbarHost = { SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
+            ) { padding ->
+                val lost = state.lost
+                if (lost != null) {
+                    AccessLost(removed = lost, onRetry = model::retryAccess, onHome = onBack, modifier = Modifier.padding(padding))
+                    return@Scaffold
+                }
+                Row(Modifier.padding(padding).fillMaxSize()) {
+                    if (layout.sidebar) {
+                        Surface(Modifier.width(RoomShell.SIDEBAR_DP.dp).fillMaxHeight().testTag(A11y.Room.SIDEBAR), color = MaterialTheme.colorScheme.background) {
+                            ThreadsList(model, state, roomTitle, thread, me, onOpen = model::open, sidebar = true)
+                        }
+                        VerticalDivider()
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        if (layout.compact && pane != null) {
+                            PaneBody(pane, scope)
+                        } else {
+                            state.epic(thread)?.let { epic ->
+                                StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") })
+                                HorizontalDivider()
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                if (!state.loaded) {
+                                    RoomSkeleton()
+                                } else {
+                                    ChatPane(roomId = roomId, threadId = thread, modifier = Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+                    }
+                    if (!layout.compact && pane != null) {
+                        VerticalDivider()
+                        Column(Modifier.width(RoomShell.PANE_DP.dp).fillMaxHeight()) {
+                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(pane.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                pane.Actions(scope)
+                                IconButton(onClick = model::closePane, modifier = Modifier.testTag(A11y.Pane.CLOSE)) {
+                                    Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.room_close_pane))
+                                }
+                            }
+                            HorizontalDivider()
+                            PaneBody(pane, scope)
+                        }
+                    }
+                }
+            }
+
+            if (showThreads && !layout.sidebar) {
+                ModalBottomSheet(
+                    onDismissRequest = { showThreads = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+                ) {
+                    ThreadsList(model, state, roomTitle, thread, me, onOpen = {
+                        model.open(it)
+                        showThreads = false
+                    }, sidebar = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaneBody(pane: RoomPane, scope: RoomPaneScope) {
+    Box(Modifier.fillMaxSize().testTag(A11y.Pane.view(pane.id))) {
+        pane.Content(scope, Modifier.fillMaxSize())
+    }
+}
+
+/** ← with the count of what waits on you in your other rooms (room-shell.phone-header). */
+@Composable
+private fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.testTag(A11y.Room.BACK)) {
+        BadgedBox(badge = { if (waiting > 0) Badge { Text(if (waiting > 99) "99+" else "$waiting") } }) {
+            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = description)
+        }
+    }
+}
+
+/** The one-line header: icon, title ▾ and who is here (room-shell.phone-header). */
+@Composable
+private fun RoomTitle(
+    roomId: String,
+    book: Book?,
+    state: RoomState,
+    roomTitle: String,
+    thread: String,
+    subtitle: RoomShell.Subtitle,
+    drawer: Boolean,
+    onClick: () -> Unit,
+) {
+    val epic = state.epic(thread)
+    val title = epic?.title ?: roomTitle
+    val open = stringResource(R.string.room_open_threads)
+    Row(
+        Modifier
+            .then(if (drawer) Modifier.clickable(onClickLabel = open, onClick = onClick) else Modifier)
+            .testTag(A11y.Room.TITLE),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (epic == null) RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = 26.dp)
+        Column(Modifier.weight(1f, fill = false)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (drawer) {
+                    Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            SubtitleText(subtitle)
+        }
+    }
+}
+
+@Composable
+private fun SubtitleText(subtitle: RoomShell.Subtitle) {
+    val text = when (subtitle) {
+        RoomShell.Subtitle.Reconnecting -> stringResource(R.string.room_reconnecting)
+        RoomShell.Subtitle.DmOnline -> stringResource(R.string.room_presence_dm_online)
+        RoomShell.Subtitle.Alone -> stringResource(R.string.room_presence_alone)
+        is RoomShell.Subtitle.People -> stringResource(R.string.room_presence_people, subtitle.count)
+        is RoomShell.Subtitle.Online -> stringResource(R.string.room_presence_online, subtitle.online, subtitle.people)
+        is RoomShell.Subtitle.Thread -> if (subtitle.total > 0) {
+            stringResource(R.string.room_thread_subtitle, subtitle.room, subtitle.done, subtitle.total)
+        } else {
+            subtitle.room
+        }
+        RoomShell.Subtitle.None -> return
+    }
+    val offline = subtitle == RoomShell.Subtitle.Reconnecting
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = if (offline) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.testTag(if (offline) A11y.Room.OFFLINE else A11y.Room.PRESENCE),
+    )
+}
+
+/** A phone's header while a pane is open: its name, the room below (room-shell.phone-sheet). */
+@Composable
+private fun PaneTitle(title: String, room: String) {
+    Column(Modifier.testTag(A11y.Room.TITLE)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        Text(room, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * room-shell.top-bar: the [PaneSlot.Bar] panes as buttons (icons on a phone,
+ * icon + name when there's room) and ⋮ with Threads and the [PaneSlot.More] panes.
+ * The open pane's button is marked; the same button closes it.
+ */
+@Composable
+private fun BarButtons(
+    panes: List<RoomPane>,
+    open: RoomPane?,
+    state: RoomState,
+    thread: String,
+    labels: Boolean,
+    threadsItem: Boolean,
+    unreadElsewhere: Boolean,
+    onPane: (String) -> Unit,
+    onThreads: () -> Unit,
+) {
+    panes.filter { it.slot == PaneSlot.Bar }.forEach { pane ->
+        val active = pane == open
+        val badge = pane.badge(state, thread)
+        val tint = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        val name = stringResource(pane.title)
+        if (labels || badge != null) {
+            TextButton(onClick = { onPane(pane.id) }, modifier = Modifier.testTag(A11y.Pane.open(pane.id))) {
+                Icon(painterResource(pane.icon), contentDescription = if (labels) null else name, tint = tint, modifier = Modifier.size(20.dp))
+                val text = listOfNotNull(name.takeIf { labels }, badge).joinToString(" ")
+                Text(" $text", color = tint, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
+            }
+        } else {
+            IconButton(onClick = { onPane(pane.id) }, modifier = Modifier.testTag(A11y.Pane.open(pane.id))) {
+                Icon(painterResource(pane.icon), contentDescription = name, tint = tint)
+            }
+        }
+    }
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { menu = true }, modifier = Modifier.testTag(A11y.Pane.MORE)) {
+            BadgedBox(badge = { if (unreadElsewhere && threadsItem) Badge(Modifier.size(8.dp)) }) {
+                Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.room_more))
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (threadsItem) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.room_threads)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null) },
+                    onClick = { menu = false; onThreads() },
+                    modifier = Modifier.testTag(A11y.Room.THREADS),
+                )
+            }
+            panes.filter { it.slot == PaneSlot.More }.forEach { pane ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(pane.title), fontWeight = if (pane == open) FontWeight.Bold else null) },
+                    leadingIcon = { Icon(painterResource(pane.icon), contentDescription = null) },
+                    onClick = { menu = false; onPane(pane.id) },
+                    modifier = Modifier.testTag(A11y.Pane.open(pane.id)),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * room-sidebar.status: the thread's status pill (its menu changes it), its
+ * tasks ("d/n tarefas" opens Tarefas) and "Marcar feito".
+ */
+@Composable
+private fun StatusBar(epic: Epic, onStatus: (String) -> Unit, onTasks: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            StatusPill(epic.displayStatus, Modifier.clickable { menu = true }.testTag(A11y.Room.STATUS))
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                ThreadStatus.all.forEach { status ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(ThreadStatus.label(status))) },
+                        leadingIcon = { Icon(painterResource(ThreadStatus.icon(status)), contentDescription = null, tint = ThreadStatus.color(status)) },
+                        onClick = { menu = false; onStatus(status) },
+                    )
+                }
+            }
+        }
+        TextButton(onClick = onTasks) {
+            Text(
+                if (epic.tasks.isEmpty()) stringResource(R.string.room_tasks) else stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        if (!epic.isDone) {
+            TextButton(onClick = { onStatus("done") }, modifier = Modifier.widthIn(max = 160.dp)) {
+                Text(stringResource(R.string.room_mark_done), style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
 }

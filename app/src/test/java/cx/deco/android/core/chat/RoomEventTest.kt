@@ -66,4 +66,29 @@ class RoomEventTest {
         assertEquals(Book.Unread.Agent, book.copy(readId = 10).unread)
         assertEquals(Book.Unread.None, book.withRead().unread)
     }
+
+    @Test fun suggestionsComeInTheSnapshotAndAsTheirOwnEvent() {
+        val state = RoomEvent.parse(
+            """{"jsonrpc":"2.0","method":"state","params":{"suggestions":[{"title":"Login","tasks":["a","b"],"why":null}]}}""",
+        ) as RoomEvent.State
+        var s = RoomState().apply(state, MAIN_THREAD)
+        assertEquals(listOf(Suggestion("Login", listOf("a", "b"))), s.suggestions)
+        val next = RoomEvent.parse("""{"jsonrpc":"2.0","method":"suggestions","params":{"suggestions":[]}}""")
+        assertEquals(RoomEvent.Suggestions(emptyList()), next)
+        s = s.apply(next!!, MAIN_THREAD)
+        assertTrue(s.suggestions.isEmpty())
+        // A reconnect's snapshot without the field keeps what we had.
+        s = s.copy(suggestions = listOf(Suggestion("X"))).apply(RoomEvent.State(RoomSnapshot()), MAIN_THREAD)
+        assertEquals("X", s.suggestions.single().title)
+    }
+
+    @Test fun membersCarryDeclinedInvites() {
+        val e = RoomEvent.parse(
+            """{"jsonrpc":"2.0","method":"members","params":{"members":["a@x"],"invited":["b@x","c@x"],"pending":["b@x"],"declined":["c@x"]}}""",
+        ) as RoomEvent.Members
+        assertEquals(listOf("c@x"), e.declined)
+        val s = RoomState().apply(e, MAIN_THREAD)
+        assertEquals(listOf("c@x"), s.declined)
+        assertEquals(listOf("b@x"), s.pending)
+    }
 }

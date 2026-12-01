@@ -29,6 +29,7 @@ sealed interface RoomEvent {
         val pending: List<String>,
         val invited: List<String>,
         val requests: List<AccessRequest>,
+        val declined: List<String> = emptyList(),
     ) : RoomEvent
     data class Doc(val text: String, val epic: String?) : RoomEvent
     data class DocStale(val epic: String?) : RoomEvent
@@ -37,6 +38,7 @@ sealed interface RoomEvent {
     data class Pins(val pins: List<Pin>) : RoomEvent
     data class Decisions(val decisions: List<Decision>) : RoomEvent
     data class Reminders(val reminders: List<Reminder>) : RoomEvent
+    data class Suggestions(val suggestions: List<Suggestion>) : RoomEvent
     data class Meta(val title: String?) : RoomEvent
     /** The room refused this socket: removed from it, or never had access. */
     data class AccessLost(val removed: Boolean) : RoomEvent
@@ -94,6 +96,7 @@ sealed interface RoomEvent {
                     pending = decodeOr(p["pending"], emptyList()),
                     invited = decodeOr(p["invited"], emptyList()),
                     requests = decodeOr(p["requests"], emptyList()),
+                    declined = decodeOr(p["declined"], emptyList()),
                 )
                 "doc" -> if (bool("stale") == true) DocStale(str("epic")) else Doc(str("text").orEmpty(), str("epic"))
                 "files" -> Files(decode(p["files"] ?: return null))
@@ -101,6 +104,7 @@ sealed interface RoomEvent {
                 "pins" -> Pins(decode(p["pins"] ?: return null))
                 "decisions" -> Decisions(decode(p["decisions"] ?: return null))
                 "reminders" -> Reminders(decode(p["reminders"] ?: return null))
+                "suggestions" -> Suggestions(decodeOr(p["suggestions"], emptyList()))
                 "meta" -> Meta(str("title"))
                 "poll" -> PollChanged(decode(p["poll"] ?: return null))
                 "acks", "ackRows" -> Acks(decode(p["acks"] ?: return null), merge = method == "ackRows")

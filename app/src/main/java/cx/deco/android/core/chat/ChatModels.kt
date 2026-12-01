@@ -261,6 +261,8 @@ data class RoomSnapshot(
     val full: List<String>? = null,
     val pending: List<String>? = null,
     val invited: List<String>? = null,
+    /** Invited and said no: People shows them as "recusou". */
+    val declined: List<String>? = null,
     val requests: List<AccessRequest>? = null,
     val files: List<Attachment>? = null,
     val pins: List<Pin>? = null,
@@ -272,6 +274,8 @@ data class RoomSnapshot(
     val acks: List<Ack>? = null,
     val receipts: List<Receipt>? = null,
     val handles: Map<String, String>? = null,
+    /** @vibe's thread suggestions (room-sidebar.suggestions). */
+    val suggestions: List<Suggestion>? = null,
     /** The room's doc, and the open epic's (`docs[epic]`). */
     val doc: String? = null,
     val docs: Map<String, String>? = null,
@@ -309,6 +313,10 @@ data class Reminder(
     @SerialName("next_at") val nextAt: Double? = null,
     val error: String? = null,
 )
+
+/** A thread @vibe suggests from the conversation (shared/room.ts SuggestionSchema). */
+@Serializable
+data class Suggestion(val title: String = "", val tasks: List<String> = emptyList(), val why: String? = null)
 
 @Serializable
 data class AccessRequest(val email: String, val name: String? = null, val ts: Double? = null)
@@ -447,6 +455,49 @@ data class SearchResult(val epics: List<Thread> = emptyList(), val messages: Lis
         val snippet: String = "",
         @SerialName("room_id") val roomId: String,
         val room: String = "",
+        val ts: Double = 0.0,
+    )
+}
+
+/** The company a room can open to (`domain`, null = a personal email) and whether it is open (`org`). */
+@Serializable
+data class RoomOrg(val domain: String? = null, val org: String? = null) {
+    val open: Boolean get() = org != null
+}
+
+/** An agent in a room (`GET /api/books/:id/agents`, shared/schemas.ts RoomAgent). */
+@Serializable
+data class RoomAgent(
+    val email: String,
+    val who: String = "",
+    val repo: String? = null,
+    @SerialName("seen_at") val seenAt: Double? = null,
+    val listening: Boolean = false,
+    val context: Context? = null,
+    /** Its @name in the room: claude, claude-2, codex or its role. */
+    val name: String? = null,
+) {
+    @Serializable
+    data class Context(val tokens: Double? = null, val window: Double? = null) {
+        /** Context used, 0–100; null when unknown. */
+        val percent: Int?
+            get() = if (tokens == null || window == null || window <= 0) null else Math.round(tokens / window * 100).toInt()
+    }
+
+    val id: String get() = "$email/${name ?: who}"
+}
+
+/** `GET /api/books/:id/search` (room-shell.room-search). */
+@Serializable
+data class RoomSearchResult(val messages: List<Hit> = emptyList(), val more: Boolean = false) {
+    @Serializable
+    data class Hit(
+        val id: Long,
+        val thread: String = MAIN_THREAD,
+        /** The thread's title; null = main. */
+        val topic: String? = null,
+        val author: String = "",
+        val snippet: String = "",
         val ts: Double = 0.0,
     )
 }

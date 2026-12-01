@@ -82,4 +82,44 @@ class ChatApiTest {
         assertEquals(409, e.status)
         assertEquals("handle em uso", e.message)
     }
+
+    @Test fun peopleOrgAgentsAndRoomSearch() = runBlocking {
+        ok(); ok(); ok()
+        ok("""{"domain":"deco.cx","org":null}""")
+        ok("""{"domain":"deco.cx","org":"deco.cx"}""")
+        ok("""{"agents":[{"email":"gui@x","who":"Claude Opus","repo":"ios","seen_at":null,"listening":true,"all_rooms":false,"context":{"tokens":64000,"window":200000},"name":"claude-2"}]}""")
+        ok("""{"ok":true,"id":"dm123"}""")
+        ok("""{"messages":[{"id":9,"thread":"e1","topic":"Login","author":"a@x","by_agent":false,"via":null,"ts":5,"files":[],"snippet":"oi"}],"more":true}""")
+
+        api.invite("b1", "ana@x.com")
+        api.removeMember("b1", "ana+1@x.com")
+        api.answerAccess("b1", "bob@x.com", ok = false)
+        assertEquals(false, api.org("b1").open)
+        assertEquals(true, api.setOrgOpen("b1", true).open)
+        val agent = api.roomAgents("b1").single()
+        assertEquals(32, agent.context?.percent)
+        assertEquals("gui@x/claude-2", agent.id)
+        assertEquals("dm123", api.connect("ana@x.com"))
+        val result = api.roomSearch("b1", "oi", from = "a@x", before = 50)
+        assertEquals(true, result.more)
+        assertEquals("Login", result.messages.single().topic)
+
+        val invite = server.takeRequest()
+        assertEquals("POST /api/books/b1/members", "${invite.method} ${invite.url.encodedPath}")
+        assertTrue(invite.body!!.utf8().contains("ana@x.com"))
+        val remove = server.takeRequest()
+        assertEquals("DELETE", remove.method)
+        assertEquals("ana+1@x.com", remove.url.pathSegments.last())
+        val answer = server.takeRequest()
+        assertEquals("/api/books/b1/requests", answer.url.encodedPath)
+        assertTrue(answer.body!!.utf8().contains("\"ok\":false"))
+        assertEquals("GET /api/books/b1/org", server.takeRequest().let { "${it.method} ${it.url.encodedPath}" })
+        assertTrue(server.takeRequest().body!!.utf8().contains("\"open\":true"))
+        assertEquals("/api/books/b1/agents", server.takeRequest().url.encodedPath)
+        assertEquals("/api/friends", server.takeRequest().url.encodedPath)
+        val search = server.takeRequest().url
+        assertEquals("/api/books/b1/search", search.encodedPath)
+        assertEquals("a@x", search.queryParameter("from"))
+        assertEquals("50", search.queryParameter("before"))
+    }
 }

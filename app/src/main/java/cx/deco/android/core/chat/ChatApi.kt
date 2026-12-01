@@ -120,6 +120,44 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** Raw bytes of a path on the origin (room icons, files), with the Bearer. */
     suspend fun bytes(path: String): ByteArray = get(origin.resolve(path) ?: throw ApiException(0, "bad path $path"))
 
+    // A room's people (people.*), its company switch and its own search
+
+    /** Invites by email (people.invite); the server mails them. Not in a DM. */
+    suspend fun invite(bookId: String, email: String) {
+        send("POST", url("api/books", bookId, "members"), json { put("email", email) })
+    }
+
+    /** Removes a member, or cancels an invite (people.remove, people.invites-manage). */
+    suspend fun removeMember(bookId: String, email: String) {
+        send("DELETE", url("api/books", bookId, "members", email), json {})
+    }
+
+    /** Lets in (true) or turns down (false) an access request (people.access-requests). */
+    suspend fun answerAccess(bookId: String, email: String, ok: Boolean) {
+        send("POST", url("api/books", bookId, "requests"), json { put("email", email); put("ok", ok) })
+    }
+
+    /** The company a room can open to, and whether it is open (people.domain-open). */
+    suspend fun org(bookId: String): RoomOrg = decode(get(url("api/books", bookId, "org")))
+
+    suspend fun setOrgOpen(bookId: String, open: Boolean): RoomOrg =
+        decode(send("POST", url("api/books", bookId, "org"), json { put("open", open) }))
+
+    /** The agents connected to a room, with listening/seen and context (room-sidebar.agent-presence). */
+    suspend fun roomAgents(bookId: String): List<RoomAgent> = decode<RoomAgentsResult>(get(url("api/books", bookId, "agents"))).agents
+
+    /** A DM with someone: its room id when it opens at once, null when it became a message request. */
+    suspend fun connect(email: String, text: String? = null): String? =
+        decode<ConnectResult>(send("POST", url("api/friends"), json { put("email", email); if (text != null) put("text", text) })).id
+
+    /** In-room search (room-shell.room-search): words and/or a person, paged by [before]. */
+    suspend fun roomSearch(bookId: String, query: String, from: String? = null, before: Long? = null): RoomSearchResult {
+        val u = url("api/books", bookId, "search").newBuilder().addQueryParameter("q", query)
+        if (from != null) u.addQueryParameter("from", from)
+        if (before != null) u.addQueryParameter("before", before.toString())
+        return decode(get(u.build()))
+    }
+
     // Agents (Settings)
 
     /** Your connected Claudes, one per grant (agents.connections). */
@@ -166,6 +204,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class JoinResult(val member: Boolean? = null)
     @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
+    @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
+    @Serializable private data class ConnectResult(val id: String? = null)
 
     private companion object {
         val JSON = "application/json".toMediaType()

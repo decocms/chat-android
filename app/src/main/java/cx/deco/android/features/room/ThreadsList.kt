@@ -1,0 +1,420 @@
+package cx.deco.android.features.room
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.R
+import cx.deco.android.core.A11y
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.Epic
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.Pin
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.Suggestion
+import cx.deco.android.core.ui.RoomIcon
+import cx.deco.android.designsystem.DecoColors
+
+/**
+ * The room's threads (room-sidebar.*): the room itself on top, the tabs
+ * Minhas / Abertas / Feitas, the threads with their sub-threads under them,
+ * @vibe's suggestions and Fixados. The phone shows it in a drawer
+ * (room-sidebar.phone-drawer), a tablet as the sidebar. iOS: `ThreadsSheet`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThreadsList(
+    model: RoomModel,
+    state: RoomState,
+    roomTitle: String,
+    thread: String,
+    me: Me?,
+    onOpen: (String) -> Unit,
+    sidebar: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val tab by model.tab.collectAsStateWithLifecycle()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var reordering by rememberSaveable { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
+    val origin = LocalAppContainer.current.api.origin.toString()
+    val roomId = model.roomId
+    val book = me?.books?.firstOrNull { it.id == roomId }
+
+    if (!state.loaded) {
+        ThreadsSkeleton(modifier)
+        return
+    }
+    val (rows, hidden) = RoomShell.visibleThreads(state, tab, thread, expanded)
+    LazyColumn(modifier.fillMaxWidth().testTag(A11y.Room.THREADS + ".list")) {
+        // room-sidebar.header: the room's own row opens the main conversation.
+        item(key = "main") {
+            ThreadRow(
+                title = roomTitle,
+                subtitle = stringResource(R.string.room_main_conversation),
+                leading = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = 24.dp) },
+                unread = MAIN_THREAD in state.unreadThreads,
+                selected = thread == MAIN_THREAD,
+                waits = RoomShell.waits(me, roomId, MAIN_THREAD),
+                id = MAIN_THREAD,
+                onClick = { onOpen(MAIN_THREAD) },
+            )
+        }
+        item(key = "tabs") {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SingleChoiceSegmentedButtonRow(Modifier.weight(1f).testTag(A11y.Room.THREAD_TABS)) {
+                    RoomShell.Tab.entries.forEachIndexed { i, t ->
+                        val count = RoomShell.threads(state.epics, t, state.me).size
+                        SegmentedButton(
+                            selected = t == tab,
+                            onClick = { model.selectTab(t); reordering = false },
+                            shape = SegmentedButtonDefaults.itemShape(i, RoomShell.Tab.entries.size),
+                            icon = {},
+                            modifier = Modifier.testTag(A11y.Room.tab(t.key)),
+                        ) {
+                            Text("${stringResource(tabLabel(t))} $count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                if (tab == RoomShell.Tab.Open && rows.size > 1) {
+                    TextButton(onClick = { reordering = !reordering; expanded = expanded || !reordering }, modifier = Modifier.testTag(A11y.Room.REORDER)) {
+                        Text(stringResource(if (reordering) R.string.threads_reorder_done else R.string.threads_reorder))
+                    }
+                }
+            }
+        }
+        if (rows.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    stringResource(
+                        when (tab) {
+                            RoomShell.Tab.Mine -> R.string.threads_empty_mine
+                            RoomShell.Tab.Open -> R.string.threads_empty_open
+                            RoomShell.Tab.Done -> R.string.threads_empty_done
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
+        items(rows, key = { it.first.id }) { (epic, depth) ->
+            EpicRow(
+                epic = epic,
+                depth = depth,
+                state = state,
+                selected = thread == epic.id,
+                waits = RoomShell.waits(me, roomId, epic.id),
+                reordering = reordering,
+                onOpen = { onOpen(epic.id) },
+                onStatus = { model.setStatus(epic.id, it) },
+                onMove = { up ->
+                    RoomShell.move(state.epics, epic.id, up)?.let(model::reorder)
+                },
+                onCopyLink = {
+                    copy(context, RoomShell.threadLink(origin, roomId, epic.id))
+                    model.notify(R.string.link_copied)
+                },
+            )
+        }
+        if (hidden > 0 || (expanded && rows.size > 10)) {
+            item(key = "more") {
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = 8.dp).testTag(A11y.Room.MORE_THREADS)) {
+                    Text(if (hidden > 0) stringResource(R.string.threads_more, hidden) else stringResource(R.string.threads_less))
+                }
+            }
+        }
+        // room-sidebar.suggestions: at the end of Abertas.
+        if (tab == RoomShell.Tab.Open && state.suggestions.isNotEmpty()) {
+            item(key = "suggestions") { SectionTitle(stringResource(R.string.suggestions_title)) }
+            itemsIndexed(state.suggestions, key = { i, s -> "s$i:${s.title}" }) { i, s ->
+                ThreadRow(
+                    title = s.title,
+                    subtitle = stringResource(R.string.suggestion_badge),
+                    leading = { Icon(painterResource(R.drawable.ic_room_sparkles), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp)) },
+                    id = "suggestion.$i",
+                    tag = A11y.Room.suggestion(i),
+                    onClick = { preview = i },
+                )
+            }
+        }
+        if (state.pins.isNotEmpty()) {
+            item(key = "pins") { SectionTitle(stringResource(R.string.pins_title)) }
+            items(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, origin, roomId) }
+        }
+        if (!sidebar) item(key = "end") { Spacer(Modifier.size(24.dp)) }
+    }
+
+    val index = preview
+    val suggestion = index?.let { state.suggestions.getOrNull(it) }
+    if (index != null && suggestion != null) {
+        ModalBottomSheet(onDismissRequest = { preview = null }) {
+            SuggestionPreview(
+                suggestion,
+                onAccept = { model.answer(index, suggestion, accept = true); preview = null },
+                onDismiss = { model.answer(index, suggestion, accept = false); preview = null },
+            )
+        }
+    }
+}
+
+private fun tabLabel(tab: RoomShell.Tab) = when (tab) {
+    RoomShell.Tab.Mine -> R.string.tab_mine
+    RoomShell.Tab.Open -> R.string.tab_open
+    RoomShell.Tab.Done -> R.string.tab_done
+}
+
+private fun copy(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
+/**
+ * room-sidebar.thread-row: status icon, title (bold when unread), "d/n
+ * tarefas" with its bar, what waits on you; a long press opens the
+ * thread menu (room-sidebar.thread-menu); in "Ordenar", ↑ ↓.
+ */
+@Composable
+private fun EpicRow(
+    epic: Epic,
+    depth: Int,
+    state: RoomState,
+    selected: Boolean,
+    waits: Int,
+    reordering: Boolean,
+    onOpen: () -> Unit,
+    onStatus: (String) -> Unit,
+    onMove: (up: Boolean) -> Unit,
+    onCopyLink: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val status = epic.displayStatus
+    val subtitle = if (epic.tasks.isNotEmpty()) {
+        stringResource(R.string.thread_tasks_progress, epic.tasksDone, epic.tasks.size)
+    } else {
+        state.messages(epic.id).lastOrNull { !it.deleted && it.text.isNotBlank() }?.let { m ->
+            "${state.displayName(m.author).substringBefore(' ')}: ${cx.deco.android.core.chat.stripMarkdownForPreview(m.text)}"
+        }
+    }
+    Box {
+        ThreadRow(
+            title = epic.title,
+            subtitle = subtitle,
+            leading = {
+                Icon(painterResource(ThreadStatus.icon(status)), contentDescription = stringResource(ThreadStatus.label(status)), tint = ThreadStatus.color(status), modifier = Modifier.size(20.dp))
+            },
+            unread = epic.id in state.unreadThreads,
+            selected = selected,
+            waits = waits,
+            progress = if (epic.tasks.isEmpty()) null else epic.tasksDone.toFloat() / epic.tasks.size,
+            depth = depth,
+            id = epic.id,
+            onClick = onOpen,
+            onLongClick = { menu = true },
+            trailing = if (reordering) {
+                {
+                    IconButton(onClick = { onMove(true) }, modifier = Modifier.size(36.dp).testTag(A11y.Room.threadUp(epic.id))) {
+                        Icon(painterResource(R.drawable.ic_room_arrow_up), contentDescription = stringResource(R.string.thread_move_up, epic.title))
+                    }
+                    IconButton(onClick = { onMove(false) }, modifier = Modifier.size(36.dp).testTag(A11y.Room.threadDown(epic.id))) {
+                        Icon(painterResource(R.drawable.ic_room_arrow_down), contentDescription = stringResource(R.string.thread_move_down, epic.title))
+                    }
+                }
+            } else {
+                null
+            },
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.testTag(A11y.Room.threadMenu(epic.id))) {
+            if (epic.isDone) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_reopen)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_undo), contentDescription = null) },
+                    onClick = { menu = false; onStatus("todo") },
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_mark_done)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_check_circle), contentDescription = null) },
+                    onClick = { menu = false; onStatus("done") },
+                    modifier = Modifier.testTag(A11y.Room.threadDone(epic.id)),
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_copy_link)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
+                onClick = { menu = false; onCopyLink() },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ThreadRow(
+    title: String,
+    subtitle: String?,
+    leading: @Composable () -> Unit,
+    id: String,
+    onClick: () -> Unit,
+    unread: Boolean = false,
+    selected: Boolean = false,
+    waits: Int = 0,
+    progress: Float? = null,
+    depth: Int = 0,
+    tag: String = A11y.Room.thread(id),
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(start = 8.dp + (depth * 18).dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { leading() }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (progress != null) {
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.width(44.dp), color = Color(0xFF009A41), drawStopIndicator = {})
+                    }
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (waits > 0) {
+            Text(
+                "$waits",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.Black,
+                modifier = Modifier.clip(CircleShape).background(WAIT_YELLOW).padding(horizontal = 6.dp, vertical = 2.dp).testTag(A11y.Room.threadWaits(id)),
+            )
+        }
+        if (unread) Box(Modifier.size(8.dp).clip(CircleShape).background(DecoColors.destructive))
+        trailing?.invoke()
+    }
+}
+
+/** The web's "waiting on you" counter (yellow). */
+private val WAIT_YELLOW = Color(0xFFF5C518)
+
+@Composable
+private fun PinLine(pin: Pin, origin: String, roomId: String) {
+    val uri = LocalUriHandler.current
+    val target = when (pin.kind) {
+        "file" -> "${origin.trimEnd('/')}/b/$roomId#f${pin.ref}"
+        else -> pin.ref.takeIf { it.startsWith("http") }
+    }
+    ThreadRow(
+        title = pin.title ?: pin.ref,
+        subtitle = null,
+        leading = {
+            Icon(
+                painterResource(if (pin.kind == "file") R.drawable.ic_room_files else if (pin.kind == "app") R.drawable.ic_room_apps else R.drawable.ic_room_link),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        id = "pin.${pin.id}",
+        tag = "pane.pin.${pin.id}",
+        onClick = { if (target != null) runCatching { uri.openUri(target) } },
+    )
+}
+
+/** "O @vibe sugere uma thread": the title, why, the tasks; ask your agent or dismiss. */
+@Composable
+private fun SuggestionPreview(suggestion: Suggestion, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(stringResource(R.string.suggestion_heading), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(suggestion.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        suggestion.why?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        suggestion.tasks.forEach { task ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_room_circle), contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(task)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            OutlinedButton(onClick = onDismiss, modifier = Modifier.testTag(A11y.Room.SUGGESTION_DISMISS)) { Text(stringResource(R.string.suggestion_dismiss)) }
+            Button(onClick = onAccept, modifier = Modifier.testTag(A11y.Room.SUGGESTION_ACCEPT)) { Text(stringResource(R.string.suggestion_accept)) }
+        }
+        Spacer(Modifier.size(16.dp))
+    }
+}
