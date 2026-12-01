@@ -288,6 +288,16 @@ data class RoomSnapshot(
     /** The room's doc, and the open epic's (`docs[epic]`). */
     val doc: String? = null,
     val docs: Map<String, String>? = null,
+    /**
+     * When the room built this state and the hash of its threads: a later
+     * socket sends them back (`since`/`at`/`eh`) to resume (navigation.room-cache).
+     */
+    val at: Double? = null,
+    val eh: String? = null,
+    /** A resumed state: only what changed since the app's copy, merged into it. */
+    val resume: Boolean? = null,
+    /** The threads did not change: `epics` is empty and the app keeps its own. */
+    val epicsSame: Boolean? = null,
 ) {
     @Serializable
     data class BookInfo(val title: String? = null)

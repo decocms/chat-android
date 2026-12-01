@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Track I: moving between rooms (switcher, history, links, the rail's order and folders). -->
+<resources>
+    <string name="nav_switch_room">Trocar de sala</string>
+    <string name="nav_home">Início</string>
+    <string name="nav_dms">Mensagens diretas</string>
+    <string name="nav_back_previous">Voltar à thread anterior</string>
+    <plurals name="nav_notices_cd">
+        <item quantity="one">Voltar. %d aviso pra você</item>
+        <item quantity="other">Voltar. %d avisos pra você</item>
+    </plurals>
+</resources>

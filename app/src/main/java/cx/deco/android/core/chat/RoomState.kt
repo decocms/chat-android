@@ -47,7 +47,31 @@ data class RoomState(
     val byId: Map<Long, Message> = emptyMap(),
     /** Bumped on `conns`, so the Apps pane reads the room's connections again. */
     val connectionsVersion: Int = 0,
+    /** The last state's time and threads hash, sent back to resume ([resumeQuery]). */
+    val at: Double? = null,
+    val eh: String? = null,
+    /**
+     * Drawn from the device's copy (navigation.room-cache), not yet confirmed by
+     * the room: a full (not resumed) state replaces its messages instead of adding to them.
+     */
+    val cached: Boolean = false,
 ) {
+    /**
+     * The upgrade's resume parameters (chat `Book.resumeOf`): the newest message
+     * this copy has, when its state was built and its threads' hash. Empty when
+     * there is nothing to resume from: the room sends everything.
+     */
+    fun resumeQuery(): Map<String, String> {
+        val since = byId.keys.maxOrNull() ?: return emptyMap()
+        val at = at?.toLong() ?: return emptyMap()
+        if (since <= 0 || at <= 0) return emptyMap()
+        return buildMap {
+            put("since", since.toString())
+            put("at", at.toString())
+            eh?.let { put("eh", it) }
+        }
+    }
+
     /** A thread's messages, oldest first. */
     fun messages(thread: String): List<Message> = byId.values.filter { it.thread == thread }.sortedBy { it.id }
 
@@ -88,6 +112,8 @@ data class RoomState(
 
     fun apply(event: RoomEvent, openThread: String): RoomState = when (event) {
         is RoomEvent.State -> event.snapshot.let { s ->
+            // A copy from the device that the room could not resume from: the room's messages replace it.
+            val replace = cached && s.resume != true
             copy(
                 title = s.book?.title?.takeIf { it.isNotEmpty() } ?: title,
                 me = s.me ?: me,
@@ -96,10 +122,10 @@ data class RoomState(
                 handles = s.handles ?: handles,
                 members = s.members ?: members,
                 online = s.online ?: online,
-                epics = s.epics ?: epics,
+                epics = if (s.epicsSame == true) epics else s.epics ?: epics,
                 unreadThreads = s.unread.orEmpty().toSet() - openThread,
                 // Paged to the start stays so; a reconnect only adds threads sent whole.
-                complete = complete + s.full.orEmpty(),
+                complete = (if (replace) emptySet() else complete) + s.full.orEmpty(),
                 pending = s.pending ?: pending,
                 invited = s.invited ?: invited,
                 declined = s.declined ?: declined,
@@ -115,9 +141,12 @@ data class RoomState(
                 receipts = s.receipts ?: receipts,
                 docs = docs + s.docs.orEmpty() + listOfNotNull(s.doc?.let { "" to it }),
                 // A reconnect's snapshot is the newest page: keep older pages already loaded.
-                byId = byId + s.messages.associateBy { it.id },
+                byId = (if (replace) emptyMap() else byId) + s.messages.associateBy { it.id },
                 loaded = true,
                 lost = null,
+                at = s.at ?: at,
+                eh = s.eh ?: eh,
+                cached = false,
             )
         }
         is RoomEvent.NewMessage -> {

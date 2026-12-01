@@ -100,6 +100,8 @@ class RoomSession(
     fun start(active: Flow<Boolean>) {
         if (job != null) return
         socket.onEvent = ::apply
+        // navigation.room-cache: a socket that already has the room (a reconnect, a copy from the device) resumes from it.
+        socket.resume = { _state.value.resumeQuery() }
         socket.onConnected = { up ->
             // The server opens on main after every reconnect: tell it where we are.
             if (up && everConnected && _thread.value != MAIN_THREAD) {

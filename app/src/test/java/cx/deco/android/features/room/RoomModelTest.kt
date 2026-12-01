@@ -5,6 +5,7 @@ import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomSocket
+import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Suggestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -108,6 +109,38 @@ class RoomModelTest {
         assertEquals("true", s["accept"]!!.jsonPrimitive.content)
         // The room refused it: the toast says why instead of "sent".
         until("refusal shown") { m.notice.value?.text == "suggestion changed" }
+        m.session.stop()
+    }
+
+    @Test fun backWalksTheThreadsOpenedBeforeAndMainForgetsThem() = runBlocking {
+        val m = model()
+        until("state") { m.session.state.value.loaded }
+        m.open("e1")
+        m.open("e2")
+        assertEquals("e1", m.previous.value)
+        assertTrue(m.back())
+        assertEquals("e1", m.session.thread.value)
+        assertEquals(MAIN_THREAD, m.previous.value)
+        assertTrue(m.back())
+        assertEquals(MAIN_THREAD, m.session.thread.value)
+        assertNull(m.previous.value)
+        assertTrue(!m.back())
+
+        // ← to main (no history) does not come back to the thread.
+        m.open("e1")
+        m.open(MAIN_THREAD, record = false)
+        assertNull(m.previous.value)
+        m.session.stop()
+    }
+
+    @Test fun theRoomIsKeptOnceItSettles() = runBlocking {
+        val saved = Collections.synchronizedList(mutableListOf<RoomState>())
+        val m = RoomModel("r1", MAIN_THREAD, MutableStateFlow(true), persist = { saved += it }) { scope ->
+            val socket = RoomSocket(OkHttpClient(), server.url("/"), "/ws/r1", MAIN_THREAD, token = { "tok" }, backoff = RoomSocket.Backoff(50, 200))
+            RoomSession("r1", socket, scope, MAIN_THREAD)
+        }
+        until("saved") { saved.isNotEmpty() }
+        assertEquals("dex@x", saved.last().me)
         m.session.stop()
     }
 

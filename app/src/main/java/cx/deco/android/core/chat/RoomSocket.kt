@@ -63,6 +63,12 @@ class RoomSocket(
     var onEvent: (RoomEvent) -> Unit = {}
     var onConnected: (Boolean) -> Unit = {}
 
+    /**
+     * Read before every upgrade: extra query parameters for that attempt (a room's
+     * `since`/`at`/`eh`, so the server sends only what changed). Null = none.
+     */
+    var resume: (() -> Map<String, String>)? = null
+
     private val _connected = MutableStateFlow(false)
     /** True from the handshake until the socket drops. */
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -147,7 +153,11 @@ class RoomSocket(
             var ws: WebSocket? = null
             var end: Signal? = null
             try {
-                val target = if (lastClose == 0) url else url.newBuilder().addQueryParameter("rc", lastClose.toString()).build()
+                val extra = resume?.invoke().orEmpty()
+                val target = if (lastClose == 0 && extra.isEmpty()) url else url.newBuilder().apply {
+                    if (lastClose != 0) addQueryParameter("rc", lastClose.toString())
+                    extra.forEach { (k, v) -> addQueryParameter(k, v) }
+                }.build()
                 val request = Request.Builder().url(target).header("Authorization", "Bearer ${token()}").build()
                 ws = http.newWebSocket(request, Listener(signals))
                 socket = ws

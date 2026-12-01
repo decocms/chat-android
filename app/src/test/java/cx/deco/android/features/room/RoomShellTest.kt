@@ -79,6 +79,23 @@ class RoomShellTest {
         assertEquals(RoomShell.Back.LeaveRoom, RoomShell.back(false, MAIN_THREAD))
     }
 
+    @Test fun backReturnsToThePreviousThreadFirst() {
+        assertEquals(RoomShell.Back.PreviousThread, RoomShell.back(false, "a", previous = true))
+        assertEquals(RoomShell.Back.PreviousThread, RoomShell.back(false, MAIN_THREAD, previous = true))
+        assertEquals(RoomShell.Back.ClosePane, RoomShell.back(true, "a", previous = true))
+    }
+
+    @Test fun theBackArrowCountsNoticesFromElsewhere() {
+        val me = Me(
+            email = "dex@x",
+            waits = listOf(Me.Wait("r1", ref = "m1"), Me.Wait("r2", ref = "m2")),
+            invites = listOf(Me.Invite("r3"), Me.Invite("r1")),
+            requests = listOf(Me.FriendRequest("ana@x")),
+        )
+        assertEquals(3, RoomShell.notices(me, "r1"))
+        assertEquals(0, RoomShell.notices(null, "r1"))
+    }
+
     @Test fun waitsCountPerThreadAndElsewhere() {
         val me = Me(
             email = "dex@x",
