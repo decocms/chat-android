@@ -1,0 +1,241 @@
+package cx.deco.android.features.docs
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.core.chat.Decision
+import cx.deco.android.core.chat.Epic
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Reminder
+import cx.deco.android.core.chat.RoomSession
+import cx.deco.android.core.chat.params
+import cx.deco.android.core.ui.RelativeTime
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
+import java.time.ZoneId
+import java.util.Locale
+
+/** A room command: its method and parameters (their effect comes back as events). */
+data class Command(val method: String, val params: JsonObject)
+
+/**
+ * What the doc, tasks, decisions and reminders panes send (decocms/chat
+ * `src/book.ts` room commands). Pure, so the tests pin each shape.
+ * iOS: `RoomModel` saveDoc/toggle/addTask/updateTask/deleteTask/….
+ */
+object DocCommands {
+    /** "" (the room's doc) goes without `epic`. */
+    private fun epicParams(epic: String) = params { if (epic.isNotEmpty()) put("epic", epic) }
+
+    fun fetch(epic: String) = Command("doc.get", epicParams(epic))
+
+    /** The whole text; the server doesn't echo it to the sender, so a fetch follows. */
+    fun save(epic: String, text: String) = Command("doc", params { put("text", text); if (epic.isNotEmpty()) put("epic", epic) })
+
+    fun versions(epic: String) = Command("doc.versions", epicParams(epic))
+
+    fun version(id: Long) = Command("doc.version", params { put("id", id) })
+
+    fun files() = Command("files.get", params())
+
+    fun toggle(task: Epic.Task) = Command("task.toggle", params { put("id", task.id) })
+
+    fun addTask(epic: String, title: String): Command? =
+        title.trim().takeIf { it.isNotEmpty() }?.let { Command("task.add", params { put("epic", epic); put("title", it) }) }
+
+    /**
+     * tasks.edit: a rename when the title changed, an assign with only what
+     * changed (an empty owner/due clears it, as the web's "sem dono").
+     */
+    fun editTask(task: Epic.Task, title: String, owner: String?, due: String): List<Command> {
+        val out = mutableListOf<Command>()
+        val newTitle = title.trim()
+        if (newTitle.isNotEmpty() && newTitle != task.title) out += Command("task.rename", params { put("id", task.id); put("title", newTitle) })
+        val ownerChanged = (owner ?: "") != (task.owner ?: "")
+        val dueChanged = due.trim() != (task.due ?: "")
+        if (ownerChanged || dueChanged) {
+            out += Command("task.assign", params {
+                put("id", task.id)
+                if (ownerChanged) put("owner", owner ?: "")
+                if (dueChanged) put("due", due.trim())
+            })
+        }
+        return out
+    }
+
+    fun deleteTask(task: Epic.Task) = Command("task.del", params { put("id", task.id) })
+
+    fun deleteDecision(decision: Decision) = Command("decision.del", params { put("id", decision.id) })
+
+    fun enableReminder(reminder: Reminder, on: Boolean) = Command("reminder.enable", params { put("id", reminder.id); put("on", on) })
+
+    fun deleteReminder(reminder: Reminder) = Command("reminder.delete", params { put("id", reminder.id) })
+}
+
+object DocRules {
+    /** The doc on screen: the room's ("") on main or when asked for, else the thread's. */
+    fun docKey(thread: String, roomDoc: Boolean): String = if (roomDoc || thread == MAIN_THREAD) "" else thread
+
+    /** A reminder's file name: no ".md", no slashes (web `reminderFileName`). */
+    fun reminderName(name: String): String = name.trim().replace(Regex("""\.md$""", RegexOption.IGNORE_CASE), "").replace(Regex("""[\\/]"""), "-")
+
+    /** decisions.list: newest first, grouped by day ("Hoje", "Ontem", the date). */
+    fun byDay(
+        decisions: List<Decision>,
+        now: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): List<Pair<String, List<Decision>>> =
+        decisions.sortedByDescending { it.ts }
+            .groupBy { RelativeTime.day(it.ts, now, zone, locale) }
+            .toList()
+}
+
+/**
+ * The doc pane's own state (documents.*): editing, versions, full screen,
+ * room/thread doc. Shared by the pane's header ([DocPane.Actions]) and its
+ * content, both reading `viewModel(key = "doc/<room>")`.
+ */
+class DocsModel(private val session: RoomSession, private val api: ChatApi, private val roomId: String) : ViewModel() {
+    data class Ui(
+        val editing: Boolean = false,
+        val draft: String = "",
+        val full: Boolean = false,
+        val versions: Boolean = false,
+        /** In a thread, show the room's doc instead (Doc da sala). */
+        val roomDoc: Boolean = false,
+        /** The old version shown above the doc (its id); null = only the current one. */
+        val opened: Long? = null,
+        val saving: Boolean = false,
+    )
+
+    private val _ui = MutableStateFlow(Ui())
+    val ui: StateFlow<Ui> = _ui.asStateFlow()
+
+    fun key(thread: String): String = DocRules.docKey(thread, _ui.value.roomDoc)
+
+    fun fetch(key: String, onError: (String) -> Unit) = send(listOf(DocCommands.fetch(key), DocCommands.files()), onError)
+
+    fun edit(current: String) = _ui.update { it.copy(editing = true, draft = current) }
+
+    fun setDraft(text: String) = _ui.update { it.copy(draft = text) }
+
+    fun cancelEdit() = _ui.update { it.copy(editing = false, draft = "") }
+
+    /** "Pronto": saves the whole text, reads it back, back to reading. */
+    fun done(key: String, onError: (String) -> Unit) {
+        val text = _ui.value.draft
+        _ui.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            try {
+                run(DocCommands.save(key, text))
+                run(DocCommands.fetch(key))
+                _ui.update { it.copy(editing = false, draft = "", saving = false) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(saving = false) }
+                onError(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    fun setFull(full: Boolean) = _ui.update { it.copy(full = full) }
+
+    fun toggleRoomDoc() = _ui.update { it.copy(roomDoc = !it.roomDoc, opened = null) }
+
+    fun showVersions(key: String, onError: (String) -> Unit) {
+        _ui.update { it.copy(versions = true) }
+        send(listOf(DocCommands.versions(key)), onError)
+    }
+
+    fun hideVersions() = _ui.update { it.copy(versions = false) }
+
+    fun open(version: Long, onError: (String) -> Unit) {
+        _ui.update { it.copy(opened = version, versions = false) }
+        send(listOf(DocCommands.version(version)), onError)
+    }
+
+    fun closeVersion() = _ui.update { it.copy(opened = null) }
+
+    /** "Restaurar": the old text becomes the doc again (a new version). */
+    fun restore(key: String, text: String, onError: (String) -> Unit) {
+        _ui.update { it.copy(opened = null) }
+        send(listOf(DocCommands.save(key, text), DocCommands.fetch(key)), onError)
+    }
+
+    /** reminders.edit: the form open (new, or editing one: its name stays). */
+    data class ReminderDraft(
+        val name: String = "",
+        val text: String = "",
+        /** Editing an existing reminder: the name is its file's, fixed. */
+        val fixed: Boolean = false,
+        val error: String? = null,
+        val saving: Boolean = false,
+    )
+
+    private val _reminder = MutableStateFlow<ReminderDraft?>(null)
+    val reminder: StateFlow<ReminderDraft?> = _reminder.asStateFlow()
+
+    fun newReminder() {
+        _reminder.value = ReminderDraft()
+    }
+
+    fun editReminder(reminder: Reminder) {
+        _reminder.value = ReminderDraft(name = reminder.name ?: "", text = reminder.text, fixed = reminder.name != null)
+    }
+
+    fun setReminder(name: String = _reminder.value?.name.orEmpty(), text: String = _reminder.value?.text.orEmpty()) =
+        _reminder.update { it?.copy(name = name, text = text) }
+
+    fun closeReminder() {
+        _reminder.value = null
+    }
+
+    /**
+     * Saves `reminders/<name>.md`; the server reads when it runs from the text.
+     * The form stays open with the server's complaint until the text says when.
+     */
+    fun saveReminder(onSaved: () -> Unit) {
+        val draft = _reminder.value ?: return
+        val name = DocRules.reminderName(draft.name)
+        if (name.isEmpty() || draft.text.isBlank()) {
+            _reminder.update { it?.copy(error = "") }
+            return
+        }
+        _reminder.update { it?.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            val error = try {
+                api.uploadReminder(roomId, name, draft.text.trim())
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                e.message ?: e.javaClass.simpleName
+            }
+            if (error == null) {
+                _reminder.value = null
+                onSaved()
+            } else {
+                _reminder.update { it?.copy(saving = false, error = error) }
+            }
+        }
+    }
+
+    /** A room app's page (documents.embedded-apps). */
+    suspend fun appHtml(fileId: String): String = api.bytes("/api/books/$roomId/files/$fileId").decodeToString()
+
+    fun send(commands: List<Command>, onError: (String) -> Unit) {
+        if (commands.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                commands.forEach { run(it) }
+            } catch (e: Exception) {
+                onError(e.message ?: e.javaClass.simpleName)
+            }
+        }
+    }
+
+    private suspend fun run(command: Command) = session.command(command.method, command.params)
+}

@@ -13,6 +13,10 @@ import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.designsystem.Placeholder
+import cx.deco.android.features.docs.DecisionsPane
+import cx.deco.android.features.docs.DocPane
+import cx.deco.android.features.docs.RemindersPane
+import cx.deco.android.features.docs.TasksPane
 
 /**
  * Where a pane's button sits in the room's top bar (room-shell.top-bar).
@@ -141,7 +145,7 @@ object RoomPanes {
      */
     val all: List<RoomPane> = listOf(
         // Track E (docs/tasks/decisions/reminders)
-        DocSoon,
+        DocPane,
         // Track B
         PeoplePane,
         RoomSearchPane,
@@ -149,14 +153,14 @@ object RoomPanes {
         cx.deco.android.features.agents.AgentsPane,
         cx.deco.android.features.agents.SandboxesPane,
         // Track E
-        SoonPane("tasks", R.string.pane_tasks, R.drawable.ic_room_tasks),
+        TasksPane,
         // Track F (files/pins/apps)
         SoonPane("files", R.string.pane_files, R.drawable.ic_room_files),
         SoonPane("apps", R.string.pane_apps, R.drawable.ic_room_apps),
         SoonPane("pins", R.string.pane_pins, R.drawable.ic_room_pin),
         // Track E
-        SoonPane("decisions", R.string.pane_decisions, R.drawable.ic_room_check_circle),
-        SoonPane("reminders", R.string.pane_reminders, R.drawable.ic_room_alarm),
+        DecisionsPane,
+        RemindersPane,
     )
 
     fun byId(id: String?): RoomPane? = all.firstOrNull { it.id == id }
@@ -164,15 +168,4 @@ object RoomPanes {
     /** What the bar and ⋮ offer in this room right now. */
     fun available(state: RoomState, isDm: Boolean, panes: List<RoomPane> = all): List<RoomPane> =
         panes.filter { it.available(state, isDm) }
-}
-
-/** Doc until track E lands: its bar button already shows "d/n" in a thread with tasks (documents.task-progress). */
-private object DocSoon : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, PaneSlot.Bar) {
-    override fun badge(state: RoomState, thread: String): String? =
-        state.epic(thread)?.takeIf { it.tasks.isNotEmpty() }?.let { "${it.tasksDone}/${it.tasks.size}" }
-
-    @Composable
-    override fun Content(room: RoomPaneScope, modifier: Modifier) {
-        Placeholder(stringResource(R.string.pane_doc), modifier.testTag(A11y.Pane.view(id) + ".soon"))
-    }
 }
