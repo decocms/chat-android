@@ -94,6 +94,9 @@ features/notifications chimes while the app is on screen and looks at /api/me +
 /api/inbox every 15 minutes (WorkManager) while it is closed. FCM turns on
 when `app/google-services.json` exists (BuildConfig.FCM) and the server takes
 the token (`POST /api/push/fcm/subscribe`; 404 = not yet).
+The file (Firebase project `deco-chat-android`) is gitignored: CI and Release
+write it from the repo secret `GOOGLE_SERVICES_JSON` (base64); locally, get it with
+`firebase apps:sdkconfig ANDROID --project deco-chat-android -o app/google-services.json`.
 
 ## Where things live
 
