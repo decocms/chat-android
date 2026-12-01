@@ -115,6 +115,8 @@ core/                      no UI; JVM-testable
     States.kt              LoadingState, EmptyState, ErrorState(retry)
     RelativeTime.kt        listTime ("14:05"/"Ontem"/weekday/dd/MM/yy), clock, day, relative ("há 5 min")
     Images.kt              Coil ImageLoader over the Bearer client, ChatImages URLs, LocalChatOrigin
+    Tokens.kt              the one size scale (web): Spacing, Radius, IconSize, AvatarSize by place —
+                           use them, not bare N.dp; a missing size is a new token. Text = theme typography
 navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Archived, Company, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
 features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList/InboxScreen,
                            Archived/Company screens, onboarding; RoomCommands = one command on a closed room
@@ -138,7 +140,7 @@ features/pins/             PinsPane (open by kind, Fixar um link, Desafixar), Li
 features/apps/             AppsPane (room apps + MCP connections, connect, sign-in, remove),
                            AppHost (MCP Apps JSON-RPC + consent), AppFrame/AppWebView (the bridge)
 features/account/          SettingsScreen, ProfileScreen
-designsystem/              DecoTheme (web tokens), DecoTopBar, Placeholder
+designsystem/              DecoTheme (web colours + DecoTypography, the web phone's type scale), DecoTopBar, Placeholder
                            Motion (the one motion scale: push/pop, sideIn/Out, reveal; use it, not ad-hoc tweens),
                            DecoSheet (a bottom sheet whose content calls close(then) so it slides away)
 ```
