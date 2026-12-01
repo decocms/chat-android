@@ -120,6 +120,8 @@ fun HomeScreen(
     onOpenCompany: () -> Unit,
     onSignOut: () -> Unit,
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
+    /** user-center.box: "Seu agent" on top of the list (track D's UserCenterBox); draws nothing when there is nothing. */
+    userCenter: @Composable () -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -164,7 +166,7 @@ fun HomeScreen(
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
                 filter == HomeFilter.Waiting -> InboxList(model) { onOpenRoom(it.bookId, it.thread) }
-                else -> RoomList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) })
+                else -> RoomList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
             }
         }
     }
@@ -344,7 +346,7 @@ private sealed interface Confirm {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, onEdit: (Book) -> Unit) {
+private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, onEdit: (Book) -> Unit, userCenter: @Composable () -> Unit = {}) {
     val state by model.me.collectAsStateWithLifecycle()
     val online by model.online.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -361,6 +363,7 @@ private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, on
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = model::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag(A11y.Home.LIST)) {
+            item(key = "userCenter") { userCenter() }
             // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
             items(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
                 RequestRow(

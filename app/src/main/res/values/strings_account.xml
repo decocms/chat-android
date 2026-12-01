@@ -83,9 +83,6 @@
     <string name="profile_how">Os números vêm dos seus Claudes: tokens que a CLI lê do Claude Code, mensagens, deploys (🚀) e limites batidos.</string>
 
     <!-- Central do usuário -->
-    <string name="account_label">Conta</string>
-    <string name="archived_rooms">Salas arquivadas</string>
-    <string name="company_rooms">Salas da empresa</string>
     <string name="your_agent">Seu agent</string>
     <string name="agent_needs_you">Seu agent precisa de você</string>
     <plurals name="agents_need_you">

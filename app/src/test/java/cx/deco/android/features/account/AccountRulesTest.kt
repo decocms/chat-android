@@ -47,18 +47,6 @@ class AccountRulesTest {
         assertEquals("pede permissão para rodar rm.", AccountRules.askLine(ask))
     }
 
-    @Test fun noticeCountIsInvitesRequestsAndOneForAsks() {
-        val me = Me(
-            email = "dex@x",
-            invites = listOf(Me.Invite("b2"), Me.Invite("b3")),
-            requests = listOf(Me.FriendRequest("ana@x")),
-            waits = listOf(wait("a1"), wait("a2"), wait("m4")),
-        )
-        assertEquals(4, AccountRules.noticeCount(me))
-        assertEquals(0, AccountRules.noticeCount(null))
-        assertEquals(0, AccountRules.noticeCount(Me(email = "dex@x", waits = listOf(wait("m4")))))
-    }
-
     @Test fun centerSquare() {
         assertEquals(Triple(100, 0, 300), AccountRules.centerSquare(500, 300))
         assertEquals(Triple(0, 50, 200), AccountRules.centerSquare(200, 300))

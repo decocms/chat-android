@@ -66,11 +66,10 @@ import java.util.UUID
 private val Green = Color(0xFF009A41)
 
 /**
- * The user center on the phone (user-center.*): your face with the count of
- * what is for you (and the account menu), and "Seu agent" with what your
- * agents ask you. Web `features/user-center/`; iOS `UserCenterBox` and the
- * face menu in `HomeView`. The home (track A) places [AccountButton] in its
- * top bar and [UserCenterBox] above the list.
+ * The user center on the phone (user-center.box, user-center.agent-ask):
+ * "Seu agent" with what your agents ask you, on top of the home's list. Web
+ * `features/user-center/`; iOS `UserCenterBox`. The face, its count and the
+ * account menu are the home's (`features/home/HomeScreen.kt`).
  */
 class UserCenterModel(private val api: ChatApi, private val realtime: ChatRealtime, private val me: MeRepository) : ViewModel() {
     data class State(
@@ -136,71 +135,6 @@ class UserCenterModel(private val api: ChatApi, private val realtime: ChatRealti
             _state.update { it.copy(busy = null, failed = if (ok) null else ask.id) }
             if (ok) me.load()
         }
-    }
-}
-
-/**
- * Your face in the home's top bar (user-center.account-menu, user-center.count):
- * the number of what is for you on it, and a menu with your email,
- * Configurações, the home's extra screens when given, and Sair deste aparelho.
- */
-@Composable
-fun AccountButton(
-    me: Me?,
-    onOpenSettings: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onSignOut: () -> Unit,
-    onOpenArchived: (() -> Unit)? = null,
-    onOpenCompany: (() -> Unit)? = null,
-) {
-    var open by remember { mutableStateOf(false) }
-    var confirmSignOut by remember { mutableStateOf(false) }
-    val count = AccountRules.noticeCount(me)
-    val label = stringResource(R.string.account_label)
-    Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag(A11y.Home.ACCOUNT).semantics { contentDescription = label }) {
-            Box {
-                Avatar(email = me?.email.orEmpty(), name = me?.name.orEmpty(), size = 34.dp, photoVersion = me?.avatar)
-                if (count > 0) {
-                    Text(
-                        "$count",
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 5.dp, y = (-4).dp)
-                            .defaultMinSize(minWidth = 16.dp)
-                            .background(DecoColors.destructive, CircleShape)
-                            .padding(horizontal = 4.dp)
-                            .testTag(A11y.Home.CENTER_COUNT),
-                    )
-                }
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (me != null) {
-                Text(me.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-                HorizontalDivider()
-            }
-            DropdownMenuItem(text = { Text(stringResource(R.string.profile_see_mine)) }, onClick = { open = false; onOpenProfile() }, modifier = Modifier.testTag(A11y.Account.MY_PROFILE))
-            DropdownMenuItem(text = { Text(stringResource(R.string.settings_title)) }, onClick = { open = false; onOpenSettings() }, modifier = Modifier.testTag(A11y.Account.OPEN))
-            onOpenArchived?.let { go -> DropdownMenuItem(text = { Text(stringResource(R.string.archived_rooms)) }, onClick = { open = false; go() }, modifier = Modifier.testTag(A11y.Home.ARCHIVED)) }
-            onOpenCompany?.let { go -> DropdownMenuItem(text = { Text(stringResource(R.string.company_rooms)) }, onClick = { open = false; go() }, modifier = Modifier.testTag(A11y.Home.COMPANY)) }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.sign_out_here), color = DecoColors.destructive) },
-                onClick = { open = false; confirmSignOut = true },
-                modifier = Modifier.testTag(A11y.Account.MENU_SIGN_OUT),
-            )
-        }
-    }
-    if (confirmSignOut) {
-        ConfirmDialog(
-            title = stringResource(R.string.sign_out_confirm),
-            action = stringResource(R.string.sign_out),
-            onConfirm = { confirmSignOut = false; onSignOut() },
-            onDismiss = { confirmSignOut = false },
-        )
     }
 }
 

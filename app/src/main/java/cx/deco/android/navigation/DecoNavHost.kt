@@ -3,6 +3,7 @@ package cx.deco.android.navigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,6 +12,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -25,6 +27,8 @@ import cx.deco.android.features.account.ProfileModel
 import cx.deco.android.features.account.ProfileScreen
 import cx.deco.android.features.account.SettingsModel
 import cx.deco.android.features.account.SettingsScreen
+import cx.deco.android.features.account.UserCenterBox
+import cx.deco.android.features.account.UserCenterModel
 import cx.deco.android.features.auth.RoomGate
 import cx.deco.android.features.auth.RoomGateModel
 import cx.deco.android.features.auth.LoginScreen
@@ -99,6 +103,13 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
                 onOpenCompany = { nav.navigate(Company) },
                 onSignOut = { scope.launch { auth.signOut() } },
                 onOpenRoom = openRoom,
+                userCenter = {
+                    UserCenterBox(
+                        model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
+                        onOpen = { roomId, thread, messageId -> nav.navigate(Room(roomId, thread, messageId)) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                },
             )
         }
         composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom) }

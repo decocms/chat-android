@@ -67,13 +67,6 @@ object AccountRules {
     /** The message an ask is about (`a<msg>`). */
     fun askMessage(ask: Me.Wait): Long? = ask.ref.drop(1).toLongOrNull()
 
-    /**
-     * user-center.count, as the web's `userCenterCount`: each invite, each
-     * message request, and one for your agents waiting on you.
-     */
-    fun noticeCount(me: Me?): Int =
-        if (me == null) 0 else me.invites.size + me.requests.size + (if (agentAsks(me).isNotEmpty()) 1 else 0)
-
     /** The centred square of a w×h image: (left, top, side). */
     fun centerSquare(width: Int, height: Int): Triple<Int, Int, Int> {
         val side = minOf(width, height)

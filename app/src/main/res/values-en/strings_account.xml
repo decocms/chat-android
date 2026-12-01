@@ -79,9 +79,6 @@
     <string name="profile_open">View profile</string>
     <string name="profile_how">The numbers come from your Claudes: tokens the CLI reads from Claude Code, messages, deploys (🚀) and limits hit.</string>
 
-    <string name="account_label">Account</string>
-    <string name="archived_rooms">Archived rooms</string>
-    <string name="company_rooms">Company rooms</string>
     <string name="your_agent">Your agent</string>
     <string name="agent_needs_you">Your agent needs you</string>
     <plurals name="agents_need_you">
