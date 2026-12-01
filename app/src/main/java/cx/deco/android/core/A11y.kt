@@ -131,6 +131,45 @@ object A11y {
         fun suggestion(i: Int) = "room.suggestion.$i"
     }
 
+    /** The doc pane (features/docs): mirrors chat-ios `A11y.Doc`. */
+    object Doc {
+        const val TEXT = "pane.docText"
+        const val EDITOR = "doc.editor"
+        const val DONE = "doc.done"
+        const val CANCEL = "doc.cancel"
+        const val EDIT = "doc.edit"
+        const val VERSIONS = "doc.versions"
+        const val EXPAND = "doc.expand"
+        const val EXIT_FULL = "doc.exitFull"
+        const val MENU = "doc.menu"
+        const val SCOPE = "doc.scope"
+        const val MERMAID = "doc.mermaid"
+        const val CARD = "doc.card"
+        const val APP_SIZE = "doc.appSize"
+        const val OLD_VERSION = "doc.oldVersion"
+        const val RESTORE = "doc.restore"
+        const val CURRENT = "doc.current"
+        const val EMPTY = "doc.empty"
+        fun app(name: String) = "doc.app.$name"
+        fun appSize(size: String) = "doc.appSize.$size"
+        fun version(id: Long) = "doc.version.$id"
+    }
+
+    /** Tarefas (features/docs): mirrors chat-ios `A11y.Tasks`. */
+    object Tasks {
+        const val NEW = "tasks.new"
+        const val ADD = "tasks.add"
+        const val PROGRESS = "tasks.progress"
+        const val TITLE = "tasks.title"
+        const val OWNER = "tasks.owner"
+        const val DUE = "tasks.due"
+        const val DELETE = "tasks.delete"
+        const val SAVE = "tasks.save"
+        fun toggle(id: String) = "tasks.toggle.$id"
+        fun row(id: String) = "tasks.row.$id"
+        fun owner(email: String) = "tasks.owner.$email"
+    }
+
     /** The room's panes (features/room RoomPane): the bar's buttons, ⋮, and each pane's content. */
     object Pane {
         const val MORE = "pane.more"
@@ -145,6 +184,13 @@ object A11y {
         const val SEARCH_FIELD = "pane.searchField"
         const val SEARCH_MORE = "pane.searchMore"
         const val SEARCH_EMPTY = "pane.searchEmpty"
+        const val DELETE_DECISION = "pane.deleteDecision"
+        const val CONFIRM_DELETE_DECISION = "pane.confirmDeleteDecision"
+        const val NEW_REMINDER = "pane.newReminder"
+        const val REMINDER_NAME = "pane.reminderName"
+        const val REMINDER_TEXT = "pane.reminderText"
+        const val SAVE_REMINDER = "pane.saveReminder"
+        const val CONFIRM_DELETE_REMINDER = "pane.confirmDeleteReminder"
         /** The button that opens a pane: `pane.open.doc`, `pane.open.people`… */
         fun open(pane: String) = "pane.open.$pane"
         /** The open pane's content. */
@@ -160,6 +206,10 @@ object A11y {
         fun agent(id: String) = "pane.agent.$id"
         fun searchPerson(email: String) = "pane.searchPerson.$email"
         fun searchHit(id: Long) = "pane.searchHit.$id"
+        fun decision(id: Long) = "pane.decision.$id"
+        fun reminder(id: String) = "pane.reminder.$id"
+        fun reminderOn(id: String) = "pane.reminderOn.$id"
+        fun reminderMenu(id: String) = "pane.reminderMenu.$id"
     }
 
     /** The ✻ pane and Adicionar agent (chat-ios A11y.Agents). */
