@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.AvatarSize
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import cx.deco.android.designsystem.DecoSheet
@@ -407,17 +409,17 @@ private fun RoomTitle(
             peer != null -> Avatar(
                 peer, roomTitle,
                 Modifier.testTag(A11y.Room.DM_FACE),
-                size = 26.dp,
+                size = AvatarSize.bar,
                 photoVersion = book?.peerAvatar,
                 online = (peer != me && peer in state.online).takeIf { it },
             )
-            else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = 26.dp)
+            else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar)
         }
         Column(Modifier.weight(1f, fill = false)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (drawer) {
-                    Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(IconSize.md), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             SubtitleText(subtitle)
@@ -485,7 +487,7 @@ private fun BarButtons(
         val name = stringResource(pane.title)
         if (labels || badge != null) {
             TextButton(onClick = { onPane(pane.id) }, modifier = Modifier.testTag(A11y.Pane.open(pane.id))) {
-                Icon(painterResource(pane.icon), contentDescription = if (labels) null else name, tint = tint, modifier = Modifier.size(20.dp))
+                Icon(painterResource(pane.icon), contentDescription = if (labels) null else name, tint = tint, modifier = Modifier.size(IconSize.md))
                 val text = listOfNotNull(name.takeIf { labels }, badge).joinToString(" ")
                 Text(" $text", color = tint, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
             }

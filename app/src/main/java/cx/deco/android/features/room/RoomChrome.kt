@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -75,7 +77,7 @@ fun StatusPill(status: String, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(painterResource(ThreadStatus.icon(status)), contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Icon(painterResource(ThreadStatus.icon(status)), contentDescription = null, tint = color, modifier = Modifier.size(IconSize.sm))
         Text(stringResource(ThreadStatus.label(status)), color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -115,7 +117,7 @@ fun ThreadsSkeleton(modifier: Modifier = Modifier) {
 
 @Composable
 private fun Bar(width: Dp, height: Dp, color: Color) {
-    Box(Modifier.width(width).height(height).clip(RoundedCornerShape(4.dp)).background(color))
+    Box(Modifier.width(width).height(height).clip(RoundedCornerShape(Radius.xs)).background(color))
 }
 
 /**

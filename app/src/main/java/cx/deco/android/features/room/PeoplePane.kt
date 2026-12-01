@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.Spacing
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +62,7 @@ import cx.deco.android.core.chat.RoomAgent
 import cx.deco.android.core.chat.RoomOrg
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.Avatar
+import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.designsystem.DecoColors
@@ -262,8 +264,8 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
             if (state.requests.isNotEmpty()) {
                 item(key = "requests") { Header(stringResource(R.string.people_requests, state.requests.size)) }
                 items(state.requests, key = { "req:${it.email}" }) { request ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Avatar(request.email, request.name ?: request.email, photoVersion = state.avatars[request.email])
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Avatar(request.email, request.name ?: request.email, size = AvatarSize.list, photoVersion = state.avatars[request.email])
                         Column(Modifier.weight(1f)) {
                             Text(request.name ?: request.email, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val ago = request.ts?.let { RelativeTime.relative(it) }
@@ -380,9 +382,9 @@ private fun Member(
     val name = state.displayName(email)
     val self = email == state.me
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(A11y.Pane.person(email))) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Pane.person(email))) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Avatar(email, name, photoVersion = state.avatars[email], online = online)
+            Avatar(email, name, size = AvatarSize.list, photoVersion = state.avatars[email], online = online)
             val open = stringResource(R.string.people_open_dm, name)
             Column(
                 Modifier.weight(1f).alpha(if (online) 1f else 0.6f)
@@ -507,11 +509,11 @@ private fun Guest(
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag(A11y.Pane.guest(email)),
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Pane.guest(email)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Avatar(email, email, modifier = Modifier.alpha(0.6f))
+        Avatar(email, email, modifier = Modifier.alpha(0.6f), size = AvatarSize.list)
         Column(Modifier.weight(1f)) {
             Text(email, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(

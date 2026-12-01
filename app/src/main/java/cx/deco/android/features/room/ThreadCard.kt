@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -119,7 +121,7 @@ private fun ThreadFiles(files: List<ThreadFile>, onFile: ((ThreadFile) -> Unit)?
             Row(
                 Modifier
                     .height(32.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(Radius.surfaceShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .then(if (onFile != null) Modifier.clickable { onFile(file) } else Modifier)
                     .padding(start = if (image) 2.dp else 10.dp, end = 10.dp)
@@ -135,7 +137,7 @@ private fun ThreadFiles(files: List<ThreadFile>, onFile: ((ThreadFile) -> Unit)?
                         modifier = Modifier.size(28.dp).clip(CircleShape),
                     )
                 } else {
-                    Icon(painterResource(if (image) R.drawable.ic_files_image else R.drawable.ic_files_doc), contentDescription = null, modifier = Modifier.size(14.dp))
+                    Icon(painterResource(if (image) R.drawable.ic_files_image else R.drawable.ic_files_doc), contentDescription = null, modifier = Modifier.size(IconSize.sm))
                 }
                 Text(file.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
                 if (file.n > 1) Text("v${file.n}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -153,15 +155,15 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit) {
     Column(
         Modifier
             .widthIn(max = 420.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+            .clip(Radius.controlShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape)
             .clickable(onClick = onOpen)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .testTag(A11y.Room.threadCard(epic.id)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(epic.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val parts = buildList {
