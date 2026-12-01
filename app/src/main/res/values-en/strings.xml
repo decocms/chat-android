@@ -2,7 +2,16 @@
 <resources>
     <string name="login_title">Talk with your team and your agents</string>
     <string name="login_button">Sign in with deco</string>
-    <string name="login_not_ready">Sign-in is not ready in this build yet.</string>
+    <string name="login_signing_in">Signing in…</string>
+    <string name="login_retry">Try again</string>
+    <string name="login_failed">Couldn\'t sign in.</string>
+    <string name="login_hint">Uses your deco account (Studio).</string>
+    <string name="home_me_failed">Couldn\'t load your account.</string>
+    <string name="retry">Try again</string>
+    <string name="auth_state_mismatch">The sign-in answer does not match the request. Try again.</string>
+    <string name="auth_missing_code">The sign-in ended without an authorization code.</string>
+    <string name="auth_http">%1$s failed (HTTP %2$d).</string>
+    <string name="auth_offline">Can\'t reach deco.chat.</string>
     <string name="home_title">Home</string>
     <string name="home_empty">Your rooms show up here.</string>
     <string name="room_title">Room</string>

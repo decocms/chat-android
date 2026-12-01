@@ -6,13 +6,19 @@ package cx.deco.android.core
  * so UI tests on both platforms read the same.
  */
 object A11y {
-    object Login {
-        const val SIGN_IN = "login.signIn"
+    object Auth {
+        const val TITLE = "auth.title"
+        const val SIGN_IN = "auth.signIn"
+        const val ERROR = "auth.error"
     }
 
     object Home {
         const val ROOT = "home.root"
         const val SETTINGS = "home.settings"
+        const val ACCOUNT = "home.account"
+        const val LOADING = "home.loading"
+        const val ERROR = "home.error"
+        const val SIGN_OUT = "home.signOut"
     }
 
     object Room {

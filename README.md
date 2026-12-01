@@ -8,15 +8,18 @@ Room for this project: https://chat.decocms.com/b/a6879c369533
 
 ## Status
 
-Skeleton. Honestly: the project builds on the toolchain below, and it has
-navigation between placeholder screens. Nothing talks to the server yet.
+Sign-in works against the server; the rest is placeholders. Honestly: the
+flow is unit-tested and opens the real authorize page on the emulator, but a
+full sign-in has to be confirmed by a person with a deco account.
 
 | | |
 |---|---|
 | ✅ | Gradle (Kotlin DSL, version catalog), Compose, Material 3 with the web's tokens |
 | ✅ | Screens wired in navigation: Login → Home → Room, Settings → Profile (placeholders) |
 | ✅ | PKCE (RFC 7636) with a test against the RFC vector |
-| 📋 | Sign-in (OAuth `person`, loopback redirect), inbox, room socket, everything else |
+| ✅ | Sign-in: OAuth `person`, dynamic registration, Custom Tab, loopback redirect, tokens sealed with the Keystore, rotating refresh |
+| ✅ | Home shows who you are (`/api/me`: name, @handle, photo); Settings › Sair revokes and forgets the session |
+| 📋 | Inbox, room socket, everything else |
 
 What each surface must do, and how far along each one is, lives in
 [decocms/chat-ux](https://github.com/decocms/chat-ux) (`data/requirements.json`,
@@ -33,15 +36,19 @@ make lint         # Android lint
 make loop         # install on the running emulator, launch, screenshot to artifacts/screen.png
 ```
 
-Debug builds let you past the login button without signing in, so the other
-screens are reachable while sign-in is being built.
+The app talks to `https://chat.decocms.com` (same as iOS). Point a build at
+another server, e.g. a local `bun run dev` seen from the emulator:
+
+```bash
+./gradlew assembleDebug -PdecoChatOrigin=http://10.0.2.2:8787
+```
 
 ## Stack
 
 - Kotlin, Jetpack Compose, Material 3, Navigation Compose (type-safe routes)
 - AGP 9.5 (built-in Kotlin), Kotlin 2.4, Gradle 9.9, Compose BOM 2026.11
 - minSdk 26, compile/target 37; application id `cx.deco.android` (iOS is `cx.deco.ios`)
-- Planned: OkHttp (REST + WebSocket), kotlinx.serialization, Custom Tabs for sign-in
+- OkHttp (no cookie jar), kotlinx.serialization, Custom Tabs (androidx.browser), DataStore + Android Keystore
 
 ## Layout
 

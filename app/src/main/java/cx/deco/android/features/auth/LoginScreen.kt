@@ -3,12 +3,16 @@ package cx.deco.android.features.auth
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -18,48 +22,85 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import cx.deco.android.BuildConfig
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.auth.AuthModel
+import cx.deco.android.core.chat.AuthException
+import cx.deco.android.designsystem.DecoColors
+
+/** The iOS `AuthError` wording. */
+@Composable
+private fun failureText(error: Throwable): String = when (error) {
+    is AuthException.StateMismatch -> stringResource(R.string.auth_state_mismatch)
+    is AuthException.MissingCode -> stringResource(R.string.auth_missing_code)
+    is AuthException.Server -> error.description ?: error.error
+    is AuthException.Http -> stringResource(R.string.auth_http, error.step, error.status)
+    is java.io.IOException -> stringResource(R.string.auth_offline)
+    else -> error.message ?: error.toString()
+}
 
 /**
- * Sign-in. iOS: `App/Features/Auth/LoginView.swift` + `Core/Auth/AuthModel.swift`.
- *
- * Not wired yet: the button will run the loopback OAuth flow described in
- * `core/chat/ChatOAuth.kt`. Until then only debug builds can step past it, so
- * the other screens are reachable while they are being built.
+ * Sign-in. iOS: `App/Features/Auth/LoginView.swift`. The button runs the
+ * loopback OAuth flow in [AuthModel]; the browser is a Custom Tab.
  */
 @Composable
-fun LoginScreen(onSignedIn: () -> Unit) {
+fun LoginScreen(state: AuthModel.State, onSignIn: () -> Unit) {
+    val signingIn = state == AuthModel.State.SigningIn
+    val failed = state as? AuthModel.State.Failed
     Scaffold { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(120.dp))
-            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.login_title),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.testTag(A11y.Auth.TITLE)) {
+                Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(120.dp))
+                Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.login_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (failed != null) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.testTag(A11y.Auth.ERROR).padding(bottom = 14.dp),
+                ) {
+                    Text(stringResource(R.string.login_failed), color = DecoColors.destructive, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                    Text(failureText(failed.error), color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
+            }
             Button(
-                onClick = onSignedIn,
-                enabled = BuildConfig.DEBUG,
-                modifier = Modifier.testTag(A11y.Login.SIGN_IN),
+                onClick = onSignIn,
+                enabled = !signingIn,
+                modifier = Modifier.fillMaxWidth().height(50.dp).testTag(A11y.Auth.SIGN_IN),
             ) {
-                Text(stringResource(R.string.login_button))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    if (signingIn) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        stringResource(
+                            when {
+                                signingIn -> R.string.login_signing_in
+                                failed?.pageFailed == true -> R.string.login_retry
+                                else -> R.string.login_button
+                            },
+                        ),
+                    )
+                }
             }
-            if (!BuildConfig.DEBUG) {
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.login_not_ready), style = MaterialTheme.typography.bodySmall)
-            }
+            Spacer(Modifier.height(14.dp))
+            Text(stringResource(R.string.login_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(16.dp))
         }
     }
 }
