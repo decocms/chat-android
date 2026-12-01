@@ -16,9 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -30,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
@@ -50,12 +49,13 @@ fun RoomSwitcher(current: String?, onDismiss: () -> Unit, onHome: () -> Unit, on
     val me = state.me
     val (rooms, dms) = switcherRooms(me)
     val now = System.currentTimeMillis()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
+        val open = { id: String -> close { onOpen(id) } }
         LazyColumn(Modifier.fillMaxWidth().testTag(A11y.Nav.SWITCHER)) {
             item(key = "home") {
                 val waits = me?.waits?.size ?: 0
                 Row(
-                    Modifier.fillMaxWidth().clickable(onClick = onHome).padding(horizontal = 16.dp, vertical = 12.dp)
+                    Modifier.fillMaxWidth().clickable { close(onHome) }.padding(horizontal = 16.dp, vertical = 12.dp)
                         .testTag(A11y.Nav.SWITCHER_HOME),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -72,7 +72,7 @@ fun RoomSwitcher(current: String?, onDismiss: () -> Unit, onHome: () -> Unit, on
                     if (waits > 0) Text("✋ $waits", color = DecoColors.destructive, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
-            items(rooms, key = { it.id }) { book -> Entry(book.id, current, onOpen) { RoomRow(book, me, online, now) } }
+            items(rooms, key = { it.id }) { book -> Entry(book.id, current, open) { RoomRow(book, me, online, now) } }
             if (dms.isNotEmpty()) {
                 item(key = "dms") {
                     Text(
@@ -82,7 +82,7 @@ fun RoomSwitcher(current: String?, onDismiss: () -> Unit, onHome: () -> Unit, on
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                     )
                 }
-                items(dms, key = { it.id }) { book -> Entry(book.id, current, onOpen) { RoomRow(book, me, online, now) } }
+                items(dms, key = { it.id }) { book -> Entry(book.id, current, open) { RoomRow(book, me, online, now) } }
             }
         }
     }

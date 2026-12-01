@@ -20,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
@@ -71,7 +71,7 @@ fun PersonCardSheet(who: String, onOpenProfile: (String) -> Unit, onDismiss: () 
     val container = LocalAppContainer.current
     val model = viewModel(key = "card-$who") { ProfileModel(container.api, who) { who } }
     val state by model.state.collectAsStateWithLifecycle()
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+    DecoSheet(onDismiss = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp).testTag(A11y.Account.PROFILE), contentAlignment = Alignment.Center) {
             when (val s = state) {
                 ProfileModel.State.Loading -> CircularProgressIndicator(Modifier.padding(48.dp))
@@ -80,7 +80,7 @@ fun PersonCardSheet(who: String, onOpenProfile: (String) -> Unit, onDismiss: () 
                     Text(s.message, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = model::load) { Text(stringResource(R.string.retry)) }
                 }
-                is ProfileModel.State.Loaded -> HoloCard(s.profile, s.who, onOpenProfile = { onDismiss(); onOpenProfile(s.profile.handle) })
+                is ProfileModel.State.Loaded -> HoloCard(s.profile, s.who, onOpenProfile = { close { onOpenProfile(s.profile.handle) } })
             }
         }
     }

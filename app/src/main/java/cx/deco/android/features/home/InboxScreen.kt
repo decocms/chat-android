@@ -1,6 +1,8 @@
 package cx.deco.android.features.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.designsystem.Motion
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.stripMarkdownForPreview
@@ -175,8 +178,8 @@ fun InboxList(model: HomeModel, modifier: Modifier = Modifier, onOpen: (InboxIte
         }
         AnimatedVisibility(
             visible = resolving != null,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
+            enter = slideInVertically(Motion.enter()) { it } + fadeIn(Motion.fast()),
+            exit = slideOutVertically(Motion.exit()) { it } + fadeOut(Motion.fast()),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Row(

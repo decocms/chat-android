@@ -29,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -62,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
@@ -259,11 +259,11 @@ fun ThreadsList(
     val index = preview
     val suggestion = index?.let { state.suggestions.getOrNull(it) }
     if (index != null && suggestion != null) {
-        ModalBottomSheet(onDismissRequest = { preview = null }) {
+        DecoSheet(onDismiss = { preview = null }) {
             SuggestionPreview(
                 suggestion,
-                onAccept = { model.answer(index, suggestion, accept = true); preview = null },
-                onDismiss = { model.answer(index, suggestion, accept = false); preview = null },
+                onAccept = { model.answer(index, suggestion, accept = true); close() },
+                onDismiss = { model.answer(index, suggestion, accept = false); close() },
             )
         }
     }

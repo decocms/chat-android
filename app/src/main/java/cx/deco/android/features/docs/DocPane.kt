@@ -23,7 +23,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +45,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.DocVersion
@@ -149,8 +149,8 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
         }
 
         if (ui.versions) {
-            ModalBottomSheet(onDismissRequest = model::hideVersions) {
-                VersionsList(state.docVersions[key], state, onCurrent = { model.closeVersion(); model.hideVersions() }, onOpen = { model.open(it.id, room::notify) })
+            DecoSheet(onDismiss = model::hideVersions) {
+                VersionsList(state.docVersions[key], state, onCurrent = { model.closeVersion(); close() }, onOpen = { model.open(it.id, room::notify) })
             }
         }
 

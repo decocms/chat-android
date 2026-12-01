@@ -1,5 +1,9 @@
 package cx.deco.android.features.room
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import cx.deco.android.designsystem.DecoSheet
+import cx.deco.android.designsystem.Motion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +28,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,7 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -259,43 +261,58 @@ fun RoomScreen(
                         }
                         VerticalDivider()
                     }
-                    Column(Modifier.weight(1f).fillMaxHeight()) {
-                        if (layout.compact && pane != null) {
-                            PaneBody(pane, scope)
-                        } else {
-                            if (RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
-                                StartCard(
-                                    state, me?.email,
-                                    onAgents = { model.openPane("agents") },
-                                    onPeople = { model.openPane("people") },
-                                    onClose = { startPrefs.dismissStart(roomId); startDismissed = true },
-                                )
-                            }
-                            state.epic(thread)?.let { epic ->
-                                StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") })
-                                HorizontalDivider()
-                            }
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                if (!state.loaded) {
-                                    RoomSkeleton()
-                                } else {
-                                    ChatPane(roomId = roomId, threadId = thread, modifier = Modifier.fillMaxSize())
+                    // A phone's pane covers the chat as a screen would (Motion.navigate): in from the end, back out.
+                    AnimatedContent(
+                        targetState = pane.takeIf { layout.compact },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        transitionSpec = { Motion.navigate(forward = targetState != null) },
+                        contentKey = { it?.id },
+                        label = "pane",
+                    ) { over ->
+                        Column(Modifier.fillMaxSize()) {
+                            if (over != null) {
+                                PaneBody(over, scope)
+                            } else {
+                                if (RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
+                                    StartCard(
+                                        state, me?.email,
+                                        onAgents = { model.openPane("agents") },
+                                        onPeople = { model.openPane("people") },
+                                        onClose = { startPrefs.dismissStart(roomId); startDismissed = true },
+                                    )
+                                }
+                                state.epic(thread)?.let { epic ->
+                                    StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") })
+                                    HorizontalDivider()
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    if (!state.loaded) {
+                                        RoomSkeleton()
+                                    } else {
+                                        ChatPane(roomId = roomId, threadId = thread, modifier = Modifier.fillMaxSize())
+                                    }
                                 }
                             }
                         }
                     }
-                    if (!layout.compact && pane != null) {
-                        VerticalDivider()
-                        Column(Modifier.width(RoomShell.PANE_DP.dp).fillMaxHeight()) {
-                            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(pane.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                pane.Actions(scope)
-                                IconButton(onClick = model::closePane, modifier = Modifier.testTag(A11y.Pane.CLOSE)) {
-                                    Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.room_close_pane))
+                    // Wider: the pane opens beside the chat, which gives it room (Motion.sideIn), and folds back.
+                    var lastBeside by remember { mutableStateOf<RoomPane?>(null) }
+                    if (!layout.compact && pane != null) lastBeside = pane
+                    AnimatedVisibility(visible = !layout.compact && pane != null, enter = Motion.sideIn, exit = Motion.sideOut, label = "paneBeside") {
+                        val beside = lastBeside ?: return@AnimatedVisibility
+                        Row(Modifier.fillMaxHeight()) {
+                            VerticalDivider()
+                            Column(Modifier.width(RoomShell.PANE_DP.dp).fillMaxHeight()) {
+                                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(stringResource(beside.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                    beside.Actions(scope)
+                                    IconButton(onClick = model::closePane, modifier = Modifier.testTag(A11y.Pane.CLOSE)) {
+                                        Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.room_close_pane))
+                                    }
                                 }
+                                HorizontalDivider()
+                                PaneBody(beside, scope)
                             }
-                            HorizontalDivider()
-                            PaneBody(pane, scope)
                         }
                     }
                 }
@@ -332,13 +349,10 @@ fun RoomScreen(
             }
 
             if (showThreads && !layout.sidebar) {
-                ModalBottomSheet(
-                    onDismissRequest = { showThreads = false },
-                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
-                ) {
+                DecoSheet(onDismiss = { showThreads = false }) {
                     ThreadsList(model, state, roomTitle, thread, me, onOpen = {
                         model.open(it)
-                        showThreads = false
+                        close()
                     }, sidebar = false)
                 }
             }
