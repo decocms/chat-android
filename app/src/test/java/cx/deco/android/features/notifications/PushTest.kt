@@ -26,8 +26,16 @@ class PushTest {
         assertEquals("deco.chat", PushMessage.parse(mapOf("book" to "r3"))!!.title)
     }
 
-    @Test fun nothingToOpenIsDropped() {
-        assertNull(PushMessage.parse(mapOf("title" to "x", "url" to "/")))
+    /** The server's test push (src/api.ts testPush): no room, so the tap opens the app. */
+    @Test fun theTestPushOpensTheApp() {
+        val push = PushMessage.parse(mapOf("title" to "Notificações ligadas", "body" to "Assim chega", "url" to "/", "tag" to "test"))!!
+        assertNull(push.link)
+        assertEquals("test", push.tag)
+        assertEquals("deco-chat", PushMessage.parse(mapOf("title" to "x", "url" to "/"))!!.tag)
+    }
+
+    @Test fun nothingToSayIsDropped() {
+        assertNull(PushMessage.parse(mapOf("url" to "/")))
         assertNull(PushMessage.parse(emptyMap()))
     }
 

@@ -18,22 +18,27 @@ import kotlin.coroutines.resumeWithException
  * One push from the server (decocms/chat `src/fcm.ts`): a data-only FCM message whose
  * values are all strings — `title`, `body`, `url` (/b/<room>?t=<thread>#m<msg>), `tag`
  * (vb-<room>), `book`, `thread`, `msg`. The app draws it, so the tap opens the Room route.
+ * The server's test push (`POST /api/push/test`) has no room (`url` "/"): [link] is null
+ * and the tap opens the app.
  */
-data class PushMessage(val title: String, val body: String, val tag: String, val link: RoomLink) {
+data class PushMessage(val title: String, val body: String, val tag: String, val link: RoomLink?) {
     companion object {
         private val URL = Regex("""^/b/([a-z0-9]+)(?:\?t=([^#&]+))?(?:#m(\d+))?""")
 
         fun parse(data: Map<String, String>): PushMessage? {
             val fromUrl = data["url"]?.let(URL::find)?.groupValues
-            val book = data["book"]?.takeIf { it.isNotEmpty() } ?: fromUrl?.get(1)?.takeIf { it.isNotEmpty() } ?: return null
+            val book = data["book"]?.takeIf { it.isNotEmpty() } ?: fromUrl?.get(1)?.takeIf { it.isNotEmpty() }
+            val title = data["title"]?.takeIf { it.isNotBlank() }
+            // No room and nothing to say: not a push of ours.
+            if (book == null && title == null) return null
             val thread = data["thread"]?.takeIf { it.isNotEmpty() }
                 ?: fromUrl?.get(2)?.takeIf { it.isNotEmpty() }?.let { java.net.URLDecoder.decode(it, "UTF-8") }
             val msg = data["msg"]?.toLongOrNull() ?: fromUrl?.get(3)?.toLongOrNull()
             return PushMessage(
-                title = data["title"]?.takeIf { it.isNotBlank() } ?: "deco.chat",
+                title = title ?: "deco.chat",
                 body = data["body"].orEmpty(),
-                tag = data["tag"]?.takeIf { it.isNotEmpty() } ?: "vb-$book",
-                link = RoomLink(book, thread, msg),
+                tag = data["tag"]?.takeIf { it.isNotEmpty() } ?: book?.let { "vb-$it" } ?: "deco-chat",
+                link = book?.let { RoomLink(it, thread, msg) },
             )
         }
     }
@@ -87,7 +92,8 @@ class DecoMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         val push = PushMessage.parse(message.data) ?: return
         // A DM's call ringing: a call notification with Atender/Recusar instead (features/call).
-        if (cx.deco.android.features.call.RingNotification.handle(applicationContext, push.link.roomId, push.title, push.body)) return
+        val room = push.link?.roomId
+        if (room != null && cx.deco.android.features.call.RingNotification.handle(applicationContext, room, push.title, push.body)) return
         applicationContext.deco.alerts.pushed(push)
     }
 }

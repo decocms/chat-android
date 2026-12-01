@@ -96,9 +96,9 @@ object SystemNotifications {
     fun post(context: Context, notice: Notice) =
         post(context, title(context, notice), notice.text, notice.tag, RoomLink(notice.roomId, notice.thread, notice.messageId))
 
-    /** One notification per room ([tag]), replaced by the next; a tap opens [link]. Nothing without the permission. */
+    /** One notification per room ([tag]), replaced by the next; a tap opens [link] (null: the app). Nothing without the permission. */
     @SuppressLint("MissingPermission") // checked just before.
-    fun post(context: Context, title: String, body: String, tag: String, link: RoomLink) {
+    fun post(context: Context, title: String, body: String, tag: String, link: RoomLink?) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -157,8 +157,9 @@ object NotificationLinks {
         return RoomLink(room, query["t"]?.takeIf { it.isNotEmpty() }, query["m"]?.toLongOrNull())
     }
 
-    fun intent(context: Context, link: RoomLink): Intent =
-        Intent(Intent.ACTION_VIEW, uri(link).toUri(), context, MainActivity::class.java)
+    /** Opens [link]'s room, or just the app when there is none (the server's test push). */
+    fun intent(context: Context, link: RoomLink?): Intent =
+        (if (link != null) Intent(Intent.ACTION_VIEW, uri(link).toUri(), context, MainActivity::class.java) else Intent(context, MainActivity::class.java))
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 
     /** From MainActivity's onCreate / onNewIntent: true when the intent was a notification's. */
