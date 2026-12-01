@@ -135,6 +135,27 @@ class RoomSocketTest {
         socket.stop()
     }
 
+    @Test fun eachUpgradeCarriesTheResumeParametersOfThatMoment() = runBlocking {
+        val first = Room()
+        server.enqueue(MockResponse.Builder().webSocketUpgrade(first).build())
+        server.enqueue(MockResponse.Builder().webSocketUpgrade(Room()).build())
+        val socket = socket()
+        var since = 0
+        socket.resume = { if (since == 0) emptyMap() else mapOf("since" to "$since", "at" to "123") }
+        socket.start(scope)
+        until("first state") { events.count { it is RoomEvent.State } == 1 }
+        assertEquals(null, server.takeRequest().url.queryParameter("since"))
+
+        since = 42
+        first.socket!!.close(4001, "bye")
+        until("second state") { events.count { it is RoomEvent.State } == 2 }
+        val again = server.takeRequest().url
+        assertEquals("42", again.queryParameter("since"))
+        assertEquals("123", again.queryParameter("at"))
+        assertEquals("4001", again.queryParameter("rc"))
+        socket.stop()
+    }
+
     @Test fun refusedAtTheDoorIsFinal() = runBlocking {
         server.enqueue(MockResponse.Builder().code(403).build())
         val socket = socket()

@@ -6,6 +6,7 @@ import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.ChatRealtime
 import cx.deco.android.core.chat.MeRepository
+import cx.deco.android.core.chat.RoomCache
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,9 @@ interface AppContainer {
      * `stop()` from the owner (a ViewModel's scope). [initial] = a cached state
      * to draw at once.
      */
+    /** navigation.room-cache: the rooms opened on this device, over [cache] (so a sign-out clears them). */
+    val rooms: RoomCache get() = RoomCache(cache)
+
     fun roomSession(roomId: String, thread: String, scope: CoroutineScope, initial: RoomState = RoomState()): RoomSession =
         RoomSession(roomId, realtime.room(roomId), scope, thread, initial)
 }

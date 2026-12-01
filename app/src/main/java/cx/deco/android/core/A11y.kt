@@ -450,4 +450,12 @@ object A11y {
         const val SEARCH = "forward.search"
         fun room(id: String) = "forward.room.$id"
     }
+
+    /** Moving between rooms (track I): the switcher, links, history, the rail's order and folders. */
+    object Nav {
+        const val SWITCHER = "nav.switcher"
+        const val SWITCHER_OPEN = "nav.switcherOpen"
+        const val SWITCHER_HOME = "nav.switcherHome"
+        fun switcherRoom(id: String) = "nav.switcherRoom.$id"
+    }
 }
