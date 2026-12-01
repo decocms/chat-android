@@ -78,6 +78,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.ZoneId
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 
 /**
  * The conversation inside a room: the message list (timeline) and the
@@ -144,7 +152,15 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             }
         }
     }
-    val dictate = rememberDictation(onText = { model.append(it) }, onUnavailable = { model.notify(ChatNotice.NoDictation) })
+    // composer.dictation: live into the draft of the thread it started in; a thread switch ends it.
+    val dictation = rememberDictationController(
+        draft = { model.ui.value.draft(thread) },
+        write = { model.setDraft(it, thread) },
+        stopped = { model.notify(if (it == DictationStop.Blocked) ChatNotice.MicBlocked else ChatNotice.DictationStopped) },
+        unavailable = { model.notify(ChatNotice.NoDictation) },
+    )
+    LaunchedEffect(thread) { dictation.stop() }
+    BackHandler(enabled = dictation.listening) { dictation.stop() }
 
     val origin = container.api.origin
     val hosts = remember(origin) { setOf("chat.decocms.com", URI(BuildConfig.CHAT_ORIGIN).host ?: "chat.decocms.com") }
@@ -251,7 +267,16 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         Column(
             modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 // composer.keyboard-inset: the host's Scaffold already pads the nav bar.
-                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars)),
+                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
+                // composer.dictation: Esc stops it, as on the web.
+                .onPreviewKeyEvent { e ->
+                    if (dictation.listening && e.key == Key.Escape && e.type == KeyEventType.KeyDown) {
+                        dictation.stop()
+                        true
+                    } else {
+                        false
+                    }
+                },
         ) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (!state.loaded) {
@@ -321,6 +346,12 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     model, ui, state, thread, workers, composerFocus,
                     slots = ComposerSlots(
                         above = {
+                            if (dictation.listening) Listening(onDiscard = dictation::discard)
+                            OrphanDrafts(
+                                remember(ui.drafts, state.epics, state.loaded) { Drafts.orphans(ui.drafts, state) },
+                                onCopied = { model.notify(ChatNotice.Copied) },
+                                onDiscard = { model.discardDraft(it) },
+                            )
                             MentionSuggestions(model, state, ui.draft(thread), origin, roomId)
                             if (state.epic(thread)?.isDone != true && model.suggestsDone(thread)) MarkDone { model.markDone(thread) }
                             AttachmentCards(ui) { model.detach(it) }
@@ -331,10 +362,19 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                 onClick = { emojiFor = null; showEmoji = true },
                                 modifier = Modifier.size(36.dp).semantics { contentDescription = emojiLabel }.testTag(A11y.Chat.EMOJI),
                             ) { Icon(painterResource(R.drawable.ic_chat_emoji), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            val stopLabel = stringResource(R.string.chat_dictate_stop)
                             IconButton(
-                                onClick = dictate,
-                                modifier = Modifier.size(36.dp).semantics { contentDescription = dictateLabel }.testTag(A11y.Chat.DICTATE),
-                            ) { Icon(painterResource(R.drawable.ic_chat_mic), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                onClick = dictation::toggle,
+                                modifier = Modifier.size(36.dp)
+                                    .semantics { contentDescription = if (dictation.listening) stopLabel else dictateLabel }
+                                    .testTag(A11y.Chat.DICTATE),
+                            ) {
+                                if (dictation.listening) {
+                                    Icon(painterResource(R.drawable.ic_chat_stop), null, tint = MaterialTheme.colorScheme.error)
+                                } else {
+                                    Icon(painterResource(R.drawable.ic_chat_mic), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         },
                     ),
                 )
@@ -405,6 +445,26 @@ fun richContext(state: RoomState, roomId: String): RichContext {
         threads = state.epics.associate { it.id to it.title },
         rooms = mapOf(roomId to state.title),
     )
+}
+
+/** composer.dictation: "Ouvindo…" above the composer while the mic is on, with "Descartar ditado". */
+@Composable
+private fun Listening(onDiscard: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).testTag(A11y.Chat.LISTENING),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
+        Text(
+            stringResource(R.string.chat_dictate_listening),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        TextButton(onClick = onDiscard, modifier = Modifier.testTag(A11y.Chat.DISCARD_DICTATION)) {
+            Text(stringResource(R.string.chat_dictate_discard))
+        }
+    }
 }
 
 fun copy(context: Context, text: String) {

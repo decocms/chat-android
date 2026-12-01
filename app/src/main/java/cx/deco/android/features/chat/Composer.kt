@@ -58,6 +58,8 @@ fun noticeText(notice: ChatNotice): String = when (notice) {
     is ChatNotice.Forwarded -> stringResource(R.string.chat_forwarded, notice.room)
     is ChatNotice.CantOpen -> stringResource(R.string.chat_cant_open, notice.name)
     ChatNotice.NoDictation -> stringResource(R.string.chat_no_dictation)
+    ChatNotice.MicBlocked -> stringResource(R.string.chat_mic_blocked)
+    ChatNotice.DictationStopped -> stringResource(R.string.chat_dictation_stopped)
     is ChatNotice.Failed -> notice.reason
 }
 

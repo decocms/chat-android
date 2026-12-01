@@ -11,6 +11,7 @@ import cx.deco.android.core.AppLock
 import cx.deco.android.core.Connectivity
 import cx.deco.android.core.Prefs
 import cx.deco.android.core.FileCache
+import cx.deco.android.features.chat.Drafts
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.auth.DataStoreTokenStore
 import cx.deco.android.core.auth.KeystoreSealer
@@ -71,6 +72,8 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     override fun onCreate() {
         super.onCreate()
         AppForeground.install()
+        // composer.drafts: kept in the files dir (not the evictable cache), forgotten on sign-out.
+        Drafts.install(FileCache(File(filesDir, "drafts")))
         Connectivity.install(this)
         // The lock counts its 5 minutes from when the last screen left.
         appScope.launch {
@@ -82,7 +85,7 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
             auth.state.collect { state ->
                 when (state) {
                     AuthModel.State.SignedIn -> me.start(foreground)
-                    AuthModel.State.SignedOut -> me.clear()
+                    AuthModel.State.SignedOut -> { me.clear(); Drafts.clear() }
                     else -> Unit
                 }
             }
