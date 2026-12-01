@@ -101,4 +101,36 @@ class RoomEventTest {
         val event = RoomEvent.parse("""{"method":"epics","params":{"epics":[{"id":"e1","prod":{"stage":"verified","note":"ok","at":3}}]}}""") as RoomEvent.Epics
         assertEquals(Epic.Production("verified", "ok", 3.0), event.epics.single().prod)
     }
+
+    @Test fun epicsPatchAndDocVersions() {
+        val patch = RoomEvent.parse(
+            """{"method":"epicsPatch","params":{"changed":[{"id":"e2","title":"B","tasks":[{"id":"t1","title":"x","done":true,"owner":"a@b.c","due":"sexta"}]}],"order":["e2","e1"],"eh":"h"}}""",
+        ) as RoomEvent.EpicsPatch
+        assertEquals(listOf("e2", "e1"), patch.order)
+        assertEquals("sexta", patch.changed.single().tasks.single().due)
+        // No order: not a patch this app can apply.
+        assertNull(RoomEvent.parse("""{"method":"epicsPatch","params":{"changed":[]}}"""))
+
+        val versions = RoomEvent.parse(
+            """{"method":"docVersions","params":{"epic":"","versions":[{"id":4,"by":["a@b.c","tasks"],"msg_id":9,"ts":1700000000000,"size":120}],"pending":false}}""",
+        ) as RoomEvent.DocVersions
+        assertEquals("", versions.epic)
+        assertEquals(listOf("a@b.c", "tasks"), versions.versions.single().by)
+        assertEquals(9L, versions.versions.single().msgId)
+
+        val old = RoomEvent.parse(
+            """{"method":"docVersion","params":{"id":4,"epic":"e1","text":"# antes","by":["a@b.c"],"msg_id":9,"ts":1700000000000}}""",
+        ) as RoomEvent.DocVersionOpened
+        assertEquals(DocVersionText(4, "e1", "# antes", listOf("a@b.c"), 1.7e12), old.version)
+    }
+
+    @Test fun decisionsCarryKindMessageAndVia() {
+        val event = RoomEvent.parse(
+            """{"method":"decisions","params":{"decisions":[{"id":1,"text":"Lançar","who":"Ana","kind":"approval","ts":1,"msg":42,"email":"ana@x","via":"claude"}]}}""",
+        ) as RoomEvent.Decisions
+        val d = event.decisions.single()
+        assertEquals("approval", d.kind)
+        assertEquals(42L, d.msg)
+        assertEquals("claude", d.via)
+    }
 }

@@ -35,6 +35,10 @@ data class RoomState(
     val typing: Map<Long, String?> = emptyMap(),
     /** Docs by thread ("" = the room's own doc), as last fetched. */
     val docs: Map<String, String> = emptyMap(),
+    /** A doc's saved versions by thread ("" = the room's), newest first, as last asked (documents.versions). */
+    val docVersions: Map<String, List<DocVersion>> = emptyMap(),
+    /** The old version last opened (doc.version). */
+    val docVersion: DocVersionText? = null,
     /** Removed from the room (true) or never in it (false); null = fine. */
     val lost: Boolean? = null,
     val loaded: Boolean = false,
@@ -125,6 +129,13 @@ data class RoomState(
         is RoomEvent.Reactions -> change(event.id) { it.copy(reactions = event.reactions) }
         is RoomEvent.Moved -> change(event.id) { it.copy(thread = event.thread) }
         is RoomEvent.Epics -> copy(epics = event.epics)
+        is RoomEvent.EpicsPatch -> {
+            // web roomStore mergeEpics: the changed ones replace theirs, the list follows the order.
+            val have = epics.associateBy { it.id } + event.changed.associateBy { it.id }
+            copy(epics = event.order.mapNotNull { have[it] })
+        }
+        is RoomEvent.DocVersions -> copy(docVersions = docVersions + (event.epic to event.versions.sortedByDescending { it.ts }))
+        is RoomEvent.DocVersionOpened -> copy(docVersion = event.version)
         is RoomEvent.Online -> copy(online = event.online)
         is RoomEvent.Members -> {
             // room-shell.access-lost: the member list no longer has you.

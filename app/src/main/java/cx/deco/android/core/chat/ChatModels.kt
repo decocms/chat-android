@@ -306,7 +306,33 @@ data class Attachment(
 data class Pin(val id: String, val kind: String = "", val ref: String = "", val title: String? = null)
 
 @Serializable
-data class Decision(val id: Long, val text: String = "", val who: String = "", val ts: Double = 0.0, val via: String? = null)
+data class Decision(
+    val id: Long,
+    val text: String = "",
+    val who: String = "",
+    val ts: Double = 0.0,
+    /** Set when an agent logged it: the agent's model, or "agent". */
+    val via: String? = null,
+    /** "decision" or "approval" (decidido / aprovado). */
+    val kind: String = "",
+    /** The message it was decided in, when known. */
+    val msg: Long? = null,
+    /** Whose decision it is. */
+    val email: String? = null,
+)
+
+/** A saved version of a doc (documents.versions), newest first; no text (doc.version brings it). */
+@Serializable
+data class DocVersion(
+    val id: Long,
+    val by: List<String> = emptyList(),
+    val ts: Double = 0.0,
+    val size: Long? = null,
+    @SerialName("msg_id") val msgId: Long? = null,
+)
+
+/** One old version's text (the answer to doc.version); [epic] is "" for the room's doc. */
+data class DocVersionText(val id: Long, val epic: String, val text: String, val by: List<String>, val ts: Double)
 
 @Serializable
 data class Reminder(

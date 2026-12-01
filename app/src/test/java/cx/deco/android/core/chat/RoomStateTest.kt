@@ -68,4 +68,26 @@ class RoomStateTest {
         val epics = listOf(Epic("a"), Epic("c", parent = "a"), Epic("b"), Epic("d", parent = "missing"))
         assertEquals(listOf("a" to 0, "c" to 1, "b" to 0, "d" to 0), RoomState().nested(epics).map { it.first.id to it.second })
     }
+
+    @Test fun anEpicsPatchReplacesTheChangedAndFollowsTheOrder() {
+        val e1 = Epic("e1", "Um", tasks = listOf(Epic.Task("t1", "x")))
+        val e2 = Epic("e2", "Dois")
+        var s = RoomState().apply(RoomEvent.State(snapshot.copy(epics = listOf(e1, e2))), MAIN_THREAD)
+        val toggled = e1.copy(tasks = listOf(Epic.Task("t1", "x", done = true)))
+        s = s.apply(RoomEvent.EpicsPatch(listOf(toggled), listOf("e2", "e1")), MAIN_THREAD)
+        assertEquals(listOf("e2", "e1"), s.epics.map { it.id })
+        assertEquals(1, s.epic("e1")!!.tasksDone)
+        // A thread left out of the order is gone (deleted); an unknown id in it is skipped.
+        s = s.apply(RoomEvent.EpicsPatch(emptyList(), listOf("e1", "zz")), MAIN_THREAD)
+        assertEquals(listOf("e1"), s.epics.map { it.id })
+    }
+
+    @Test fun docVersionsAreKeptByThreadNewestFirst() {
+        var s = RoomState()
+        s = s.apply(RoomEvent.DocVersions("e1", listOf(DocVersion(1, ts = 1.0), DocVersion(2, ts = 2.0))), MAIN_THREAD)
+        assertEquals(listOf(2L, 1L), s.docVersions["e1"]!!.map { it.id })
+        val old = DocVersionText(1, "e1", "# antes", emptyList(), 1.0)
+        s = s.apply(RoomEvent.DocVersionOpened(old), MAIN_THREAD)
+        assertEquals(old, s.docVersion)
+    }
 }

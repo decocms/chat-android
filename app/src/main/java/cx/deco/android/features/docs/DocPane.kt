@@ -1,0 +1,268 @@
+package cx.deco.android.features.docs
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cx.deco.android.R
+import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.DocVersion
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.ui.EmptyState
+import cx.deco.android.core.ui.LoadingState
+import cx.deco.android.core.ui.RelativeTime
+import cx.deco.android.features.room.PaneSlot
+import cx.deco.android.features.room.RoomPane
+import cx.deco.android.features.room.RoomPaneScope
+
+/**
+ * The room's or the open thread's doc (documents.*): rendered, editable,
+ * with its versions, full screen, mermaid diagrams, room apps, cards and the
+ * thread's live task list. iOS: `DocPane`, `DocContent`, `DocVersionsSheet`.
+ */
+object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, PaneSlot.Bar) {
+    /** documents.task-progress: "Doc 2/4" in a thread with tasks. */
+    override fun badge(state: RoomState, thread: String): String? =
+        state.epic(thread)?.takeIf { it.tasks.isNotEmpty() }?.let { "${it.tasksDone}/${it.tasks.size}" }
+
+    @Composable
+    private fun model(room: RoomPaneScope): DocsModel = viewModel(key = "docs/${room.roomId}") { DocsModel(room.session, room.api, room.roomId) }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun Content(room: RoomPaneScope, modifier: Modifier) {
+        val model = model(room)
+        val state by room.session.state.collectAsStateWithLifecycle()
+        val thread by room.session.thread.collectAsStateWithLifecycle()
+        val connected by room.session.connected.collectAsStateWithLifecycle()
+        val ui by model.ui.collectAsStateWithLifecycle()
+        val key = DocRules.docKey(thread, ui.roomDoc)
+        // Read on open, and again after a reconnect (the room's `doc` events say when it goes stale).
+        LaunchedEffect(key, connected) { if (connected) model.fetch(key) {} }
+
+        if (ui.editing) {
+            OutlinedTextField(
+                value = ui.draft,
+                onValueChange = model::setDraft,
+                placeholder = { Text(stringResource(R.string.doc_editor_hint)) },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                modifier = modifier.padding(8.dp).testTag(A11y.Doc.EDITOR),
+            )
+            return
+        }
+
+        Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (key == "" && thread != MAIN_THREAD) {
+                Text(stringResource(R.string.doc_room), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ui.opened?.let { opened ->
+                val restored = stringResource(R.string.doc_restored)
+                OldVersion(opened, state, room, onRestore = { text ->
+                    model.restore(key, text, room::notify)
+                    room.notify(restored)
+                }, onClose = model::closeVersion)
+                Text(stringResource(R.string.doc_current_live), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val doc = state.docs[key]
+            when {
+                doc == null -> LoadingState(Modifier.fillMaxWidth().padding(top = 40.dp))
+                doc.isBlank() && state.epic(key) == null -> EmptyState(stringResource(R.string.doc_empty), Modifier.fillMaxWidth().testTag(A11y.Doc.EMPTY))
+                else -> DocBody(doc, key, state, room, model)
+            }
+        }
+
+        if (ui.versions) {
+            ModalBottomSheet(onDismissRequest = model::hideVersions) {
+                VersionsList(state.docVersions[key], state, onCurrent = { model.closeVersion(); model.hideVersions() }, onOpen = { model.open(it.id, room::notify) })
+            }
+        }
+
+        if (ui.full) {
+            Dialog(onDismissRequest = { model.setFull(false) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(state.epic(key)?.title ?: state.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                            TextButton(onClick = { model.setFull(false) }, modifier = Modifier.testTag(A11y.Doc.EXIT_FULL)) {
+                                Text(stringResource(R.string.doc_exit_full))
+                            }
+                        }
+                        HorizontalDivider()
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                            DocBody(state.docs[key].orEmpty(), key, state, room, model)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    override fun Actions(room: RoomPaneScope) {
+        val model = model(room)
+        val ui by model.ui.collectAsStateWithLifecycle()
+        val state by room.session.state.collectAsStateWithLifecycle()
+        val thread by room.session.thread.collectAsStateWithLifecycle()
+        val key = DocRules.docKey(thread, ui.roomDoc)
+        if (ui.editing) {
+            TextButton(onClick = model::cancelEdit, modifier = Modifier.testTag(A11y.Doc.CANCEL)) { Text(stringResource(R.string.doc_cancel)) }
+            TextButton(onClick = { model.done(key, room::notify) }, enabled = !ui.saving, modifier = Modifier.testTag(A11y.Doc.DONE)) {
+                Text(stringResource(R.string.doc_done), fontWeight = FontWeight.Bold)
+            }
+            return
+        }
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menu = true }, modifier = Modifier.testTag(A11y.Doc.MENU)) {
+                Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.doc_menu))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.doc_edit)) },
+                    onClick = { menu = false; model.edit(state.docs[key].orEmpty()) },
+                    enabled = state.docs[key] != null,
+                    modifier = Modifier.testTag(A11y.Doc.EDIT),
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.doc_versions)) },
+                    onClick = { menu = false; model.showVersions(key, room::notify) },
+                    modifier = Modifier.testTag(A11y.Doc.VERSIONS),
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.doc_expand)) },
+                    onClick = { menu = false; model.setFull(true) },
+                    modifier = Modifier.testTag(A11y.Doc.EXPAND),
+                )
+                if (thread != MAIN_THREAD) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (ui.roomDoc) R.string.doc_thread else R.string.doc_room)) },
+                        onClick = { menu = false; model.toggleRoomDoc() },
+                        modifier = Modifier.testTag(A11y.Doc.SCOPE),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The doc's parts drawn; in a thread, its "## Tarefas" checklist is the live task list. */
+@Composable
+private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneScope, model: DocsModel) {
+    val epic = if (key.isEmpty()) null else state.epic(key)
+    val parts = remember(text, epic != null) { DocParts.parse(text, liveTasks = epic != null) }
+    val send: (List<Command>) -> Unit = { model.send(it, room::notify) }
+    DocRich(state, room) {
+        Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TEXT), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // A thread whose doc lost its section still shows its tasks.
+            if (epic != null && !DocParts.hasTasksSection(text)) TaskList(epic, state, send)
+            for (part in parts) {
+                when (part) {
+                    is DocPart.Markdown -> DocMarkdownText(part.text)
+                    is DocPart.Mermaid -> MermaidBlock(part.source)
+                    is DocPart.Card -> DocCard(part.json, state)
+                    is DocPart.App -> DocAppBlock(part, state.files, load = { model.appHtml(it.id) }, onOpenApps = { room.openPane("apps") })
+                    DocPart.Tasks -> if (epic != null) TaskList(epic, state, send)
+                }
+            }
+        }
+    }
+}
+
+/** documents.versions: one old version, read-only, above the current doc. */
+@Composable
+private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestore: (String) -> Unit, onClose: () -> Unit) {
+    val version = state.docVersion?.takeIf { it.id == id }
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(12.dp).testTag(A11y.Doc.OLD_VERSION),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (version == null) {
+            CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+            return@Column
+        }
+        Text(
+            stringResource(R.string.doc_version_label, version.id.toInt(), when_(version.ts), version.by.joinToString(", ") { state.displayName(it) }),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        DocRich(state, room) { DocMarkdownText(version.text) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { onRestore(version.text) }, modifier = Modifier.testTag(A11y.Doc.RESTORE)) { Text(stringResource(R.string.doc_restore)) }
+            TextButton(onClick = onClose, modifier = Modifier.testTag(A11y.Doc.CURRENT)) { Text(stringResource(R.string.doc_back_current)) }
+        }
+    }
+}
+
+@Composable
+private fun VersionsList(versions: List<DocVersion>?, state: RoomState, onCurrent: () -> Unit, onOpen: (DocVersion) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
+        Text(stringResource(R.string.doc_versions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        Text(
+            stringResource(R.string.doc_current_live),
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onCurrent).padding(horizontal = 16.dp, vertical = 12.dp),
+        )
+        HorizontalDivider()
+        when {
+            versions == null -> LoadingState(Modifier.fillMaxWidth().padding(24.dp))
+            versions.isEmpty() -> Text(stringResource(R.string.doc_versions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            else -> LazyColumn {
+                items(versions, key = { it.id }) { v ->
+                    Column(Modifier.fillMaxWidth().clickable { onOpen(v) }.padding(horizontal = 16.dp, vertical = 10.dp).testTag(A11y.Doc.version(v.id))) {
+                        Text(when_(v.ts))
+                        Text(
+                            v.by.joinToString(", ") { state.displayName(it) },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun when_(ts: Double): String = "${RelativeTime.day(ts)}, ${RelativeTime.clock(ts)}"
