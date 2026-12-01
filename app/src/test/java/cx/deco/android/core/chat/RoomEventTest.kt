@@ -81,4 +81,14 @@ class RoomEventTest {
         s = s.copy(suggestions = listOf(Suggestion("X"))).apply(RoomEvent.State(RoomSnapshot()), MAIN_THREAD)
         assertEquals("X", s.suggestions.single().title)
     }
+
+    @Test fun membersCarryDeclinedInvites() {
+        val e = RoomEvent.parse(
+            """{"jsonrpc":"2.0","method":"members","params":{"members":["a@x"],"invited":["b@x","c@x"],"pending":["b@x"],"declined":["c@x"]}}""",
+        ) as RoomEvent.Members
+        assertEquals(listOf("c@x"), e.declined)
+        val s = RoomState().apply(e, MAIN_THREAD)
+        assertEquals(listOf("c@x"), s.declined)
+        assertEquals(listOf("b@x"), s.pending)
+    }
 }

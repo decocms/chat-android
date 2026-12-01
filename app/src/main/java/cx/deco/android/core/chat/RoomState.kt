@@ -18,6 +18,8 @@ data class RoomState(
     val unreadThreads: Set<String> = emptySet(),
     val pending: List<String> = emptyList(),
     val invited: List<String> = emptyList(),
+    /** Invited and said no ("recusou"). */
+    val declined: List<String> = emptyList(),
     val requests: List<AccessRequest> = emptyList(),
     val files: List<Attachment> = emptyList(),
     val pins: List<Pin> = emptyList(),
@@ -94,6 +96,7 @@ data class RoomState(
                 complete = complete + s.full.orEmpty(),
                 pending = s.pending ?: pending,
                 invited = s.invited ?: invited,
+                declined = s.declined ?: declined,
                 requests = s.requests ?: requests,
                 files = s.files ?: files,
                 pins = s.pins ?: pins,
@@ -132,6 +135,7 @@ data class RoomState(
                 avatars = avatars + event.avatars,
                 pending = event.pending,
                 invited = event.invited,
+                declined = event.declined,
                 requests = event.requests,
                 lost = if (removed) true else lost,
             )

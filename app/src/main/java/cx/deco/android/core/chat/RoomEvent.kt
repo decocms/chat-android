@@ -29,6 +29,7 @@ sealed interface RoomEvent {
         val pending: List<String>,
         val invited: List<String>,
         val requests: List<AccessRequest>,
+        val declined: List<String> = emptyList(),
     ) : RoomEvent
     data class Doc(val text: String, val epic: String?) : RoomEvent
     data class DocStale(val epic: String?) : RoomEvent
@@ -95,6 +96,7 @@ sealed interface RoomEvent {
                     pending = decodeOr(p["pending"], emptyList()),
                     invited = decodeOr(p["invited"], emptyList()),
                     requests = decodeOr(p["requests"], emptyList()),
+                    declined = decodeOr(p["declined"], emptyList()),
                 )
                 "doc" -> if (bool("stale") == true) DocStale(str("epic")) else Doc(str("text").orEmpty(), str("epic"))
                 "files" -> Files(decode(p["files"] ?: return null))

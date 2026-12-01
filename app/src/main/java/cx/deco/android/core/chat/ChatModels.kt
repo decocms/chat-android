@@ -261,6 +261,8 @@ data class RoomSnapshot(
     val full: List<String>? = null,
     val pending: List<String>? = null,
     val invited: List<String>? = null,
+    /** Invited and said no: People shows them as "recusou". */
+    val declined: List<String>? = null,
     val requests: List<AccessRequest>? = null,
     val files: List<Attachment>? = null,
     val pins: List<Pin>? = null,
