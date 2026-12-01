@@ -102,16 +102,25 @@ object RoomShell {
     }
 
     /** Where ← goes (room-shell.phone-header / phone-sheet). */
-    enum class Back { ClosePane, MainThread, LeaveRoom }
+    enum class Back { ClosePane, PreviousThread, MainThread, LeaveRoom }
 
-    fun back(paneOpenAlone: Boolean, thread: String): Back = when {
+    /** [previous] = a thread opened before this one (navigation.history): back returns there first. */
+    fun back(paneOpenAlone: Boolean, thread: String, previous: Boolean = false): Back = when {
         paneOpenAlone -> Back.ClosePane
+        previous -> Back.PreviousThread
         thread != MAIN_THREAD -> Back.MainThread
         else -> Back.LeaveRoom
     }
 
     /** The count over ←: what waits on you in your other rooms. */
     fun waitingElsewhere(me: Me?, roomId: String): Int = me?.waits?.count { it.bookId != roomId } ?: 0
+
+    /**
+     * user-center.count on ← (web `userCenterCount`, the phone's bar): what waits
+     * on you in your other rooms, each room invite and each message request.
+     */
+    fun notices(me: Me?, roomId: String): Int =
+        waitingElsewhere(me, roomId) + (me?.invites?.count { it.bookId != roomId } ?: 0) + (me?.requests?.size ?: 0)
 
     /** What waits on you in one thread of this room (room-sidebar.thread-row). */
     fun waits(me: Me?, roomId: String, thread: String): Int =

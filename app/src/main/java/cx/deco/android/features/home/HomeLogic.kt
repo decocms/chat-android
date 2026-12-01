@@ -146,3 +146,9 @@ fun Book.isBusy(nowMs: Long): Boolean = (busyUntil ?: 0.0) > nowMs
 
 /** The shareable link of a room on [origin] (no trailing slash needed). */
 fun roomLink(origin: String, roomId: String): String = origin.trimEnd('/') + "/b/" + roomId
+
+/**
+ * navigation.room-switcher: the rooms, then your DMs, as the list orders them
+ * (web `RoomList`: Home, every room, then the DMs).
+ */
+fun switcherRooms(me: Me?): Pair<List<Book>, List<Book>> = homeRooms(me).partition { !it.isDM }

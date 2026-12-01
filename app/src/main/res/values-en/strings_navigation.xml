@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_switch_room">Switch room</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_dms">Direct messages</string>
+    <string name="nav_back_previous">Back to the previous thread</string>
+    <plurals name="nav_notices_cd">
+        <item quantity="one">Back. %d notice for you</item>
+        <item quantity="other">Back. %d notices for you</item>
+    </plurals>
+</resources>

@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,6 +65,7 @@ import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.features.chat.ChatPane
+import cx.deco.android.features.home.RoomSwitcher
 
 /**
  * A room. iOS: `App/Features/Room/` — RoomView (top bar, status bar),
@@ -85,12 +87,21 @@ fun RoomScreen(
     onBack: () -> Unit,
     onOpenProfile: (who: String) -> Unit,
     onOpenRoom: (roomId: String, threadId: String?) -> Unit = { _, _ -> },
+    /** navigation.room-switcher's Início. */
+    onOpenHome: () -> Unit = onBack,
 ) {
     val container = LocalAppContainer.current
     val model = viewModel(key = "room/$roomId") {
         val start = threadId ?: MAIN_THREAD
-        RoomModel(roomId, start, container.foreground) { scope -> container.roomSession(roomId, start, scope) }
+        // navigation.room-cache: a room opened before draws at once from the device, and its socket resumes from it.
+        val account = container.me.state.value.me?.email
+        val rooms = container.rooms
+        RoomModel(roomId, start, container.foreground, persist = { rooms.save(account, roomId, it) }) { scope ->
+            container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState())
+        }
     }
+    val previous by model.previous.collectAsStateWithLifecycle()
+    var showSwitcher by rememberSaveable { mutableStateOf(false) }
     // chat.scroll-anchor: the route's #m<id> scrolls the chat there.
     LaunchedEffect(model, messageId) { if (messageId != null) model.session.focus.value = messageId }
     val state by model.session.state.collectAsStateWithLifecycle()
@@ -132,11 +143,12 @@ fun RoomScreen(
             }
         }
         val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }
-        val back = RoomShell.back(paneOpenAlone = layout.compact && pane != null, thread = thread)
+        val back = RoomShell.back(paneOpenAlone = layout.compact && pane != null, thread = thread, previous = previous != null)
         val goBack = {
             when (back) {
                 RoomShell.Back.ClosePane -> model.closePane()
-                RoomShell.Back.MainThread -> model.open(MAIN_THREAD)
+                RoomShell.Back.PreviousThread -> model.back().let {}
+                RoomShell.Back.MainThread -> model.open(MAIN_THREAD, record = false)
                 RoomShell.Back.LeaveRoom -> onBack()
             }
         }
@@ -148,14 +160,16 @@ fun RoomScreen(
                     TopAppBar(
                         navigationIcon = {
                             BackButton(
-                                waiting = if (back == RoomShell.Back.LeaveRoom) RoomShell.waitingElsewhere(me, roomId) else 0,
-                                description = stringResource(
-                                    when (back) {
-                                        RoomShell.Back.ClosePane -> R.string.room_back_to_chat
-                                        RoomShell.Back.MainThread -> R.string.room_back_to_main
-                                        RoomShell.Back.LeaveRoom -> R.string.back
-                                    },
-                                ),
+                                waiting = if (back == RoomShell.Back.LeaveRoom) RoomShell.notices(me, roomId) else 0,
+                                description = when (back) {
+                                    RoomShell.Back.ClosePane -> stringResource(R.string.room_back_to_chat)
+                                    RoomShell.Back.PreviousThread -> stringResource(R.string.nav_back_previous)
+                                    RoomShell.Back.MainThread -> stringResource(R.string.room_back_to_main)
+                                    RoomShell.Back.LeaveRoom -> RoomShell.notices(me, roomId).let { n ->
+                                        // user-center.count: "{n} avisos pra você" on ←.
+                                        if (n > 0) pluralStringResource(R.plurals.nav_notices_cd, n, n) else stringResource(R.string.back)
+                                    }
+                                },
                                 onClick = goBack,
                             )
                         },
@@ -189,6 +203,7 @@ fun RoomScreen(
                                     unreadElsewhere = (state.unreadThreads - thread).isNotEmpty(),
                                     onPane = model::togglePane,
                                     onThreads = { showThreads = true },
+                                    onSwitchRoom = { showSwitcher = true },
                                 )
                             }
                         },
@@ -240,6 +255,15 @@ fun RoomScreen(
                         }
                     }
                 }
+            }
+
+            if (showSwitcher) {
+                RoomSwitcher(
+                    current = roomId,
+                    onDismiss = { showSwitcher = false },
+                    onHome = { showSwitcher = false; onOpenHome() },
+                    onOpen = { id -> showSwitcher = false; if (id != roomId) onOpenRoom(id, null) },
+                )
             }
 
             if (showThreads && !layout.sidebar) {
@@ -360,6 +384,7 @@ private fun BarButtons(
     unreadElsewhere: Boolean,
     onPane: (String) -> Unit,
     onThreads: () -> Unit,
+    onSwitchRoom: () -> Unit,
 ) {
     panes.filter { it.slot == PaneSlot.Bar }.forEach { pane ->
         val active = pane == open
@@ -394,6 +419,13 @@ private fun BarButtons(
                     modifier = Modifier.testTag(A11y.Room.THREADS),
                 )
             }
+            // navigation.room-switcher: another room or DM without going through the home.
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.nav_switch_room)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_nav_swap), contentDescription = null) },
+                onClick = { menu = false; onSwitchRoom() },
+                modifier = Modifier.testTag(A11y.Nav.SWITCHER_OPEN),
+            )
             panes.filter { it.slot == PaneSlot.More }.forEach { pane ->
                 DropdownMenuItem(
                     text = { Text(stringResource(pane.title), fontWeight = if (pane == open) FontWeight.Bold else null) },

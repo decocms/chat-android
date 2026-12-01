@@ -42,7 +42,9 @@ import cx.deco.android.features.home.HomeScreen
 import cx.deco.android.features.home.InboxScreen
 import cx.deco.android.features.home.homeModel
 import cx.deco.android.features.room.RoomScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 /**
@@ -95,6 +97,13 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
 
     val openRoom: (String, String?) -> Unit = { roomId, threadId -> nav.navigate(Room(roomId, threadId)) }
 
+    // navigation.room-cache: a room you left or archived is no longer kept on the device.
+    val books = container.me.state.collectAsStateWithLifecycle().value.me?.books
+    LaunchedEffect(books) {
+        val ids = books?.map { it.id } ?: return@LaunchedEffect
+        withContext(Dispatchers.IO) { container.rooms.keep(ids) }
+    }
+
     // testTagsAsResourceId: UiAutomator and adb can address views by their A11y tag,
     // the way XCUITest and AXe use accessibilityIdentifier on iOS.
     NavHost(navController = nav, startDestination = if (signedIn) Home else Login, modifier = modifier) {
@@ -145,6 +154,7 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
                         onBack = { nav.popBackStack() },
                         onOpenProfile = { who -> nav.navigate(Profile(who)) },
                         onOpenRoom = openRoom,
+                        onOpenHome = { nav.popBackStack(Home, inclusive = false) },
                     )
                 }
             }

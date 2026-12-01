@@ -6,13 +6,18 @@ import androidx.lifecycle.viewModelScope
 import cx.deco.android.R
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
+import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,13 +33,25 @@ import kotlinx.serialization.json.putJsonObject
  * [newSession] builds the session in this model's scope (the container's
  * `roomSession` in the app; a fake socket in tests).
  */
+@OptIn(FlowPreview::class)
 class RoomModel(
     val roomId: String,
     thread: String,
     private val foreground: Flow<Boolean>,
+    /**
+     * navigation.room-cache: keeps the room on the device (a second after it
+     * settles, and when the room closes). Null = nothing kept (tests).
+     */
+    private val persist: ((RoomState) -> Unit)? = null,
     newSession: (CoroutineScope) -> RoomSession,
 ) : ViewModel() {
     val session: RoomSession = newSession(viewModelScope)
+
+    /** navigation.history: the threads opened before this one, the newest last. */
+    private val history = ArrayDeque<String>()
+    private val _previous = MutableStateFlow<String?>(null)
+    /** The thread system back returns to (null = none: back leaves the thread or the room). */
+    val previous: StateFlow<String?> = _previous.asStateFlow()
 
     private val _pane = MutableStateFlow<String?>(null)
     /** The open pane's [RoomPane.id]; null = just the chat. */
@@ -52,6 +69,11 @@ class RoomModel(
 
     init {
         session.start(foreground)
+        if (persist != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                session.state.filter { it.loaded && !it.cached }.debounce(SAVE_AFTER_MS).collect { persist.invoke(it) }
+            }
+        }
         // The socket always opens on main: say where we are once it's up.
         if (thread != MAIN_THREAD) {
             viewModelScope.launch {
@@ -78,10 +100,30 @@ class RoomModel(
         _tab.value = tab
     }
 
-    /** Switches the thread on screen (RoomSession.open: the server reads it for you). */
-    fun open(thread: String) {
-        if (thread == session.thread.value) return
+    /**
+     * Switches the thread on screen (RoomSession.open: the server reads it for
+     * you). [record] = it enters the history, so back returns to the one before.
+     */
+    fun open(thread: String, record: Boolean = true) {
+        val current = session.thread.value
+        if (thread == current) return
+        if (record) {
+            history.remove(thread)
+            history.addLast(current)
+            while (history.size > HISTORY) history.removeFirst()
+        } else {
+            history.clear()
+        }
+        _previous.value = history.lastOrNull()
         session.open(thread)
+    }
+
+    /** navigation.history: back to the thread before; false when there is none. */
+    fun back(): Boolean {
+        val thread = history.removeLastOrNull() ?: return false
+        _previous.value = history.lastOrNull()
+        session.open(thread)
+        return true
     }
 
     fun notify(text: String) {
@@ -143,6 +185,15 @@ class RoomModel(
     }
 
     override fun onCleared() {
+        persist?.let { save ->
+            val last = session.state.value
+            if (last.loaded && !last.cached) CoroutineScope(Dispatchers.IO).launch { save(last) }
+        }
         session.stop()
+    }
+
+    private companion object {
+        const val SAVE_AFTER_MS = 1_000L
+        const val HISTORY = 50
     }
 }

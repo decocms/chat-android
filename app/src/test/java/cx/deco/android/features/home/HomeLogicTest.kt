@@ -31,6 +31,12 @@ class HomeLogicTest {
         assertEquals("Ana Souza", title(me.books.first { it.id == "dm1" }))
     }
 
+    @Test fun theSwitcherListsRoomsThenDms() {
+        val (rooms, dms) = switcherRooms(me)
+        assertEquals(listOf("new", "old"), rooms.map { it.id })
+        assertEquals(listOf("dm1"), dms.map { it.id })
+    }
+
     @Test fun searchFoldsAccentsAndCaseAndUnreadKeepsNews() {
         val rooms = homeRooms(me)
         assertEquals(listOf("old"), shownRooms(rooms, HomeFilter.All, " acao ", ::title).map { it.id })
