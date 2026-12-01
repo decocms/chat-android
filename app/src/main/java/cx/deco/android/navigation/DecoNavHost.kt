@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -20,8 +21,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import cx.deco.android.core.AppContainer
 import cx.deco.android.core.auth.AuthModel
+import cx.deco.android.features.account.ProfileModel
 import cx.deco.android.features.account.ProfileScreen
+import cx.deco.android.features.account.SettingsModel
 import cx.deco.android.features.account.SettingsScreen
+import cx.deco.android.features.auth.RoomGate
+import cx.deco.android.features.auth.RoomGateModel
 import cx.deco.android.features.auth.LoginScreen
 import cx.deco.android.features.home.ArchivedScreen
 import cx.deco.android.features.home.CompanyRoomsScreen
@@ -101,22 +106,39 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
         composable<Company> { CompanyRoomsScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Room> { entry ->
             val route = entry.toRoute<Room>()
-            RoomScreen(
-                roomId = route.roomId,
-                threadId = route.threadId,
-                messageId = route.messageId,
+            // auth.access-request / invite-accept / room-missing: a room you are not in yet asks first.
+            RoomGate(
+                model = viewModel {
+                    val known = container.me.state.value.me?.books?.any { it.id == route.roomId } == true
+                    RoomGateModel(container.api, route.roomId, known, onChanged = { container.me.load() })
+                },
                 onBack = { nav.popBackStack() },
-                onOpenProfile = { who -> nav.navigate(Profile(who)) },
-                onOpenRoom = openRoom,
-            )
+                onOpenHome = { nav.popBackStack(Home, inclusive = false) },
+            ) {
+                RoomScreen(
+                    roomId = route.roomId,
+                    threadId = route.threadId,
+                    messageId = route.messageId,
+                    onBack = { nav.popBackStack() },
+                    onOpenProfile = { who -> nav.navigate(Profile(who)) },
+                    onOpenRoom = openRoom,
+                )
+            }
         }
         composable<Settings> {
             SettingsScreen(
+                model = viewModel { SettingsModel(container.api, container.me) },
                 onBack = { nav.popBackStack() },
                 onOpenProfile = { nav.navigate(Profile()) },
                 onSignOut = { scope.launch { auth.signOut() } },
             )
         }
-        composable<Profile> { entry -> ProfileScreen(who = entry.toRoute<Profile>().who, onBack = { nav.popBackStack() }) }
+        composable<Profile> { entry ->
+            val who = entry.toRoute<Profile>().who
+            ProfileScreen(
+                model = viewModel { ProfileModel(container.api, who) { container.me.state.value.me?.email ?: container.api.me().email } },
+                onBack = { nav.popBackStack() },
+            )
+        }
     }
 }
