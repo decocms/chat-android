@@ -5,6 +5,11 @@ import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomSocket
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -12,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -40,6 +46,10 @@ class DocsModelTest {
     private lateinit var server: MockWebServer
     private val room = FakeRoom()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Owns the models: cleared in tearDown so nothing of theirs resumes on a Main that is gone. */
+    private val store = ViewModelStore()
+    private val sessions = mutableListOf<RoomSession>()
+    private val models = mutableListOf<DocsModel>()
 
     /** Answers every command; doc.versions and doc.version answer like the Book does. */
     private class FakeRoom : WebSocketListener() {
@@ -74,15 +84,24 @@ class DocsModelTest {
     }
 
     @After fun tearDown() {
+        // Cancelling is not finishing: a model's coroutine resumes on Main to end, so wait for that before
+        // Main goes away (else the next runTest reports it as an uncaught exception).
+        val jobs = models.map { it.viewModelScope.coroutineContext.job }
+        store.clear()
+        sessions.forEach { it.stop() }
         scope.cancel()
+        runBlocking { withTimeout(5_000) { (jobs + scope.coroutineContext.job).forEach { it.join() } } }
         server.close()
         Dispatchers.resetMain()
     }
 
     private fun session(): RoomSession {
         val socket = RoomSocket(OkHttpClient(), server.url("/"), "/ws/r1", MAIN_THREAD, token = { "tok" }, backoff = RoomSocket.Backoff(50, 200))
-        return RoomSession("r1", socket, scope).also { it.start(MutableStateFlow(true)) }
+        return RoomSession("r1", socket, scope).also { it.start(MutableStateFlow(true)); sessions += it }
     }
+
+    private fun model(session: RoomSession): DocsModel =
+        ViewModelProvider.create(store, viewModelFactory { initializer { DocsModel(session, ChatApi(server.url("/"), OkHttpClient()), "r1") } })[DocsModel::class].also { models += it }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
         withTimeout(5_000) { while (!condition()) delay(10) }
@@ -91,7 +110,7 @@ class DocsModelTest {
 
     @Test fun prontoSavesTheWholeTextThenReadsItBack() = runBlocking {
         val session = session()
-        val model = DocsModel(session, ChatApi(server.url("/"), OkHttpClient()), "r1")
+        val model = model(session)
         until("connected") { session.connected.value }
         model.edit("# antes")
         model.setDraft("# agora")
@@ -108,7 +127,7 @@ class DocsModelTest {
 
     @Test fun versionsListAndOneOpensAboveTheDoc() = runBlocking {
         val session = session()
-        val model = DocsModel(session, ChatApi(server.url("/"), OkHttpClient()), "r1")
+        val model = model(session)
         until("connected") { session.connected.value }
         model.showVersions("e1") {}
         until("versions") { session.state.value.docVersions["e1"]?.size == 1 }
@@ -119,13 +138,14 @@ class DocsModelTest {
         model.restore("e1", "# antes") {}
         assertNull(model.ui.value.opened)
         until("restored as the doc") { room.frames("doc").any { it["params"]!!.jsonObject["text"]!!.jsonPrimitive.content == "# antes" } }
+        until("and read back") { room.frames("doc.get").isNotEmpty() }
     }
 
     @Test fun aReminderWithoutWhenKeepsTheFormWithTheServersWords() = runBlocking {
         val session = session()
         server.enqueue(MockResponse.Builder().code(200).body("""{"id":"f1","reminder":{"ok":false,"error":"diga quando"}}""").build())
         server.enqueue(MockResponse.Builder().code(200).body("""{"id":"f1","reminder":{"ok":true}}""").build())
-        val model = DocsModel(session, ChatApi(server.url("/"), OkHttpClient()), "r1")
+        val model = model(session)
         until("connected") { session.connected.value } // the upgrade is the server's first answer
         model.newReminder()
         model.saveReminder {}
