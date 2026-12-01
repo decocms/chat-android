@@ -45,6 +45,29 @@ A change you have not looked at is not finished.
   it on purpose once to confirm it bites.
 - `make loop` + read the screenshot.
 
+## Tests that touch coroutines
+
+Use `testing/MainDispatcherRule` (`@get:Rule val main = MainDispatcherRule()`), never
+`Dispatchers.setMain`/`resetMain` by hand: create models with `main.model { XModel(…) }`,
+app scopes with `main.scope()`, and stop sessions with `main.onEnd { … }`. When the test
+ends the rule clears the models, cancels the scopes and waits for all of it before Main
+goes. A coroutine still running after `resetMain` resumes on a Main that is gone, and the
+*next* `runTest` (any class) fails with `UncaughtExceptionsBeforeTest`: that was the
+flaky CI. ViewModel/scope work that outlives the test fails that test, by name.
+
+## Releasing
+
+Every merge to main runs `.github/workflows/release.yml`: signed release APK + AAB,
+smoke-tested on an emulator (`scripts/smoke-release.sh`), published as prerelease
+`android-<versionName>-<run>` and as the rolling `android-latest`:
+https://github.com/decocms/chat-android/releases/download/android-latest/deco-chat-android.apk
+(private repo: GitHub login needed). Release `versionCode` = commit count of HEAD;
+debug stays at 1. The upload key lives outside the repo (`~/.android-keys/`, its README
+has the passwords; CI has it as `ANDROID_KEYSTORE_*` secrets). `make release` /
+`make smoke` locally (debug-signed without the key). A release APK and a debug APK
+have different signatures: never install one over the other on Dex's phone (it would
+need an uninstall, which signs him out).
+
 ## Writing
 
 - User-visible text in Portuguese first (`res/values`) and English (`res/values-en`).
