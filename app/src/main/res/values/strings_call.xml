@@ -87,4 +87,5 @@
     <string name="call_blur_none">Sem desfoque</string>
     <string name="call_blur_light">Leve</string>
     <string name="call_blur_strong">Forte</string>
+    <string name="call_ring_channel">Chamadas recebidas</string>
 </resources>

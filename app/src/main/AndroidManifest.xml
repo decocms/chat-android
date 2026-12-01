@@ -82,6 +82,10 @@
             android:name=".features.call.CallService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera|mediaProjection" />
+        <!-- Recusar on a DM's call notification (features/call RingNotification). -->
+        <receiver
+            android:name=".features.call.RingDeclineReceiver"
+            android:exported="false" />
 
         <!-- Room files open in the app that shows their type (features/chat FileDownload, features/files FileCache). -->
         <provider

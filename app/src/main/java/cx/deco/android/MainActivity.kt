@@ -90,6 +90,13 @@ class MainActivity : ComponentActivity() {
 
     /** The ongoing call's notification was tapped: back to its stage (features/call). */
     private fun openCall(intent: Intent?) {
+        // Atender on a DM's call notification: the DM's stage, whose pane joins (features/call RingNotification).
+        intent?.getStringExtra(cx.deco.android.features.call.RingNotification.EXTRA_ANSWER)?.let { room ->
+            intent.removeExtra(cx.deco.android.features.call.RingNotification.EXTRA_ANSWER)
+            cx.deco.android.features.call.RingNotification.cancel(this, room)
+            cx.deco.android.features.call.CallHub.of(this).openStage(room)
+            return
+        }
         val room = intent?.getStringExtra(cx.deco.android.features.call.CallService.EXTRA_ROOM) ?: return
         intent.removeExtra(cx.deco.android.features.call.CallService.EXTRA_ROOM)
         cx.deco.android.features.call.CallHub.current?.openStage(room)

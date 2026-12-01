@@ -48,4 +48,11 @@ class CallRulesTest {
         assertEquals(Blur.Light, Blur.of("Light"))
         assertEquals(Blur.None, Blur.of(null))
     }
+
+    @Test fun theServersRingPushIsACall() {
+        assertTrue(RingNotification.matches("Ana está ligando para você", "📞"))
+        assertTrue(RingNotification.matches("Ana is calling you", " 📞 "))
+        assertEquals(false, RingNotification.matches("Ana mencionou você", "📞"))
+        assertEquals(false, RingNotification.matches("Ana está ligando para você", "oi"))
+    }
 }

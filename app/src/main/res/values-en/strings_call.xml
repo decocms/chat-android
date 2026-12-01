@@ -86,4 +86,5 @@
     <string name="call_blur_none">No blur</string>
     <string name="call_blur_light">Light</string>
     <string name="call_blur_strong">Strong</string>
+    <string name="call_ring_channel">Incoming calls</string>
 </resources>
