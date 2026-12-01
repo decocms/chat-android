@@ -143,6 +143,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.webrtc)
+    implementation(libs.mlkit.selfie)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

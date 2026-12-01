@@ -18,6 +18,10 @@ coil = "3.6.3"
 work = "2.12.0"
 firebaseBom = "35.2.0"
 googleServices = "4.6.0"
+# WebRTC for calls (features/call): the org.webrtc build kept by webrtc-sdk (LiveKit), M150.
+webrtc = "150.7871.08"
+# Background blur for the call camera: ML Kit selfie segmentation (on device, bundled model).
+mlkitSelfie = "16.0.0-beta6"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -47,6 +51,8 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
+webrtc = { module = "io.github.webrtc-sdk:android", version.ref = "webrtc" }
+mlkit-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkitSelfie" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
