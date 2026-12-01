@@ -146,8 +146,8 @@ object RoomPanes {
         PeoplePane,
         RoomSearchPane,
         // Track G (agents/sandboxes)
-        SoonPane("agents", R.string.pane_agents, R.drawable.ic_room_sparkles),
-        SoonPane("sandboxes", R.string.pane_sandboxes, R.drawable.ic_room_cloud),
+        cx.deco.android.features.agents.AgentsPane,
+        cx.deco.android.features.agents.SandboxesPane,
         // Track E
         SoonPane("tasks", R.string.pane_tasks, R.drawable.ic_room_tasks),
         // Track F (files/pins/apps)

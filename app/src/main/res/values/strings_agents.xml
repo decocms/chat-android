@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Track G: the ✻ pane and Agents na nuvem (features/agents). Copy from chat-ios AgentsPane.swift and the web's roomCopy.ts / sandboxes/copy.ts. -->
+<resources>
+    <!-- agents.state -->
+    <string name="agents_state_none">Agent não conectado</string>
+    <string name="agents_state_off">Agent desligado nesta sala</string>
+    <string name="agents_state_working">Agent trabalhando aqui</string>
+    <string name="agents_state_listening">Agent ouvindo esta sala</string>
+    <string name="agents_state_late">Agent ainda não está ouvindo</string>
+    <string name="agents_state_blocked">Seu agent espera você no terminal</string>
+    <plurals name="agents_queued_count">
+        <item quantity="one">%d na fila</item>
+        <item quantity="many">%d na fila</item>
+        <item quantity="other">%d na fila</item>
+    </plurals>
+    <!-- agents.toggle -->
+    <string name="agents_turn_on">Ligar agent</string>
+    <string name="agents_turn_off">Desligar agent</string>
+    <string name="agents_local">Claude Code no seu computador</string>
+    <!-- agents.personas -->
+    <string name="agents_mine">Seus agents nesta sala</string>
+    <string name="agents_others">Outros agents</string>
+    <string name="agents_of">@%1$s de %2$s</string>
+    <string name="agents_row_listening">ouvindo</string>
+    <string name="agents_row_opening">abrindo…</string>
+    <string name="agents_row_off">desligado</string>
+    <string name="agents_row_offline">offline</string>
+    <string name="agents_row_muted">entrega desligada</string>
+    <string name="agents_row_seen">visto %1$s</string>
+    <string name="agents_deliver">Entregar pra %1$s</string>
+    <string name="agents_menu">Opções de %1$s</string>
+    <string name="agents_rename">Renomear</string>
+    <string name="agents_remove">Remover</string>
+    <string name="agents_rename_title">Renomear agent</string>
+    <string name="agents_remove_title">Remover @%1$s?</string>
+    <string name="agents_remove_body">O agent sai de todas as salas. As conversas continuam.</string>
+    <string name="agents_name_hint">Nome (ex.: revisor)</string>
+    <string name="agents_name_help">Letras minúsculas, números e -. Vira o @ dele em todas as salas.</string>
+    <string name="agents_name_taken">Você já tem um agent com esse nome.</string>
+    <string name="agents_name_bad">Use letras minúsculas, números e -.</string>
+    <string name="agents_failed">Não deu certo. Tente de novo.</string>
+    <string name="agents_read_failed">Não deu para carregar os agents desta sala.</string>
+    <string name="agents_retry">Tentar novamente</string>
+    <string name="agents_save">Salvar</string>
+    <string name="agents_cancel">Cancelar</string>
+    <!-- agents.context -->
+    <string name="agents_ctx_context">Contexto</string>
+    <string name="agents_ctx_five_hour">Sessão de 5h</string>
+    <string name="agents_ctx_week">Semana</string>
+    <string name="agents_ctx_reset">%1$d%% · reseta %2$s</string>
+    <string name="agents_ctx_percent">%1$d%%</string>
+    <!-- agents.queue -->
+    <string name="agents_queue">Fila do seu agent</string>
+    <string name="agents_queue_empty">Nada na fila: tudo que você pediu nesta sala nas últimas 48h foi feito ou respondido.</string>
+    <string name="agents_queue_blocked">espera você no terminal</string>
+    <string name="agents_queue_doing">fazendo</string>
+    <string name="agents_queue_queued">na fila</string>
+    <string name="agents_queue_dismiss">Tirar da fila (já resolvido)</string>
+    <string name="agents_queue_dismissed">Tirado da fila</string>
+    <!-- agents.where -->
+    <string name="agents_add">Adicionar agent</string>
+    <string name="agents_place_computer">Computador</string>
+    <string name="agents_place_cloud">Nuvem</string>
+    <string name="agents_place_session">Sessão</string>
+    <string name="agents_computer">Computador</string>
+    <string name="agents_kind">Agent</string>
+    <string name="agents_computer_help">Com o computador ligado e o app do deco.chat aberto.</string>
+    <string name="agents_no_computer">Nenhum computador seu com o app do deco.chat. Copie o setup e cole no Claude Code do computador:</string>
+    <string name="agents_computer_offline">offline</string>
+    <string name="agents_cloud_name">Nome da máquina</string>
+    <string name="agents_cloud_help">24h · cerca de US$0,13/h na sua conta do freestyle.sh.</string>
+    <string name="agents_session_help">Cole num agent já aberto.</string>
+    <string name="agents_create">Criar</string>
+    <!-- agents.setup -->
+    <string name="agents_setup_title">Conecte seu agent</string>
+    <string name="agents_setup_body">Cole isto no Claude Code, dentro da pasta do projeto. Ele instala o deco.chat, entra nesta sala e fica ouvindo.</string>
+    <string name="agents_copy">Copiar</string>
+    <string name="agents_copied">Copiado</string>
+    <string name="agents_waiting">esperando seu agent conectar…</string>
+    <string name="agents_setup_done">✓ Seu agent conectou</string>
+
+    <!-- sandboxes.* -->
+    <string name="sandboxes_not_connected">Conecte sua conta do freestyle.sh em Configurações → Agents na nuvem.</string>
+    <string name="sandboxes_description">Seu Claude rodando na nuvem, com uma máquina por sala.</string>
+    <string name="sandboxes_empty">Nenhum sandbox nesta sala.</string>
+    <string name="sandboxes_read_failed">Não deu para carregar seus sandboxes.</string>
+    <string name="sandboxes_unnamed">Sem nome</string>
+    <string name="sandboxes_preparing">Preparando a máquina. Isso pode levar alguns minutos.</string>
+    <string name="sandboxes_running">rodando</string>
+    <string name="sandboxes_paused">pausado</string>
+    <string name="sandboxes_stopped">parado</string>
+    <string name="sandboxes_starting">ligando</string>
+    <string name="sandboxes_pausing">pausando</string>
+    <string name="sandboxes_deleted">apagado no Freestyle</string>
+    <string name="sandboxes_creating">criando</string>
+    <string name="sandboxes_error">erro</string>
+    <string name="sandboxes_unknown">estado desconhecido</string>
+    <string name="sandboxes_cost_unknown">Estimativa indisponível</string>
+    <string name="sandboxes_cost_help">Rodando, cerca de US$0,13/hora na sua conta; pausado, só o disco.</string>
+    <string name="sandboxes_pause">Pausar</string>
+    <string name="sandboxes_start">Ligar</string>
+    <string name="sandboxes_setup">Rodar setup</string>
+    <string name="sandboxes_log">Ver log</string>
+    <string name="sandboxes_terminal">Terminal</string>
+    <string name="sandboxes_remove">Remover</string>
+    <string name="sandboxes_remove_title">Remover sandbox?</string>
+    <string name="sandboxes_remove_body">A máquina e seus arquivos serão apagados. Esta ação não pode ser desfeita.</string>
+    <string name="sandboxes_remove_studio_title">Remover agent do Studio?</string>
+    <string name="sandboxes_remove_studio_body">O agent sai desta sala. A conversa dele continua no Studio.</string>
+    <string name="sandboxes_create">Criar sandbox</string>
+    <string name="sandboxes_name">Nome (opcional)</string>
+    <string name="sandboxes_limit">Até 3 sandboxes por pessoa nesta sala.</string>
+    <string name="sandboxes_key_required">Configure a chave do Freestyle para criar uma máquina.</string>
+    <string name="sandboxes_logs_empty">Nenhum log disponível.</string>
+    <string name="sandboxes_log_title">Log</string>
+    <string name="sandboxes_close">Fechar</string>
+    <string name="sandboxes_studio">deco Studio</string>
+    <string name="sandboxes_studio_help">Um agent de projeto ou da organização no deco Studio, plugado nesta sala. Ele roda no Studio quando você o chama com @nome.</string>
+    <string name="sandboxes_studio_org">Organização</string>
+    <string name="sandboxes_studio_org_pick">Escolha uma organização</string>
+    <string name="sandboxes_studio_project">Projeto</string>
+    <string name="sandboxes_studio_org_agent">Agent da organização</string>
+    <string name="sandboxes_studio_loading">Carregando os projetos…</string>
+    <string name="sandboxes_studio_failed">Não deu para listar os projetos desta organização.</string>
+    <string name="sandboxes_studio_create">Criar agent do Studio</string>
+    <string name="sandboxes_studio_agent">agent do Studio</string>
+    <string name="sandboxes_studio_ready">pronto: chame com @%1$s</string>
+    <string name="sandboxes_studio_preparing">preparando</string>
+    <!-- sandboxes.terminal -->
+    <string name="sandboxes_terminal_connecting">Conectando…</string>
+    <string name="sandboxes_terminal_connected">conectado</string>
+    <string name="sandboxes_terminal_closed">Conexão encerrada. Feche e abra o terminal para conectar novamente.</string>
+    <string name="sandboxes_terminal_exited">O comando terminou.</string>
+    <string name="sandboxes_terminal_failed">Não foi possível abrir o terminal. Confira a máquina antes de tentar novamente.</string>
+    <string name="sandboxes_terminal_input">comando</string>
+    <string name="sandboxes_terminal_send">Enviar</string>
+</resources>
