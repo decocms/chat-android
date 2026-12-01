@@ -23,6 +23,8 @@ data class RoomState(
     val pins: List<Pin> = emptyList(),
     val decisions: List<Decision> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
+    /** @vibe's thread suggestions, in the server's order (answered by index). */
+    val suggestions: List<Suggestion> = emptyList(),
     val counts: Map<String, Int> = emptyMap(),
     val polls: Map<String, Poll> = emptyMap(),
     val acks: List<Ack> = emptyList(),
@@ -97,6 +99,7 @@ data class RoomState(
                 pins = s.pins ?: pins,
                 decisions = s.decisions ?: decisions,
                 reminders = s.reminders ?: reminders,
+                suggestions = s.suggestions ?: suggestions,
                 counts = s.counts ?: counts,
                 polls = s.polls ?: polls,
                 acks = s.acks ?: acks,
@@ -139,6 +142,7 @@ data class RoomState(
         is RoomEvent.Pins -> copy(pins = event.pins)
         is RoomEvent.Decisions -> copy(decisions = event.decisions)
         is RoomEvent.Reminders -> copy(reminders = event.reminders)
+        is RoomEvent.Suggestions -> copy(suggestions = event.suggestions)
         is RoomEvent.Meta -> if (event.title.isNullOrEmpty()) this else copy(title = event.title)
         is RoomEvent.AccessLost -> copy(lost = event.removed, loaded = true)
         is RoomEvent.PollChanged -> copy(polls = polls + (event.poll.id to event.poll))

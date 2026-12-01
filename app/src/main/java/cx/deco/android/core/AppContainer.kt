@@ -38,3 +38,10 @@ interface AppContainer {
 }
 
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("No AppContainer: wrap the UI in CompositionLocalProvider") }
+
+/**
+ * The open room's session, provided by the room screen (`features/room`) to
+ * everything it hosts: `features/chat/ChatPane` and the side panes read it
+ * instead of opening a second socket. null outside a room (previews, tests).
+ */
+val LocalRoomSession = staticCompositionLocalOf<RoomSession?> { null }
