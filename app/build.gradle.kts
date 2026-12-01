@@ -23,6 +23,8 @@ android {
         // `./gradlew assembleDebug -PdecoChatOrigin=http://10.0.2.2:8787` (local wrangler).
         val origin = providers.gradleProperty("decoChatOrigin").getOrElse("https://chat.decocms.com")
         buildConfigField("String", "CHAT_ORIGIN", "\"$origin\"")
+        // navigation.deep-links: the App Links' host (AndroidManifest.xml, verified by the server's assetlinks.json).
+        manifestPlaceholders["chatHost"] = origin.substringAfter("://").substringBefore("/").substringBefore(":")
     }
 
     buildTypes {
