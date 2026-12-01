@@ -345,6 +345,7 @@ object A11y {
         const val OPEN = "account.open"
         const val MY_PROFILE = "account.myProfile"
         const val MENU_SIGN_OUT = "account.menuSignOut"
+        const val SIGN_OUT_ALL = "account.signOutAll"
         const val DONE = "account.done"
         const val STATUS = "account.status"
         const val PHOTO = "account.photo"
