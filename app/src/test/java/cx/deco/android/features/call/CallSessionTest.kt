@@ -2,10 +2,8 @@ package cx.deco.android.features.call
 
 import cx.deco.android.core.chat.CallPeer
 import cx.deco.android.core.chat.ChatJson
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancel
+import cx.deco.android.testing.MainDispatcherRule
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -21,9 +19,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import java.util.Collections
-import java.util.concurrent.Executors
 
 /**
  * The call's negotiation against a fake SFU: MockWebServer answers the Worker's /call routes the
@@ -35,8 +33,10 @@ class CallSessionTest {
     private lateinit var sfu: FakeSfu
     private lateinit var media: FakeMedia
     private val commands = Collections.synchronizedList(mutableListOf<Pair<String, JsonObject>>())
-    private val executor = Executors.newSingleThreadExecutor()
-    private val scope = CoroutineScope(SupervisorJob() + executor.asCoroutineDispatcher())
+    // The rule drains the session's coroutines when the test ends (testing/MainDispatcherRule):
+    // one thread, like the app's Main, so the session's steps never run at once.
+    @get:Rule val main = MainDispatcherRule()
+    private val scope = main.scope(Dispatchers.Default.limitedParallelism(1))
     private lateinit var call: CallSession
 
     @Before fun setUp() {
@@ -58,8 +58,6 @@ class CallSessionTest {
     }
 
     @After fun tearDown() {
-        scope.cancel()
-        executor.shutdownNow()
         server.close()
     }
 

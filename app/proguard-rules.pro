@@ -17,3 +17,11 @@
 # Readable stack traces in crash reports (the mapping file is attached to each release).
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Calls (features/call): libwebrtc's native code finds org.webrtc classes, fields and
+# methods by name over JNI (observers, stats, video frames, the audio module), and the
+# webrtc-sdk AAR brings no consumer rules. Renaming or removing any of them crashes the
+# call at its first native callback.
+-keep class org.webrtc.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-dontwarn org.webrtc.**
