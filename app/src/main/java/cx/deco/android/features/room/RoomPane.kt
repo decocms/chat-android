@@ -74,6 +74,13 @@ abstract class RoomPane(
     /** A short label beside the bar button, like Doc's "2/4" in a thread with tasks; null = icon only. */
     open fun badge(state: RoomState, thread: String): String? = null
 
+    /** The bar button's name (its content description, or its label when there is room); default: [title]. */
+    @Composable
+    open fun barLabel(state: RoomState, isDm: Boolean): String = androidx.compose.ui.res.stringResource(title)
+
+    /** The bar button's color when the pane has something on (a call going on: green); null = the usual. */
+    open fun barTint(state: RoomState): androidx.compose.ui.graphics.Color? = null
+
     /** The pane itself. [room] has the session (state + commands), the API and navigation. */
     @Composable
     abstract fun Content(room: RoomPaneScope, modifier: Modifier)
@@ -153,6 +160,8 @@ object RoomPanes {
      * with your pane object; add a new line for a pane iOS doesn't have.
      */
     val all: List<RoomPane> = listOf(
+        // Track K (calls): the phone, first in the bar
+        cx.deco.android.features.call.CallPane,
         // Track E (docs/tasks/decisions/reminders)
         DocPane,
         // Track B
