@@ -8,23 +8,30 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.designsystem.DecoTopBar
-import cx.deco.android.designsystem.Placeholder
+import cx.deco.android.features.chat.ChatPane
 
 /**
- * A room. iOS: `App/Features/Room/` — RoomGate (access), RoomView + MessageRow,
- * ThreadsSheet, composer (ComposerExtras), Interactive (cards, choices, polls),
- * ForwardSheet, RoomPanes (Doc, Tasks, People, Files, Pins, Decisions,
- * Reminders, Search), AgentsPane, AppsPane/AppHost.
- * Data: `GET /auth/room/<id>`, then the socket `/ws/<id>?t=<thread>`
- * (JSON-RPC 2.0, see chat-desktop `docs/socket.md`).
+ * A room. iOS: `App/Features/Room/` — RoomGate (access), RoomView (top bar,
+ * status bar), ThreadsSheet, RoomPanes (Doc, Tasks, People, Files, Pins,
+ * Decisions, Reminders, Search), AgentsPane, AppsPane/AppHost, ForwardSheet.
+ * The conversation itself (timeline + composer) is [ChatPane] in `features/chat`.
+ * Data: `GET /auth/room/<id>` for the gate, then a
+ * [cx.deco.android.core.chat.RoomSession] from `LocalAppContainer.current.roomSession(...)`.
  */
 @Composable
-fun RoomScreen(roomId: String, onBack: () -> Unit) {
+fun RoomScreen(
+    roomId: String,
+    threadId: String?,
+    messageId: Long?,
+    onBack: () -> Unit,
+    onOpenProfile: (who: String) -> Unit,
+) {
     Scaffold(
         modifier = Modifier.testTag(A11y.Room.ROOT),
         topBar = { DecoTopBar(stringResource(R.string.room_title), onBack = onBack, backTag = A11y.Room.BACK) },
     ) { padding ->
-        Placeholder(stringResource(R.string.room_empty), Modifier.padding(padding))
+        ChatPane(roomId = roomId, threadId = threadId ?: MAIN_THREAD, modifier = Modifier.padding(padding))
     }
 }

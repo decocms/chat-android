@@ -1,0 +1,145 @@
+package cx.deco.android.core.chat
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
+import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
+import java.util.UUID
+
+/** Builds the person's sockets. The client carries the Bearer refresh ([ChatHttp]). */
+class ChatRealtime(
+    private val origin: HttpUrl,
+    private val http: OkHttpClient,
+    private val token: suspend () -> String,
+    private val backoff: RoomSocket.Backoff = RoomSocket.Backoff(),
+) {
+    /** The person's channel: `me`, `presence`, `alert`. */
+    fun me(): RoomSocket = RoomSocket(http, origin, "/ws-me", token = token, backoff = backoff)
+
+    /** A room; the server opens it on main (`thread.open` moves it). */
+    fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff)
+}
+
+/**
+ * One open room: its socket, the state folded from its events, and the
+ * commands. iOS: the socket half of `RoomModel`. Nothing is appended locally
+ * on send: the message comes back as a `msg` event like everyone else's.
+ */
+class RoomSession(
+    val roomId: String,
+    private val socket: RoomSocket,
+    private val scope: CoroutineScope,
+    thread: String = MAIN_THREAD,
+    initial: RoomState = RoomState(),
+) {
+    private val _state = MutableStateFlow(initial)
+    val state: StateFlow<RoomState> = _state.asStateFlow()
+
+    private val _thread = MutableStateFlow(thread)
+    /** The thread on screen: "main" or an epic id. */
+    val thread: StateFlow<String> = _thread.asStateFlow()
+
+    private val _loadingOlder = MutableStateFlow(false)
+    val loadingOlder: StateFlow<Boolean> = _loadingOlder.asStateFlow()
+
+    val connected: StateFlow<Boolean> get() = socket.connected
+    val failures: Int get() = socket.failures
+
+    private var job: Job? = null
+    private var everConnected = false
+
+    /** Connects while [active] (the app in the foreground). */
+    fun start(active: Flow<Boolean>) {
+        if (job != null) return
+        socket.onEvent = ::apply
+        socket.onConnected = { up ->
+            // The server opens on main after every reconnect: tell it where we are.
+            if (up && everConnected && _thread.value != MAIN_THREAD) {
+                scope.launch { runCatching { socket.send("thread.open", params { put("thread", _thread.value) }) } }
+            }
+            if (up) everConnected = true
+        }
+        job = socket.runWhile(scope, active)
+    }
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        socket.stop()
+    }
+
+    fun apply(event: RoomEvent) {
+        if (event is RoomEvent.Older) _loadingOlder.value = false
+        if (event is RoomEvent.DocStale && state.value.docs.containsKey(event.epic ?: "")) {
+            scope.launch { runCatching { socket.send("doc.get", docParams(event.epic)) } }
+        }
+        _state.update { it.apply(event, _thread.value) }
+    }
+
+    /**
+     * Opens a thread: the server reads it for you, and its newest page comes in
+     * when the room's first frame only had a few of its lines.
+     */
+    fun open(thread: String) {
+        _thread.value = thread
+        _state.update { it.copy(unreadThreads = it.unreadThreads - thread) }
+        scope.launch {
+            runCatching {
+                socket.send("thread.open", params { put("thread", thread) })
+                val s = state.value
+                if (s.hasOlder(thread) && s.messages(thread).size < 20) socket.send("older", params { put("thread", thread) })
+            }
+        }
+    }
+
+    /** The page before the oldest message on screen (100 lines). */
+    fun loadOlder() {
+        val thread = _thread.value
+        val s = state.value
+        if (!s.hasOlder(thread) || _loadingOlder.value) return
+        _loadingOlder.value = true
+        val first = s.messages(thread).firstOrNull()?.id
+        scope.launch {
+            try {
+                socket.send("older", params {
+                    put("thread", thread)
+                    if (first != null) put("before", first)
+                })
+            } catch (_: Exception) {
+                _loadingOlder.value = false
+            }
+        }
+    }
+
+    /**
+     * Sends a message in [thread]. Throws [SocketException.Unconfirmed] when the
+     * room never answered: send again with the same [clientId] and the room
+     * answers with the first message if it did land.
+     */
+    suspend fun send(text: String, thread: String = _thread.value, replyTo: Long? = null, clientId: String = UUID.randomUUID().toString()) {
+        socket.send("msg", params {
+            put("thread", thread)
+            put("text", text)
+            put("client_id", clientId)
+            if (replyTo != null) put("reply_to", replyTo)
+        })
+    }
+
+    /** Toggles your reaction; the new map comes back as a `reactions` event. */
+    suspend fun react(id: Long, emoji: String) = socket.send("react", params { put("id", id); put("emoji", emoji) })
+
+    suspend fun fetchDoc(epic: String?) = socket.send("doc.get", docParams(epic))
+
+    /** Any other room command; its effect comes back as events. */
+    suspend fun command(method: String, params: kotlinx.serialization.json.JsonObject) = socket.send(method, params)
+
+    private fun docParams(epic: String?) = params { if (epic != null) put("epic", JsonPrimitive(epic)) }
+}

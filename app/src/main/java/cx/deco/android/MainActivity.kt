@@ -8,7 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.lifecycle.lifecycleScope
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.ui.LocalChatOrigin
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.designsystem.DecoTheme
 import cx.deco.android.navigation.DecoNavHost
@@ -23,8 +26,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            DecoTheme {
-                DecoNavHost(auth = deco.auth, api = deco.api, onSignIn = { deco.auth.signIn(browser) })
+            CompositionLocalProvider(LocalAppContainer provides deco, LocalChatOrigin provides deco.origin) {
+                DecoTheme {
+                    DecoNavHost(container = deco, onSignIn = { deco.auth.signIn(browser) })
+                }
             }
         }
     }

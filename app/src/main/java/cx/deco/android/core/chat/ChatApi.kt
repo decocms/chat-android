@@ -3,55 +3,179 @@ package cx.deco.android.core.chat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.util.UUID
 
 /**
- * deco.chat's REST side, as the person (Bearer with scope `person`).
- * iOS: `App/Core/Chat/ChatAPI.swift`; routes and shapes from decocms/chat
- * `src/api.ts` and `shared/schemas.ts`.
+ * deco.chat's REST side, as the person (Bearer with scope `person`, added by
+ * [ChatHttp]). iOS: `App/Core/Chat/ChatAPI.swift`; routes and shapes from
+ * decocms/chat `src/api.ts` and `shared/schemas.ts`.
  */
-class ChatApi(private val origin: HttpUrl, private val http: OkHttpClient) {
-    suspend fun me(): Me = ChatOAuth.json.decodeFromString(get("/api/me").decodeToString())
+class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
-    /** Your profile (handle and name); `/auth/profile/<email>`. */
-    suspend fun profile(who: String): Profile =
-        ChatOAuth.json.decodeFromString(get(origin.newBuilder().addPathSegments("auth/profile").addPathSegment(who).build()).decodeToString())
+    // Account
 
-    /** Your photo's bytes; the version busts the cache. */
+    suspend fun me(): Me = decode(get(url("api/me")))
+
+    /** /api/me and its raw bytes, for the home's disk cache (home.instant-draw). */
+    suspend fun meWithBytes(): Pair<Me, ByteArray> {
+        val bytes = get(url("api/me"))
+        return decode<Me>(bytes) to bytes
+    }
+
+    /** "Como você entra": each sign-in method, when it was last used and how often. */
+    suspend fun logins(): List<Login> = decode<LoginsResult>(get(url("api/me/logins"))).logins
+
+    suspend fun setName(name: String) {
+        send("POST", url("api/me"), json { put("name", name) })
+    }
+
+    /** A JPEG of at most 1 MB (the server's limit); returns the new photo version. */
+    suspend fun setAvatar(jpeg: ByteArray): Double =
+        decode<AvatarResult>(send("POST", url("api/me/avatar"), jpeg.toRequestBody(JPEG))).avatar
+
+    suspend fun setReadReceipts(on: Boolean): Boolean =
+        decode<OnResult>(send("POST", url("api/me/read-receipts"), json { put("on", on) })).on
+
+    suspend fun setHandle(handle: String): String =
+        decode<HandleResult>(send("POST", url("api/me/handle"), json { put("handle", handle) })).handle
+
+    suspend fun setProfilePublic(on: Boolean): ProfileSettings =
+        decode(send("POST", url("api/me/profile"), json { put("public", on) }))
+
+    /** A profile by handle, or by email for someone you share a room with. */
+    suspend fun profile(who: String): Profile = decode(get(url("auth/profile", who)))
+
+    /** A photo's bytes; the version busts the cache. */
     suspend fun avatar(email: String, version: Double): ByteArray =
-        get(origin.newBuilder().addPathSegments("api/avatar").addPathSegment(email).addQueryParameter("v", version.toLong().toString()).build())
+        get(url("api/avatar", email).newBuilder().addQueryParameter("v", version.toLong().toString()).build())
 
-    private suspend fun get(path: String): ByteArray = get(origin.resolve(path)!!)
+    // Rooms by link
 
-    private suspend fun get(url: HttpUrl): ByteArray = withContext(Dispatchers.IO) {
-        http.newCall(Request.Builder().url(url).header("accept", "application/json").build()).execute().use { response ->
+    /** Where you stand with a room from its link (`/auth/room/:id`). */
+    suspend fun access(roomId: String): RoomAccess = decode(get(url("auth/room", roomId)))
+
+    suspend fun requestAccess(roomId: String) {
+        send("POST", url("api/books", roomId, "request"), json {})
+    }
+
+    suspend fun answerInvite(roomId: String, yes: Boolean) {
+        send("POST", url("api/books", roomId, "invite"), json { put("yes", yes) })
+    }
+
+    // Home, inbox, rooms
+
+    suspend fun inbox(): Inbox = decode(get(url("api/inbox")))
+
+    /** `ref`: m<msg>, t<task>, a / b<msg>, e<epic>, r<msg>, d<msg> (a mention). */
+    suspend fun resolveWait(bookId: String, ref: String) {
+        send("POST", url("api/waits/resolve"), json { put("book_id", bookId); put("ref", ref) })
+    }
+
+    suspend fun markRead(bookId: String) {
+        send("POST", url("api/books", bookId, "read"), json {})
+    }
+
+    suspend fun setArchived(bookId: String, archived: Boolean) {
+        send("POST", url("api/books", bookId, "archive"), json { put("archived", archived) })
+    }
+
+    suspend fun leave(bookId: String) {
+        send("POST", url("api/books", bookId, "leave"), json {})
+    }
+
+    suspend fun archived(): List<ArchivedRoom> = decode<ArchivedResult>(get(url("api/archived"))).books
+
+    suspend fun companyRooms(): CompanyRooms = decode(get(url("api/org/rooms")))
+
+    /** A company room lets you in at once; otherwise this is an access request. */
+    suspend fun join(bookId: String): Boolean =
+        decode<JoinResult>(send("POST", url("api/books", bookId, "request"), json {})).member == true
+
+    /** A post over HTTP (inbox replies), as the web's. */
+    suspend fun post(bookId: String, text: String, thread: String, clientId: String = UUID.randomUUID().toString()) {
+        val result = decode<PostResult>(
+            send("POST", url("api/books", bookId, "post"), json { put("text", text); put("thread", thread); put("client_id", clientId) }),
+        )
+        if (!result.ok) throw ApiException(400, result.error ?: "recusado")
+    }
+
+    suspend fun search(query: String): SearchResult =
+        decode(get(url("api/search").newBuilder().addQueryParameter("q", query).build()))
+
+    /** Raw bytes of a path on the origin (room icons, files), with the Bearer. */
+    suspend fun bytes(path: String): ByteArray = get(origin.resolve(path) ?: throw ApiException(0, "bad path $path"))
+
+    // Agents (Settings)
+
+    /** Your connected Claudes, one per grant (agents.connections). */
+    suspend fun grants(): List<Grant> = decode<GrantsResult>(get(url("api/agents"))).agents
+
+    suspend fun revoke(ids: List<String>) {
+        send("POST", url("api/agents/revoke"), json { putJsonArray("ids") { ids.forEach { add(JsonPrimitive(it)) } } })
+    }
+
+    // Transport
+
+    private fun url(path: String, vararg segments: String): HttpUrl =
+        origin.newBuilder().addPathSegments(path).apply { segments.forEach { addPathSegment(it) } }.build()
+
+    private inline fun <reified T> decode(bytes: ByteArray): T =
+        ChatJson.decodeFromString(bytes.decodeToString().ifBlank { "{}" })
+
+    private fun json(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): RequestBody =
+        buildJsonObject(build).toString().toRequestBody(JSON)
+
+    private suspend fun get(url: HttpUrl): ByteArray = call(Request.Builder().url(url).get().build())
+
+    private suspend fun send(method: String, url: HttpUrl, body: RequestBody): ByteArray =
+        call(Request.Builder().url(url).method(method, body).build())
+
+    private suspend fun call(request: Request): ByteArray = withContext(Dispatchers.IO) {
+        http.newCall(request.newBuilder().header("accept", "application/json").build()).execute().use { response ->
             val bytes = response.body.bytes()
             if (!response.isSuccessful) {
                 val message = runCatching {
-                    ChatOAuth.json.parseToJsonElement(bytes.decodeToString()).jsonObject["error"]?.jsonPrimitive?.content
+                    ChatJson.parseToJsonElement(bytes.decodeToString()).jsonObject["error"]?.jsonPrimitive?.content
                 }.getOrNull()
                 throw ApiException(response.code, message ?: "HTTP ${response.code}")
             }
             bytes
         }
     }
+
+    @Serializable private data class LoginsResult(val logins: List<Login> = emptyList())
+    @Serializable private data class AvatarResult(val avatar: Double)
+    @Serializable private data class OnResult(val on: Boolean)
+    @Serializable private data class HandleResult(val handle: String)
+    @Serializable private data class ArchivedResult(val books: List<ArchivedRoom> = emptyList())
+    @Serializable private data class JoinResult(val member: Boolean? = null)
+    @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
+    @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+        val JPEG = "image/jpeg".toMediaType()
+    }
 }
 
 class ApiException(val status: Int, message: String) : IOException(message)
 
-/** `GET /api/me`, the fields the app reads so far. */
-@Serializable
-data class Me(
-    val email: String,
-    val name: String? = null,
-    /** Your photo's version, for /api/avatar (null = none). */
-    val avatar: Double? = null,
-)
+/** Parameters for a socket command, built like a JSON object. */
+fun params(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): JsonObject = buildJsonObject(build)
 
-@Serializable
-data class Profile(val handle: String, val name: String? = null)
+internal fun JsonElement?.stringOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content

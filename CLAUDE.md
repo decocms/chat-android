@@ -68,12 +68,62 @@ chat-ios `App/Core/Chat/RoomSocket.swift`.
 Server gaps (same as iOS): no native push (Web Push only — Android needs FCM
 support server-side), no app links (needs `assetlinks.json`).
 
+## Where things live
+
+```
+core/                      no UI; JVM-testable
+  A11y.kt                  every test tag (mirror chat-ios A11y.swift)
+  AppContainer.kt          what features may ask for; LocalAppContainer
+  AppForeground.kt         StateFlow<Boolean>: sockets live only while visible
+  LocalCache.kt            last good copy for instant draw (cleared on sign-out)
+  auth/                    AuthModel, TokenStore, Pkce (sign-in)
+  chat/
+    ChatModels.kt          wire shapes (shared/schemas.ts, shared/room.ts), ChatJson
+    ChatApi.kt             REST /api/*, /auth/room, /auth/profile
+    RoomEvent.kt           JSON-RPC frame → event (shared/events.ts)
+    RoomSocket.kt          one WebSocket: Bearer, backoff 1→30 s, rc, ping, commands with answers
+    RoomState.kt           a room's state folded from its events (pure)
+    RoomSession.kt         ChatRealtime (socket factory) + RoomSession (socket + state + commands)
+    MeRepository.kt        /api/me live over /ws-me, cached
+  ui/                      shared UI kit — use it, don't rebuild it
+    Faces.kt               Avatar (photo/initial/agent ✻, online dot), RoomIcon, Tint, avatarColor
+    States.kt              LoadingState, EmptyState, ErrorState(retry)
+    RelativeTime.kt        listTime ("14:05"/"Ontem"/weekday/dd/MM/yy), clock, day, relative ("há 5 min")
+    Images.kt              Coil ImageLoader over the Bearer client, ChatImages URLs, LocalChatOrigin
+navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
+features/home/             Home (rooms list, chips, search) + InboxScreen
+features/room/             RoomScreen: gate, top bar, threads drawer, panes; hosts ChatPane
+features/chat/             ChatPane: timeline (messages, markdown) + composer
+features/account/          SettingsScreen, ProfileScreen
+designsystem/              DecoTheme (web tokens), DecoTopBar, Placeholder
+```
+
+Adding a feature: its entry composable in `features/<x>/` takes navigation as
+callbacks and reads data from `LocalAppContainer.current` (pass what it needs to
+its `ViewModel`, created with `viewModel { … }`). Add its route to
+`DecoNavHost.kt`, its tags to `A11y.kt`, its strings to both `values` files.
+Images: a bare `AsyncImage(ChatImages.file(origin, room, id))` carries the
+Bearer (Coil's singleton loader is `container.imageLoader`); the origin is
+`LocalChatOrigin.current`. Live data: `container.me.state` (rooms, waits), `container.roomSession(id,
+thread, viewModelScope)` then `start(container.foreground)` / `stop()` in
+`onCleared`. Nothing is appended locally on send: the `msg` event brings it.
+
 ## Current state
 
-Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`),
-Home shows `/api/me`, Settings signs out. Other screens are placeholders. There is
-no debug login skip: to reach Home, sign in for real. Server: `BuildConfig.CHAT_ORIGIN`
-(`-PdecoChatOrigin=...`, default https://chat.decocms.com).
+Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`).
+Data layer done and tested (`core/chat/*`, MockWebServer, real WebSocket
+upgrades). Home shows you from `container.me.state`, Settings signs out; Inbox, Room, Chat and
+Profile are placeholders. There is no debug login skip: to reach Home, sign in
+for real. Server: `BuildConfig.CHAT_ORIGIN` (`-PdecoChatOrigin=...`, default
+https://chat.decocms.com).
+
+Socket notes (beyond chat-desktop `docs/socket.md`):
+- `connected` is true from the handshake: `/ws-me` may send nothing for a while.
+- A command with no answer in 10 s throws `SocketException.Unconfirmed`: it may
+  have landed. Resend with the same `client_id` (the room answers with the first).
+- 403/404 at the upgrade is final (`RoomEvent.AccessLost`), no retry.
+- A reconnect's `state` is the newest page: `RoomState` keeps older pages and
+  never forgets that a thread was paged to its start.
 
 Sign-in traps found on Android (besides the iOS ones):
 - The Custom Tab runs in the app's task, so bringing MainActivity back after the

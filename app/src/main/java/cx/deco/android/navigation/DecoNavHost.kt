@@ -19,32 +19,44 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import cx.deco.android.core.AppContainer
 import cx.deco.android.core.auth.AuthModel
-import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.features.account.ProfileScreen
 import cx.deco.android.features.account.SettingsScreen
 import cx.deco.android.features.auth.LoginScreen
 import cx.deco.android.features.home.HomeModel
 import cx.deco.android.features.home.HomeScreen
+import cx.deco.android.features.home.InboxScreen
 import cx.deco.android.features.room.RoomScreen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
-/** Type-safe routes. iOS: the auth switch in DecoApp.swift plus HomeView's NavigationStack. */
+/**
+ * Type-safe routes. iOS: the auth switch in DecoApp.swift plus HomeView's
+ * NavigationStack (rooms are pushed; Settings and Profile are sheets there).
+ */
 @Serializable data object Login
 @Serializable data object Home
-@Serializable data class Room(val roomId: String)
+/** "Esperando você" (inbox.global): what waits on you across rooms. */
+@Serializable data object Inbox
+/** A room, opened on [threadId] (null = main), scrolled to [messageId] when set. */
+@Serializable data class Room(val roomId: String, val threadId: String? = null, val messageId: Long? = null)
 @Serializable data object Settings
-@Serializable data object Profile
+/** A person's card: an email or a handle; null = you. */
+@Serializable data class Profile(val who: String? = null)
 
 /**
  * The auth state picks the graph, as iOS's root switch does: signed in → Home,
  * anything else → Login. Signing out anywhere (Settings, a refused refresh)
  * lands on Login with the back stack cleared.
+ *
+ * Each destination is one feature's entry composable; it gets navigation as
+ * callbacks and its data from [container] (or [cx.deco.android.core.LocalAppContainer]).
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun DecoNavHost(auth: AuthModel, api: ChatApi, onSignIn: () -> Unit) {
+fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
+    val auth = container.auth
     val state by auth.state.collectAsStateWithLifecycle()
     val modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }
     if (state == AuthModel.State.Restoring) {
@@ -63,23 +75,38 @@ fun DecoNavHost(auth: AuthModel, api: ChatApi, onSignIn: () -> Unit) {
         }
     }
 
+    val openRoom: (String, String?) -> Unit = { roomId, threadId -> nav.navigate(Room(roomId, threadId)) }
+
     // testTagsAsResourceId: UiAutomator and adb can address views by their A11y tag,
     // the way XCUITest and AXe use accessibilityIdentifier on iOS.
     NavHost(navController = nav, startDestination = if (signedIn) Home else Login, modifier = modifier) {
         composable<Login> { LoginScreen(state = state, onSignIn = onSignIn) }
         composable<Home> {
-            HomeScreen(model = viewModel { HomeModel(api) }, onOpenSettings = { nav.navigate(Settings) })
+            HomeScreen(
+                model = viewModel { HomeModel(container.me, container.api) },
+                onOpenSettings = { nav.navigate(Settings) },
+                onOpenInbox = { nav.navigate(Inbox) },
+                onOpenRoom = openRoom,
+            )
         }
+        composable<Inbox> { InboxScreen(onBack = { nav.popBackStack() }, onOpenRoom = openRoom) }
         composable<Room> { entry ->
-            RoomScreen(roomId = entry.toRoute<Room>().roomId, onBack = { nav.popBackStack() })
+            val route = entry.toRoute<Room>()
+            RoomScreen(
+                roomId = route.roomId,
+                threadId = route.threadId,
+                messageId = route.messageId,
+                onBack = { nav.popBackStack() },
+                onOpenProfile = { who -> nav.navigate(Profile(who)) },
+            )
         }
         composable<Settings> {
             SettingsScreen(
                 onBack = { nav.popBackStack() },
-                onOpenProfile = { nav.navigate(Profile) },
+                onOpenProfile = { nav.navigate(Profile()) },
                 onSignOut = { scope.launch { auth.signOut() } },
             )
         }
-        composable<Profile> { ProfileScreen(onBack = { nav.popBackStack() }) }
+        composable<Profile> { entry -> ProfileScreen(who = entry.toRoute<Profile>().who, onBack = { nav.popBackStack() }) }
     }
 }

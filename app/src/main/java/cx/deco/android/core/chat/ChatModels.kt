@@ -1,0 +1,475 @@
+package cx.deco.android.core.chat
+
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+
+/**
+ * The wire's shapes. iOS: `App/Core/Chat/ChatModels.swift`; server:
+ * decocms/chat `shared/schemas.ts` (REST) and `shared/room.ts` (the socket).
+ * Every field the server may leave out or send as null has a default, so a
+ * new or missing field never fails a whole decode.
+ */
+val ChatJson = Json {
+    ignoreUnknownKeys = true
+    // null for a non-null field with a default → the default (SQLite sends nulls freely).
+    coerceInputValues = true
+    explicitNulls = false
+    isLenient = true
+}
+
+/** 0/1 from SQLite, a timestamp (edited/deleted at), or a bool from a cache: true when set. */
+object FlexBool : KSerializer<Boolean> {
+    override val descriptor = PrimitiveSerialDescriptor("FlexBool", PrimitiveKind.BOOLEAN)
+    override fun deserialize(decoder: Decoder): Boolean {
+        val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return decoder.decodeBoolean()
+        if (element is JsonNull || element !is JsonPrimitive) return false
+        element.booleanOrNull?.let { return it }
+        return (element.doubleOrNull ?: 0.0) > 0
+    }
+    override fun serialize(encoder: Encoder, value: Boolean) = encoder.encodeBoolean(value)
+}
+
+/** `GET /api/me` (MeResult): who you are and your rooms. */
+@Serializable
+data class Me(
+    val email: String,
+    val name: String? = null,
+    /** Your photo's version, for /api/avatar (null = none). */
+    val avatar: Double? = null,
+    val books: List<Book> = emptyList(),
+    /** Read receipts in DMs; on unless turned off. */
+    @SerialName("read_receipts") val readReceipts: Boolean? = null,
+    val invites: List<Invite> = emptyList(),
+    /** Your self-DM ("Você"). */
+    val dm: String? = null,
+    val waits: List<Wait> = emptyList(),
+    /** Message requests waiting on you, and yours to others. */
+    val requests: List<FriendRequest> = emptyList(),
+    val sent: List<SentRequest> = emptyList(),
+    val people: List<Person> = emptyList(),
+) {
+    @Serializable
+    data class Wait(
+        @SerialName("book_id") val bookId: String,
+        val room: String? = null,
+        /** m<msg> an ask, t<task> a review, a/b<msg> your Claude waiting on you, e<epic> your open thread, r<msg> an answer. */
+        val ref: String,
+        val thread: String? = null,
+        val topic: String? = null,
+        val author: String? = null,
+        @SerialName("author_name") val authorName: String? = null,
+        val text: String? = null,
+        val ts: Double = 0.0,
+    ) {
+        val id: String get() = "$bookId:$ref"
+    }
+
+    @Serializable
+    data class Invite(
+        @SerialName("book_id") val bookId: String,
+        val title: String = "",
+        val inviter: String = "",
+        @SerialName("inviter_name") val inviterName: String? = null,
+    )
+
+    @Serializable
+    data class FriendRequest(val email: String, val name: String? = null, val avatar: Double? = null, val msg: String? = null)
+
+    @Serializable
+    data class SentRequest(val email: String, val msg: String? = null, val declined: Boolean? = null)
+
+    @Serializable
+    data class Person(val email: String, val name: String? = null, val avatar: Double? = null)
+
+    /** How many things wait on you in a room (inbox.wait-badges). */
+    fun waitCount(bookId: String): Int = waits.count { it.bookId == bookId }
+}
+
+/** A room ("book" on the wire), as /api/me lists it. */
+@Serializable
+data class Book(
+    val id: String,
+    val title: String = "",
+    @SerialName("updated_at") val updatedAt: Double = 0.0,
+    @SerialName("last_human_id") val lastHumanId: Long = 0,
+    @SerialName("last_agent_id") val lastAgentId: Long = 0,
+    @SerialName("read_id") val readId: Long = 0,
+    @Serializable(with = FlexBool::class) val dm: Boolean = false,
+    @SerialName("busy_until") val busyUntil: Double? = null,
+    /** The room icon's version (null = none): `/api/books/<id>/icon?v=<icon>`. */
+    val icon: Double? = null,
+    /** The list's second line: who wrote last and what (web home/model.ts lastLine). */
+    @SerialName("last_by") val lastBy: String? = null,
+    @SerialName("last_by_name") val lastByName: String? = null,
+    @SerialName("last_text") val lastText: String? = null,
+    @SerialName("last_agent") @Serializable(with = FlexBool::class) val lastAgent: Boolean = false,
+    val summary: String? = null,
+    /** A DM's other person (null in your self-DM). */
+    @SerialName("peer_name") val peerName: String? = null,
+    @SerialName("peer_avatar") val peerAvatar: Double? = null,
+    /** Members' emails, comma-separated. */
+    val members: String? = null,
+    val tint: String? = null,
+    val owner: String? = null,
+) {
+    val isDM: Boolean get() = dm
+
+    sealed interface Unread {
+        data object None : Unread
+        /** A person wrote: a count pill. */
+        data class Human(val count: Long) : Unread
+        /** Only agents wrote: a dot. */
+        data object Agent : Unread
+    }
+
+    /** The web's `unread()` (web/features/home/model.ts). */
+    val unread: Unread
+        get() = when {
+            lastHumanId > readId -> Unread.Human(maxOf(lastHumanId, lastAgentId) - readId)
+            lastAgentId > readId -> Unread.Agent
+            else -> Unread.None
+        }
+
+    /** The DM's other person's email, from the members list. */
+    fun peer(me: String): String? = members?.split(',')?.firstOrNull { it.isNotBlank() && it != me }
+
+    val iconPath: String? get() = icon?.let { "/api/books/$id/icon?v=${it.toLong()}" }
+
+    /**
+     * The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
+     * "você: …" or the first name; a DM leaves the name out. [you] is the
+     * localized "você".
+     */
+    fun preview(me: String, you: String): String? {
+        val text = lastText?.let(::stripMarkdownForPreview)?.takeIf { it.isNotEmpty() } ?: return summary
+        if (isDM && !lastAgent) return text
+        val who = when {
+            lastBy == "ai" -> "@vibe"
+            lastAgent -> "Claude"
+            lastBy == me -> you
+            else -> (lastByName ?: lastBy ?: "").trim().split(' ').firstOrNull().orEmpty()
+        }
+        return if (who.isEmpty()) text else "$who: $text"
+    }
+
+    fun withRead(): Book = copy(readId = maxOf(lastHumanId, lastAgentId))
+}
+
+/** One message (shared/room.ts `MessageSchema`). */
+@Serializable
+data class Message(
+    val id: Long,
+    val thread: String = MAIN_THREAD,
+    val author: String = "",
+    /** Milliseconds. */
+    val ts: Double = 0.0,
+    val text: String = "",
+    val kind: String? = null,
+    /** The agent's exact model name ("Claude Opus 5.5"). */
+    val via: String? = null,
+    /** The agent's @name here ("claude-2"). */
+    @SerialName("agent_name") val agentName: String? = null,
+    @SerialName("reply_to") val replyTo: Long? = null,
+    /** "done" = delivered, "fire", "reminder", "call", "notice", "issue"… */
+    val tag: String? = null,
+    /** emoji → who reacted ("<email>#agent" = that person's Claude). */
+    val reactions: Map<String, List<String>> = emptyMap(),
+    val files: List<File> = emptyList(),
+    @Serializable(with = FlexBool::class) val edited: Boolean = false,
+    @Serializable(with = FlexBool::class) val deleted: Boolean = false,
+    /** Reminders, @vibe notes: a discreet line, not a message. */
+    @Serializable(with = FlexBool::class) val quiet: Boolean = false,
+    /** The sender's id for this send: settles a send that never got its answer. */
+    @SerialName("client_id") val clientId: String? = null,
+    /** An agent's question with options (JSON string), a poll id, a card (JSON string). */
+    val choices: String? = null,
+    val poll: String? = null,
+    val card: String? = null,
+) {
+    @Serializable
+    data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null)
+
+    val isAgent: Boolean get() = kind == "agent"
+}
+
+/** A thread ("epic" on the wire) with its tasks. */
+@Serializable
+data class Epic(
+    val id: String,
+    val title: String = "",
+    val tasks: List<Task> = emptyList(),
+    val owner: String? = null,
+    val status: String? = null,
+    @Serializable(with = FlexBool::class) val done: Boolean = false,
+    val created: Double = 0.0,
+    /** The message it was made from (its card shows under that message). */
+    @SerialName("from_msg") val fromMsg: Long? = null,
+    /** A sub-thread's parent thread. */
+    val parent: String? = null,
+    @Serializable(with = FlexBool::class) val pinned: Boolean = false,
+    @Serializable(with = FlexBool::class) val archived: Boolean = false,
+) {
+    @Serializable
+    data class Task(
+        val id: String,
+        val title: String = "",
+        @Serializable(with = FlexBool::class) val done: Boolean = false,
+        val owner: String? = null,
+        val status: String? = null,
+        val due: String? = null,
+    )
+
+    /** The four statuses a thread shows (shared/epicStatus.ts, simplified). */
+    val displayStatus: String
+        get() = when {
+            status in setOf("todo", "doing", "review", "done", "dismissed") -> status!!
+            done || (tasks.isNotEmpty() && tasksDone == tasks.size) -> "done"
+            tasks.any { it.done } -> "doing"
+            else -> "todo"
+        }
+
+    /** An explicit status wins, else the done flag. */
+    val isDone: Boolean get() = status == "done" || (status == null && done)
+    val tasksDone: Int get() = tasks.count { it.done }
+}
+
+/** The room socket's first frame (shared/room.ts `RoomSnapshotSchema`), the fields this app draws. */
+@Serializable
+data class RoomSnapshot(
+    val me: String? = null,
+    val book: BookInfo? = null,
+    val messages: List<Message> = emptyList(),
+    val names: Map<String, String>? = null,
+    val epics: List<Epic>? = null,
+    val members: List<String>? = null,
+    val online: List<String>? = null,
+    val avatars: Map<String, Double>? = null,
+    /** Threads with a line you haven't seen. */
+    val unread: List<String>? = null,
+    /** Threads sent whole: no older page to ask for. */
+    val full: List<String>? = null,
+    val pending: List<String>? = null,
+    val invited: List<String>? = null,
+    val requests: List<AccessRequest>? = null,
+    val files: List<Attachment>? = null,
+    val pins: List<Pin>? = null,
+    val decisions: List<Decision>? = null,
+    val reminders: List<Reminder>? = null,
+    /** Real message count per thread. */
+    val counts: Map<String, Int>? = null,
+    val polls: Map<String, Poll>? = null,
+    val acks: List<Ack>? = null,
+    val receipts: List<Receipt>? = null,
+    val handles: Map<String, String>? = null,
+    /** The room's doc, and the open epic's (`docs[epic]`). */
+    val doc: String? = null,
+    val docs: Map<String, String>? = null,
+) {
+    @Serializable
+    data class BookInfo(val title: String? = null)
+}
+
+/** A file in a room (shared/room.ts AttachmentSchema). */
+@Serializable
+data class Attachment(
+    val id: String,
+    val name: String = "",
+    val type: String = "",
+    val size: Double = 0.0,
+    val author: String = "",
+    val ts: Double = 0.0,
+)
+
+@Serializable
+data class Pin(val id: String, val kind: String = "", val ref: String = "", val title: String? = null)
+
+@Serializable
+data class Decision(val id: Long, val text: String = "", val who: String = "", val ts: Double = 0.0, val via: String? = null)
+
+@Serializable
+data class Reminder(
+    val id: String,
+    val name: String? = null,
+    val text: String = "",
+    val owner: String = "",
+    @Serializable(with = FlexBool::class) val enabled: Boolean = false,
+    val every: String? = null,
+    val cron: String? = null,
+    @SerialName("next_at") val nextAt: Double? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class AccessRequest(val email: String, val name: String? = null, val ts: Double? = null)
+
+@Serializable
+data class Poll(
+    val id: String,
+    val question: String = "",
+    val options: List<String> = emptyList(),
+    val multi: Boolean = false,
+    val closed: Boolean = false,
+    val author: String = "",
+    val votes: List<List<String>> = emptyList(),
+)
+
+/** An agent on a message (chat.acks): doing, done, idle, blocked, dismissed. */
+@Serializable
+data class Ack(
+    @SerialName("msg_id") val msgId: Long,
+    val email: String = "",
+    val who: String = "",
+    val status: String = "",
+    val ts: Double = 0.0,
+    val note: String? = null,
+    val name: String? = null,
+)
+
+/** How far someone has read (chat.receipts); `person` = a person's, not an agent's. */
+@Serializable
+data class Receipt(
+    val email: String = "",
+    val who: String = "",
+    val read: Long = 0,
+    val delivered: Long = 0,
+    val person: Boolean? = null,
+    val name: String? = null,
+)
+
+/** `GET /api/inbox`: what waits on you across rooms. */
+@Serializable
+data class Inbox(
+    val waits: List<Me.Wait> = emptyList(),
+    val mentions: List<Mention> = emptyList(),
+    val tasks: List<Task> = emptyList(),
+) {
+    @Serializable
+    data class Mention(
+        @SerialName("book_id") val bookId: String,
+        val room: String? = null,
+        @SerialName("msg_id") val msgId: Long,
+        val thread: String? = null,
+        val author: String? = null,
+        @SerialName("author_name") val authorName: String? = null,
+        val text: String? = null,
+        val ts: Double = 0.0,
+    ) {
+        val ref: String get() = "d$msgId"
+    }
+
+    @Serializable
+    data class Task(
+        @SerialName("book_id") val bookId: String,
+        val room: String? = null,
+        @SerialName("epic_id") val epicId: String,
+        val epic: String? = null,
+        @SerialName("task_id") val taskId: String,
+        val title: String = "",
+        val status: String = "",
+    ) {
+        val ref: String get() = "t$taskId"
+    }
+}
+
+/** "Como você entra": a sign-in method, when it was last used and how often. */
+@Serializable
+data class Login(val method: String, val last: Double = 0.0, val n: Int = 0)
+
+/** Where you stand with a room from its link (`/auth/room/:id`). */
+@Serializable
+data class RoomAccess(val state: String, val title: String? = null, val inviter: String? = null)
+
+@Serializable
+data class ProfileSettings(val handle: String, val public: Boolean = false)
+
+/** A profile by handle, or by email for someone you share a room with (`/auth/profile/<who>`). */
+@Serializable
+data class Profile(
+    val handle: String,
+    val name: String? = null,
+    val public: Boolean = false,
+    val self: Boolean = false,
+    val since: Double = 0.0,
+    val totals: Stats? = null,
+) {
+    @Serializable
+    data class Stats(val tokens: Double = 0.0, val messages: Long = 0, val deploys: Long = 0, val limits: Long = 0)
+}
+
+@Serializable
+data class ArchivedRoom(
+    val id: String,
+    val title: String = "",
+    @SerialName("archived_at") val archivedAt: Double? = null,
+    val summary: String? = null,
+)
+
+@Serializable
+data class CompanyRooms(val domain: String? = null, val rooms: List<Room> = emptyList()) {
+    @Serializable
+    data class Room(
+        val id: String,
+        val title: String = "",
+        val icon: Double? = null,
+        val people: Int = 0,
+        @SerialName("opened_by_name") val openedByName: String? = null,
+    )
+}
+
+@Serializable
+data class SearchResult(val epics: List<Thread> = emptyList(), val messages: List<Hit> = emptyList()) {
+    @Serializable
+    data class Thread(
+        val id: String,
+        val title: String = "",
+        val done: Boolean? = null,
+        @SerialName("room_id") val roomId: String,
+        val room: String = "",
+    )
+
+    @Serializable
+    data class Hit(
+        val id: Long,
+        val thread: String = MAIN_THREAD,
+        val topic: String? = null,
+        val author: String = "",
+        val snippet: String = "",
+        @SerialName("room_id") val roomId: String,
+        val room: String = "",
+        val ts: Double = 0.0,
+    )
+}
+
+/** One of your connected Claudes (agents.connections). */
+@Serializable
+data class Grant(
+    val id: String,
+    val client: String = "",
+    @SerialName("connected_at") val connectedAt: Double = 0.0,
+    @SerialName("used_at") val usedAt: Double? = null,
+)
+
+/** The room's main conversation; any other thread is an epic id. */
+const val MAIN_THREAD = "main"
+
+/**
+ * Flattens Markdown into one line of prose, for previews (iOS
+ * `String.strippingMarkdownForPreview`): the first non-blank line without its
+ * heading, quote or bullet marks, `**` and backticks.
+ */
+fun stripMarkdownForPreview(markdown: String): String {
+    var line = markdown.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    while (line.isNotEmpty() && line[0] in "#>-*+") line = line.drop(1).trim()
+    return line.replace("**", "").replace("`", "")
+}
