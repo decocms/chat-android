@@ -23,6 +23,7 @@ import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.ui.chatImageLoader
 import cx.deco.android.features.notifications.AlertPrefs
 import cx.deco.android.features.notifications.DeviceAlerts
+import cx.deco.android.features.notifications.FcmPush
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,7 +60,10 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     val lock by lazy { AppLock(enabled = { prefs.lockEnabled }) }
 
     /** The chime, local notifications and push (features/notifications). */
-    val alerts by lazy { DeviceAlerts(this, AlertPrefs(Prefs.store(this)), auth, api, me, appScope) }
+    val alerts by lazy {
+        val prefs = AlertPrefs(Prefs.store(this))
+        DeviceAlerts(this, prefs, auth, api, me, appScope, FcmPush(this, api, prefs))
+    }
 
     /**
      * Visible and online: sockets stop while there is no network and reconnect
