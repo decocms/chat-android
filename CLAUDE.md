@@ -143,6 +143,11 @@ features/files/            FilesPane (tabs, folders, versions, Nesta thread, upl
 features/pins/             PinsPane (open by kind, Fixar um link, Desafixar), LiveFrame, PinTarget
 features/apps/             AppsPane (room apps + MCP connections, connect, sign-in, remove),
                            AppHost (MCP Apps JSON-RPC + consent), AppFrame/AppWebView (the bridge)
+features/call/             The room's call on the Cloudflare Realtime SFU (web/features/call): CallApi (/call/*
+                           routes), CallSession (negotiation, pure; tested with a fake SFU + FakeMedia), WebRtcMedia
+                           (org.webrtc) + BlurProcessor (ML Kit), CallHub (the app's live call, ?call=1 socket, ring),
+                           CallService (foreground service), CallAudio (route), CallPane (the phone; opening joins),
+                           CallStage, CallChrome (Na call strip + ring card around the NavHost)
 features/account/          SettingsScreen, ProfileScreen
 features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me alert, 15-min WorkManager look
                            while closed, sign-out cleanup), AlertPrefs (Notificações/Som switches), Chime
@@ -247,3 +252,12 @@ connection's sign-in (`/api/books/:id/connections/:cid/signin`) is a browser
 redirect that needs to know who you are: the app asks it with the Bearer (no
 redirect following), opens the `Location` in a WebView, and finishes
 `/api/mcp-oauth/callback` itself with the Bearer instead of loading it.
+
+Call notes (features/call):
+- Never place a call in a real room to test: it rings people (a DM) and posts the call's
+  line. CallSessionTest drives the whole negotiation against a fake SFU.
+- Opening the call pane is the click that joins (once per opening; a rotation does not join
+  again). The call outlives the room screen: CallHub owns it, its `?call=1` socket keeps the
+  person in the call, CallService keeps the process; hanging up closes the pane.
+- Screen share: the service takes the mediaProjection type synchronously
+  (`CallService.projecting`) before the capture starts; Android refuses it otherwise.
