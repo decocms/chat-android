@@ -28,10 +28,23 @@ import cx.deco.android.designsystem.DecoTheme
 import cx.deco.android.navigation.DecoNavHost
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var cancelCheck: Job? = null
+
+    /** navigation.deep-links: the last link this activity was opened with, until the nav host takes it. */
+    private val link = MutableStateFlow<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    private fun take(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) intent.dataString?.takeIf { it.startsWith("http") }?.let { link.value = it }
+    }
 
     /** Before Android 13, the language picked in Configurações (13+: the system's per-app locale). */
     override fun attachBaseContext(newBase: Context) {
@@ -40,6 +53,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) take(intent)
         enableEdgeToEdge()
         setContent {
             // system.theme: Automático / Claro / Escuro, applied at once, system bars included.
@@ -55,7 +69,12 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalAppContainer provides deco, LocalChatOrigin provides deco.origin) {
                 DecoTheme(dark = dark) {
                     OfflineFrame(online) {
-                        DecoNavHost(container = deco, onSignIn = { deco.auth.signIn(browser) })
+                        DecoNavHost(
+                            container = deco,
+                            onSignIn = { deco.auth.signIn(browser) },
+                            link = link,
+                            onLinkTaken = { link.value = null },
+                        )
                     }
                     // account.device-lock: over everything, only while signed in.
                     if (locked && auth == AuthModel.State.SignedIn) LockScreen(deco.lock)

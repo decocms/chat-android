@@ -60,7 +60,8 @@ class RoomEventTest {
         )
         assertTrue(book.isDM)
         assertEquals("", book.title)
-        assertEquals(Book.Unread.Human(4), book.unread)
+        // web unreadCount: the newest person's message less the last you read (agent lines after it do not count).
+        assertEquals(Book.Unread.Human(2), book.unread)
         assertEquals("Oi pessoal", book.preview(me = "dex@deco.cx", you = "você"))
         assertEquals("Ana: Oi pessoal", book.copy(dm = false).preview(me = "dex@deco.cx", you = "você"))
         assertEquals(Book.Unread.Agent, book.copy(readId = 10).unread)

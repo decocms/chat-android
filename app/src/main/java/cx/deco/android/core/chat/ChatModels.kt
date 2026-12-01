@@ -157,7 +157,8 @@ data class Book(
     /** The web's `unread()` (web/features/home/model.ts). */
     val unread: Unread
         get() = when {
-            lastHumanId > readId -> Unread.Human(maxOf(lastHumanId, lastAgentId) - readId)
+            // web unreadCount: what people wrote since you read (at least 1); agents' lines alone are a dot.
+            lastHumanId > readId -> Unread.Human(maxOf(1, lastHumanId - readId))
             lastAgentId > readId -> Unread.Agent
             else -> Unread.None
         }

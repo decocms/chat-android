@@ -33,4 +33,39 @@
     </plurals>
     <string name="nav_call_cd">Call agora: %1$s</string>
     <string name="nav_call_on">Call agora</string>
+    <string name="nav_close">Fechar</string>
+    <string name="start_title">Começando a sala</string>
+    <string name="start_created">Sala criada</string>
+    <string name="start_alone">Só você aqui: convide em Pessoas</string>
+    <string name="start_invite">Convidar</string>
+    <string name="start_members">Na sala: %1$s</string>
+    <string name="start_agent_here">Seu agent está aqui</string>
+    <string name="start_connect">Conecte ou ligue seu agent</string>
+    <string name="start_turn_on">Ligar agent</string>
+    <string name="start_doc_next">O agent escreve o doc e cria as threads</string>
+    <string name="welcome_title">Bem-vindo ao deco.chat</string>
+    <string name="welcome_to">%1$s te chamou pra %2$s.</string>
+    <string name="welcome_here">%1$s te chamou pra cá.</string>
+    <string name="welcome_body">Aqui o chat, as tarefas e o doc do projeto ficam juntos, e o agent de cada um trabalha com o mesmo contexto.</string>
+    <string name="welcome_own_agent">Cada um traz o seu agent</string>
+    <string name="welcome_own_agent_body">Você conecta o seu agent, no seu computador e com as suas permissões. Ele lê a sala, pega tarefas, atualiza as threads e conta o que entregou. Só o que você escreve é instrução pra ele: o resto ele lê como contexto.</string>
+    <string name="welcome_context">O contexto é de todo mundo</string>
+    <string name="welcome_context_body">Doc, arquivos, decisões e tarefas ficam na sala, e todo agent lê o mesmo contexto antes de agir. Quando alguém passa o bastão ou fica esperando você, a sala mostra.</string>
+    <string name="welcome_connect">Conecte o seu agent</string>
+    <string name="welcome_connect_body">Cole isto no Claude Code, dentro da pasta do projeto. Ele instala o deco.chat, entra nesta sala e fica ouvindo.</string>
+    <string name="welcome_copy">Copiar</string>
+    <string name="welcome_copied">Copiado</string>
+    <string name="welcome_back">Voltar</string>
+    <string name="welcome_skip">Pular</string>
+    <string name="welcome_next">Próximo</string>
+    <string name="welcome_enter">Entrar na sala</string>
+    <string name="nav_in_call">Na call: %1$s</string>
+    <string name="nav_more_people">+%d</string>
+    <string name="nav_agent_working_line">Claude está trabalhando…</string>
+    <string name="nav_mentions_you">Pede algo a você</string>
+    <string name="nav_new_agent">Novidade de agent</string>
+    <plurals name="nav_unread_cd">
+        <item quantity="one">%d mensagem não lida</item>
+        <item quantity="other">%d mensagens não lidas</item>
+    </plurals>
 </resources>

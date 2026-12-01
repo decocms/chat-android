@@ -73,7 +73,13 @@ import kotlinx.coroutines.launch
  * is the third chip. iOS: `App/Features/Home/InboxList.swift`.
  */
 @Composable
-fun InboxScreen(model: HomeModel, onBack: () -> Unit, onOpenRoom: (roomId: String, threadId: String?) -> Unit) {
+fun InboxScreen(
+    model: HomeModel,
+    onBack: () -> Unit,
+    onOpenRoom: (roomId: String, threadId: String?) -> Unit,
+    /** inbox.workspace: the item's thread with what it is about; null = just the thread. */
+    onOpenItem: ((InboxItem) -> Unit)? = null,
+) {
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(model) {
         model.loadInbox()
@@ -83,7 +89,7 @@ fun InboxScreen(model: HomeModel, onBack: () -> Unit, onOpenRoom: (roomId: Strin
         topBar = { DecoTopBar(stringResource(R.string.inbox_title), onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        InboxList(model, Modifier.padding(padding)) { onOpenRoom(it.bookId, it.thread) }
+        InboxList(model, Modifier.padding(padding)) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }
     }
 }
 

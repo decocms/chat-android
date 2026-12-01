@@ -340,18 +340,16 @@ private fun FolderMarks(signals: Rail.Signals) {
         if (signals.call) {
             Icon(painterResource(R.drawable.ic_nav_call), contentDescription = stringResource(R.string.nav_call_on), tint = DecoColors.Light.brandGreenText, modifier = Modifier.size(16.dp))
         }
-        if (signals.waits > 0) {
-            Text("✋ ${signals.waits}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = DecoColors.destructive)
-        }
+        if (signals.waits > 0) WaitBadge(signals.waits)
         when (val u = signals.unread) {
             is Book.Unread.Human -> Text(
                 if (u.count > 99) "99+" else u.count.toString(),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.clip(CircleShape).background(MARK_READ).padding(horizontal = 7.dp, vertical = 1.dp),
+                modifier = Modifier.clip(CircleShape).background(unreadColor()).padding(horizontal = 7.dp, vertical = 1.dp),
             )
-            Book.Unread.Agent -> Box(Modifier.size(10.dp).clip(CircleShape).background(MARK_READ.copy(alpha = 0.45f)))
+            Book.Unread.Agent -> Box(Modifier.size(10.dp).clip(CircleShape).background(unreadColor()))
             Book.Unread.None -> Unit
         }
     }
