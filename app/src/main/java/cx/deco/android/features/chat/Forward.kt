@@ -13,11 +13,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
@@ -114,11 +113,11 @@ fun ForwardSheet(
         stringResource(R.string.chat_forward_attachment),
         stringResource(R.string.chat_forward_attachments),
     )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.chat_forward_title), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_cancel)) }
+                TextButton(onClick = { close() }) { Text(stringResource(R.string.chat_cancel)) }
             }
             val to = target
             if (to == null) {
@@ -157,7 +156,8 @@ fun ForwardSheet(
                                 try {
                                     val files = Forwarding.copies(container.api, fromRoom, to.id, messages)
                                     container.api.post(to.id, text, MAIN_THREAD, files = files)
-                                    onSent(roomName(to))
+                                    val name = roomName(to)
+                                    close { onSent(name) }
                                 } catch (e: Exception) {
                                     error = e.message
                                 } finally {

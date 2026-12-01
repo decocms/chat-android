@@ -1,8 +1,6 @@
 package cx.deco.android.designsystem
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,7 +32,7 @@ import cx.deco.android.core.A11y
 @Composable
 fun OfflineFrame(online: Boolean, content: @Composable () -> Unit) {
     Column {
-        AnimatedVisibility(visible = !online, enter = expandVertically(), exit = shrinkVertically()) {
+        AnimatedVisibility(visible = !online, enter = Motion.reveal, exit = Motion.conceal) {
             Text(
                 stringResource(R.string.offline_banner),
                 modifier = Modifier

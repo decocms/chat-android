@@ -29,11 +29,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Book
@@ -105,14 +104,14 @@ fun NewRoomSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Un
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val error = sheetError(model)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
         Column(Modifier.imePadding().padding(bottom = 16.dp)) {
-            SheetBar(stringResource(R.string.home_new_room), onDismiss) {
+            SheetBar(stringResource(R.string.home_new_room), { close() }) {
                 TextButton(
                     onClick = {
                         scope.launch {
                             busy = true
-                            model.startRoom(text)?.let(opened)
+                            model.startRoom(text)?.let { id -> close { opened(id) } }
                             busy = false
                         }
                     },
@@ -168,9 +167,9 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
         Column(Modifier.imePadding()) {
-            SheetBar(stringResource(R.string.home_new_message), onDismiss)
+            SheetBar(stringResource(R.string.home_new_message), { close() })
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -236,16 +235,16 @@ fun RouteSheet(model: HomeModel, text: String, suggestion: RouteSuggestion, onDi
         if (busy) return
         scope.launch { busy = true; block(); busy = false }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    DecoSheet(onDismiss = onDismiss) {
         Column(Modifier.padding(bottom = 24.dp)) {
-            SheetBar(stringResource(R.string.home_route_title), onDismiss)
+            SheetBar(stringResource(R.string.home_route_title), { close() })
             SectionHeader(stringResource(R.string.home_route_your_message))
             Text(text, modifier = Modifier.padding(horizontal = 16.dp))
             SectionHeader(stringResource(R.string.home_route_send_to))
             picks.forEach { pick ->
                 Column(
                     Modifier.fillMaxWidth()
-                        .clickable(enabled = !busy) { run { if (model.sendRouted(pick, text)) sent(pick.bookId, pick.epicId) } }
+                        .clickable(enabled = !busy) { run { if (model.sendRouted(pick, text)) close { sent(pick.bookId, pick.epicId) } } }
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                         .testTag(A11y.Home.routePick(pick.bookId)),
                 ) {
@@ -298,14 +297,14 @@ fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
             }
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
         Column(Modifier.imePadding().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SheetBar(stringResource(R.string.home_edit_title), onDismiss) {
+            SheetBar(stringResource(R.string.home_edit_title), { close() }) {
                 TextButton(
                     onClick = {
                         scope.launch {
                             busy = true
-                            if (model.saveRoom(book, title, tint, png)) onDismiss()
+                            if (model.saveRoom(book, title, tint, png)) close()
                             busy = false
                         }
                     },

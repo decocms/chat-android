@@ -30,7 +30,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Epic
@@ -219,7 +219,7 @@ object Emoji {
 fun EmojiPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val shown = remember(query) { Emoji.search(query) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    DecoSheet(onDismiss = onDismiss) {
         OutlinedTextField(
             query, { query = it },
             Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(A11y.Chat.EMOJI_SEARCH),
@@ -228,7 +228,7 @@ fun EmojiPicker(onPick: (String) -> Unit, onDismiss: () -> Unit) {
         LazyVerticalGrid(GridCells.Adaptive(48.dp), Modifier.fillMaxWidth().height(360.dp).padding(8.dp)) {
             items(shown, key = { it }) { emoji ->
                 Box(
-                    Modifier.size(48.dp).clickable { onPick(emoji); onDismiss() }.testTag(A11y.Chat.emoji(emoji)),
+                    Modifier.size(48.dp).clickable { onPick(emoji); close() }.testTag(A11y.Chat.emoji(emoji)),
                     contentAlignment = Alignment.Center,
                 ) { Text(emoji, fontSize = 28.sp) }
             }
@@ -244,7 +244,7 @@ fun PollCreateSheet(onPost: (String, List<String>, Boolean) -> Unit, onDismiss: 
     val options = remember { mutableStateListOf("", "") }
     var multi by remember { mutableStateOf(false) }
     val valid = question.isNotBlank() && options.count { it.isNotBlank() } >= 2
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    DecoSheet(onDismiss = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.chat_poll_new), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(
@@ -263,9 +263,9 @@ fun PollCreateSheet(onPost: (String, List<String>, Boolean) -> Unit, onDismiss: 
                 Switch(multi, { multi = it })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_cancel)) }
+                TextButton(onClick = { close() }) { Text(stringResource(R.string.chat_cancel)) }
                 Button(
-                    onClick = { onPost(question, options.filter { it.isNotBlank() }, multi); onDismiss() },
+                    onClick = { onPost(question, options.filter { it.isNotBlank() }, multi); close() },
                     enabled = valid,
                     modifier = Modifier.testTag(A11y.Interactive.POLL_POST),
                 ) { Text(stringResource(R.string.chat_poll_post)) }

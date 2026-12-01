@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Message
@@ -61,7 +62,7 @@ fun MessageActionsSheet(
     onMoreEmoji: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(A11y.Chat.ACTIONS)) {
+    DecoSheet(onDismiss = onDismiss, modifier = Modifier.testTag(A11y.Chat.ACTIONS)) {
         Column(Modifier.padding(bottom = 16.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -71,7 +72,7 @@ fun MessageActionsSheet(
                 for (emoji in QUICK_REACTIONS) {
                     Box(
                         Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                            .clickable { onReact(emoji); onDismiss() }.testTag(A11y.Chat.quickReaction(emoji)),
+                            .clickable { onReact(emoji); close() }.testTag(A11y.Chat.quickReaction(emoji)),
                         contentAlignment = Alignment.Center,
                     ) { Text(emoji, fontSize = 22.sp) }
                 }
@@ -88,7 +89,7 @@ fun MessageActionsSheet(
             for (action in actions) {
                 val color = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 Row(
-                    Modifier.fillMaxWidth().clickable { onDismiss(); action.run() }.padding(horizontal = 20.dp, vertical = 14.dp).testTag(action.tag),
+                    Modifier.fillMaxWidth().clickable { close(action.run) }.padding(horizontal = 20.dp, vertical = 14.dp).testTag(action.tag),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
