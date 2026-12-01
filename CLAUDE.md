@@ -90,8 +90,9 @@ core/                      no UI; JVM-testable
     States.kt              LoadingState, EmptyState, ErrorState(retry)
     RelativeTime.kt        listTime ("14:05"/"Ontem"/weekday/dd/MM/yy), clock, day, relative ("há 5 min")
     Images.kt              Coil ImageLoader over the Bearer client, ChatImages URLs, LocalChatOrigin
-navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
-features/home/             Home (rooms list, chips, search) + InboxScreen
+navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Archived, Company, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
+features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList/InboxScreen,
+                           Archived/Company screens, onboarding; RoomCommands = one command on a closed room
 features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
                            (the pane registry), ThreadsList (drawer/sidebar), PeoplePane,
                            RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession
@@ -147,8 +148,8 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
 
 Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`).
 Data layer done and tested (`core/chat/*`, MockWebServer, real WebSocket
-upgrades). Home shows you from `container.me.state`, Settings signs out; the room shell (top bar,
-threads, panes, Pessoas, Busca) is done, Doc/Files/Agents… panes are `SoonPane`s; Inbox, Chat and
+upgrades). Home and the inbox are live from `container.me.state`, Settings signs out; the room shell (top bar,
+threads, panes, Pessoas, Busca) is done, Doc/Files/Agents… panes are `SoonPane`s; Chat and
 Profile are placeholders. There is no debug login skip: to reach Home, sign in
 for real. Server: `BuildConfig.CHAT_ORIGIN` (`-PdecoChatOrigin=...`, default
 https://chat.decocms.com).
