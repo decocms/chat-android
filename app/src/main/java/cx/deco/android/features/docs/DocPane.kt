@@ -101,7 +101,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(A11y.Doc.LIVE_STATUS),
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp).testTag(A11y.Doc.LIVE_STATUS),
                 )
                 LiveDocEditor(
                     roomId = room.roomId,
@@ -236,7 +236,7 @@ private fun Unsaved(text: String, onUse: () -> Unit, onDiscard: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         Modifier.fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.error, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .border(1.dp, MaterialTheme.colorScheme.error, Radius.controlShape)
             .padding(12.dp)
             .testTag(A11y.Doc.UNSAVED),
         verticalArrangement = Arrangement.spacedBy(6.dp),

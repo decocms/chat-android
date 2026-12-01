@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.Radius
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -468,7 +469,7 @@ private fun QuoteChips(quotes: List<AppQuote>, onRemove: (Int) -> Unit) {
                 label = { Text(quote.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 trailingIcon = {
                     IconButton(onClick = { onRemove(i) }, modifier = Modifier.size(24.dp).testTag(A11y.Chat.appQuoteRemove(i))) {
-                        Icon(painterResource(R.drawable.ic_chat_close), contentDescription = "$remove: ${quote.label}", modifier = Modifier.size(16.dp))
+                        Icon(painterResource(R.drawable.ic_chat_close), contentDescription = "$remove: ${quote.label}", modifier = Modifier.size(IconSize.sm))
                     }
                 },
                 modifier = Modifier.testTag(A11y.Chat.appQuote(i)),

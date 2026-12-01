@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +69,7 @@ internal fun OrphanDrafts(orphans: List<Pair<String, String>>, onCopied: () -> U
                     SelectionContainer(
                         Modifier.fillMaxWidth()
                             .heightIn(max = 240.dp)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(Radius.md))
                             .verticalScroll(rememberScrollState())
                             .padding(8.dp),
                     ) { Text(text) }
