@@ -224,7 +224,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
     }
 
     /** A room app's page (documents.embedded-apps). */
-    suspend fun appHtml(fileId: String): String = api.bytes("/api/books/$roomId/files/$fileId").decodeToString()
+    suspend fun appHtml(fileId: String): String = api.file(roomId, fileId).decodeToString()
 
     fun send(commands: List<Command>, onError: (String) -> Unit) {
         if (commands.isEmpty()) return

@@ -106,4 +106,14 @@ object DocParts {
 
     /** Whether the doc has its own "## Tarefas" section (where the live list goes). */
     fun hasTasksSection(text: String): Boolean = text.split("\n").any { TASKS_HEAD.matches(it) }
+
+    /**
+     * The chat's Markdown has no checkboxes: a checklist item becomes a line of
+     * its own, "☐ title" or "☑ ~~title~~" (the room's doc, or "## Depois").
+     */
+    fun checklists(text: String): String = text.split("\n").joinToString("\n") { line ->
+        val m = TASK_ITEM.find(line) ?: return@joinToString line
+        val title = m.groupValues[2].trim()
+        if (m.groupValues[1] == " ") "☐ $title" else "☑ ~~$title~~"
+    }
 }

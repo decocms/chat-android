@@ -100,7 +100,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
             }
             ui.opened?.let { opened ->
                 val restored = stringResource(R.string.doc_restored)
-                OldVersion(opened, state, onRestore = { text ->
+                OldVersion(opened, state, room, onRestore = { text ->
                     model.restore(key, text, room::notify)
                     room.notify(restored)
                 }, onClose = model::closeVersion)
@@ -194,16 +194,18 @@ private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneS
     val epic = if (key.isEmpty()) null else state.epic(key)
     val parts = remember(text, epic != null) { DocParts.parse(text, liveTasks = epic != null) }
     val send: (List<Command>) -> Unit = { model.send(it, room::notify) }
-    Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TEXT), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // A thread whose doc lost its section still shows its tasks.
-        if (epic != null && !DocParts.hasTasksSection(text)) TaskList(epic, state, send)
-        for (part in parts) {
-            when (part) {
-                is DocPart.Markdown -> MarkdownDoc(part.text)
-                is DocPart.Mermaid -> MermaidBlock(part.source)
-                is DocPart.Card -> DocCard(part.json, room.roomId)
-                is DocPart.App -> DocAppBlock(part, state.files, load = { model.appHtml(it.id) }, onOpenApps = { room.openPane("apps") })
-                DocPart.Tasks -> if (epic != null) TaskList(epic, state, send)
+    DocRich(state, room) {
+        Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TEXT), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // A thread whose doc lost its section still shows its tasks.
+            if (epic != null && !DocParts.hasTasksSection(text)) TaskList(epic, state, send)
+            for (part in parts) {
+                when (part) {
+                    is DocPart.Markdown -> DocMarkdownText(part.text)
+                    is DocPart.Mermaid -> MermaidBlock(part.source)
+                    is DocPart.Card -> DocCard(part.json, state)
+                    is DocPart.App -> DocAppBlock(part, state.files, load = { model.appHtml(it.id) }, onOpenApps = { room.openPane("apps") })
+                    DocPart.Tasks -> if (epic != null) TaskList(epic, state, send)
+                }
             }
         }
     }
@@ -211,7 +213,7 @@ private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneS
 
 /** documents.versions: one old version, read-only, above the current doc. */
 @Composable
-private fun OldVersion(id: Long, state: RoomState, onRestore: (String) -> Unit, onClose: () -> Unit) {
+private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestore: (String) -> Unit, onClose: () -> Unit) {
     val version = state.docVersion?.takeIf { it.id == id }
     Column(
         Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(12.dp).testTag(A11y.Doc.OLD_VERSION),
@@ -226,7 +228,7 @@ private fun OldVersion(id: Long, state: RoomState, onRestore: (String) -> Unit, 
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        MarkdownDoc(version.text)
+        DocRich(state, room) { DocMarkdownText(version.text) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { onRestore(version.text) }, modifier = Modifier.testTag(A11y.Doc.RESTORE)) { Text(stringResource(R.string.doc_restore)) }
             TextButton(onClick = onClose, modifier = Modifier.testTag(A11y.Doc.CURRENT)) { Text(stringResource(R.string.doc_back_current)) }

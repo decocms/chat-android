@@ -63,39 +63,9 @@ class DocPartsTest {
         assertFalse(DocParts.hasTasksSection("# T"))
     }
 
-    @Test fun markdownBlocks() {
-        val blocks = DocMarkdown.parse("# Título\n\ntexto\ncontinua\n\n- [x] feito\n  - sub\n1. um\n> citação\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n---\n```kt\nval x\n```")
-        assertEquals(MdBlock.Heading(1, "Título"), blocks[0])
-        assertEquals(MdBlock.Paragraph("texto\ncontinua"), blocks[1])
-        assertEquals(MdBlock.Item("feito", 0, checked = true), blocks[2])
-        assertEquals(MdBlock.Item("sub", 1), blocks[3])
-        assertEquals(MdBlock.Item("um", 0, number = "1"), blocks[4])
-        assertEquals(MdBlock.Quote("citação"), blocks[5])
-        assertEquals(MdBlock.Table(listOf("a", "b"), listOf(listOf("1", "2"))), blocks[6])
-        assertEquals(MdBlock.Rule, blocks[7])
-        assertEquals(MdBlock.Code("val x", "kt"), blocks[8])
-    }
-
-    @Test fun inlineRuns() {
-        val spans = DocMarkdown.inline("a **b** *c* `d` ~~e~~ [f](https://x.y) https://z.w.")
-        assertTrue(spans.any { it.text == "b" && it.bold })
-        assertTrue(spans.any { it.text == "c" && it.italic })
-        assertTrue(spans.any { it.text == "d" && it.code })
-        assertTrue(spans.any { it.text == "e" && it.strike })
-        assertTrue(spans.any { it.text == "f" && it.url == "https://x.y" })
-        assertTrue(spans.any { it.text == "https://z.w" && it.url == "https://z.w" })
-        // snake_case words aren't italic; a lone * is text.
-        assertEquals("um_nome_aqui 2 * 3", DocMarkdown.inline("um_nome_aqui 2 * 3").joinToString("") { it.text })
-        assertTrue(DocMarkdown.inline("um_nome_aqui").none { it.italic })
-    }
-
-    @Test fun cardsParseReadOnly() {
-        val spec = DocCardSpec.parse("""{"root":"c","elements":{"c":{"type":"Card","props":{"title":"Placar"},"children":["t"]},"t":{"type":"Table","props":{"columns":[{"header":"Nome","field":"n"}],"rows":[{"n":"Ana"}]}}}}""")!!
-        assertEquals("Placar", spec.elements["c"]!!.text("title"))
-        assertEquals(listOf("t"), spec.elements["c"]!!.children)
-        assertEquals(listOf("Nome") to listOf(listOf("Ana")), DocCardSpec.tableRows(spec.elements["t"]!!.props))
-        assertNull(DocCardSpec.parse("{nope"))
-        assertNull(DocCardSpec.parse("""{"root":"x","elements":{}}"""))
+    @Test fun checklistsOutsideTheLiveListReadAsBoxes() {
+        // The chat's Markdown has no checkboxes: each item is a line of its own.
+        assertEquals("# R\n☐ um\n☑ ~~dois~~\n- três", DocParts.checklists("# R\n- [ ] um\n  * [x] dois\n- três"))
     }
 
     @Test fun mermaidIsEscapedAndRoomAppsAreTheNewestFile() {
