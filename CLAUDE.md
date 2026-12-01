@@ -116,6 +116,8 @@ features/apps/             AppsPane (room apps + MCP connections, connect, sign-
                            AppHost (MCP Apps JSON-RPC + consent), AppFrame/AppWebView (the bridge)
 features/account/          SettingsScreen, ProfileScreen
 designsystem/              DecoTheme (web tokens), DecoTopBar, Placeholder
+                           Motion (the one motion scale: push/pop, sideIn/Out, reveal; use it, not ad-hoc tweens),
+                           DecoSheet (a bottom sheet whose content calls close(then) so it slides away)
 ```
 
 Adding a feature: its entry composable in `features/<x>/` takes navigation as
