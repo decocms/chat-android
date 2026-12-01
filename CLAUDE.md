@@ -85,6 +85,11 @@ core/                      no UI; JVM-testable
     RoomState.kt           a room's state folded from its events (pure)
     RoomSession.kt         ChatRealtime (socket factory) + RoomSession (socket + state + commands)
     MeRepository.kt        /api/me live over /ws-me, cached
+  ui/                      shared UI kit — use it, don't rebuild it
+    Faces.kt               Avatar (photo/initial/agent ✻, online dot), RoomIcon, Tint, avatarColor
+    States.kt              LoadingState, EmptyState, ErrorState(retry)
+    RelativeTime.kt        listTime ("14:05"/"Ontem"/weekday/dd/MM/yy), clock, day, relative ("há 5 min")
+    Images.kt              Coil ImageLoader over the Bearer client, ChatImages URLs, LocalChatOrigin
 navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
 features/home/             Home (rooms list, chips, search) + InboxScreen
 features/room/             RoomScreen: gate, top bar, threads drawer, panes; hosts ChatPane
@@ -97,7 +102,9 @@ Adding a feature: its entry composable in `features/<x>/` takes navigation as
 callbacks and reads data from `LocalAppContainer.current` (pass what it needs to
 its `ViewModel`, created with `viewModel { … }`). Add its route to
 `DecoNavHost.kt`, its tags to `A11y.kt`, its strings to both `values` files.
-Live data: `container.me.state` (rooms, waits), `container.roomSession(id,
+Images: a bare `AsyncImage(ChatImages.file(origin, room, id))` carries the
+Bearer (Coil's singleton loader is `container.imageLoader`); the origin is
+`LocalChatOrigin.current`. Live data: `container.me.state` (rooms, waits), `container.roomSession(id,
 thread, viewModelScope)` then `start(container.foreground)` / `stop()` in
 `onCleared`. Nothing is appended locally on send: the `msg` event brings it.
 
@@ -105,7 +112,7 @@ thread, viewModelScope)` then `start(container.foreground)` / `stop()` in
 
 Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`).
 Data layer done and tested (`core/chat/*`, MockWebServer, real WebSocket
-upgrades). Home shows `/api/me`, Settings signs out; Inbox, Room, Chat and
+upgrades). Home shows you from `container.me.state`, Settings signs out; Inbox, Room, Chat and
 Profile are placeholders. There is no debug login skip: to reach Home, sign in
 for real. Server: `BuildConfig.CHAT_ORIGIN` (`-PdecoChatOrigin=...`, default
 https://chat.decocms.com).

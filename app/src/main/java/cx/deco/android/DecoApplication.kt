@@ -2,6 +2,9 @@ package cx.deco.android
 
 import android.app.Application
 import androidx.datastore.preferences.preferencesDataStore
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import cx.deco.android.core.AppContainer
 import cx.deco.android.core.AppForeground
 import cx.deco.android.core.FileCache
@@ -13,6 +16,7 @@ import cx.deco.android.core.chat.ChatHttp
 import cx.deco.android.core.chat.ChatOAuth
 import cx.deco.android.core.chat.ChatRealtime
 import cx.deco.android.core.chat.MeRepository
+import cx.deco.android.core.ui.chatImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +27,7 @@ import java.io.File
 private val android.content.Context.tokens by preferencesDataStore(name = "tokens")
 
 /** Process-wide state: the session, the HTTP clients and the live /api/me, built once. */
-class DecoApplication : Application(), AppContainer {
+class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factory {
     /** Outlives screens, so a sign-in survives rotation. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -40,6 +44,10 @@ class DecoApplication : Application(), AppContainer {
     override val me by lazy { MeRepository(api, realtime, appScope, cache) }
 
     override val foreground get() = AppForeground.visible
+
+    override val imageLoader by lazy { chatImageLoader(this, http) }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader
 
     override fun onCreate() {
         super.onCreate()

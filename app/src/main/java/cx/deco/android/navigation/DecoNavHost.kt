@@ -83,7 +83,7 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
         composable<Login> { LoginScreen(state = state, onSignIn = onSignIn) }
         composable<Home> {
             HomeScreen(
-                model = viewModel { HomeModel(container.api) },
+                model = viewModel { HomeModel(container.me, container.api) },
                 onOpenSettings = { nav.navigate(Settings) },
                 onOpenInbox = { nav.navigate(Inbox) },
                 onOpenRoom = openRoom,

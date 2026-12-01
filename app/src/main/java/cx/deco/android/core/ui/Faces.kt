@@ -1,0 +1,120 @@
+package cx.deco.android.core.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import cx.deco.android.core.chat.Book
+import cx.deco.android.designsystem.DecoColors
+
+/**
+ * A person's face (iOS `Avatar`): their photo when there is one, else their
+ * initial on a colour picked from the email (same person, same colour). An
+ * agent is ✻ in lime on green. [online] draws the DM list's presence dot.
+ * The photo: [url] if given, else `/api/avatar/<email>?v=<photoVersion>`.
+ */
+@Composable
+fun Avatar(
+    email: String,
+    name: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp,
+    photoVersion: Double? = null,
+    url: String? = null,
+    isAgent: Boolean = false,
+    online: Boolean? = null,
+) {
+    val photo = if (isAgent) null else url ?: photoVersion?.let { v -> originOrNull()?.let { ChatImages.avatar(it, email, v) } }
+    Box(modifier.size(size)) {
+        Box(
+            Modifier.size(size).clip(CircleShape)
+                .background(if (isAgent) DecoColors.brandGreen else avatarColor(email)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isAgent) {
+                Text("✻", color = DecoColors.brandLime, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.5f).sp)
+            } else {
+                Text(initial(name.ifBlank { email }), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.42f).sp)
+            }
+            if (photo != null) {
+                AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+            }
+        }
+        if (online != null) {
+            val dot = maxOf(8.dp, size / 4)
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(dot).clip(CircleShape)
+                    .background(if (online) ONLINE else MaterialTheme.colorScheme.outline)
+                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+            )
+        }
+    }
+}
+
+/**
+ * A room's own icon when it has one (as the web's rail), else its initial on a
+ * soft square in its tint (or a colour from its id). iOS `RoomIcon`.
+ */
+@Composable
+fun RoomIcon(room: Book, modifier: Modifier = Modifier, size: Dp = 40.dp) =
+    RoomIcon(roomId = room.id, title = room.title, icon = room.icon, tint = room.tint, modifier = modifier, size = size)
+
+@Composable
+fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val color = Tint.color(tint) ?: avatarColor(roomId)
+    val shape = RoundedCornerShape(size / 4)
+    Box(
+        modifier.size(size).clip(shape).background(color.copy(alpha = if (tint != null) 0.2f else 0.15f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(title.firstOrNull()?.toString() ?: "#", color = color, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.42f).sp)
+        val origin = originOrNull()
+        if (icon != null && origin != null) {
+            AsyncImage(model = ChatImages.roomIcon(origin, roomId, icon), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+        }
+    }
+}
+
+/** The web's six room tints (shared/schemas.ts TINTS). */
+enum class Tint(val color: Color) {
+    BLUE(Color(0xFF2B8AD9)), GREEN(Color(0xFF2FA36B)), YELLOW(Color(0xFFD9B52B)),
+    ORANGE(Color(0xFFE07B3A)), PINK(Color(0xFFDB5C93)), PURPLE(Color(0xFF9A5CD0));
+
+    val id: String get() = name.lowercase()
+
+    companion object {
+        fun color(raw: String?): Color? = entries.firstOrNull { it.id == raw }?.color
+    }
+}
+
+/** iOS `Avatar.color(for:)`: djb2 over the code points, into the 7-colour palette. */
+fun avatarColor(key: String): Color {
+    var hash = 5381u
+    key.codePoints().forEach { hash = hash * 33u + it.toUInt() }
+    return DecoColors.avatarPalette[(hash % DecoColors.avatarPalette.size.toUInt()).toInt()]
+}
+
+/** The dot for "online" (dms.list). */
+val ONLINE = Color(0xFF009A41)
+
+private fun initial(name: String): String = name.trim().firstOrNull()?.uppercase() ?: "?"
+
+/** Previews and tests have no origin: draw the fallback only. */
+@Composable
+private fun originOrNull() = if (LocalInspectionMode.current) null else LocalChatOrigin.current
