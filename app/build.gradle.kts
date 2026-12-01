@@ -4,6 +4,25 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Release signing and versioning (docs: RELEASING in CLAUDE.md).
+// The upload key never lives in the repo: CI decodes it from secrets, a laptop points at
+// ~/.android-keys. Each value comes from a Gradle property or the environment variable beside it.
+fun setting(property: String, env: String): String? =
+    providers.gradleProperty(property).orElse(providers.environmentVariable(env)).orNull?.takeIf { it.isNotBlank() }
+
+val keystorePath = setting("decoKeystore", "DECO_KEYSTORE")
+val releaseSigned = keystorePath != null && file(keystorePath).exists()
+
+// versionCode: the commit count of HEAD (monotonic on main; CI checks out full history), unless
+// -PversionCode / DECO_VERSION_CODE says otherwise. versionName: -PversionName / DECO_VERSION_NAME
+// (CI: the vX.Y.Z tag), else 0.1.<versionCode>.
+val commitCount = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().toIntOrNull() ?: 1 }.orElse(1)
+val appVersionCode = setting("versionCode", "DECO_VERSION_CODE")?.toInt() ?: commitCount.get()
+val appVersionName = setting("versionName", "DECO_VERSION_NAME") ?: "0.1.$appVersionCode"
+
 android {
     // Mirrors the iOS bundle id cx.deco.ios.
     namespace = "cx.deco.android"
@@ -16,8 +35,10 @@ android {
         applicationId = "cx.deco.android"
         minSdk = 26
         targetSdk = 37
+        // Debug stays at versionCode 1, so any branch's debug build installs over any other
+        // (adb install -r refuses a downgrade); release gets the real one below.
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = appVersionName
 
         // The deco.chat server (same default as iOS). Point a build elsewhere with
         // `./gradlew assembleDebug -PdecoChatOrigin=http://10.0.2.2:8787` (local wrangler).
@@ -27,10 +48,28 @@ android {
         manifestPlaceholders["chatHost"] = origin.substringAfter("://").substringBefore("/").substringBefore(":")
     }
 
+    signingConfigs {
+        if (releaseSigned) {
+            create("upload") {
+                storeFile = file(keystorePath!!)
+                storePassword = setting("decoKeystorePassword", "DECO_KEYSTORE_PASSWORD")
+                keyAlias = setting("decoKeyAlias", "DECO_KEY_ALIAS") ?: "upload"
+                keyPassword = setting("decoKeyPassword", "DECO_KEY_PASSWORD") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Without the upload key (a PR, a laptop) the release build still runs, R8 and all,
+            // signed with the debug key so it installs on an emulator. CI refuses to publish that.
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -50,9 +89,27 @@ android {
         language { enableSplit = false }
     }
 
+    testOptions {
+        unitTests.all {
+            // CI logs show why a test failed, causes and suppressed exceptions included.
+            it.testLogging {
+                events("failed")
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                showCauses = true
+                showStackTraces = true
+            }
+        }
+    }
+
     lint {
         warningsAsErrors = false
         abortOnError = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        variant.outputs.forEach { it.versionCode.set(appVersionCode) }
     }
 }
 
