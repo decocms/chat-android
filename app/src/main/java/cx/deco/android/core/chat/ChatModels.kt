@@ -432,6 +432,29 @@ data class CompanyRooms(val domain: String? = null, val rooms: List<Room> = empt
         val icon: Double? = null,
         val people: Int = 0,
         @SerialName("opened_by_name") val openedByName: String? = null,
+        /** Opened after you last looked at the list. */
+        val new: Boolean? = null,
+    )
+}
+
+/** `POST /api/books/start`: the new room, who it invited and who it could not find. */
+@Serializable
+data class StartedRoom(val id: String, val invited: List<String> = emptyList(), val unknown: List<String> = emptyList())
+
+/** `POST /api/route`: where a text from the home should go (home.ask-router). */
+@Serializable
+data class RouteSuggestion(
+    val pick: Pick? = null,
+    val reason: String? = null,
+    val alternatives: List<Pick> = emptyList(),
+    @SerialName("new_room_title") val newRoomTitle: String = "",
+) {
+    @Serializable
+    data class Pick(
+        @SerialName("book_id") val bookId: String,
+        @SerialName("book_title") val bookTitle: String = "",
+        @SerialName("epic_id") val epicId: String? = null,
+        @SerialName("epic_title") val epicTitle: String? = null,
     )
 }
 
