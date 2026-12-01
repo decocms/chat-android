@@ -1,0 +1,148 @@
+package cx.deco.android.features.home
+
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.Inbox
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Me
+import java.text.Normalizer
+import java.util.Locale
+
+/**
+ * What the home shows, as pure functions of `/api/me` (JVM-testable). iOS:
+ * the computed properties of `App/Features/Home/HomeModel.swift`.
+ */
+
+/** The home's chips: the list itself, rooms with news, and what waits on you (the Inbox). */
+enum class HomeFilter(val key: String) { All("all"), Unread("unread"), Waiting("waiting") }
+
+/** Rooms and DMs, newest activity first. Your self-DM only once it has a line. */
+fun homeRooms(me: Me?): List<Book> =
+    me?.books.orEmpty()
+        .filter { it.id != me?.dm || !it.lastText.isNullOrEmpty() }
+        .sortedByDescending { it.updatedAt }
+
+/** A room's name on the list: the other person in a DM, [you] in your self-DM. */
+fun roomTitle(book: Book, me: Me?, you: String): String = when {
+    book.isDM && book.id == me?.dm -> you
+    book.isDM -> book.peerName?.takeIf { it.isNotBlank() } ?: book.title
+    else -> book.title
+}
+
+/** The web's `fold`: case and accents ignored. */
+fun fold(text: String): String =
+    Normalizer.normalize(text, Normalizer.Form.NFD).replace(COMBINING, "").lowercase(Locale.ROOT)
+
+private val COMBINING = Regex("\\p{Mn}+")
+
+/** The search narrows by title; the Unread chip keeps rooms with news. */
+fun shownRooms(rooms: List<Book>, filter: HomeFilter, query: String, title: (Book) -> String): List<Book> {
+    val q = fold(query.trim())
+    return rooms.filter { book ->
+        (filter != HomeFilter.Unread || book.unread != Book.Unread.None) &&
+            (q.isEmpty() || fold(title(book)).contains(q))
+    }
+}
+
+/** One thing waiting on you (inbox.global): an ask, a mention, a task in review. */
+sealed interface InboxItem {
+    enum class Kind { Ask, Review, Mention }
+
+    val bookId: String
+    val ref: String
+    val room: String
+    /** Where an answer goes: the item's thread, or the task's epic. */
+    val thread: String
+    val author: String?
+    val text: String
+    val ts: Double
+    val kind: Kind
+    val id: String get() = "$bookId:$ref"
+
+    data class Wait(val wait: Me.Wait) : InboxItem {
+        override val bookId get() = wait.bookId
+        override val ref get() = wait.ref
+        override val room get() = wait.room.orEmpty()
+        override val thread get() = wait.thread ?: MAIN_THREAD
+        override val author get() = wait.authorName ?: wait.author
+        override val text get() = wait.text ?: wait.topic.orEmpty()
+        override val ts get() = wait.ts
+        override val kind get() = if (wait.ref.startsWith("t")) Kind.Review else Kind.Ask
+    }
+
+    data class Mention(val mention: Inbox.Mention) : InboxItem {
+        override val bookId get() = mention.bookId
+        override val ref get() = mention.ref
+        override val room get() = mention.room.orEmpty()
+        override val thread get() = mention.thread ?: MAIN_THREAD
+        override val author get() = mention.authorName ?: mention.author
+        override val text get() = mention.text.orEmpty()
+        override val ts get() = mention.ts
+        override val kind get() = Kind.Mention
+    }
+
+    data class Task(val task: Inbox.Task) : InboxItem {
+        override val bookId get() = task.bookId
+        override val ref get() = task.ref
+        override val room get() = task.room.orEmpty()
+        override val thread get() = task.epicId
+        override val author: String? get() = null
+        override val text get() = task.title
+        override val ts get() = 0.0
+        override val kind get() = Kind.Review
+    }
+}
+
+/**
+ * Everything waiting on you, newest first; [hidden] (the item being resolved,
+ * still undoable) is gone already. Before `/api/inbox` answers, `/api/me`'s waits.
+ */
+fun inboxItems(me: Me?, inbox: Inbox?, hidden: Set<String> = emptySet()): List<InboxItem> {
+    val all = if (inbox == null) {
+        me?.waits.orEmpty().map(InboxItem::Wait)
+    } else {
+        inbox.waits.map(InboxItem::Wait) + inbox.mentions.map(InboxItem::Mention) + inbox.tasks.map(InboxItem::Task)
+    }
+    return all.filter { it.id !in hidden }.sortedByDescending { it.ts }
+}
+
+/** The inbox's segmented filter: Tudo / Pedidos / Revisões / Menções. */
+enum class InboxKind(val key: String) { All("all"), Ask("ask"), Review("review"), Mention("mention") }
+
+fun List<InboxItem>.ofKind(kind: InboxKind): List<InboxItem> = when (kind) {
+    InboxKind.All -> this
+    InboxKind.Ask -> filter { it.kind == InboxItem.Kind.Ask }
+    InboxKind.Review -> filter { it.kind == InboxItem.Kind.Review }
+    InboxKind.Mention -> filter { it.kind == InboxItem.Kind.Mention }
+}
+
+/** Takes an item out of `/api/inbox` and `/api/me`'s waits (resolved). */
+fun Inbox.without(item: InboxItem): Inbox = copy(
+    waits = waits.filter { InboxItem.Wait(it).id != item.id },
+    mentions = mentions.filter { InboxItem.Mention(it).id != item.id },
+    tasks = tasks.filter { InboxItem.Task(it).id != item.id },
+)
+
+fun Me.withoutWait(item: InboxItem): Me = copy(waits = waits.filter { it.id != item.id })
+
+fun Me.replacing(id: String, change: (Book) -> Book): Me = copy(books = books.map { if (it.id == id) change(it) else it })
+
+fun Me.removing(id: String): Me = copy(books = books.filter { it.id != id })
+
+/** "Nova mensagem": people from your rooms matching [query] by name or email. */
+fun matchingPeople(people: List<Me.Person>, query: String): List<Me.Person> {
+    val q = query.trim()
+    if (q.isEmpty()) return people
+    val folded = fold(q)
+    return people.filter { fold(it.name.orEmpty()).contains(folded) || it.email.contains(q, ignoreCase = true) }
+}
+
+/** An email typed whole in the new-message search, lowercased; null otherwise. */
+fun typedEmail(query: String): String? = query.trim().lowercase(Locale.ROOT).takeIf { EMAIL.matches(it) }
+
+private val EMAIL = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+
+/** An agent is working in the room right now (navigation.room-badges ✻). */
+fun Book.isBusy(nowMs: Long): Boolean = (busyUntil ?: 0.0) > nowMs
+
+/** The shareable link of a room on [origin] (no trailing slash needed). */
+fun roomLink(origin: String, roomId: String): String = origin.trimEnd('/') + "/b/" + roomId

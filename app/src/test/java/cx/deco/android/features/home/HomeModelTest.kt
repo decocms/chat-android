@@ -1,0 +1,161 @@
+package cx.deco.android.features.home
+
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.core.chat.ChatJson
+import cx.deco.android.core.chat.ChatRealtime
+import cx.deco.android.core.chat.Inbox
+import cx.deco.android.core.chat.MeRepository
+import cx.deco.android.core.chat.RoomSocket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.Collections
+import java.util.concurrent.Executors
+
+/** The home's actions against a MockWebServer deco.chat (REST + a room socket). */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeModelTest {
+    private lateinit var server: MockWebServer
+    private val main = Executors.newSingleThreadExecutor()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val requests: MutableList<RecordedRequest> = Collections.synchronizedList(mutableListOf())
+    private val frames: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
+    @Volatile private var meBody = """{"email":"dex@x","books":[
+        {"id":"b1","title":"Sala","updated_at":2,"last_human_id":5,"read_id":1}],
+        "waits":[{"book_id":"b1","ref":"m5","thread":"e1","ts":3}]}"""
+    @Volatile private var connectBody = """{"ok":true}"""
+
+    private class Onboarding : OnboardingStore { override var done = false }
+
+    @Before fun setUp() {
+        Dispatchers.setMain(main.asCoroutineDispatcher())
+        server = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.url.encodedPath
+                    if (path == "/ws/b1") {
+                        return MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+                            override fun onOpen(webSocket: WebSocket, response: Response) {
+                                webSocket.send("""{"jsonrpc":"2.0","method":"state","params":{"me":"dex@x","messages":[]}}""")
+                            }
+                            override fun onMessage(webSocket: WebSocket, text: String) {
+                                val frame = ChatJson.parseToJsonElement(text).jsonObject
+                                frames += frame
+                                webSocket.send("""{"jsonrpc":"2.0","id":"${frame["id"]!!.jsonPrimitive.content}","result":null}""")
+                            }
+                            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = webSocket.close(code, null).let {}
+                        }).build()
+                    }
+                    requests += request
+                    return when (path) {
+                        "/api/me" -> MockResponse.Builder().body(meBody).build()
+                        "/api/friends" -> MockResponse.Builder().body(connectBody).build()
+                        else -> MockResponse.Builder().body("{}").build()
+                    }
+                }
+            }
+            start()
+        }
+    }
+
+    @After fun tearDown() {
+        scope.cancel()
+        server.close()
+        Dispatchers.resetMain()
+        main.shutdown()
+    }
+
+    private fun model(): Pair<HomeModel, MeRepository> {
+        val http = OkHttpClient()
+        val api = ChatApi(server.url("/"), http)
+        val realtime = ChatRealtime(server.url("/"), http, { "tok" }, RoomSocket.Backoff(50, 200))
+        val repo = MeRepository(api, realtime, scope, debounceMs = 10)
+        return HomeModel(repo, api, SocketRoomCommands(realtime), Onboarding(), outlive = scope, searchDelayMs = 10, undoWindowMs = 100) to repo
+    }
+
+    private suspend fun until(what: String, condition: () -> Boolean) {
+        withTimeout(5_000) { while (!condition()) delay(10) }
+        assertTrue(what, condition())
+    }
+
+    private fun posted(path: String) = synchronized(requests) { requests.filter { it.url.encodedPath == path } }
+
+    @Test fun markReadShowsAtOnceThenTellsTheServer() = runBlocking {
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        main.submit { model.markRead(repo.state.value.me!!.books.single()) }.get()
+        assertEquals(Book.Unread.None, repo.state.value.me!!.books.single().unread)
+        until("posted") { posted("/api/books/b1/read").isNotEmpty() }
+    }
+
+    @Test fun resolveWaitsForTheUndoWindowThenDropsTheWait() = runBlocking {
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        val item = inboxItems(repo.state.value.me, null).single()
+        main.submit { model.resolve(item) }.get()
+        assertEquals(item.id, model.resolving.value?.id)
+        assertTrue(posted("/api/waits/resolve").isEmpty())
+        until("resolved") { posted("/api/waits/resolve").isNotEmpty() && model.resolving.value == null }
+        assertTrue(repo.state.value.me!!.waits.isEmpty())
+
+        // Undo inside the window: nothing is sent.
+        val again = InboxItem.Wait(item.let { (it as InboxItem.Wait).wait.copy(ref = "m6") })
+        main.submit { model.resolve(again); model.undoResolve() }.get()
+        delay(300)
+        assertEquals(1, posted("/api/waits/resolve").size)
+    }
+
+    @Test fun replyGoesToTheItemsThreadAndResolvesIt() = runBlocking {
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        val item = inboxItems(repo.state.value.me, null).single()
+        assertTrue(model.reply(item, " ok ", alsoResolve = true))
+        val body = ChatJson.parseToJsonElement(posted("/api/books/b1/post").single().body!!.utf8()).jsonObject
+        assertEquals("e1", body["thread"]!!.jsonPrimitive.content)
+        assertEquals("ok", body["text"]!!.jsonPrimitive.content)
+        until("resolved") { posted("/api/waits/resolve").isNotEmpty() }
+    }
+
+    @Test fun reviewSetsTheTaskStatusOverTheRoomSocketThenResolves() = runBlocking {
+        val (model, _) = model()
+        main.submit { model.review(Inbox.Task(bookId = "b1", epicId = "e1", taskId = "k1", title = "T", status = "review"), "done") }.get()
+        until("task.status sent") { frames.any { it["method"]?.jsonPrimitive?.content == "task.status" } }
+        val params = frames.first { it["method"]!!.jsonPrimitive.content == "task.status" }["params"]!!.jsonObject
+        assertEquals("k1", params["id"]!!.jsonPrimitive.content)
+        assertEquals("done", params["status"]!!.jsonPrimitive.content)
+        until("resolved") { posted("/api/waits/resolve").any { it.body!!.utf8().contains("\"tk1\"") } }
+    }
+
+    @Test fun writingOpensTheDmOrSendsARequest() = runBlocking {
+        val (model, _) = model()
+        assertEquals(HomeModel.Written.Requested, model.write("bia@x", "  "))
+        assertTrue(!posted("/api/friends").single().body!!.utf8().contains("text"))
+        connectBody = """{"ok":true,"id":"dm9"}"""
+        assertEquals(HomeModel.Written.Open("dm9"), model.write("ana@x", "oi"))
+    }
+}

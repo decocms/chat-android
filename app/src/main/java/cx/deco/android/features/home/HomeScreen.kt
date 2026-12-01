@@ -1,93 +1,555 @@
 package cx.deco.android.features.home
 
+import android.content.ClipData
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.R
 import cx.deco.android.core.A11y
-import cx.deco.android.core.chat.Me
+import cx.deco.android.core.AppContainer
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.RouteSuggestion
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.ErrorState
 import cx.deco.android.core.ui.LoadingState
-import cx.deco.android.designsystem.Placeholder
+import cx.deco.android.designsystem.DecoColors
+import kotlinx.coroutines.launch
+
+/** The home's model for this nav entry, built from the app's container. */
+@Composable
+fun homeModel(container: AppContainer): HomeModel {
+    val context = LocalContext.current
+    return viewModel {
+        HomeModel(container.me, container.api, SocketRoomCommands(container.realtime), PrefsOnboardingStore(context))
+    }
+}
+
+/** A sheet over the home (iOS `HomeView.Sheet`). */
+private sealed interface HomeSheet {
+    data object NewRoom : HomeSheet
+    data object NewMessage : HomeSheet
+    data class Edit(val book: Book) : HomeSheet
+    data class Route(val text: String, val suggestion: RouteSuggestion) : HomeSheet
+}
 
 /**
- * Home: the inbox of rooms. iOS: `App/Features/Home/` (HomeView, HomeModel,
- * InboxList, …). For now: who you are (from MeRepository) above the rooms placeholder.
+ * Home: the PWA's phone chat list. "Conversas", + (new room / new message),
+ * your account, a search pill and the chips Todas / Não lidas / Esperando você;
+ * the rooms and DMs below, live over /ws-me; "O que vamos resolver?" at the
+ * bottom. iOS: `App/Features/Home/HomeView.swift`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     model: HomeModel,
     onOpenSettings: () -> Unit,
-    onOpenInbox: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onOpenCompany: () -> Unit,
+    onSignOut: () -> Unit,
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
 ) {
-    val state by model.state.collectAsStateWithLifecycle()
-    val handle by model.handle.collectAsStateWithLifecycle()
+    val state by model.me.collectAsStateWithLifecycle()
+    val filter by model.filter.collectAsStateWithLifecycle()
+    val onboardingDone by model.onboardingDone.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var sheet by remember { mutableStateOf<HomeSheet?>(null) }
+
+    // Back from a room: unread counts moved.
+    LaunchedEffect(model) { model.reappeared() }
+    LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(it) } }
+
+    val me = state.me
+    val ready = me != null
+    if (ready && me.books.isEmpty() && !onboardingDone) {
+        Scaffold(modifier = Modifier.testTag(A11y.Home.ROOT)) { padding ->
+            OnboardingView(model, Modifier.padding(padding)) { id -> onOpenRoom(id, null) }
+        }
+        return
+    }
+
     Scaffold(
         modifier = Modifier.testTag(A11y.Home.ROOT),
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.home_title)) },
-                actions = {
-                    TextButton(onClick = onOpenSettings, modifier = Modifier.testTag(A11y.Home.SETTINGS)) {
-                        Text(stringResource(R.string.settings_title))
-                    }
-                },
-            )
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (ready && filter != HomeFilter.Waiting) {
+                AskBar(model) { text, suggestion -> sheet = HomeSheet.Route(text, suggestion) }
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            val me = state.me
+            Header(
+                model,
+                onNewRoom = { sheet = HomeSheet.NewRoom },
+                onNewMessage = { sheet = HomeSheet.NewMessage },
+                onOpenSettings = onOpenSettings,
+                onOpenArchived = onOpenArchived,
+                onOpenCompany = onOpenCompany,
+                onSignOut = onSignOut,
+            )
             when {
-                me != null -> AccountCard(me, handle)
-                state.error != null -> ErrorState(
-                    title = stringResource(R.string.home_me_failed),
-                    message = state.error,
-                    onRetry = model::load,
-                    modifier = Modifier.weight(1f),
-                    tag = A11y.Home.ERROR,
-                )
-                else -> LoadingState(Modifier.weight(1f), tag = A11y.Home.LOADING)
+                me == null && state.error != null ->
+                    ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
+                me == null -> LoadingState(tag = A11y.Home.LOADING)
+                filter == HomeFilter.Waiting -> InboxList(model) { onOpenRoom(it.bookId, it.thread) }
+                else -> RoomList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) })
             }
-            if (me != null) Placeholder(stringResource(R.string.home_empty), Modifier.weight(1f))
+        }
+    }
+
+    when (val s = sheet) {
+        null -> Unit
+        HomeSheet.NewRoom -> NewRoomSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
+        HomeSheet.NewMessage -> NewMessageSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
+        is HomeSheet.Edit -> EditRoomSheet(model, s.book, onDismiss = { sheet = null })
+        is HomeSheet.Route -> RouteSheet(model, s.text, s.suggestion, onDismiss = { sheet = null }) { id, thread ->
+            sheet = null
+            onOpenRoom(id, thread)
         }
     }
 }
 
 @Composable
-private fun AccountCard(me: Me, handle: String?) {
-    val name = me.name?.takeIf { it.isNotBlank() } ?: me.email.substringBefore('@')
+private fun Header(
+    model: HomeModel,
+    onNewRoom: () -> Unit,
+    onNewMessage: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onOpenCompany: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val state by model.me.collectAsStateWithLifecycle()
+    val inbox by model.inbox.collectAsStateWithLifecycle()
+    val resolving by model.resolving.collectAsStateWithLifecycle()
+    val filter by model.filter.collectAsStateWithLifecycle()
+    val query by model.query.collectAsStateWithLifecycle()
+    val me = state.me
+    val waiting = inboxItems(me, inbox, setOfNotNull(resolving?.id)).size
+    val unread = homeRooms(me).count { it.unread != Book.Unread.None }
+    var plusMenu by remember { mutableStateOf(false) }
+    var accountMenu by remember { mutableStateOf(false) }
+
+    Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.home_conversations),
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Box {
+                val newLabel = stringResource(R.string.home_new)
+                IconButton(
+                    onClick = { plusMenu = true },
+                    modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                        .testTag(A11y.Home.PLUS),
+                ) { Icon(painterResource(R.drawable.ic_add), contentDescription = newLabel) }
+                DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.home_new_room)) },
+                        onClick = { plusMenu = false; onNewRoom() },
+                        modifier = Modifier.testTag(A11y.Home.NEW_ROOM),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.home_new_message)) },
+                        onClick = { plusMenu = false; onNewMessage() },
+                        modifier = Modifier.testTag(A11y.Home.NEW_MESSAGE),
+                    )
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            Box {
+                val accountLabel = stringResource(R.string.home_account)
+                Box(
+                    Modifier.clip(CircleShape).clickable { accountMenu = true }
+                        .testTag(A11y.Home.ACCOUNT).semantics { contentDescription = accountLabel },
+                ) {
+                    Avatar(me?.email.orEmpty(), me?.name ?: me?.email ?: "?", size = 36.dp, photoVersion = me?.avatar)
+                }
+                if (waiting > 0) {
+                    // user-center.count: what waits on you, on your face.
+                    Text(
+                        waiting.toString(),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp)
+                            .clip(CircleShape).background(DecoColors.destructive).widthIn(min = 16.dp)
+                            .padding(horizontal = 4.dp).testTag(A11y.Home.CENTER_COUNT),
+                    )
+                }
+                DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {
+                    me?.email?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.settings_title)) }, onClick = { accountMenu = false; onOpenSettings() },
+                        modifier = Modifier.testTag(A11y.Home.SETTINGS))
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_archived)) }, onClick = { accountMenu = false; onOpenArchived() },
+                        modifier = Modifier.testTag(A11y.Home.ARCHIVED))
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_company)) }, onClick = { accountMenu = false; onOpenCompany() },
+                        modifier = Modifier.testTag(A11y.Home.COMPANY))
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.home_sign_out_device), color = DecoColors.destructive) },
+                        onClick = { accountMenu = false; onSignOut() },
+                        modifier = Modifier.testTag(A11y.Home.SIGN_OUT),
+                    )
+                }
+            }
+        }
+
+        SearchPill(query, model::setQuery)
+        Spacer(Modifier.height(10.dp))
+
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip(stringResource(R.string.home_chip_all), null, filter == HomeFilter.All, HomeFilter.All, model::setFilter)
+            if (unread > 0 || filter == HomeFilter.Unread) {
+                Chip(stringResource(R.string.home_chip_unread), unread, filter == HomeFilter.Unread, HomeFilter.Unread, model::setFilter)
+            }
+            if (waiting > 0 || filter == HomeFilter.Waiting) {
+                Chip(stringResource(R.string.home_chip_waiting), waiting, filter == HomeFilter.Waiting, HomeFilter.Waiting, model::setFilter)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchPill(query: String, onChange: (String) -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag(A11y.Home.ACCOUNT),
+        Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(email = me.email, name = name, size = 48.dp, photoVersion = me.avatar)
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            handle?.let { Text("@$it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Text(me.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = muted, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f)) {
+            if (query.isEmpty()) Text(stringResource(R.string.home_search), color = muted, fontSize = 17.sp)
+            BasicTextField(
+                value = query,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                modifier = Modifier.fillMaxWidth().testTag(A11y.Home.SEARCH),
+            )
+        }
+        if (query.isNotEmpty()) {
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(28.dp)) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.home_clear_search), tint = muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, count: Int?, on: Boolean, filter: HomeFilter, select: (HomeFilter) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(32.dp).clip(CircleShape)
+            .background(if (on) scheme.primary else scheme.surfaceVariant)
+            .clickable { select(filter) }
+            .padding(horizontal = 14.dp)
+            .testTag(A11y.Home.chip(filter.key))
+            .semantics { if (on) selected = true },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        val color = if (on) scheme.onPrimary else scheme.onSurfaceVariant
+        Text(label, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        if (count != null) Text(count.toString(), color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** A confirmation waiting on the person (navigation.leave-archive). */
+private sealed interface Confirm {
+    val book: Book
+    data class Archive(override val book: Book) : Confirm
+    data class Leave(override val book: Book) : Confirm
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, onEdit: (Book) -> Unit) {
+    val state by model.me.collectAsStateWithLifecycle()
+    val online by model.online.collectAsStateWithLifecycle()
+    val filter by model.filter.collectAsStateWithLifecycle()
+    val query by model.query.collectAsStateWithLifecycle()
+    val search by model.search.collectAsStateWithLifecycle()
+    val refreshing by model.refreshing.collectAsStateWithLifecycle()
+    val me = state.me
+    val you = stringResource(R.string.home_you)
+    val shown = shownRooms(homeRooms(me), filter, query) { roomTitle(it, me, you) }
+    val now = System.currentTimeMillis()
+    val scope = rememberCoroutineScope()
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf<Confirm?>(null) }
+
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = model::refresh, modifier = Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().testTag(A11y.Home.LIST)) {
+            // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
+            items(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
+                RequestRow(
+                    request,
+                    onAccept = { scope.launch { model.accept(request.email)?.let { onOpenRoom(it, null) } } },
+                    onDecline = { model.decline(request.email) },
+                )
+            }
+            items(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
+            items(shown, key = { it.id }) { book ->
+                val swipe = rememberSwipeToDismissBoxState()
+                val unread = book.unread != Book.Unread.None
+                SwipeToDismissBox(
+                    state = swipe,
+                    enableDismissFromStartToEnd = unread,
+                    enableDismissFromEndToStart = false,
+                    onDismiss = {
+                        model.markRead(book)
+                        scope.launch { swipe.reset() }
+                    },
+                    backgroundContent = { SwipeBackground(stringResource(R.string.home_mark_read_short), MARK_READ, Alignment.CenterStart) },
+                    modifier = Modifier.animateItem(),
+                ) {
+                    Box(Modifier.background(MaterialTheme.colorScheme.background)) {
+                        RoomRow(
+                            book, me, online, now,
+                            Modifier
+                                .combinedClickable(onClick = { onOpenRoom(book.id, null) }, onLongClick = { menuFor = book.id })
+                                .testTag(A11y.Home.row(book.id)),
+                        )
+                        RoomMenu(
+                            book = book,
+                            expanded = menuFor == book.id,
+                            onDismiss = { menuFor = null },
+                            onMarkRead = { model.markRead(book) },
+                            onEdit = { onEdit(book) },
+                            onArchive = { confirm = Confirm.Archive(book) },
+                            onLeave = { confirm = Confirm.Leave(book) },
+                        )
+                    }
+                }
+            }
+            items(me?.sent.orEmpty(), key = { "sent:" + it.email }) { SentRow(it) }
+            search?.let { result ->
+                if (result.epics.isNotEmpty()) {
+                    item(key = "h:threads") { SectionHeader(stringResource(R.string.home_threads)) }
+                    items(result.epics, key = { "t:" + it.id }) { SearchThreadRow(it) { onOpenRoom(it.roomId, it.id) } }
+                }
+                if (result.messages.isNotEmpty()) {
+                    item(key = "h:messages") { SectionHeader(stringResource(R.string.home_messages)) }
+                    items(result.messages, key = { "m:" + it.id }) { hit ->
+                        SearchMessageRow(hit) { onOpenRoom(hit.roomId, hit.thread.takeIf { it != MAIN_THREAD }) }
+                    }
+                }
+            }
+        }
+        if (shown.isEmpty() && search == null && me?.invites.isNullOrEmpty() && me?.requests.isNullOrEmpty()) {
+            Text(
+                if (query.isBlank()) stringResource(R.string.home_all_read) else stringResource(R.string.home_no_match, query.trim()),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Center).testTag(A11y.Home.EMPTY),
+            )
+        }
+    }
+
+    confirm?.let { c ->
+        val title = roomTitle(c.book, me, you)
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_title else R.string.home_confirm_archive_title)) },
+            text = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_body else R.string.home_confirm_archive_body, title)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirm = null
+                        if (c is Confirm.Leave) model.leave(c.book) else model.archive(c.book)
+                    },
+                    modifier = Modifier.testTag(if (c is Confirm.Leave) A11y.Home.CONFIRM_LEAVE else A11y.Home.CONFIRM_ARCHIVE),
+                ) {
+                    Text(
+                        stringResource(if (c is Confirm.Leave) R.string.home_leave else R.string.home_archive),
+                        color = if (c is Confirm.Leave) DecoColors.destructive else Color.Unspecified,
+                    )
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.home_cancel)) } },
+        )
+    }
+}
+
+/** Long press on a room (navigation.room-menu). */
+@Composable
+private fun RoomMenu(
+    book: Book,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onMarkRead: () -> Unit,
+    onEdit: () -> Unit,
+    onArchive: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    val clipboard = LocalClipboard.current
+    val origin = LocalAppContainer.current.api.origin.toString()
+    val scope = rememberCoroutineScope()
+    val copied = stringResource(R.string.home_link_copied)
+    val context = LocalContext.current
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (book.unread != Book.Unread.None) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_mark_read)) }, onClick = { onDismiss(); onMarkRead() },
+                modifier = Modifier.testTag(A11y.Home.MARK_READ))
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.home_copy_link)) },
+            onClick = {
+                onDismiss()
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(copied, roomLink(origin, book.id)))) }
+                // Android 13+ shows its own "copied" confirmation.
+                if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(context, copied, android.widget.Toast.LENGTH_SHORT).show()
+            },
+            modifier = Modifier.testTag(A11y.Home.COPY_LINK),
+        )
+        if (!book.isDM) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_edit_room)) }, onClick = { onDismiss(); onEdit() },
+                modifier = Modifier.testTag(A11y.Home.EDIT))
+        }
+        DropdownMenuItem(text = { Text(stringResource(R.string.home_archive)) }, onClick = { onDismiss(); onArchive() },
+            modifier = Modifier.testTag(A11y.Home.ARCHIVE))
+        if (!book.isDM) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_leave), color = DecoColors.destructive) },
+                onClick = { onDismiss(); onLeave() },
+                modifier = Modifier.testTag(A11y.Home.LEAVE),
+            )
+        }
+    }
+}
+
+/** "O que vamos resolver?" (home.ask-router): the server suggests where it goes; you confirm. */
+@Composable
+private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val scheme = MaterialTheme.colorScheme
+    Surface(color = scheme.background, modifier = Modifier.imePadding()) {
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.weight(1f).clip(CircleShape).background(scheme.surface).border(1.dp, scheme.outline, CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+            ) {
+                if (text.isEmpty()) Text(stringResource(R.string.home_ask_hint), color = scheme.onSurfaceVariant)
+                BasicTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    maxLines = 4,
+                    textStyle = TextStyle(fontSize = 16.sp, color = scheme.onSurface),
+                    cursorBrush = SolidColor(scheme.onSurface),
+                    modifier = Modifier.fillMaxWidth().testTag(A11y.Home.ASK),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            val enabled = text.isNotBlank() && !busy
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        val value = text.trim()
+                        model.route(value)?.let { confirm(value, it); text = "" }
+                        busy = false
+                    }
+                },
+                enabled = enabled,
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(if (enabled) scheme.primary else scheme.surfaceVariant)
+                    .testTag(A11y.Home.ASK_SEND),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = scheme.onPrimary)
+                } else {
+                    Icon(
+                        painterResource(R.drawable.ic_arrow_upward),
+                        contentDescription = stringResource(R.string.home_ask_send),
+                        tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
