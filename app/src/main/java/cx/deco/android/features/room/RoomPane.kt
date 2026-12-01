@@ -17,6 +17,9 @@ import cx.deco.android.features.docs.DecisionsPane
 import cx.deco.android.features.docs.DocPane
 import cx.deco.android.features.docs.RemindersPane
 import cx.deco.android.features.docs.TasksPane
+import cx.deco.android.features.apps.AppsPane
+import cx.deco.android.features.files.FilesPane
+import cx.deco.android.features.pins.PinsPane
 
 /**
  * Where a pane's button sits in the room's top bar (room-shell.top-bar).
@@ -155,9 +158,9 @@ object RoomPanes {
         // Track E
         TasksPane,
         // Track F (files/pins/apps)
-        SoonPane("files", R.string.pane_files, R.drawable.ic_room_files),
-        SoonPane("apps", R.string.pane_apps, R.drawable.ic_room_apps),
-        SoonPane("pins", R.string.pane_pins, R.drawable.ic_room_pin),
+        FilesPane,
+        AppsPane,
+        PinsPane,
         // Track E
         DecisionsPane,
         RemindersPane,
