@@ -91,7 +91,9 @@ chat-ios `App/Core/Chat/RoomSocket.swift`.
 Server gaps (same as iOS): no native push (Web Push only — Android needs FCM
 support server-side), no app links (needs `assetlinks.json`). Until push exists,
 features/notifications chimes while the app is on screen and looks at /api/me +
-/api/inbox every 15 minutes (WorkManager) while it is closed.
+/api/inbox every 15 minutes (WorkManager) while it is closed. FCM turns on
+when `app/google-services.json` exists (BuildConfig.FCM) and the server takes
+the token (`POST /api/push/fcm/subscribe`; 404 = not yet).
 
 ## Where things live
 
@@ -146,7 +148,8 @@ features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me al
                            while closed, sign-out cleanup), AlertPrefs (Notificações/Som switches), Chime
                            (the web's two-note tone), Notices (what's new → notifications, pure),
                            SystemNotifications (channel, permission, post) + NotificationLinks (tap → Room
-                           route via DecoNavHost), DeviceAlertRows (Configurações › Este aparelho)
+                           route via DecoNavHost), DeviceAlertRows (Configurações › Este aparelho),
+                           FcmPush + DecoMessagingService (FCM, only with app/google-services.json)
 designsystem/              DecoTheme (web colours + DecoTypography, the web phone's type scale), DecoTopBar, Placeholder
                            Motion (the one motion scale: push/pop, sideIn/Out, reveal; use it, not ad-hoc tweens),
                            DecoSheet (a bottom sheet whose content calls close(then) so it slides away)
