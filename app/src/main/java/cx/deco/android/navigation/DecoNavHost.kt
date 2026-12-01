@@ -45,6 +45,7 @@ import cx.deco.android.features.room.Workspace
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.features.home.homeModel
 import cx.deco.android.features.room.RoomScreen
+import cx.deco.android.designsystem.Motion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -156,7 +157,16 @@ fun DecoNavHost(
 
     // testTagsAsResourceId: UiAutomator and adb can address views by their A11y tag,
     // the way XCUITest and AXe use accessibilityIdentifier on iOS.
-    NavHost(navController = nav, startDestination = if (signedIn) Home else Login, modifier = modifier) {
+    // Screens push from the end and pop back to it (designsystem Motion), instead of the library's 700 ms fade.
+    NavHost(
+        navController = nav,
+        startDestination = if (signedIn) Home else Login,
+        modifier = modifier,
+        enterTransition = { Motion.push },
+        exitTransition = { Motion.pushOut },
+        popEnterTransition = { Motion.popIn },
+        popExitTransition = { Motion.pop },
+    ) {
         composable<Login> { LoginScreen(state = state, onSignIn = onSignIn) }
         composable<Home> {
             HomeScreen(
