@@ -144,6 +144,12 @@ object A11y {
     object Doc {
         const val TEXT = "pane.docText"
         const val EDITOR = "doc.editor"
+        const val LIVE_EDITOR = "doc.liveEditor"
+        const val LIVE_STATUS = "doc.liveStatus"
+        const val UNSAVED = "doc.unsaved"
+        const val UNSAVED_USE = "doc.unsavedUse"
+        const val UNSAVED_COPY = "doc.unsavedCopy"
+        const val UNSAVED_DISCARD = "doc.unsavedDiscard"
         const val DONE = "doc.done"
         const val CANCEL = "doc.cancel"
         const val EDIT = "doc.edit"

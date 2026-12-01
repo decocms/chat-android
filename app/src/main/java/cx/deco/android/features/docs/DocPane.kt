@@ -86,6 +86,36 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
         // Read on open, and again after a reconnect (the room's `doc` events say when it goes stale).
         LaunchedEffect(key, connected) { if (connected) model.fetch(key) {} }
 
+        if (ui.editing && ui.live) {
+            // documents.edit: the shared editor; others editing now show with their cursors.
+            Column(modifier) {
+                Text(
+                    stringResource(
+                        when {
+                            ui.liveStatus == LiveStatus.Connected && ui.synced -> R.string.doc_live_on
+                            ui.liveStatus == LiveStatus.Disconnected -> R.string.doc_live_off
+                            else -> R.string.doc_live_connecting
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(A11y.Doc.LIVE_STATUS),
+                )
+                LiveDocEditor(
+                    roomId = room.roomId,
+                    key = key,
+                    me = state.me.orEmpty(),
+                    name = state.displayName(state.me.orEmpty()),
+                    label = stringResource(R.string.doc_editor_hint),
+                    onText = model::liveText,
+                    onStatus = model::liveStatus,
+                    onSynced = model::liveSynced,
+                    onDenied = model::liveDenied,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                )
+            }
+            return
+        }
         if (ui.editing) {
             OutlinedTextField(
                 value = ui.draft,
@@ -101,6 +131,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
             if (key == "" && thread != MAIN_THREAD) {
                 Text(stringResource(R.string.doc_room), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            ui.unsaved?.let { text -> Unsaved(text, onUse = { model.useUnsaved(key, room::notify) }, onDiscard = model::discardUnsaved) }
             ui.opened?.let { opened ->
                 val restored = stringResource(R.string.doc_restored)
                 OldVersion(opened, state, room, onRestore = { text ->
@@ -150,6 +181,12 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
         val state by room.session.state.collectAsStateWithLifecycle()
         val thread by room.session.thread.collectAsStateWithLifecycle()
         val key = DocRules.docKey(thread, ui.roomDoc)
+        if (ui.editing && ui.live) {
+            TextButton(onClick = model::finishLive, modifier = Modifier.testTag(A11y.Doc.DONE)) {
+                Text(stringResource(R.string.doc_done), fontWeight = FontWeight.Bold)
+            }
+            return
+        }
         if (ui.editing) {
             TextButton(onClick = model::cancelEdit, modifier = Modifier.testTag(A11y.Doc.CANCEL)) { Text(stringResource(R.string.doc_cancel)) }
             TextButton(onClick = { model.done(key, room::notify) }, enabled = !ui.saving, modifier = Modifier.testTag(A11y.Doc.DONE)) {
@@ -186,6 +223,32 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                         modifier = Modifier.testTag(A11y.Doc.SCOPE),
                     )
                 }
+            }
+        }
+    }
+}
+
+/** documents.edit: an edit the room did not confirm, kept to review: Usar (save it), Copiar, Descartar. */
+@Composable
+private fun Unsaved(text: String, onUse: () -> Unit, onDiscard: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(
+        Modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.error, androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+            .padding(12.dp)
+            .testTag(A11y.Doc.UNSAVED),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(stringResource(R.string.doc_unsaved_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(text, style = MaterialTheme.typography.bodySmall, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = onUse, modifier = Modifier.testTag(A11y.Doc.UNSAVED_USE)) { Text(stringResource(R.string.doc_unsaved_use)) }
+            TextButton(
+                onClick = { cx.deco.android.features.chat.copy(context, text) },
+                modifier = Modifier.testTag(A11y.Doc.UNSAVED_COPY),
+            ) { Text(stringResource(R.string.doc_unsaved_copy)) }
+            TextButton(onClick = onDiscard, modifier = Modifier.testTag(A11y.Doc.UNSAVED_DISCARD)) {
+                Text(stringResource(R.string.doc_unsaved_discard), color = MaterialTheme.colorScheme.error)
             }
         }
     }
