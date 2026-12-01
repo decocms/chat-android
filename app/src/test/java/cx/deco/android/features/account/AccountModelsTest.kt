@@ -116,6 +116,27 @@ class AccountModelsTest {
         assertEquals(true, s.freestyle)
     }
 
+    /** account.signout-all: the server ends every session first; only then this device signs out. */
+    @Test fun signOutAllEndsSessionsThenSignsOutHere() = runBlocking {
+        routes["POST /auth/logout-all"] = json("""{"ok":true}""")
+        val model = SettingsModel(api, me)
+        var signedOut = false
+        model.signOutAll { signedOut = true }
+        until("signed out") { signedOut }
+        assertEquals(1, posted("/auth/logout-all").size)
+    }
+
+    /** A server that takes only the web's cookie (401): still signed in here, and told why. */
+    @Test fun signOutAllRefusedKeepsYouIn() = runBlocking {
+        routes["POST /auth/logout-all"] = json("""{"error":"unauthenticated"}""", 401)
+        val model = SettingsModel(api, me)
+        var signedOut = false
+        model.signOutAll { signedOut = true }
+        until("refused") { model.state.value.notice == SettingsModel.Notice.SignOutAllUnsupported }
+        assertFalse(signedOut)
+        assertFalse(model.state.value.saving)
+    }
+
     @Test fun loginsFailureOffersRetry() = runBlocking {
         routes["/api/me/logins"] = json("""{"error":"boom"}""", 500)
         val model = SettingsModel(api, me)

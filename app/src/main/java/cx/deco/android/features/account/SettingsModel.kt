@@ -2,6 +2,7 @@ package cx.deco.android.features.account
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Grant
 import cx.deco.android.core.chat.Login
@@ -27,6 +28,8 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         data object NameTooLong : Notice
         data object BadImage : Notice
         data class Failed(val message: String) : Notice
+        /** account.signout-all: this server takes only the web's cookie on /auth/logout-all. */
+        data object SignOutAllUnsupported : Notice
     }
 
     data class State(
@@ -145,6 +148,29 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
 
     fun saveClaudeToken(token: String) {
         save(refresh = false) { api.setClaudeToken(token.trim()) }
+    }
+
+    /**
+     * account.signout-all: ends every session on the server (web cookies and the
+     * apps' tokens), then [signOutHere] clears this device. A refusal keeps you
+     * signed in here and says why.
+     */
+    fun signOutAll(signOutHere: () -> Unit) {
+        viewModelScope.launch {
+            _state.update { it.copy(saving = true, notice = null) }
+            try {
+                api.logoutAll()
+                _state.update { it.copy(saving = false) }
+                signOutHere()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val unsupported = e is ApiException && (e.status == 401 || e.status == 403)
+                _state.update {
+                    it.copy(saving = false, notice = if (unsupported) Notice.SignOutAllUnsupported else Notice.Failed(e.message ?: e.toString()))
+                }
+            }
+        }
     }
 
     /** The account's read receipts: the local choice while one is on its way, else /api/me's. */
