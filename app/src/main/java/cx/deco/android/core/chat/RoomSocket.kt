@@ -48,12 +48,17 @@ class RoomSocket(
     thread: String? = null,
     private val token: suspend () -> String,
     private val backoff: Backoff = Backoff(),
+    /** Extra query parameters on the upgrade (e.g. `peek=1`: looking is not reading). */
+    query: Map<String, String> = emptyMap(),
 ) {
     data class Backoff(val initialMs: Long = 1_000, val maxMs: Long = 30_000)
 
     private val http = http.newBuilder().pingInterval(25, TimeUnit.SECONDS).build()
     private val url: HttpUrl = origin.newBuilder().addPathSegments(path.trimStart('/'))
-        .apply { if (thread != null) addQueryParameter("t", thread) }.build()
+        .apply {
+            if (thread != null) addQueryParameter("t", thread)
+            query.forEach { (k, v) -> addQueryParameter(k, v) }
+        }.build()
 
     var onEvent: (RoomEvent) -> Unit = {}
     var onConnected: (Boolean) -> Unit = {}

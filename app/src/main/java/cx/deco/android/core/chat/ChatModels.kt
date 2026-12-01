@@ -71,6 +71,8 @@ data class Me(
         @SerialName("author_name") val authorName: String? = null,
         val text: String? = null,
         val ts: Double = 0.0,
+        /** An `a<msg>` wait: the question's choices, as the message's JSON (`{options, multi}`). */
+        val about: String? = null,
     ) {
         val id: String get() = "$bookId:$ref"
     }

@@ -1,5 +1,6 @@
 package cx.deco.android.core.chat
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -7,7 +8,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
@@ -26,6 +30,28 @@ class ChatRealtime(
 
     /** A room; the server opens it on main (`thread.open` moves it). */
     fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff)
+
+    /**
+     * One command to a room you are not looking at (the user center's "Aprovar"):
+     * a peek socket (`peek=1`, looking is not reading) on [thread], the room's
+     * first frame (8 s at most), the command and its answer, then closed.
+     * Throws [SocketException.Offline] when the room never opened,
+     * [SocketException.Unconfirmed] / [SocketException.Refused] as [RoomSocket.send].
+     */
+    suspend fun once(roomId: String, thread: String, method: String, params: JsonObject, openTimeoutMs: Long = 8_000) {
+        val socket = RoomSocket(http, origin, "/ws/$roomId", thread = thread, token = token, backoff = backoff, query = mapOf("peek" to "1"))
+        val ready = CompletableDeferred<Unit>()
+        socket.onEvent = { if (it is RoomEvent.State) ready.complete(Unit) }
+        coroutineScope {
+            socket.start(this)
+            try {
+                withTimeoutOrNull(openTimeoutMs) { ready.await() } ?: throw SocketException.Offline()
+                socket.send(method, params)
+            } finally {
+                socket.stop()
+            }
+        }
+    }
 }
 
 /**
