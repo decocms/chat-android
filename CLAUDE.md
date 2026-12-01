@@ -103,6 +103,9 @@ features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (compos
                            dictation, polls, selection), Forward, Files (previews, viewer, audio)
 features/agents/           AgentsPane (✻: state, switches, queue, Adicionar agent, setup) and
                            SandboxesPane (Agents na nuvem, terminal); pure rules in Agents/Sandboxes
+features/docs/             DocPane (doc: parts, Markdown, mermaid/app web views, cards, versions, edit),
+                           TasksPane (+ TaskList, also drawn in a thread's doc), DecisionsPane,
+                           RemindersPane; DocsModel + DocCommands (the room commands they send)
 features/account/          SettingsScreen, ProfileScreen
 designsystem/              DecoTheme (web tokens), DecoTopBar, Placeholder
 ```
@@ -155,7 +158,8 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
 Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`).
 Data layer done and tested (`core/chat/*`, MockWebServer, real WebSocket
 upgrades). Home and the inbox are live from `container.me.state`, Settings signs out; the room shell (top bar,
-threads, panes, Pessoas, Busca) is done, Agents and Agents na nuvem are live (features/agents), Doc/Files… panes are `SoonPane`s. The chat
+threads, panes, Pessoas, Busca) is done, Agents and Agents na nuvem are live (features/agents), so are
+Doc, Tarefas, Decisões and Lembretes (features/docs); Files… panes are `SoonPane`s. The chat
 (`features/chat`) is done: timeline, rich text, long-press actions, interactive messages,
 composer extras and forwarding (see below). There is no debug login skip: to reach Home, sign in
 for real. Server: `BuildConfig.CHAT_ORIGIN` (`-PdecoChatOrigin=...`, default
