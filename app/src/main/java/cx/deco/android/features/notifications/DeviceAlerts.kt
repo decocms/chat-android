@@ -1,0 +1,143 @@
+package cx.deco.android.features.notifications
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import cx.deco.android.core.AppForeground
+import cx.deco.android.core.auth.AuthModel
+import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.core.chat.MeRepository
+import cx.deco.android.deco
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.TimeUnit
+
+/**
+ * This device's alerts, for the whole process (held by DecoApplication as `alerts`):
+ * - the chime on a /ws-me `alert` for a room not on screen (notifications.sound);
+ * - with the app closed and no push, a look at /api/me + /api/inbox every
+ *   15 minutes ([InboxCheckWorker]) that notifies what is new (notifications.push);
+ * - forgetting it all on sign-out.
+ *
+ * With the app on screen only the chime plays, as the web shows a browser
+ * notification only with the tab hidden; /ws-me lives only on screen (a
+ * background socket would show you online to your contacts).
+ */
+class DeviceAlerts(
+    private val context: Context,
+    val prefs: AlertPrefs,
+    private val auth: AuthModel,
+    private val api: ChatApi,
+    private val me: MeRepository,
+    private val scope: CoroutineScope,
+) {
+    /** The room on screen (DecoNavHost sets it from the back stack): its alerts don't ring. */
+    val openRoom = MutableStateFlow<String?>(null)
+
+    /** True when this device gets real push (FCM registered): the 15-minute look is not needed then. */
+    val pushActive = MutableStateFlow(false)
+
+    private val chime by lazy { ChimePlayer(context) }
+
+    fun start() {
+        SystemNotifications.createChannel(context)
+        scope.launch {
+            me.alerts.collect { book ->
+                if (AlertPolicy.rings(book, openRoom.value, prefs.sound.value, AppForeground.visible.value)) chime.play()
+            }
+        }
+        // Opening a room clears its notification.
+        scope.launch { openRoom.filterNotNull().collect { runCatching { SystemNotifications.cancel(context, it) } } }
+        // Leaving the app: what is there now was seen, so the background look announces only what comes after.
+        scope.launch {
+            AppForeground.visible.drop(1).distinctUntilChanged().collect { visible ->
+                if (!visible && auth.state.value == AuthModel.State.SignedIn && prefs.notifications.value) baseline()
+            }
+        }
+        scope.launch {
+            combine(auth.state, prefs.notifications, pushActive) { state, on, push -> Triple(state, on, push) }
+                .distinctUntilChanged()
+                .collect { (state, on, push) ->
+                    when (state) {
+                        AuthModel.State.SignedIn -> if (on && !push) schedule() else unschedule()
+                        AuthModel.State.SignedOut -> {
+                            unschedule()
+                            prefs.clearPerson()
+                            runCatching { SystemNotifications.cancelAll(context) }
+                        }
+                        else -> Unit
+                    }
+                }
+        }
+    }
+
+    /** Notifications turned on: start from what is there now. */
+    fun enabled() {
+        prefs.setNotifications(true)
+        scope.launch { baseline() }
+    }
+
+    private suspend fun baseline() {
+        val current = me.state.value.me ?: return
+        val inbox = try { api.inbox() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        prefs.seen = Seen.of(current, inbox)
+    }
+
+    private fun schedule() {
+        val request = PeriodicWorkRequestBuilder<InboxCheckWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        runCatching { WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, request) }
+    }
+
+    private fun unschedule() {
+        runCatching { WorkManager.getInstance(context).cancelUniqueWork(WORK) }
+    }
+
+    /** One background look: what is new since the last one becomes notifications. */
+    suspend fun check() {
+        if (AppForeground.visible.value || !prefs.notifications.value) return
+        if (SystemNotifications.permission(context, prefs.asked) != Permission.Granted) return
+        val fresh = api.me()
+        val inbox = try { api.inbox() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+        Notices.new(prefs.seen, fresh, inbox).forEach { SystemNotifications.post(context, it) }
+        prefs.seen = Seen.of(fresh, inbox)
+    }
+
+    private companion object {
+        const val WORK = "deco.inbox-check"
+    }
+}
+
+/** The 15-minute look while the app is closed (no push). Restores the session first if the process just started. */
+class InboxCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = applicationContext.deco
+        val state: StateFlow<AuthModel.State> = app.auth.state
+        withTimeoutOrNull(10_000) { state.first { it != AuthModel.State.Restoring } }
+        if (state.value != AuthModel.State.SignedIn) return Result.success()
+        return try {
+            app.alerts.check()
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Offline or the server said no: the next look tries again.
+            Result.success()
+        }
+    }
+}

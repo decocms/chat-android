@@ -89,7 +89,9 @@ answer. Protocol: decocms/chat-desktop `docs/socket.md`; reference client:
 chat-ios `App/Core/Chat/RoomSocket.swift`.
 
 Server gaps (same as iOS): no native push (Web Push only — Android needs FCM
-support server-side), no app links (needs `assetlinks.json`).
+support server-side), no app links (needs `assetlinks.json`). Until push exists,
+features/notifications chimes while the app is on screen and looks at /api/me +
+/api/inbox every 15 minutes (WorkManager) while it is closed.
 
 ## Where things live
 
@@ -140,6 +142,11 @@ features/pins/             PinsPane (open by kind, Fixar um link, Desafixar), Li
 features/apps/             AppsPane (room apps + MCP connections, connect, sign-in, remove),
                            AppHost (MCP Apps JSON-RPC + consent), AppFrame/AppWebView (the bridge)
 features/account/          SettingsScreen, ProfileScreen
+features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me alert, 15-min WorkManager look
+                           while closed, sign-out cleanup), AlertPrefs (Notificações/Som switches), Chime
+                           (the web's two-note tone), Notices (what's new → notifications, pure),
+                           SystemNotifications (channel, permission, post) + NotificationLinks (tap → Room
+                           route via DecoNavHost), DeviceAlertRows (Configurações › Este aparelho)
 designsystem/              DecoTheme (web colours + DecoTypography, the web phone's type scale), DecoTopBar, Placeholder
                            Motion (the one motion scale: push/pop, sideIn/Out, reveal; use it, not ad-hoc tweens),
                            DecoSheet (a bottom sheet whose content calls close(then) so it slides away)

@@ -21,6 +21,8 @@ import cx.deco.android.core.chat.ChatOAuth
 import cx.deco.android.core.chat.ChatRealtime
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.ui.chatImageLoader
+import cx.deco.android.features.notifications.AlertPrefs
+import cx.deco.android.features.notifications.DeviceAlerts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,6 +58,9 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     val prefs by lazy { Prefs(Prefs.store(this)) }
     val lock by lazy { AppLock(enabled = { prefs.lockEnabled }) }
 
+    /** The chime, local notifications and push (features/notifications). */
+    val alerts by lazy { DeviceAlerts(this, AlertPrefs(Prefs.store(this)), auth, api, me, appScope) }
+
     /**
      * Visible and online: sockets stop while there is no network and reconnect
      * the moment it is back, instead of waiting out the backoff.
@@ -75,6 +80,7 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
         // composer.drafts: kept in the files dir (not the evictable cache), forgotten on sign-out.
         Drafts.install(FileCache(File(filesDir, "drafts")))
         Connectivity.install(this)
+        alerts.start()
         // The lock counts its 5 minutes from when the last screen left.
         appScope.launch {
             AppForeground.visible.drop(1).collect { visible -> if (visible) lock.willEnterForeground() else lock.didEnterBackground() }

@@ -21,6 +21,7 @@ import cx.deco.android.core.AppLanguage
 import cx.deco.android.core.Connectivity
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.designsystem.OfflineFrame
+import cx.deco.android.features.notifications.NotificationLinks
 import cx.deco.android.features.account.LockScreen
 import cx.deco.android.core.ui.LocalChatOrigin
 import cx.deco.android.core.auth.AuthModel
@@ -43,6 +44,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun take(intent: Intent?) {
+        // A notification's tap (features/notifications): DecoNavHost opens its room.
+        if (NotificationLinks.handle(intent)) return
         if (intent?.action == Intent.ACTION_VIEW) intent.dataString?.takeIf { it.startsWith("http") }?.let { link.value = it }
     }
 

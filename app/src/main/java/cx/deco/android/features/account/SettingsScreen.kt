@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
+import cx.deco.android.features.notifications.DeviceAlertRows
 import cx.deco.android.core.A11y
 import cx.deco.android.core.AppLanguage
 import cx.deco.android.core.Prefs
@@ -391,6 +392,7 @@ private fun LazyListScope.deviceSection(onSignOut: () -> Unit) {
     item(key = "theme") { ThemePicker() }
     item(key = "language") { LanguagePicker() }
     item(key = "lock") { LockToggle() }
+    item(key = "alerts") { DeviceAlertRows() }
     item(key = "signOut") {
         var confirm by remember { mutableStateOf(false) }
         LabeledRow(stringResource(R.string.sign_out_here)) {

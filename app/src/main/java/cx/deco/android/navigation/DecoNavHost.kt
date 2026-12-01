@@ -44,6 +44,11 @@ import cx.deco.android.features.home.InboxScreen
 import cx.deco.android.features.room.Workspace
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.features.home.homeModel
+import cx.deco.android.features.notifications.NotificationLinks
+import cx.deco.android.deco
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavDestination.Companion.hasRoute
+import kotlinx.coroutines.flow.filterNotNull
 import cx.deco.android.features.room.RoomScreen
 import cx.deco.android.designsystem.Motion
 import kotlinx.coroutines.Dispatchers
@@ -153,6 +158,22 @@ fun DecoNavHost(
     LaunchedEffect(books) {
         val ids = books?.map { it.id } ?: return@LaunchedEffect
         withContext(Dispatchers.IO) { container.rooms.keep(ids) }
+    }
+
+    // features/notifications: a notification's tap opens its room once signed in; the room
+    // on screen doesn't ring (the chime) and loses its notification.
+    val alerts = LocalContext.current.deco.alerts
+    LaunchedEffect(signedIn) {
+        if (!signedIn) return@LaunchedEffect
+        NotificationLinks.pending.filterNotNull().collect { link ->
+            NotificationLinks.pending.value = null
+            nav.navigate(Room(link.roomId, link.threadOrNull, link.messageId))
+        }
+    }
+    LaunchedEffect(nav) {
+        nav.currentBackStackEntryFlow.collect { entry ->
+            alerts.openRoom.value = if (entry.destination.hasRoute<Room>()) entry.toRoute<Room>().roomId else null
+        }
     }
 
     // testTagsAsResourceId: UiAutomator and adb can address views by their A11y tag,
