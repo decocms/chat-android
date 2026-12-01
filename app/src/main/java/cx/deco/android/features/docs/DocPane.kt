@@ -206,7 +206,12 @@ private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneS
                     is DocPart.Markdown -> DocMarkdownText(part.text)
                     is DocPart.Mermaid -> MermaidBlock(part.source)
                     is DocPart.Card -> DocCard(part.json, state)
-                    is DocPart.App -> DocAppBlock(part, state.files, load = { model.appHtml(it.id) }, onOpenApps = { room.openPane("apps") })
+                    is DocPart.App -> DocAppBlock(
+                        part,
+                        state.files,
+                        onResize = { size -> DocParts.resize(text, part, size)?.let { send(listOf(DocCommands.save(key, it))) } },
+                        onOpenApps = { room.openPane("apps") },
+                    )
                     DocPart.Tasks -> if (epic != null) TaskList(epic, state, send)
                 }
             }

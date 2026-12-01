@@ -89,7 +89,7 @@
     <string name="chat_card_not_object">not a JSON object</string>
     <string name="chat_card_updated">Updated %1$s · %2$s</string>
     <string name="chat_close">Close</string>
-    <string name="chat_embed_full">Open full screen</string>
+    <string name="chat_embed_full">Open full screen ↗</string>
     <string name="chat_attach">Attach</string>
     <string name="chat_attach_photos">Photos</string>
     <string name="chat_attach_files">Files</string>
@@ -127,4 +127,6 @@
     <string name="chat_dictate_stop">Stop dictating</string>
     <string name="chat_dictate_discard">Discard dictation</string>
     <string name="chat_dictate_listening">Listening… tap stop when you are done.</string>
+    <string name="chat_quote_remove">Remove excerpt</string>
+    <string name="chat_app_drafted">The app\'s text is in the composer.</string>
 </resources>

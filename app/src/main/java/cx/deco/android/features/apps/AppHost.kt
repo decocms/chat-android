@@ -5,6 +5,9 @@ import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.Connection
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.params
+import cx.deco.android.features.chat.AppDraft
+import cx.deco.android.features.chat.AppQuote
+import cx.deco.android.features.chat.ComposerInbox
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -61,6 +64,12 @@ interface AppEnv {
     suspend fun connections(): List<Connection>
     suspend fun command(method: String, params: JsonObject)
     fun openLink(url: String)
+
+    /** composer.app-reference: the host can put an app's text in the composer instead of posting it. */
+    val canCompose: Boolean get() = false
+
+    /** Puts [draft] in the composer of the thread; false when there is no composer to take it. */
+    fun compose(draft: AppDraft): Boolean = false
 }
 
 /** What the consent question says, localized by the caller. */
@@ -207,6 +216,10 @@ class AppHost(
                 putJsonObject("user") { put("email", me); put("name", env.state.displayName(me)) }
                 putJsonObject("room") { put("id", env.roomId); put("title", env.state.title) }
                 putJsonObject("toolInfo") { put("tool", source.title) }
+                if (env.canCompose) {
+                    put(APP_COMPOSE, true)
+                    put(OLD_APP_COMPOSE, true)
+                }
             }
         }
         "ping" -> JsonObject(emptyMap())
@@ -224,11 +237,18 @@ class AppHost(
             }
         }
         "ui/message" -> {
-            val text = (params["content"] as? JsonArray).orEmpty()
-                .mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }.joinToString("\n").trim()
-            if (text.isNotEmpty()) {
-                if (!ask(labels.post, text)) throw cancelled()
-                post(text.take(4000), env.thread)
+            // composer.app-reference: blocks marked compose go to the composer, no question asked (nothing is posted).
+            val content = (params["content"] as? JsonArray).orEmpty()
+            val draft = if (env.canCompose) appDraft(content) else null
+            if (draft != null) {
+                if (draft.text.isBlank() && draft.quotes.isEmpty()) throw ApiException(400, "rascunho vazio")
+                if (!env.compose(draft)) throw ApiException(409, "sem compositor aberto")
+            } else {
+                val text = content.mapNotNull { (it as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull }.joinToString("\n").trim()
+                if (text.isNotEmpty()) {
+                    if (!ask(labels.post, text)) throw cancelled()
+                    post(text.take(4000), env.thread)
+                }
             }
             JsonObject(emptyMap())
         }
@@ -355,6 +375,41 @@ class AppHost(
     }
 
     companion object {
+        /** The `_meta` key of a `ui/message` block that asks for a draft (web apps/model.ts), and the old name. */
+        const val APP_COMPOSE = "deco-chat/compose"
+        const val OLD_APP_COMPOSE = "vibebook/compose"
+        /** The `_meta` key that makes a draft block a reference chip: `{ label }`. */
+        const val APP_REFERENCE = "deco-chat/reference"
+        const val OLD_APP_REFERENCE = "vibebook/reference"
+
+        /**
+         * The draft when every text block asks for one, else null (the message is a post). A block with a
+         * reference label is a quote (chip); the others are the field's text. At most 4000 characters, 8 quotes.
+         */
+        fun appDraft(content: List<JsonElement>): AppDraft? {
+            val blocks = content.mapNotNull { it as? JsonObject }.filter { it["type"]?.jsonPrimitive?.contentOrNull == "text" }
+            fun meta(block: JsonObject) = block["_meta"] as? JsonObject
+            fun flag(block: JsonObject, key: String) = meta(block)?.get(key)?.let { (it as? JsonPrimitive)?.contentOrNull == "true" } == true
+            if (blocks.isEmpty() || !blocks.all { flag(it, APP_COMPOSE) || flag(it, OLD_APP_COMPOSE) }) return null
+            var room = 4000
+            val quotes = mutableListOf<AppQuote>()
+            val lines = mutableListOf<String>()
+            for (block in blocks) {
+                val ref = (meta(block)?.get(APP_REFERENCE) ?: meta(block)?.get(OLD_APP_REFERENCE)) as? JsonObject
+                val label = ref?.get("label")?.let { (it as? JsonPrimitive)?.contentOrNull }
+                    ?.replace(Regex("\\s+"), " ")?.trim()?.take(120)?.takeIf { it.isNotEmpty() }
+                val text = block["text"]?.jsonPrimitive?.contentOrNull.orEmpty().take(room.coerceAtLeast(0))
+                room -= text.length
+                if (label != null) {
+                    if (text.isNotBlank() && quotes.size < ComposerInbox.MAX_QUOTES) quotes += AppQuote(label, text.trim())
+                } else {
+                    lines += text
+                }
+            }
+            val text = lines.joinToString("\n").trimStart()
+            return AppDraft(if (text.isBlank()) "" else text, quotes)
+        }
+
         val ROOM_TOOLS = listOf(
             "deco_chat_read", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
             "deco_chat_connections", "deco_chat_call_connection",
@@ -385,10 +440,21 @@ class AppHost(
             "window.postMessage=function(m){try{decoHost.post(JSON.stringify(m));}catch(e){}};" +
             "window.__decoDeliver=function(json){native(JSON.parse(json),'*');};})();"
 
+        /**
+         * For an app drawn inline (an embed, an app in the doc): reports the page's height as
+         * `size-changed`, so a plain HTML page that doesn't speak MCP Apps still gets its height.
+         */
+        const val MEASURE = "(function(){function s(){try{var b=document.body;if(!b)return;" +
+            "var h=Math.ceil(Math.max(b.scrollHeight,b.offsetHeight));" +
+            "decoHost.post(JSON.stringify({jsonrpc:'2.0',method:'ui/notifications/size-changed',params:{height:h}}));}catch(e){}}" +
+            "addEventListener('load',s);addEventListener('DOMContentLoaded',function(){s();" +
+            "if(window.ResizeObserver&&document.body)new ResizeObserver(s).observe(document.body);});})();"
+
         /** The page with the shim as its first script (right after the doctype, before the app's own). */
-        fun withShim(html: String): String {
+        fun withShim(html: String, measure: Boolean = false): String {
             val doctype = Regex("^\\s*<!doctype[^>]*>", RegexOption.IGNORE_CASE).find(html)?.value.orEmpty()
-            return "$doctype<script>$SHIM</script>\n${html.substring(doctype.length)}"
+            val scripts = if (measure) "$SHIM$MEASURE" else SHIM
+            return "$doctype<script>$scripts</script>\n${html.substring(doctype.length)}"
         }
 
         /** A JS call that delivers [json] (as a string literal: no injection). */

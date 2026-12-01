@@ -6,6 +6,8 @@ import cx.deco.android.core.chat.Connection
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.features.chat.AppDraft
+import cx.deco.android.features.chat.AppQuote
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -53,6 +55,10 @@ class AppHostTest {
         override suspend fun connections() = listOf(Connection("c1", "Studio", tools = listOf(Connection.Tool("TASK_LIST"))))
         override suspend fun command(method: String, params: JsonObject) { commands += method to params }
         override fun openLink(url: String) { links += url }
+        var composer = false
+        val drafts = mutableListOf<AppDraft>()
+        override val canCompose get() = composer
+        override fun compose(draft: AppDraft): Boolean { drafts += draft; return true }
     }
 
     private val env = FakeEnv()
@@ -123,6 +129,49 @@ class AppHostTest {
         assertEquals("oi do app", params["text"]!!.jsonPrimitive.content)
         assertEquals("main", params["thread"]!!.jsonPrimitive.content)
         assertNotNull(answer(5)["result"])
+    }
+
+    @Test fun aComposeMessageFillsTheComposerWithoutAskingOrPosting() = runTest {
+        env.composer = true
+        val h = host()
+        h.receive(rpc(1, "ui/initialize"))
+        advanceUntilIdle()
+        val context = answer(1)["result"]!!.jsonObject["hostContext"]!!.jsonObject
+        assertEquals("true", context["deco-chat/compose"]!!.jsonPrimitive.content)
+        assertEquals("true", context["vibebook/compose"]!!.jsonPrimitive.content)
+        h.receive(
+            rpc(
+                2, "ui/message",
+                """{"role":"user","content":[
+                  {"type":"text","text":"  Linha 3 do contrato  ","_meta":{"deco-chat/compose":true,"deco-chat/reference":{"label":"Contrato   §3"}}},
+                  {"type":"text","text":"O que acha disso?","_meta":{"vibebook/compose":true}}]}""",
+            ),
+        )
+        advanceUntilIdle()
+        assertNull(h.consent.value)
+        assertTrue(env.commands.isEmpty())
+        assertEquals(listOf(AppDraft("O que acha disso?", listOf(AppQuote("Contrato §3", "Linha 3 do contrato")))), env.drafts)
+        assertNotNull(answer(2)["result"])
+        // A message without the compose key is still a post, asked first.
+        h.receive(rpc(3, "ui/message", """{"role":"user","content":[{"type":"text","text":"posta isso"}]}"""))
+        advanceUntilIdle()
+        assertEquals("posta isso", h.consent.value!!.detail)
+        h.consent.value!!.answer(false)
+        advanceUntilIdle()
+        assertEquals(1, env.drafts.size)
+    }
+
+    @Test fun withoutAComposerTheHostDoesNotOfferIt() = runTest {
+        val h = host()
+        h.receive(rpc(1, "ui/initialize"))
+        advanceUntilIdle()
+        assertNull(answer(1)["result"]!!.jsonObject["hostContext"]!!.jsonObject["deco-chat/compose"])
+        assertNull(AppHost.appDraft(ChatJson.parseToJsonElement("""[{"type":"text","text":"x","_meta":{"deco-chat/compose":true}},{"type":"text","text":"y"}]""").jsonArray))
+    }
+
+    @Test fun inlineAppsMeasureTheirPage() {
+        assertTrue(AppHost.withShim("<p>x</p>", measure = true).contains("size-changed"))
+        assertTrue(!AppHost.withShim("<p>x</p>").contains("size-changed"))
     }
 
     @Test fun cancelledWritesDoNothingAndAnswerAnError() = runTest {

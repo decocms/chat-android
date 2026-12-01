@@ -82,6 +82,26 @@ class ChatModelTest {
         assertNull(model.ui.value.replyingTo)
     }
 
+    @Test fun anAppsDraftFillsTheComposerAndQuotesGoFirst() = scope.runTest {
+        model.setDraft("Minha ideia")
+        // From an app of this room, through the inbox (another room's draft is not ours).
+        assertTrue(ComposerInbox.send(room.roomId, MAIN_THREAD, AppDraft("Do app", listOf(AppQuote("Contrato §3", "Linha 3")))))
+        ComposerInbox.send("other-room", MAIN_THREAD, AppDraft("não"))
+        runCurrent()
+        assertEquals("Minha ideia\n\nDo app", model.ui.value.draft(MAIN_THREAD))
+        assertEquals(listOf(AppQuote("Contrato §3", "Linha 3")), model.ui.value.quotes[MAIN_THREAD])
+        assertTrue(room.sent.isEmpty())
+        // The same excerpt twice is one chip; "Remover trecho" takes one out.
+        model.compose(AppDraft("", listOf(AppQuote("Contrato §3", "Linha 3"), AppQuote("Anexo", "Tabela"))))
+        assertEquals(2, model.ui.value.quotes[MAIN_THREAD]!!.size)
+        model.removeQuote(1)
+        model.send()
+        runCurrent()
+        assertEquals("Linha 3\n\nMinha ideia\n\nDo app", room.sent.single().text)
+        assertEquals("", model.ui.value.draft(MAIN_THREAD))
+        assertTrue(model.ui.value.quotes[MAIN_THREAD].isNullOrEmpty())
+    }
+
     @Test fun tooLongKeepsTheDraftAndSaysSo() = scope.runTest {
         model.setDraft("x".repeat(4001))
         model.send()

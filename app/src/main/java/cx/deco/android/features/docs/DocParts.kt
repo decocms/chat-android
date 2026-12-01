@@ -10,7 +10,8 @@ sealed interface DocPart {
     data class Markdown(val text: String) : DocPart
     data class Mermaid(val source: String) : DocPart
     data class Card(val json: String) : DocPart
-    data class App(val connection: String, val tool: String, val size: AppSize) : DocPart {
+    /** [occurrence] = which app marker of the doc it is (0 = the first), to rewrite its size. */
+    data class App(val connection: String, val tool: String, val size: AppSize, val occurrence: Int = 0) : DocPart {
         /** A room app is the room's file `apps/<tool>.html`. */
         val isRoomApp: Boolean get() = connection == "room"
     }
@@ -43,6 +44,27 @@ object DocParts {
      * of that section stay Markdown. Fences of other languages are left whole
      * for the Markdown, so a marker inside a code block stays code.
      */
+    /**
+     * documents.embedded-apps: the doc with [app]'s marker set to [size] ("Tamanho" is saved in the
+     * doc, for everyone; web resizeDocumentApp). Null when that marker is not where it was.
+     */
+    fun resize(text: String, app: DocPart.App, size: AppSize): String? {
+        val lines = text.split("\n").toMutableList()
+        var fence = false
+        var seen = 0
+        for ((i, line) in lines.withIndex()) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("```")) { fence = !fence; continue }
+            if (fence) continue
+            val m = APP.find(trimmed) ?: continue
+            if (seen++ != app.occurrence) continue
+            if (m.groupValues[1] != app.connection || m.groupValues[2] != app.tool) return null
+            lines[i] = line.replace(trimmed, "[[app:${app.connection}/${app.tool}|${size.key}]]")
+            return lines.joinToString("\n")
+        }
+        return null
+    }
+
     fun parse(text: String, liveTasks: Boolean = false): List<DocPart> {
         val parts = mutableListOf<DocPart>()
         val buffer = mutableListOf<String>()
@@ -86,7 +108,7 @@ object DocParts {
                 APP.matches(trimmed) -> {
                     flush()
                     val m = APP.find(trimmed)!!
-                    parts += DocPart.App(m.groupValues[1], m.groupValues[2], AppSize.of(m.groupValues[3]))
+                    parts += DocPart.App(m.groupValues[1], m.groupValues[2], AppSize.of(m.groupValues[3]), parts.count { it is DocPart.App })
                 }
                 liveTasks && TASKS_HEAD.matches(line) -> {
                     buffer += line

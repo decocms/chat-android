@@ -2,7 +2,6 @@ package cx.deco.android.features.apps
 
 import android.annotation.SuppressLint
 import android.app.Application
-import android.content.Intent
 import androidx.core.net.toUri
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
@@ -69,7 +68,6 @@ import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Connection
 import cx.deco.android.core.chat.RoomSession
-import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.params
 import cx.deco.android.features.room.RoomPane
 import cx.deco.android.features.room.RoomPaneScope
@@ -78,9 +76,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import java.util.Locale
 
 /**
  * Apps (apps.*): "Esta sala" (room apps, `apps/<name>.html`) and the room's
@@ -278,32 +273,9 @@ class AppsPaneModel(
     }
 
     fun host(source: AppSource, room: RoomPaneScope, dark: Boolean, context: android.content.Context): AppHost {
-        val env = object : AppEnv {
-            override val roomId = this@AppsPaneModel.roomId
-            override val state: RoomState get() = session.state.value
-            override val thread: String get() = session.thread.value
-            override val theme = if (dark) "dark" else "light"
-            override val locale = if (Locale.getDefault().language == "en") "en-US" else "pt-BR"
-            override suspend fun roomFile(fileId: String) = api.file(roomId, fileId).decodeToString()
-            override suspend fun appUI(connection: String, tool: String) = api.appUI(roomId, connection, tool)
-            override suspend fun callTool(connection: String, name: String, arguments: JsonElement) = api.callTool(roomId, connection, name, arguments)
-            override suspend fun setContext(connection: String, tool: String, text: String) = api.setAppContext(roomId, connection, tool, text)
-            override suspend fun connections() = api.connections(roomId)
-            override suspend fun command(method: String, params: JsonObject) = session.command(method, params)
-            override fun openLink(url: String) {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
-        }
-        val labels = AppLabels(
-            post = app.getString(R.string.apps_ask_post),
-            openLink = app.getString(R.string.apps_ask_link),
-            addTask = app.getString(R.string.apps_ask_add_task),
-            moveTask = app.getString(R.string.apps_ask_move_task),
-            mainRoom = app.getString(R.string.apps_main_room),
-            useTool = { t, c -> app.getString(R.string.apps_ask_use_tool, t, c) },
-            signInFirst = app.getString(R.string.apps_signin_first),
-        )
-        return AppHost(source, env, viewModelScope, labels)
+        val drafted = app.getString(R.string.chat_app_drafted)
+        val env = RoomAppEnv(session, api, context, dark, drafted = { room.notify(drafted) })
+        return AppHost(source, env, viewModelScope, RoomAppEnv.labels(app))
     }
 }
 
