@@ -82,6 +82,12 @@ object DocRules {
     fun docKey(thread: String, roomDoc: Boolean): String = if (roomDoc || thread == MAIN_THREAD) "" else thread
 
     /** A reminder's file name: no ".md", no slashes (web `reminderFileName`). */
+    /** documents.edit: leaving the shared editor; what was typed while it was not connected and synced is kept. */
+    fun finishLive(ui: DocsModel.Ui): DocsModel.Ui {
+        val confirmed = ui.liveStatus == LiveStatus.Connected && ui.synced
+        return ui.copy(editing = false, draft = "", unsaved = if (!confirmed && ui.typed) ui.draft else null)
+    }
+
     fun reminderName(name: String): String = name.trim().replace(Regex("""\.md$""", RegexOption.IGNORE_CASE), "").replace(Regex("""[\\/]"""), "-")
 
     /** decisions.list: newest first, grouped by day ("Hoje", "Ontem", the date). */
@@ -112,6 +118,14 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
         /** The old version shown above the doc (its id); null = only the current one. */
         val opened: Long? = null,
         val saving: Boolean = false,
+        /** documents.edit: the shared (Yjs) editor; false = it was refused, the plain text editor instead. */
+        val live: Boolean = true,
+        val liveStatus: LiveStatus = LiveStatus.Connecting,
+        val synced: Boolean = false,
+        /** Typed here since the editor opened (an edit the room may not have confirmed). */
+        val typed: Boolean = false,
+        /** An edit that was not confirmed when "Pronto" was hit: Usar, Copiar or Descartar. */
+        val unsaved: String? = null,
     )
 
     private val _ui = MutableStateFlow(Ui())
@@ -121,7 +135,32 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
 
     fun fetch(key: String, onError: (String) -> Unit) = send(listOf(DocCommands.fetch(key), DocCommands.files()), onError)
 
-    fun edit(current: String) = _ui.update { it.copy(editing = true, draft = current) }
+    fun edit(current: String) = _ui.update {
+        it.copy(editing = true, draft = current, live = true, liveStatus = LiveStatus.Connecting, synced = false, typed = false)
+    }
+
+    // documents.edit, live: the text comes from the shared editor; "Pronto" only leaves (the room keeps it).
+
+    fun liveText(text: String, local: Boolean) = _ui.update { it.copy(draft = text, typed = it.typed || local) }
+
+    fun liveStatus(status: LiveStatus) = _ui.update { it.copy(liveStatus = status, synced = it.synced && status == LiveStatus.Connected) }
+
+    fun liveSynced(synced: Boolean) = _ui.update { it.copy(synced = synced) }
+
+    /** The room refused the shared editor: keep editing the same text in the plain one ("Pronto" saves it whole). */
+    fun liveDenied() = _ui.update { it.copy(live = false) }
+
+    /** "Pronto" in the shared editor: back to reading; an edit typed while not connected and synced is kept to review. */
+    fun finishLive() = _ui.update { DocRules.finishLive(it) }
+
+    /** "Usar": saves the kept text as the doc. */
+    fun useUnsaved(key: String, onError: (String) -> Unit) {
+        val text = _ui.value.unsaved ?: return
+        _ui.update { it.copy(unsaved = null) }
+        send(listOf(DocCommands.save(key, text), DocCommands.fetch(key)), onError)
+    }
+
+    fun discardUnsaved() = _ui.update { it.copy(unsaved = null) }
 
     fun setDraft(text: String) = _ui.update { it.copy(draft = text) }
 
@@ -175,6 +214,14 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
         val fixed: Boolean = false,
         val error: String? = null,
         val saving: Boolean = false,
+        /** documents.edit: the shared (Yjs) editor; false = it was refused, the plain text editor instead. */
+        val live: Boolean = true,
+        val liveStatus: LiveStatus = LiveStatus.Connecting,
+        val synced: Boolean = false,
+        /** Typed here since the editor opened (an edit the room may not have confirmed). */
+        val typed: Boolean = false,
+        /** An edit that was not confirmed when "Pronto" was hit: Usar, Copiar or Descartar. */
+        val unsaved: String? = null,
     )
 
     private val _reminder = MutableStateFlow<ReminderDraft?>(null)

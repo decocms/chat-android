@@ -62,4 +62,11 @@
     <string name="reminder_save">Save</string>
     <string name="reminder_cancel">Cancel</string>
     <string name="reminder_options">Reminder options</string>
+    <string name="doc_live_connecting">Connecting to the shared editor…</string>
+    <string name="doc_live_on">Live: whoever edits now shows with their cursor.</string>
+    <string name="doc_live_off">Offline: what you write is kept.</string>
+    <string name="doc_unsaved_title">An edit was not confirmed</string>
+    <string name="doc_unsaved_use">Use</string>
+    <string name="doc_unsaved_copy">Copy</string>
+    <string name="doc_unsaved_discard">Discard</string>
 </resources>
