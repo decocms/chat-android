@@ -80,10 +80,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
         val state by room.session.state.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        var live by remember { mutableStateOf<PinTarget.Live?>(null) }
-        var file by remember { mutableStateOf<Attachment?>(null) }
-        val context = LocalContext.current
-        val unavailable = stringResource(R.string.pins_unavailable)
+        val open = rememberOpenPin(room.roomId, state.files, { state.displayName(it) }, room::openPane, room::notify)
         LaunchedEffect(Unit) { runCatching { room.session.command("files.get", params()) } }
 
         if (state.pins.isEmpty()) {
@@ -96,25 +93,12 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
                         pin = pin,
                         target = target,
                         name = { state.displayName(it) },
-                        onOpen = {
-                            when (target) {
-                                is PinTarget.Link -> openOutside(context, target.href)
-                                is PinTarget.Live -> if (target.href.startsWith("https://")) live = target else openOutside(context, target.href)
-                                is PinTarget.File -> file = target.file ?: Attachment(target.id, target.label)
-                                is PinTarget.App -> {
-                                    AppLaunch.request(room.roomId, target.connection, target.tool, target.label)
-                                    room.openPane("apps")
-                                }
-                                is PinTarget.Unavailable -> room.notify(unavailable)
-                            }
-                        },
+                        onOpen = { open(pin) },
                         onUnpin = { scope.launch { runCatching { room.session.command("pin.del", params { put("id", pin.id) }) }.onFailure { room.notify(it.message ?: "") } } },
                     )
                 }
             }
         }
-        live?.let { LiveFrame(it, name = { e -> state.displayName(e) }, onClose = { live = null }) }
-        file?.let { f -> FileViewer(room.roomId, f, state.files, onClose = { file = null }) }
     }
 
     /** "Fixar um link" (pins.add-remove): the link and an optional name. */
@@ -138,6 +122,39 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
                     }.onFailure { room.notify(it.message ?: "") }
                 }
             }
+        }
+    }
+}
+
+/**
+ * pins.list: what a tap on a pin does, for Fixados and the threads drawer. A
+ * link opens in the browser, a live https site in [LiveFrame], a file in the
+ * viewer, an app in Apps (through [openPane]). Hosts the frame and the viewer.
+ */
+@Composable
+fun rememberOpenPin(
+    roomId: String,
+    files: List<Attachment>,
+    name: (String) -> String,
+    openPane: (String) -> Unit,
+    notify: (String) -> Unit,
+): (Pin) -> Unit {
+    var live by remember { mutableStateOf<PinTarget.Live?>(null) }
+    var file by remember { mutableStateOf<Attachment?>(null) }
+    val context = LocalContext.current
+    val unavailable = stringResource(R.string.pins_unavailable)
+    live?.let { LiveFrame(it, name = name, onClose = { live = null }) }
+    file?.let { f -> FileViewer(roomId, f, files, onClose = { file = null }) }
+    return { pin ->
+        when (val target = PinTarget.resolve(pin, files)) {
+            is PinTarget.Link -> openOutside(context, target.href)
+            is PinTarget.Live -> if (target.href.startsWith("https://")) live = target else openOutside(context, target.href)
+            is PinTarget.File -> file = target.file ?: Attachment(target.id, target.label)
+            is PinTarget.App -> {
+                AppLaunch.request(roomId, target.connection, target.tool, target.label)
+                openPane("apps")
+            }
+            is PinTarget.Unavailable -> notify(unavailable)
         }
     }
 }

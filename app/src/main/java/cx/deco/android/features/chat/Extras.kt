@@ -1,11 +1,9 @@
 package cx.deco.android.features.chat
 
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -62,8 +60,6 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.Avatar
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** composer.mentions: the word being typed when it starts with @ or #, and what it offers. */
 object Mentions {
@@ -131,21 +127,6 @@ fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin
     }
 }
 
-/** A file picked on the phone, read for upload. */
-data class Picked(val bytes: ByteArray, val name: String, val type: String)
-
-suspend fun read(context: Context, uri: Uri, fallback: String): Picked? = withContext(Dispatchers.IO) {
-    runCatching {
-        val resolver = context.contentResolver
-        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        } ?: fallback
-        val type = resolver.getType(uri) ?: "application/octet-stream"
-        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
-        Picked(bytes, name, type)
-    }.getOrNull()
-}
-
 /** composer.attachments + composer.poll-create: the "+" menu (Fotos, Arquivos, Nova votação). */
 @Composable
 fun AttachButton(onPhotos: () -> Unit, onFiles: () -> Unit, onPoll: () -> Unit) {
@@ -187,7 +168,7 @@ fun rememberPickers(onPicked: (List<Uri>, Boolean) -> Unit): Pickers {
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onPicked(it, false) }
     return remember(photos, files) {
         Pickers(
-            photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
+            photos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             files = { files.launch(arrayOf("*/*")) },
         )
     }

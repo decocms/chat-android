@@ -116,6 +116,12 @@ class RoomPaneScope(
     fun notify(text: String) = actions.notify(text)
 }
 
+/**
+ * The open room's [RoomActions], for what the room hosts outside a pane (the
+ * chat opens Arquivos for a file card). null outside a room.
+ */
+val LocalRoomActions = androidx.compose.runtime.staticCompositionLocalOf<RoomActions?> { null }
+
 /** The room screen's side of [RoomPaneScope]; a test or preview passes its own. */
 interface RoomActions {
     fun openThread(thread: String, messageId: Long?)

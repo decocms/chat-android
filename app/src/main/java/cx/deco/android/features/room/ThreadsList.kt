@@ -46,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +60,7 @@ import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.Pin
+import cx.deco.android.features.pins.rememberOpenPin
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.ui.RoomIcon
@@ -92,6 +92,8 @@ fun ThreadsList(
     val origin = LocalAppContainer.current.api.origin.toString()
     val roomId = model.roomId
     val book = me?.books?.firstOrNull { it.id == roomId }
+    // pins.list: the same as a tap in Fixados (features/pins).
+    val openPin = rememberOpenPin(roomId, state.files, { state.displayName(it) }, model::openPane, model::notify)
 
     if (!state.loaded) {
         ThreadsSkeleton(modifier)
@@ -193,7 +195,7 @@ fun ThreadsList(
         }
         if (state.pins.isNotEmpty()) {
             item(key = "pins") { SectionTitle(stringResource(R.string.pins_title)) }
-            items(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, origin, roomId) }
+            items(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, state.files, openPin) }
         }
         if (!sidebar) item(key = "end") { Spacer(Modifier.size(24.dp)) }
     }
@@ -375,14 +377,10 @@ private fun ThreadRow(
 private val WAIT_YELLOW = Color(0xFFF5C518)
 
 @Composable
-private fun PinLine(pin: Pin, origin: String, roomId: String) {
-    val uri = LocalUriHandler.current
-    val target = when (pin.kind) {
-        "file" -> "${origin.trimEnd('/')}/b/$roomId#f${pin.ref}"
-        else -> pin.ref.takeIf { it.startsWith("http") }
-    }
+private fun PinLine(pin: Pin, files: List<cx.deco.android.core.chat.Attachment>, open: (Pin) -> Unit) {
+    val target = cx.deco.android.features.pins.PinTarget.resolve(pin, files)
     ThreadRow(
-        title = pin.title ?: pin.ref,
+        title = target.label,
         subtitle = null,
         leading = {
             Icon(
@@ -394,7 +392,7 @@ private fun PinLine(pin: Pin, origin: String, roomId: String) {
         },
         id = "pin.${pin.id}",
         tag = "pane.pin.${pin.id}",
-        onClick = { if (target != null) runCatching { uri.openUri(target) } },
+        onClick = { open(pin) },
     )
 }
 

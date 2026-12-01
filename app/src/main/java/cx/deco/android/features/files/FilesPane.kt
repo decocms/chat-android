@@ -89,6 +89,14 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
         val ui by model.ui.collectAsStateWithLifecycle()
         val message by model.message.collectAsStateWithLifecycle()
         LaunchedEffect(Unit) { model.fetch() }
+        // A file card in the chat asked to read this file here (files.side-panel).
+        val asked by beside.collectAsStateWithLifecycle()
+        LaunchedEffect(asked) {
+            val (roomId, file) = asked ?: return@LaunchedEffect
+            if (roomId != room.roomId) return@LaunchedEffect
+            beside.compareAndSet(asked, null)
+            model.read(file)
+        }
         LaunchedEffect(message) { message?.let { room.notify(it); model.clearMessage() } }
 
         val reading = ui.reading
@@ -101,6 +109,13 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
         ui.viewing?.let { file ->
             FileViewer(room.roomId, file, state.files, onClose = { model.view(null) }, onPin = model::pin)
         }
+    }
+
+    private val beside = MutableStateFlow<Pair<String, Attachment>?>(null)
+
+    /** Reads [file] in this pane when it opens (the chat's file card: files.side-panel); then open the pane. */
+    fun openBeside(roomId: String, file: Attachment) {
+        beside.value = roomId to file
     }
 
     /** Enviar arquivo (files.upload): the system picker, several at once. */

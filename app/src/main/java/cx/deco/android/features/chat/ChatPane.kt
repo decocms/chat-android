@@ -63,6 +63,13 @@ import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Attachment
+import cx.deco.android.features.files.FileViewer
+import cx.deco.android.features.files.FilesModel
+import cx.deco.android.features.files.FilesPane
+import cx.deco.android.features.files.RoomUploads
+import cx.deco.android.features.room.LocalRoomActions
+import androidx.compose.ui.platform.LocalResources
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.features.account.PersonCardSheet
 import cx.deco.android.core.LocalRoomSession
@@ -98,6 +105,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val navigator = LocalChatNavigator.current
+    val roomActions = LocalRoomActions.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     val composerFocus = remember { FocusRequester() }
@@ -111,7 +120,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
 
     var actionsFor by remember { mutableStateOf<Message?>(null) }
     var deleting by remember { mutableStateOf<Message?>(null) }
-    var viewing by remember { mutableStateOf<Message.File?>(null) }
+    var viewing by remember { mutableStateOf<Attachment?>(null) }
     var lit by remember { mutableStateOf<Long?>(null) }
     var person by remember { mutableStateOf<String?>(null) }
     var emojiFor by remember { mutableStateOf<Message?>(null) }
@@ -121,7 +130,17 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val pickers = rememberPickers { uris, photos ->
         scope.launch {
             uris.forEachIndexed { i, uri ->
-                read(context, uri, if (photos) "foto-${i + 1}.jpg" else "arquivo-${i + 1}")?.let { model.attach(it.bytes, it.name, it.type) }
+                // composer.attachments: the room's types and sizes (features/files RoomUploads), so a .md isn't sent as octet-stream.
+                try {
+                    val picked = RoomUploads.read(context, uri)
+                    model.attach(picked.bytes, picked.name, picked.type)
+                } catch (e: RoomUploads.Rejected.Size) {
+                    model.notify(ChatNotice.TooBig(e.name, (e.limit / (1024 * 1024)).toInt()))
+                } catch (e: RoomUploads.Rejected.Type) {
+                    model.notify(ChatNotice.Failed(resources.getString(R.string.files_type_refused, e.name)))
+                } catch (e: java.io.IOException) {
+                    model.notify(ChatNotice.Failed(e.message ?: (if (photos) "foto-${i + 1}" else "arquivo-${i + 1}")))
+                }
             }
         }
     }
@@ -148,15 +167,17 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         }
     }
 
+    /**
+     * files.side-panel: HTML, Markdown and text open in Arquivos, beside the chat
+     * (over it on a phone); the rest full screen in the viewer (files.viewer).
+     */
     fun openFile(file: Message.File) {
-        if (file.type.startsWith("image/")) {
-            viewing = file
-            return
-        }
-        scope.launch {
-            val ok = runCatching { FileDownload.local(context, container.api, roomId, file.id, file.name) }
-                .map { FileDownload.view(context, it, file.type) }.getOrDefault(false)
-            if (!ok) model.notify(ChatNotice.CantOpen(file.name))
+        val attachment = state.files.firstOrNull { it.id == file.id } ?: Attachment(file.id, file.name, file.type)
+        if (roomActions != null && FilesModel.readsBeside(attachment)) {
+            FilesPane.openBeside(roomId, attachment)
+            roomActions.openPane(FilesPane.id)
+        } else {
+            viewing = attachment
         }
     }
 
@@ -340,7 +361,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     }
     deleting?.let { message -> DeleteDialog(onConfirm = { model.delete(message) }, onDismiss = { deleting = null }) }
     ui.history?.let { (_, versions) -> HistorySheet(versions, state) { model.closeHistory() } }
-    viewing?.let { file -> ImageViewer(roomId, file) { viewing = null } }
+    viewing?.let { file -> FileViewer(roomId, file, state.files, onClose = { viewing = null }) }
     // profile.person-card: a tap on a face opens their card; "Ver perfil" goes to the profile.
     person?.let { who ->
         PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })

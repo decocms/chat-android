@@ -100,7 +100,7 @@ features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (compos
                            with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText
                            (blocks, inline spans, chips, mentions), Interactive + CardSpec (choices, polls,
                            cards, charts, embeds), Composer + Extras (mentions, attachments, emoji,
-                           dictation, polls, selection), Forward, Files (previews, viewer, audio)
+                           dictation, polls, selection), Forward, Files (previews, audio; a tap opens features/files)
 features/agents/           AgentsPane (✻: state, switches, queue, Adicionar agent, setup) and
                            SandboxesPane (Agents na nuvem, terminal); pure rules in Agents/Sandboxes
 features/docs/             DocPane (doc: parts, Markdown, mermaid/app web views, cards, versions, edit),

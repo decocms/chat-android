@@ -38,7 +38,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Room files open in the app that shows their type (features/chat FileDownload.view). -->
+        <!-- Room files open in the app that shows their type (features/chat FileDownload, features/files FileCache). -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
