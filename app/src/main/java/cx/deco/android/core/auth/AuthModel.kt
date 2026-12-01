@@ -1,0 +1,191 @@
+package cx.deco.android.core.auth
+
+import cx.deco.android.core.chat.AuthException
+import cx.deco.android.core.chat.ChatOAuth
+import cx.deco.android.core.chat.ChatSession
+import cx.deco.android.core.chat.LoopbackListener
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * The person's session: sign in, keep the token fresh, sign out.
+ * iOS: `App/Core/Auth/AuthModel.swift`. No Android types here, so the JVM
+ * unit tests drive it against MockWebServer.
+ */
+class AuthModel(
+    private val oauth: ChatOAuth,
+    private val store: TokenStore,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = ChatOAuth::nowSeconds,
+) {
+    sealed interface State {
+        /** Before [restore] has read the store: show nothing rather than flash the login. */
+        data object Restoring : State
+        data object SignedOut : State
+        data object SigningIn : State
+        data object SignedIn : State
+        /** [error] for the screen to word; [pageFailed] = the sign-in page never opened. */
+        data class Failed(val error: Throwable, val pageFailed: Boolean) : State
+    }
+
+    /** What the sign-in needs from the platform: open the page, bring the app back. */
+    interface Browser {
+        fun open(url: String)
+        fun bringAppToFront()
+    }
+
+    private val _state = MutableStateFlow<State>(State.Restoring)
+    val state: StateFlow<State> = _state.asStateFlow()
+
+    @Volatile private var session: ChatSession? = null
+
+    /**
+     * One refresh at a time: refresh tokens rotate, so two concurrent refreshes
+     * would burn each other's token and sign the person out.
+     */
+    private val refreshLock = Mutex()
+
+    private var signInJob: Job? = null
+    @Volatile private var listener: LoopbackListener? = null
+
+    /** True while the browser is open and the loopback listener waits for it. */
+    @Volatile var awaitingBrowser: Boolean = false
+        private set
+
+    val originUrl get() = oauth.origin
+    val origin: String get() = oauth.origin.toString().trimEnd('/')
+
+    /** Restores a stored session without a network round trip. */
+    suspend fun restore() {
+        session = store.load()
+        _state.value = if (session != null) State.SignedIn else State.SignedOut
+    }
+
+    /** A token good for at least another minute, refreshed when needed. */
+    suspend fun accessToken(): String {
+        val current = session ?: throw AuthException.SignedOut()
+        if (current.isFresh(now())) return current.accessToken
+        return refreshLock.withLock {
+            val latest = session ?: throw AuthException.SignedOut()
+            if (latest.isFresh(now())) latest.accessToken else refresh(latest)
+        }
+    }
+
+    /**
+     * The server refused [rejected] (HTTP 401). Refresh, unless another caller
+     * already did; null = there is no session any more.
+     */
+    suspend fun tokenAfterRejection(rejected: String): String? = refreshLock.withLock {
+        val latest = session ?: return null
+        if (latest.accessToken != rejected) return latest.accessToken
+        try {
+            refresh(latest)
+        } catch (_: AuthException.SignedOut) {
+            null
+        }
+    }
+
+    /** Caller holds [refreshLock]. A refused refresh (4xx) signs out: the person has to log in again. */
+    private suspend fun refresh(current: ChatSession): String {
+        try {
+            val next = oauth.refresh(current, now())
+            store.save(next)
+            session = next
+            return next.accessToken
+        } catch (e: AuthException.Http) {
+            if (e.isPermanent) {
+                clearLocal()
+                throw AuthException.SignedOut()
+            }
+            throw e
+        }
+    }
+
+    /** Starts a sign-in in [scope]; progress shows in [state]. */
+    fun signIn(browser: Browser) {
+        if (signInJob?.isActive == true) return
+        signInJob = scope.launch { runSignIn(browser) }
+    }
+
+    /** The person came back without finishing (closed the browser). */
+    fun cancelSignIn() {
+        listener?.cancel(AuthException.Cancelled())
+    }
+
+    internal suspend fun runSignIn(browser: Browser, newListener: () -> LoopbackListener = { LoopbackListener(RETURN_URL) }) {
+        _state.value = State.SigningIn
+        var opened = false
+        var completed = false
+        val listener = try {
+            newListener()
+        } catch (e: Exception) {
+            _state.value = State.Failed(e, pageFailed = true)
+            return
+        }
+        this.listener = listener
+        try {
+            listener.start(scope)
+            val clientId = store.clientId(origin) ?: oauth.register(listener.redirectUri).also { store.saveClientId(origin, it) }
+            val pkce = Pkce.generate()
+            val expectedState = ChatOAuth.newState()
+            awaitingBrowser = true
+            browser.open(oauth.authorizationUrl(clientId, listener.redirectUri, expectedState, pkce.challenge).toString())
+            opened = true
+            val query = try {
+                listener.callback()
+            } finally {
+                awaitingBrowser = false
+            }
+            browser.bringAppToFront()
+            val code = ChatOAuth.authorizationCode(query, expectedState)
+            val issued = oauth.exchange(code, clientId, listener.redirectUri, pkce.verifier, now())
+            store.save(issued)
+            session = issued
+            completed = true
+            _state.value = State.SignedIn
+        } catch (e: AuthException.Cancelled) {
+            _state.value = State.SignedOut
+        } catch (e: CancellationException) {
+            _state.value = State.SignedOut
+            throw e
+        } catch (e: Exception) {
+            _state.value = State.Failed(e, pageFailed = !opened)
+        } finally {
+            listener.close()
+            this.listener = null
+            // A cached client the server no longer knows shows as an error page in the
+            // browser, which the app never hears about: forget it unless this sign-in worked.
+            if (!completed) runCatching { store.saveClientId(origin, null) }
+        }
+    }
+
+    /** Clears the session here; also revokes it on the server when [revoke] (best effort). */
+    suspend fun signOut(revoke: Boolean = true) {
+        val old = refreshLock.withLock {
+            val old = session
+            clearLocal()
+            old
+        }
+        if (revoke && old != null) runCatching { oauth.revoke(old) }
+    }
+
+    private suspend fun clearLocal() {
+        session = null
+        store.clear()
+        _state.value = State.SignedOut
+    }
+
+    companion object {
+        /** Where the loopback page's "Voltar ao app" link goes (MainActivity's intent filter). */
+        const val RETURN_SCHEME = "cx.deco.android"
+        const val RETURN_HOST = "signed-in"
+        const val RETURN_URL = "intent://$RETURN_HOST#Intent;scheme=$RETURN_SCHEME;package=cx.deco.android;end"
+    }
+}

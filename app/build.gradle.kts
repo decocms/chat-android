@@ -18,6 +18,11 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        // The deco.chat server (same default as iOS). Point a build elsewhere with
+        // `./gradlew assembleDebug -PdecoChatOrigin=http://10.0.2.2:8787` (local wrangler).
+        val origin = providers.gradleProperty("decoChatOrigin").getOrElse("https://chat.decocms.com")
+        buildConfigField("String", "CHAT_ORIGIN", "\"$origin\"")
     }
 
     buildTypes {
@@ -58,8 +63,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.androidx.datastore.preferences)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

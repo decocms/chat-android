@@ -70,4 +70,17 @@ support server-side), no app links (needs `assetlinks.json`).
 
 ## Current state
 
-Skeleton: navigation between placeholder screens, theme tokens, PKCE. Next: sign-in.
+Sign-in (`core/auth/AuthModel.kt`, `core/chat/{ChatOAuth,LoopbackListener,ChatHttp}.kt`),
+Home shows `/api/me`, Settings signs out. Other screens are placeholders. There is
+no debug login skip: to reach Home, sign in for real. Server: `BuildConfig.CHAT_ORIGIN`
+(`-PdecoChatOrigin=...`, default https://chat.decocms.com).
+
+Sign-in traps found on Android (besides the iOS ones):
+- The Custom Tab runs in the app's task, so bringing MainActivity back after the
+  loopback callback is allowed (BAL_ALLOW_FOREGROUND). From another task (plain
+  Chrome) Android 15+ blocks it, hence the page's "Voltar ao app" link
+  (`cx.deco.android://signed-in`, carries no data).
+- The server ignores the port of a loopback redirect when matching, so the client
+  id is cached per origin; a sign-in that does not complete forgets it.
+- Closing the tab is detected in `MainActivity.onResume` (listener still waiting
+  after a short grace).

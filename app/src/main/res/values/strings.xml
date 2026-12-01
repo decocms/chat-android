@@ -4,7 +4,16 @@
     <string name="app_name" translatable="false">deco.chat</string>
     <string name="login_title">Converse com seu time e seus agents</string>
     <string name="login_button">Entrar com a deco</string>
-    <string name="login_not_ready">O login ainda não está pronto nesta versão.</string>
+    <string name="login_signing_in">Entrando…</string>
+    <string name="login_retry">Tentar novamente</string>
+    <string name="login_failed">Não deu pra entrar.</string>
+    <string name="login_hint">Usa sua conta deco (Studio).</string>
+    <string name="home_me_failed">Não deu pra carregar sua conta.</string>
+    <string name="retry">Tentar de novo</string>
+    <string name="auth_state_mismatch">A resposta do login não bate com o pedido. Tente de novo.</string>
+    <string name="auth_missing_code">O login terminou sem código de autorização.</string>
+    <string name="auth_http">%1$s falhou (HTTP %2$d).</string>
+    <string name="auth_offline">Sem conexão com o deco.chat.</string>
     <string name="home_title">Início</string>
     <string name="home_empty">Suas salas aparecem aqui.</string>
     <string name="room_title">Sala</string>
