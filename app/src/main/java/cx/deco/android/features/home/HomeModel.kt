@@ -41,7 +41,9 @@ class HomeModel(
     outlive: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val searchDelayMs: Long = 250,
     undoWindowMs: Long = 5_000,
-) : ViewModel() {
+    /** The model's own work ([viewModelScope]); a test passes one it can cancel and join. */
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
     val me: StateFlow<MeRepository.State> = repo.state
     /** DM contacts with the app open (/ws-me presence). */
     val online: StateFlow<Set<String>> = repo.online

@@ -10,13 +10,12 @@ import cx.deco.android.core.chat.RoomSocket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -36,12 +35,15 @@ import org.junit.Before
 import org.junit.Test
 import java.util.Collections
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** The home's actions against a MockWebServer deco.chat (REST + a room socket). */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HomeModelTest {
     private lateinit var server: MockWebServer
+    /** The model's thread (what Main is in the app), owned here so teardown can drain it. */
     private val main = Executors.newSingleThreadExecutor()
+    private val modelScope = CoroutineScope(SupervisorJob() + main.asCoroutineDispatcher())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val requests: MutableList<RecordedRequest> = Collections.synchronizedList(mutableListOf())
     private val frames: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
@@ -53,7 +55,6 @@ class HomeModelTest {
     private class Onboarding : OnboardingStore { override var done = false }
 
     @Before fun setUp() {
-        Dispatchers.setMain(main.asCoroutineDispatcher())
         server = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
@@ -83,11 +84,19 @@ class HomeModelTest {
         }
     }
 
+    /**
+     * Every coroutine this test started ends here, before the executor goes:
+     * one left running would dispatch onto a shut-down executor and surface as
+     * an uncaught exception in whichever test runs next.
+     */
     @After fun tearDown() {
-        scope.cancel()
+        runBlocking {
+            modelScope.coroutineContext.job.cancelAndJoin()
+            scope.coroutineContext.job.cancelAndJoin()
+        }
         server.close()
-        Dispatchers.resetMain()
         main.shutdown()
+        assertTrue("model thread drained", main.awaitTermination(5, TimeUnit.SECONDS))
     }
 
     private fun model(): Pair<HomeModel, MeRepository> {
@@ -95,7 +104,7 @@ class HomeModelTest {
         val api = ChatApi(server.url("/"), http)
         val realtime = ChatRealtime(server.url("/"), http, { "tok" }, RoomSocket.Backoff(50, 200))
         val repo = MeRepository(api, realtime, scope, debounceMs = 10)
-        return HomeModel(repo, api, SocketRoomCommands(realtime), Onboarding(), outlive = scope, searchDelayMs = 10, undoWindowMs = 100) to repo
+        return HomeModel(repo, api, SocketRoomCommands(realtime), Onboarding(), outlive = scope, searchDelayMs = 10, undoWindowMs = 100, scope = modelScope) to repo
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
