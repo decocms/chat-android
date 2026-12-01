@@ -2,6 +2,7 @@ package cx.deco.android.core.chat
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -334,6 +336,82 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         if (token != null) send("POST", url("api/claude-token"), json { put("token", token) }) else send("DELETE", url("api/claude-token"), json {})
     }
 
+    // A room's MCP connections and their apps (apps.*). iOS: ChatAPI "Apps and MCP connections".
+
+    suspend fun connections(bookId: String): List<Connection> =
+        decode<ConnectionsResult>(get(url("api/books", bookId, "connections"))).connections
+
+    /** Connects an MCP server by URL; [scope] "me" or "room". The new connection, and whether it needs its own sign-in first. */
+    suspend fun connect(bookId: String, serverUrl: String, scope: String, title: String?): Pair<Connection?, Boolean> {
+        val result = decode<CreateConnectionResult>(
+            send("POST", url("api/books", bookId, "connections"), json {
+                put("url", serverUrl)
+                put("scope", scope)
+                if (!title.isNullOrBlank()) put("title", title.trim())
+            }),
+        )
+        return result.connection?.connection() to (result.connection?.needsSignIn == true)
+    }
+
+    suspend fun removeConnection(bookId: String, id: String) {
+        send("DELETE", url("api/books", bookId, "connections", id), json {})
+    }
+
+    /** Signs only you out of that server (apps.signin "Sair"). */
+    suspend fun signOutConnection(bookId: String, id: String) {
+        send("POST", url("api/books", bookId, "connections", id, "signout"), json {})
+    }
+
+    /** An app's UI: its HTML (the server already put its CSP in it). */
+    suspend fun appUI(bookId: String, connection: String, tool: String): String =
+        decode<ConnectionUiResult>(
+            get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()),
+        ).html
+
+    /** A connection's tool; the answer is the MCP CallToolResult, as JSON. */
+    suspend fun callTool(bookId: String, connection: String, name: String, arguments: JsonElement): JsonElement {
+        val bytes = send("POST", url("api/books", bookId, "connections", connection, "call"), json {
+            put("name", name)
+            put("arguments", arguments)
+        })
+        return ChatJson.parseToJsonElement(bytes.decodeToString().ifBlank { "{}" }).jsonObject["result"] ?: JsonObject(emptyMap())
+    }
+
+    /** What an app tells the room's agents about itself (ui/update-model-context), at most 4000 chars. */
+    suspend fun setAppContext(bookId: String, connection: String, tool: String, text: String) {
+        send("POST", url("api/books", bookId, "connections", connection, "context"), json {
+            put("tool", tool)
+            put("text", text.take(4000))
+        })
+    }
+
+    /**
+     * apps.signin, step 1: where the connection's server wants you to sign in.
+     * `/signin` is a browser redirect that needs to know who you are, so it is
+     * asked here with the Bearer and its `Location` opened in a web view.
+     */
+    suspend fun connectionSignin(bookId: String, id: String): String =
+        redirect(url("api/books", bookId, "connections", id, "signin"))
+            ?: throw ApiException(0, "sem redirecionamento")
+
+    /**
+     * apps.signin, step 2: the server's OAuth comes back to `/api/mcp-oauth/callback`
+     * on our origin; finishing it with the Bearer stores your grant. True when
+     * the server took it (it redirects back to the room); false on its error page.
+     */
+    suspend fun finishConnectionSignin(callback: String): Boolean {
+        val target = callback.toHttpUrlOrNull()?.takeIf { it.host == origin.host && it.encodedPath == "/api/mcp-oauth/callback" }
+            ?: return false
+        return redirect(target) != null
+    }
+
+    private suspend fun redirect(url: HttpUrl): String? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).get().header("accept", "text/html").build()
+        http.newBuilder().followRedirects(false).followSslRedirects(false).build().newCall(request).execute().use { response ->
+            if (response.code in 300..399) response.header("location")?.let { url.resolve(it)?.toString() } else null
+        }
+    }
+
     // Transport
 
     private fun url(path: String, vararg segments: String): HttpUrl =
@@ -381,6 +459,25 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class UploadResult(val reminder: ReminderResult? = null) {
         @Serializable data class ReminderResult(val ok: Boolean = true, val error: String? = null)
     }
+    @Serializable private data class ConnectionsResult(val connections: List<Connection> = emptyList())
+    @Serializable private data class ConnectionUiResult(val html: String = "")
+    @Serializable private data class CreateConnectionResult(val connection: NewConnection? = null)
+
+    /** A new connection: [Connection] plus `needs_sign_in`. */
+    @Serializable
+    private data class NewConnection(
+        val id: String,
+        val title: String = "",
+        val host: String = "",
+        val scope: String = "me",
+        val mine: Boolean = false,
+        @SerialName("signed_in") val signedIn: Boolean = false,
+        val apps: List<Connection.App> = emptyList(),
+        val tools: List<Connection.Tool> = emptyList(),
+        @SerialName("needs_sign_in") val needsSignIn: Boolean = false,
+    ) {
+        fun connection() = Connection(id, title, host, scope, mine, signedIn, apps, tools)
+    }
 
     private companion object {
         val JSON = "application/json".toMediaType()
@@ -391,6 +488,27 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 }
 
 class ApiException(val status: Int, message: String) : IOException(message)
+
+/** An MCP connection in a room, as you see it (`GET /api/books/:id/connections`, shared/schemas.ts Connection). */
+@Serializable
+data class Connection(
+    val id: String,
+    val title: String = "",
+    val host: String = "",
+    /** "room" (everyone sees it, each signs in) or "me" (you and your agents). */
+    val scope: String = "me",
+    val mine: Boolean = false,
+    @SerialName("signed_in") val signedIn: Boolean = false,
+    val apps: List<App> = emptyList(),
+    val tools: List<Tool> = emptyList(),
+) {
+    /** A tool with a screen. */
+    @Serializable
+    data class App(val tool: String, val title: String? = null, val description: String? = null)
+
+    @Serializable
+    data class Tool(val name: String, val description: String? = null)
+}
 
 /** Parameters for a socket command, built like a JSON object. */
 fun params(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): JsonObject = buildJsonObject(build)
