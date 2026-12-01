@@ -36,9 +36,11 @@ interface ChatRoom {
     fun loadOlder()
     suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>)
     suspend fun command(method: String, params: JsonObject)
+    /** Uploads a file to the room; its id rides on the next message. */
+    suspend fun upload(bytes: ByteArray, name: String, type: String): Attachment
 }
 
-class SessionRoom(private val session: RoomSession, @Suppress("unused") private val api: cx.deco.android.core.chat.ChatApi) : ChatRoom {
+class SessionRoom(private val session: RoomSession, private val api: cx.deco.android.core.chat.ChatApi) : ChatRoom {
     override val roomId get() = session.roomId
     override val state get() = session.state
     override val thread get() = session.thread
@@ -49,6 +51,7 @@ class SessionRoom(private val session: RoomSession, @Suppress("unused") private 
     override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) =
         session.send(text, thread, replyTo, clientId, files)
     override suspend fun command(method: String, params: JsonObject) = session.command(method, params)
+    override suspend fun upload(bytes: ByteArray, name: String, type: String) = api.upload(session.roomId, bytes, name, type)
 }
 
 /** Something the chat says for a moment (a toast) or under the composer; the UI picks the words. */
@@ -60,6 +63,7 @@ sealed interface ChatNotice {
     data class TooBig(val name: String, val mb: Int) : ChatNotice
     data class Forwarded(val room: String) : ChatNotice
     data class CantOpen(val name: String) : ChatNotice
+    data object NoDictation : ChatNotice
     /** The room's refusal or a network error, as it came. */
     data class Failed(val reason: String) : ChatNotice
 }
@@ -329,6 +333,50 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
 
     fun closePoll(poll: String) = launchCommand("poll.close", params { put("id", poll) })
 
+    /** composer.poll-create */
+    fun createPoll(question: String, options: List<String>, multi: Boolean) = launchCommand("poll.create", params {
+        put("thread", currentThread())
+        put("question", question.trim())
+        put("options", kotlinx.serialization.json.JsonArray(options.map { kotlinx.serialization.json.JsonPrimitive(it.trim()) }.filter { it.content.isNotEmpty() }))
+        put("multi", multi)
+    })
+
+    /** composer.mark-done: every task done and the thread still open. */
+    fun suggestsDone(thread: String = currentThread()): Boolean {
+        val epic = room.state.value.epic(thread) ?: return false
+        return epic.tasks.isNotEmpty() && !epic.isDone && epic.tasksDone == epic.tasks.size
+    }
+
+    fun markDone(thread: String = currentThread()) =
+        launchCommand("epic.status", params { put("id", thread); put("status", "done"); put("via", "menu") })
+
+    // Attachments (composer.attachments)
+
+    /** Uploads one file now; it rides on the next message. At most 10, 10 MB each (audio 50 MB). */
+    fun attach(bytes: ByteArray, name: String, type: String) {
+        val limit = if (type.startsWith("audio/")) AUDIO_LIMIT else FILE_LIMIT
+        if (_ui.value.attachments.size + _ui.value.uploading >= MAX_FILES) return notify(ChatNotice.TooManyFiles)
+        if (bytes.size > limit) return notify(ChatNotice.TooBig(name, limit / 1_000_000))
+        _ui.update { it.copy(uploading = it.uploading + 1) }
+        scope.launch {
+            try {
+                val file = room.upload(bytes, name, type)
+                _ui.update { it.copy(attachments = it.attachments + file, uploading = it.uploading - 1) }
+            } catch (e: Exception) {
+                _ui.update { it.copy(uploading = it.uploading - 1, notice = ChatNotice.Failed(e.message ?: "erro")) }
+                if (e is CancellationException) throw e
+            }
+        }
+    }
+
+    fun detach(id: String) = _ui.update { it.copy(attachments = it.attachments.filterNot { a -> a.id == id }) }
+
+    /** Adds to the draft at its end (emoji, dictation). */
+    fun append(text: String, thread: String = currentThread()) {
+        val draft = _ui.value.draft(thread)
+        setDraft(if (draft.isEmpty() || draft.endsWith(' ') || text.length <= 2) draft + text else "$draft $text", thread)
+    }
+
     // Selection (forward.select, forward.copy)
 
     fun startSelecting(first: Long) = _ui.update { it.copy(selecting = true, selected = setOf(first)) }
@@ -339,9 +387,15 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
 
     fun notify(notice: ChatNotice) = _ui.update { it.copy(notice = notice) }
 
+    /** The picked messages, oldest first. */
+    fun selection(): List<Message> = room.state.value.messages(currentThread()).filter { it.id in _ui.value.selected }
+
     companion object {
         const val MAX_CHARS = 4000
         const val UNDO_MS = 5_000L
+        const val MAX_FILES = 10
+        const val FILE_LIMIT = 10_000_000
+        const val AUDIO_LIMIT = 50_000_000
     }
 }
 

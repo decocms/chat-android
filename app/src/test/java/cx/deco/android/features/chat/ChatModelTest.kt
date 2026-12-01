@@ -49,6 +49,12 @@ class FakeRoom(override val roomId: String = "r${System.nanoTime()}") : ChatRoom
         commands += method to params
         failWith?.let { throw it }
     }
+    val uploads = mutableListOf<String>()
+    override suspend fun upload(bytes: ByteArray, name: String, type: String): cx.deco.android.core.chat.Attachment {
+        uploads += name
+        failWith?.let { throw it }
+        return cx.deco.android.core.chat.Attachment("up${uploads.size}", name, type, bytes.size.toDouble())
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
