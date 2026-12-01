@@ -178,6 +178,12 @@ fun DecoNavHost(
 
     // testTagsAsResourceId: UiAutomator and adb can address views by their A11y tag,
     // the way XCUITest and AXe use accessibilityIdentifier on iOS.
+    // call.persist / call.ring: the "Na call" strip above every screen and the ring's card over them.
+    val openCall: (String) -> Unit = { roomId ->
+        val here = runCatching { nav.currentBackStackEntry?.toRoute<Room>()?.roomId }.getOrNull()
+        if (here != roomId) nav.navigate(Room(roomId))
+    }
+    cx.deco.android.features.call.CallChrome(onOpenRoom = openCall, enabled = signedIn) {
     // Screens push from the end and pop back to it (designsystem Motion), instead of the library's 700 ms fade.
     NavHost(
         navController = nav,
@@ -259,5 +265,6 @@ fun DecoNavHost(
                 onBack = { nav.popBackStack() },
             )
         }
+    }
     }
 }

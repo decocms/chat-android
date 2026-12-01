@@ -55,7 +55,19 @@ data class RoomState(
      * the room: a full (not resumed) state replaces its messages instead of adding to them.
      */
     val cached: Boolean = false,
+    /** Who is in the room's call (features/call); null = calls are off on this server. */
+    val call: List<CallPeer>? = null,
+    /** The call's own thread while a call is on (a DM's call: main). */
+    val callThread: String? = null,
+    /** A DM's call ringing someone now. */
+    val ring: CallRing? = null,
+    val consent: CallConsent? = null,
+    val callRecorded: Boolean = false,
+    val transcriptOff: Boolean = false,
 ) {
+    /** The people in the room's call (not the recorder), each once. */
+    val callPeople: List<String> get() = call.orEmpty().map { it.email }.filterNot(::isCallRecorder).distinct()
+
     /**
      * The upgrade's resume parameters (chat `Book.resumeOf`): the newest message
      * this copy has, when its state was built and its threads' hash. Empty when
@@ -147,6 +159,12 @@ data class RoomState(
                 at = s.at ?: at,
                 eh = s.eh ?: eh,
                 cached = false,
+                call = s.call ?: call,
+                callThread = if (s.call != null) s.callThread else callThread,
+                ring = if (s.call != null) s.ring else ring,
+                consent = if (s.call != null) s.consent else consent,
+                callRecorded = s.callRecorded ?: callRecorded,
+                transcriptOff = s.transcriptOff ?: transcriptOff,
             )
         }
         is RoomEvent.NewMessage -> {
@@ -208,7 +226,14 @@ data class RoomState(
             byId = byId + event.messages.associateBy { it.id },
             complete = if (event.more) complete else complete + event.thread,
         )
-        is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.History, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert, is RoomEvent.AgentsChanged -> this
+        is RoomEvent.Call -> copy(
+            call = event.call,
+            callThread = event.thread,
+            ring = event.ring,
+            consent = event.consent,
+            transcriptOff = event.transcriptOff ?: transcriptOff,
+        )
+        is RoomEvent.Ring, is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.History, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert, is RoomEvent.AgentsChanged -> this
     }
 
     private inline fun change(id: Long, transform: (Message) -> Message): RoomState {

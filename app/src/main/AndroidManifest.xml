@@ -12,6 +12,17 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The chime's short buzz (notifications.sound). -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Calls (features/call), with RECORD_AUDIO above: the camera, the audio route, and the ongoing
+         call's foreground service (microphone, camera, screen) with its notification. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Tokens act as the person: never in a backup (iOS: Keychain, ThisDeviceOnly). -->
     <application
@@ -66,6 +77,15 @@
         <meta-data
             android:name="firebase_messaging_auto_init_enabled"
             android:value="false" />
+        <!-- The ongoing call (features/call CallService): alive in the background, typed by what it uses. -->
+        <service
+            android:name=".features.call.CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera|mediaProjection" />
+        <!-- Recusar on a DM's call notification (features/call RingNotification). -->
+        <receiver
+            android:name=".features.call.RingDeclineReceiver"
+            android:exported="false" />
 
         <!-- Room files open in the app that shows their type (features/chat FileDownload, features/files FileCache). -->
         <provider

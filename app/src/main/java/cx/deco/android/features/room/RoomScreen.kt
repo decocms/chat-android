@@ -127,6 +127,8 @@ fun RoomScreen(
     var startDismissed by remember(roomId) { mutableStateOf(startPrefs.startDismissed(roomId)) }
     // chat.scroll-anchor: the route's #m<id> scrolls the chat there.
     LaunchedEffect(model, messageId) { if (messageId != null) model.session.focus.value = messageId }
+    // call.persist: the "Na call" strip or Atender asked for this room's stage.
+    cx.deco.android.features.call.StageRequests(roomId) { model.openPane(it) }
     val state by model.session.state.collectAsStateWithLifecycle()
     val thread by model.session.thread.collectAsStateWithLifecycle()
     val connected by model.session.connected.collectAsStateWithLifecycle()
@@ -239,6 +241,7 @@ fun RoomScreen(
                                     state = state,
                                     thread = thread,
                                     labels = layout.paneBeside,
+                                    isDm = isDm,
                                     threadsItem = !layout.sidebar,
                                     unreadElsewhere = (state.unreadThreads - thread).isNotEmpty(),
                                     onPane = model::togglePane,
@@ -474,6 +477,7 @@ private fun BarButtons(
     state: RoomState,
     thread: String,
     labels: Boolean,
+    isDm: Boolean = false,
     threadsItem: Boolean,
     unreadElsewhere: Boolean,
     onPane: (String) -> Unit,
@@ -483,8 +487,8 @@ private fun BarButtons(
     panes.filter { it.slot == PaneSlot.Bar }.forEach { pane ->
         val active = pane == open
         val badge = pane.badge(state, thread)
-        val tint = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-        val name = stringResource(pane.title)
+        val tint = pane.barTint(state) ?: if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        val name = pane.barLabel(state, isDm)
         if (labels || badge != null) {
             TextButton(onClick = { onPane(pane.id) }, modifier = Modifier.testTag(A11y.Pane.open(pane.id))) {
                 Icon(painterResource(pane.icon), contentDescription = if (labels) null else name, tint = tint, modifier = Modifier.size(IconSize.md))

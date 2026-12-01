@@ -318,6 +318,18 @@ data class RoomSnapshot(
     val resume: Boolean? = null,
     /** The threads did not change: `epics` is empty and the app keeps its own. */
     val epicsSame: Boolean? = null,
+    /** Who is in the room's call; missing = calls are off on this server (src/calls.ts). */
+    val call: List<CallPeer>? = null,
+    /** The thread of the call that is on: the chat beside the stage. */
+    val callThread: String? = null,
+    /** A DM's call that rings someone now. */
+    val ring: CallRing? = null,
+    /** A DM's call: who said yes or no to the recording. */
+    val consent: CallConsent? = null,
+    /** This room's calls are recorded (the stage says "Gravando"). */
+    val callRecorded: Boolean? = null,
+    /** Somebody turned the live transcript of the room's calls off. */
+    val transcriptOff: Boolean? = null,
 ) {
     @Serializable
     data class BookInfo(val title: String? = null)

@@ -86,6 +86,8 @@ class DecoMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val push = PushMessage.parse(message.data) ?: return
+        // A DM's call ringing: a call notification with Atender/Recusar instead (features/call).
+        if (cx.deco.android.features.call.RingNotification.handle(applicationContext, push.link.roomId, push.title, push.body)) return
         applicationContext.deco.alerts.pushed(push)
     }
 }

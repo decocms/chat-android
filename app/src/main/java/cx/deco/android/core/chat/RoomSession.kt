@@ -46,6 +46,14 @@ class ChatRealtime(
     fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff)
 
     /**
+     * The call's own socket to a room (`call=1`, decocms/chat Book.isCallSocket): it hears only the
+     * `call` event and takes only `call.*` commands, and it keeps the person in the room's call while
+     * the room's own socket is closed (another screen, the app in the background).
+     */
+    fun call(roomId: String): RoomSocket =
+        RoomSocket(http, origin, "/ws/$roomId", token = token, backoff = backoff, query = mapOf("call" to "1"))
+
+    /**
      * One command to a room you are not looking at (the user center's "Aprovar"):
      * a peek socket (`peek=1`, looking is not reading) on [thread], the room's
      * first frame (8 s at most), the command and its answer, then closed.
