@@ -27,7 +27,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +114,18 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     var viewing by remember { mutableStateOf<Message.File?>(null) }
     var lit by remember { mutableStateOf<Long?>(null) }
     var person by remember { mutableStateOf<String?>(null) }
+    var emojiFor by remember { mutableStateOf<Message?>(null) }
+    var showEmoji by remember { mutableStateOf(false) }
+    var showPoll by remember { mutableStateOf(false) }
+    var forwarding by remember { mutableStateOf<List<Message>?>(null) }
+    val pickers = rememberPickers { uris, photos ->
+        scope.launch {
+            uris.forEachIndexed { i, uri ->
+                read(context, uri, if (photos) "foto-${i + 1}.jpg" else "arquivo-${i + 1}")?.let { model.attach(it.bytes, it.name, it.type) }
+            }
+        }
+    }
+    val dictate = rememberDictation(onText = { model.append(it) }, onUnavailable = { model.notify(ChatNotice.NoDictation) })
 
     val origin = container.api.origin
     val hosts = remember(origin) { setOf("chat.decocms.com", URI(BuildConfig.CHAT_ORIGIN).host ?: "chat.decocms.com") }
@@ -267,7 +282,42 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     }
                 }
             }
-            Composer(model, ui, state, thread, workers, composerFocus)
+            if (ui.selecting) {
+                SelectionBar(
+                    count = ui.selected.size,
+                    onCancel = { model.stopSelecting() },
+                    onCopy = {
+                        copy(context, Forwarding.copyText(model.selection()) { m -> state.name(m) { a, p -> of.format(a, p) } })
+                        model.notify(ChatNotice.Copied)
+                    },
+                    onForward = { forwarding = model.selection() },
+                )
+            } else {
+                val origin = container.api.origin.toString().trimEnd('/')
+                val emojiLabel = stringResource(R.string.chat_emoji)
+                val dictateLabel = stringResource(R.string.chat_dictate)
+                Composer(
+                    model, ui, state, thread, workers, composerFocus,
+                    slots = ComposerSlots(
+                        above = {
+                            MentionSuggestions(model, state, ui.draft(thread), origin, roomId)
+                            if (state.epic(thread)?.isDone != true && model.suggestsDone(thread)) MarkDone { model.markDone(thread) }
+                            AttachmentCards(ui) { model.detach(it) }
+                        },
+                        leading = { AttachButton(onPhotos = pickers.photos, onFiles = pickers.files, onPoll = { showPoll = true }) },
+                        trailing = {
+                            IconButton(
+                                onClick = { emojiFor = null; showEmoji = true },
+                                modifier = Modifier.size(36.dp).semantics { contentDescription = emojiLabel }.testTag(A11y.Chat.EMOJI),
+                            ) { Icon(painterResource(R.drawable.ic_chat_emoji), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            IconButton(
+                                onClick = dictate,
+                                modifier = Modifier.size(36.dp).semantics { contentDescription = dictateLabel }.testTag(A11y.Chat.DICTATE),
+                            ) { Icon(painterResource(R.drawable.ic_chat_mic), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        },
+                    ),
+                )
+            }
         }
     }
 
@@ -280,9 +330,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 onReply = { rowActions.onReply(message) },
                 newThreadTitle = stringResource(R.string.chat_new_thread),
                 copied = { model.notify(ChatNotice.Copied) },
+                onSelect = { model.startSelecting(message.id) },
+                onForward = { forwarding = listOf(message) },
             ),
             onReact = { model.react(message.id, it) },
-            onMoreEmoji = null,
+            onMoreEmoji = { actionsFor = null; emojiFor = message; showEmoji = true },
             onDismiss = { actionsFor = null },
         )
     }
@@ -292,6 +344,28 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     // profile.person-card: a tap on a face opens their card; "Ver perfil" goes to the profile.
     person?.let { who ->
         PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })
+    }
+    if (showEmoji) {
+        EmojiPicker(
+            onPick = { emoji -> emojiFor?.let { model.react(it.id, emoji) } ?: model.append(emoji) },
+            onDismiss = { showEmoji = false; emojiFor = null },
+        )
+    }
+    if (showPoll) PollCreateSheet(onPost = { q, options, multi -> model.createPoll(q, options, multi) }, onDismiss = { showPoll = false })
+    forwarding?.let { picked ->
+        val place = state.epic(thread)?.let { "${state.title} › ${it.title}" } ?: state.title
+        ForwardSheet(
+            fromRoom = roomId,
+            place = place,
+            messages = picked,
+            name = { m -> state.name(m) { a, p -> of.format(a, p) } },
+            onSent = { room ->
+                forwarding = null
+                model.stopSelecting()
+                model.notify(ChatNotice.Forwarded(room))
+            },
+            onDismiss = { forwarding = null },
+        )
     }
 }
 
@@ -330,6 +404,8 @@ private fun messageActions(
     onReply: () -> Unit,
     newThreadTitle: String,
     copied: () -> Unit,
+    onSelect: () -> Unit,
+    onForward: () -> Unit,
 ): List<MessageAction> = buildList {
     add(MessageAction(R.drawable.ic_chat_reply, R.string.chat_action_reply, A11y.Chat.ACTION_REPLY, run = onReply))
     add(MessageAction(R.drawable.ic_chat_copy, R.string.chat_action_copy, A11y.Chat.ACTION_COPY) { copy(context, message.text); copied() })
@@ -337,6 +413,8 @@ private fun messageActions(
     if (thread == MAIN_THREAD && state.epics.none { it.fromMsg == message.id } && !message.deleted) {
         add(MessageAction(R.drawable.ic_chat_thread, R.string.chat_action_thread, A11y.Chat.ACTION_THREAD) { model.createThread(message, newThreadTitle) })
     }
+    add(MessageAction(R.drawable.ic_chat_select, R.string.chat_action_select, A11y.Chat.ACTION_SELECT, run = onSelect))
+    if (!message.deleted) add(MessageAction(R.drawable.ic_chat_forward, R.string.chat_action_forward, A11y.Chat.ACTION_FORWARD, run = onForward))
     if (message.edited || message.deleted) {
         add(MessageAction(R.drawable.ic_chat_history, R.string.chat_action_history, A11y.Interactive.ACTION_HISTORY) { model.askHistory(message) })
     }
