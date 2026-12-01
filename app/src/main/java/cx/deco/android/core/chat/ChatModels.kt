@@ -410,9 +410,28 @@ data class Profile(
     val self: Boolean = false,
     val since: Double = 0.0,
     val totals: Stats? = null,
+    /** Public avatar URL (by handle), or null. */
+    val avatar: String? = null,
+    /** The last 30 days, oldest first: tokens per UTC day. */
+    val days: List<Day> = emptyList(),
+    /** The plan's limits now (`five_hour`, `seven_day`), from the newest Claude that reported them. */
+    val limits: Map<String, Limit>? = null,
+    /** The latest times a limit hit 100%, newest first. */
+    val hits: List<Hit> = emptyList(),
 ) {
     @Serializable
     data class Stats(val tokens: Double = 0.0, val messages: Long = 0, val deploys: Long = 0, val limits: Long = 0)
+
+    @Serializable
+    data class Day(val day: String, val tokens: Double = 0.0)
+
+    /** [p] = % used, [r] = when it resets (epoch seconds). */
+    @Serializable
+    data class Limit(val p: Double = 0.0, val r: Double = 0.0)
+
+    /** [at] in epoch ms. */
+    @Serializable
+    data class Hit(val kind: String, val at: Double = 0.0)
 }
 
 @Serializable
