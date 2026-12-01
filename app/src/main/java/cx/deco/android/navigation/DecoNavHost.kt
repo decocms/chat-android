@@ -39,10 +39,16 @@ import cx.deco.android.features.chat.LocalChatNavigator
 import cx.deco.android.features.home.ArchivedScreen
 import cx.deco.android.features.home.CompanyRoomsScreen
 import cx.deco.android.features.home.HomeScreen
+import cx.deco.android.features.home.InboxItem
 import cx.deco.android.features.home.InboxScreen
+import cx.deco.android.features.room.Workspace
+import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.features.home.homeModel
 import cx.deco.android.features.room.RoomScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -56,7 +62,17 @@ import kotlinx.serialization.Serializable
 /** "Esperando você" (inbox.global): what waits on you across rooms. */
 @Serializable data object Inbox
 /** A room, opened on [threadId] (null = main), scrolled to [messageId] when set. */
-@Serializable data class Room(val roomId: String, val threadId: String? = null, val messageId: Long? = null)
+@Serializable data class Room(
+    val roomId: String,
+    val threadId: String? = null,
+    val messageId: Long? = null,
+    /** A pane to open with the room (a link's `#doc`, `#f…`, `#app:…`). */
+    val pane: String? = null,
+    /** A file to show (a link's `#f<id>`). */
+    val fileId: String? = null,
+    /** inbox.workspace: opened from an Inbox item, so what it is about opens beside the thread. */
+    val workspace: Boolean = false,
+)
 @Serializable data object Settings
 /** Salas arquivadas (home.archived). */
 @Serializable data object Archived
@@ -75,7 +91,13 @@ import kotlinx.serialization.Serializable
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
+fun DecoNavHost(
+    container: AppContainer,
+    onSignIn: () -> Unit,
+    /** navigation.deep-links: a link the app was opened with (MainActivity); [onLinkTaken] once it is handled. */
+    link: StateFlow<String?> = MutableStateFlow(null),
+    onLinkTaken: () -> Unit = {},
+) {
     val auth = container.auth
     val state by auth.state.collectAsStateWithLifecycle()
     val modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }
@@ -96,6 +118,34 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
     }
 
     val openRoom: (String, String?) -> Unit = { roomId, threadId -> nav.navigate(Room(roomId, threadId)) }
+    val openItem: (InboxItem) -> Unit = { item ->
+        nav.navigate(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, Workspace.messageOf(item.ref), workspace = true))
+    }
+
+    // navigation.deep-links: a link opens its screen once you are signed in (signed out, it waits for the sign-in).
+    val pending by link.collectAsStateWithLifecycle()
+    LaunchedEffect(pending, signedIn) {
+        val url = pending ?: return@LaunchedEffect
+        val target = AppLink.parse(url, container.api.origin.toString())
+        if (target == null) {
+            onLinkTaken()
+            return@LaunchedEffect
+        }
+        if (!signedIn) return@LaunchedEffect
+        nav.currentBackStackEntryFlow.first { it.destination.route?.endsWith("Login") != true }
+        onLinkTaken()
+        when (target) {
+            is AppLink.Room -> nav.navigate(Room(target.roomId, target.thread, target.message, target.pane, target.file)) {
+                popUpTo(Home) { inclusive = false }
+            }
+            is AppLink.Home -> {
+                nav.popBackStack(Home, inclusive = false)
+                if (target.inbox) nav.navigate(Inbox)
+            }
+            AppLink.Archived -> nav.navigate(Archived) { popUpTo(Home) { inclusive = false } }
+            AppLink.Settings -> nav.navigate(Settings) { popUpTo(Home) { inclusive = false } }
+        }
+    }
 
     // navigation.room-cache: a room you left or archived is no longer kept on the device.
     val books = container.me.state.collectAsStateWithLifecycle().value.me?.books
@@ -116,6 +166,7 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
                 onOpenCompany = { nav.navigate(Company) },
                 onSignOut = { scope.launch { auth.signOut() } },
                 onOpenRoom = openRoom,
+                onOpenItem = openItem,
                 userCenter = {
                     UserCenterBox(
                         model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
@@ -125,7 +176,7 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
                 },
             )
         }
-        composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom) }
+        composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom, onOpenItem = openItem) }
         composable<Archived> { ArchivedScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Company> { CompanyRoomsScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Room> { entry ->
@@ -151,6 +202,9 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
                         roomId = route.roomId,
                         threadId = route.threadId,
                         messageId = route.messageId,
+                        pane = route.pane,
+                        fileId = route.fileId,
+                        workspace = route.workspace,
                         onBack = { nav.popBackStack() },
                         onOpenProfile = { who -> nav.navigate(Profile(who)) },
                         onOpenRoom = openRoom,

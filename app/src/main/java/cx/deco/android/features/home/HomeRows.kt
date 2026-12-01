@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -34,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,23 +60,28 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
     val title = roomTitle(book, me, you).ifBlank { stringResource(R.string.home_untitled) }
     val unread = book.unread != Book.Unread.None
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val waits = me?.waitCount(book.id) ?: 0
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (book.isDM && me != null) {
-            val peer = book.peer(me.email) ?: me.email
-            val isOnline = peer in online
-            // dms.list: the face with its online / offline dot.
-            Avatar(
-                peer, title,
-                Modifier.testTag(if (isOnline) A11y.Home.online(book.id) else A11y.Home.offline(book.id)),
-                size = 48.dp,
-                photoVersion = book.peerAvatar ?: if (peer == me.email) me.avatar else null,
-                online = isOnline,
-            )
-        } else {
-            RoomIcon(book, size = 48.dp)
+        Box {
+            if (book.isDM && me != null) {
+                val peer = book.peer(me.email) ?: me.email
+                val isOnline = peer in online
+                // dms.list: the face with its online / offline dot.
+                Avatar(
+                    peer, title,
+                    Modifier.testTag(if (isOnline) A11y.Home.online(book.id) else A11y.Home.offline(book.id)),
+                    size = 48.dp,
+                    photoVersion = book.peerAvatar ?: if (peer == me.email) me.avatar else null,
+                    online = isOnline,
+                )
+            } else {
+                RoomIcon(book, size = 48.dp)
+            }
+            // inbox.wait-badges: the red number of what waits on you here, on the face (web WaitBadge).
+            if (waits > 0) WaitBadge(waits, Modifier.align(Alignment.TopEnd).testTag(A11y.Home.waits(book.id)))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -88,35 +95,73 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(6.dp))
+                // With news the time takes the badge's colour (web ChatRowEnd).
                 Text(
                     RelativeTime.listTime(book.updatedAt),
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (unread) DecoColors.destructive else muted,
+                    fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (unread) unreadColor() else muted,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (book.isBusy(nowMs)) {
+                val busy = book.isBusy(nowMs)
+                if (busy) {
                     // navigation.room-badges: an agent is working here.
-                    val busy = stringResource(R.string.home_agent_working)
+                    val label = stringResource(R.string.home_agent_working)
                     Text(
                         "✻",
                         color = if (isSystemInDarkTheme()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
-                        modifier = Modifier.testTag(A11y.Home.busy(book.id)).semantics { contentDescription = busy },
+                        modifier = Modifier.testTag(A11y.Home.busy(book.id)).semantics { contentDescription = label },
                     )
                 }
                 CallMark(book)
+                // The second line: who is in the call, else that an agent works here, else the last message (web ChatList).
+                val call = book.callNames
                 Text(
-                    book.preview(me?.email.orEmpty(), stringResource(R.string.home_you_lower)).orEmpty(),
+                    when {
+                        call.isNotEmpty() -> stringResource(R.string.nav_in_call, callLine(call, stringResource(R.string.nav_more_people)))
+                        busy -> stringResource(R.string.nav_agent_working_line)
+                        else -> book.preview(me?.email.orEmpty(), stringResource(R.string.home_you_lower)).orEmpty()
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).testTag(A11y.Home.preview(book.id)),
                 )
-                Marks(book, me?.waitCount(book.id) ?: 0)
+                Marks(book, mentions = me?.waits.orEmpty().any { it.bookId == book.id && it.ref.startsWith("m") })
             }
         }
     }
+}
+
+/** "Ana, Bia, Caio, Duda +2": the first four names (web `callText`). */
+fun callLine(names: List<String>, more: String): String =
+    names.take(4).joinToString(", ") + if (names.size > 4) " " + more.format(names.size - 4) else ""
+
+/** The unread badge's colour: the web's `--vb-brand-purple-text` (the @mention's colour in the chat). */
+@Composable
+fun unreadColor(): Color = if (isSystemInDarkTheme()) Color(0xFFA595FF) else Color(0xFF6A58D6)
+
+/** The red number of what waits on you, on a room's face (web WaitBadge). */
+@Composable
+fun WaitBadge(count: Int, modifier: Modifier = Modifier) {
+    val label = pluralStringResource(R.plurals.home_waits_cd, count, count)
+    Text(
+        if (count > 99) "99+" else count.toString(),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color.White,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .offset(x = 4.dp, y = (-4).dp)
+            .clip(CircleShape)
+            .background(DecoColors.destructive)
+            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
+            .widthIn(min = 20.dp)
+            .padding(horizontal = 5.dp, vertical = 1.dp)
+            .semantics { contentDescription = label },
+    )
 }
 
 /** navigation.room-badges: a call is on in the room (a green speaker; its description says who). */
@@ -133,40 +178,48 @@ fun CallMark(book: Book) {
     )
 }
 
+/** The end of the row (web ChatRowEnd): "@" when something asks you here, then the unread count (a dot when only agents wrote). */
 @Composable
-private fun Marks(book: Book, waits: Int) {
-    if (waits > 0) {
-        // inbox.wait-badges: what waits on you here.
-        val label = pluralStringResource(R.plurals.home_waits_cd, waits, waits)
+private fun Marks(book: Book, mentions: Boolean) {
+    val color = unreadColor()
+    if (mentions) {
+        val label = stringResource(R.string.nav_mentions_you)
         Text(
-            "✋ $waits",
-            fontSize = 11.sp,
+            "@",
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
-            color = DecoColors.destructive,
-            modifier = Modifier
-                .border(1.dp, DecoColors.destructive, CircleShape)
-                .padding(horizontal = 6.dp, vertical = 1.dp)
-                .testTag(A11y.Home.waits(book.id))
+            color = MaterialTheme.colorScheme.background,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.size(20.dp).clip(CircleShape).background(color).testTag(A11y.Nav.mention(book.id))
                 .semantics { contentDescription = label },
         )
     }
     when (val unread = book.unread) {
         Book.Unread.None -> Unit
-        is Book.Unread.Human -> Text(
-            if (unread.count > 99) "99+" else unread.count.toString(),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(DecoColors.destructive)
-                .widthIn(min = 20.dp)
-                .padding(horizontal = 7.dp, vertical = 1.dp)
-                .testTag(A11y.Home.unread(book.id)),
-        )
-        Book.Unread.Agent -> Box(
-            Modifier.size(8.dp).clip(CircleShape).background(DecoColors.destructive).testTag(A11y.Home.unread(book.id)),
-        )
+        is Book.Unread.Human -> {
+            val label = pluralStringResource(R.plurals.nav_unread_cd, unread.count.toInt().coerceAtMost(999), unread.count.toInt())
+            Text(
+                if (unread.count > 99) "99+" else unread.count.toString(),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.background,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(color)
+                    .widthIn(min = 20.dp)
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                    .testTag(A11y.Home.unread(book.id))
+                    .semantics { contentDescription = label },
+            )
+        }
+        Book.Unread.Agent -> {
+            val label = stringResource(R.string.nav_new_agent)
+            Box(
+                Modifier.padding(5.dp).size(10.dp).clip(CircleShape).background(color).testTag(A11y.Home.unread(book.id))
+                    .semantics { contentDescription = label },
+            )
+        }
     }
 }
 

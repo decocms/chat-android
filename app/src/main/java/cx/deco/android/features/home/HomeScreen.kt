@@ -122,6 +122,8 @@ fun HomeScreen(
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
     /** user-center.box: "Seu agent" on top of the list (track D's UserCenterBox); draws nothing when there is nothing. */
     userCenter: @Composable () -> Unit = {},
+    /** inbox.workspace: the item's thread with what it is about; null = just the thread. */
+    onOpenItem: ((InboxItem) -> Unit)? = null,
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -167,7 +169,7 @@ fun HomeScreen(
                 me == null && state.error != null ->
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
-                filter == HomeFilter.Waiting -> InboxList(model) { onOpenRoom(it.bookId, it.thread) }
+                filter == HomeFilter.Waiting -> InboxList(model) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }
                 filter == HomeFilter.All && order == HomeOrder.Mine && query.isBlank() ->
                     RailList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
                 else -> RoomList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)

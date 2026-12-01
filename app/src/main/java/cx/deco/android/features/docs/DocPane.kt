@@ -64,6 +64,9 @@ import cx.deco.android.features.room.RoomPaneScope
  * thread's live task list. iOS: `DocPane`, `DocContent`, `DocVersionsSheet`.
  */
 object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, PaneSlot.Bar) {
+    /** dms.conversation: a DM has no doc (web RoomHeader: no Doc nor Pessoas in a DM). */
+    override fun available(state: RoomState, isDm: Boolean) = !isDm
+
     /** documents.task-progress: "Doc 2/4" in a thread with tasks. */
     override fun badge(state: RoomState, thread: String): String? =
         state.epic(thread)?.takeIf { it.tasks.isNotEmpty() }?.let { "${it.tasksDone}/${it.tasks.size}" }

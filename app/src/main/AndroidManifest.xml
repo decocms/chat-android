@@ -36,6 +36,16 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="cx.deco.android" android:host="signed-in" />
             </intent-filter>
+            <!-- navigation.deep-links: room links open here (navigation/AppLink). autoVerify checks the
+                 server's /.well-known/assetlinks.json; without it, Android offers the app in "Abrir com". -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${chatHost}" />
+                <data android:pathPrefix="/b/" />
+            </intent-filter>
         </activity>
 
         <!-- Room files open in the app that shows their type (features/chat FileDownload, features/files FileCache). -->

@@ -32,4 +32,39 @@
     </plurals>
     <string name="nav_call_cd">Call on: %1$s</string>
     <string name="nav_call_on">Call on</string>
+    <string name="nav_close">Close</string>
+    <string name="start_title">Starting the room</string>
+    <string name="start_created">Room created</string>
+    <string name="start_alone">Just you here: invite people in People</string>
+    <string name="start_invite">Invite</string>
+    <string name="start_members">In the room: %1$s</string>
+    <string name="start_agent_here">Your agent is here</string>
+    <string name="start_connect">Connect or turn on your agent</string>
+    <string name="start_turn_on">Turn on agent</string>
+    <string name="start_doc_next">The agent writes the doc and creates the threads</string>
+    <string name="welcome_title">Welcome to deco.chat</string>
+    <string name="welcome_to">%1$s invited you to %2$s.</string>
+    <string name="welcome_here">%1$s invited you here.</string>
+    <string name="welcome_body">Here the project\'s chat, tasks and doc live together, and everyone\'s agent works with the same context.</string>
+    <string name="welcome_own_agent">Everyone brings their own agent</string>
+    <string name="welcome_own_agent_body">You connect your agent, on your computer and with your permissions. It reads the room, takes tasks, updates the threads and says what it delivered. Only what you write is an instruction for it: the rest it reads as context.</string>
+    <string name="welcome_context">The context is everyone\'s</string>
+    <string name="welcome_context_body">Doc, files, decisions and tasks stay in the room, and every agent reads the same context before acting. When someone hands off or waits on you, the room shows it.</string>
+    <string name="welcome_connect">Connect your agent</string>
+    <string name="welcome_connect_body">Paste this into Claude Code, inside the project folder. It installs deco.chat, joins this room and keeps listening.</string>
+    <string name="welcome_copy">Copy</string>
+    <string name="welcome_copied">Copied</string>
+    <string name="welcome_back">Back</string>
+    <string name="welcome_skip">Skip</string>
+    <string name="welcome_next">Next</string>
+    <string name="welcome_enter">Enter the room</string>
+    <string name="nav_in_call">Call: %1$s</string>
+    <string name="nav_more_people">+%d</string>
+    <string name="nav_agent_working_line">Claude is working…</string>
+    <string name="nav_mentions_you">Asks you something</string>
+    <string name="nav_new_agent">News from an agent</string>
+    <plurals name="nav_unread_cd">
+        <item quantity="one">%d unread message</item>
+        <item quantity="other">%d unread messages</item>
+    </plurals>
 </resources>

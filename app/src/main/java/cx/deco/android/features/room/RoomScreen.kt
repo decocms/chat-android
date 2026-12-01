@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -59,12 +60,17 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.LocalRoomSession
+import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.features.chat.ChatPane
+import cx.deco.android.features.files.FileViewer
+import cx.deco.android.features.files.FilesModel
+import cx.deco.android.features.files.FilesPane
 import cx.deco.android.features.home.RoomSwitcher
 
 /**
@@ -89,6 +95,12 @@ fun RoomScreen(
     onOpenRoom: (roomId: String, threadId: String?) -> Unit = { _, _ -> },
     /** navigation.room-switcher's Início. */
     onOpenHome: () -> Unit = onBack,
+    /** navigation.deep-links: a pane to open with the room (`#doc`, `#f…`, `#app:…`). */
+    pane: String? = null,
+    /** navigation.deep-links: a file to show (`#f<id>`). */
+    fileId: String? = null,
+    /** inbox.workspace: opened from an Inbox item: what it is about opens beside the thread. */
+    workspace: Boolean = false,
 ) {
     val container = LocalAppContainer.current
     val model = viewModel(key = "room/$roomId") {
@@ -102,6 +114,13 @@ fun RoomScreen(
     }
     val previous by model.previous.collectAsStateWithLifecycle()
     var showSwitcher by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(model, pane) { if (pane != null) model.openPane(pane) }
+    var linkedFile by rememberSaveable(fileId) { mutableStateOf(fileId) }
+    var workspaceDone by rememberSaveable { mutableStateOf(!workspace) }
+    // onboarding.welcome / onboarding.room-start: marks kept on this device.
+    val context = LocalContext.current
+    val startPrefs = remember { RoomStartPrefs(context) }
+    var startDismissed by remember(roomId) { mutableStateOf(startPrefs.startDismissed(roomId)) }
     // chat.scroll-anchor: the route's #m<id> scrolls the chat there.
     LaunchedEffect(model, messageId) { if (messageId != null) model.session.focus.value = messageId }
     val state by model.session.state.collectAsStateWithLifecycle()
@@ -115,6 +134,22 @@ fun RoomScreen(
     val isDm = book?.isDM == true
     val roomTitle = state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
     val panes = RoomPanes.available(state, isDm)
+    // inbox.workspace: once the room (not just its copy on the device) has the thread, open what the item is about.
+    LaunchedEffect(workspaceDone, state.loaded, state.cached, thread) {
+        if (workspaceDone || !state.loaded || state.cached || thread != (threadId ?: MAIN_THREAD)) return@LaunchedEffect
+        workspaceDone = true
+        val doc = state.docs[if (thread == MAIN_THREAD) "" else thread]
+        when (val artifact = Workspace.primary(state.messages(thread), state.files, messageId, doc)) {
+            null -> Unit
+            Workspace.Artifact.Doc -> model.openPane("doc")
+            is Workspace.Artifact.File -> if (FilesModel.readsBeside(artifact.file)) {
+                FilesPane.openBeside(roomId, artifact.file)
+                model.openPane(FilesPane.id)
+            } else {
+                linkedFile = artifact.file.id
+            }
+        }
+    }
     val pane = RoomPanes.byId(paneId)?.takeIf { it in panes }
     var showThreads by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -180,6 +215,7 @@ fun RoomScreen(
                                 RoomTitle(
                                     roomId = roomId,
                                     book = book,
+                                    me = me?.email,
                                     state = state,
                                     roomTitle = roomTitle,
                                     thread = thread,
@@ -227,6 +263,14 @@ fun RoomScreen(
                         if (layout.compact && pane != null) {
                             PaneBody(pane, scope)
                         } else {
+                            if (RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
+                                StartCard(
+                                    state, me?.email,
+                                    onAgents = { model.openPane("agents") },
+                                    onPeople = { model.openPane("people") },
+                                    onClose = { startPrefs.dismissStart(roomId); startDismissed = true },
+                                )
+                            }
                             state.epic(thread)?.let { epic ->
                                 StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") })
                                 HorizontalDivider()
@@ -254,6 +298,27 @@ fun RoomScreen(
                             PaneBody(pane, scope)
                         }
                     }
+                }
+            }
+
+            val account = me?.email
+            var welcome by remember(account) { mutableStateOf(false) }
+            LaunchedEffect(account, state.loaded, book?.owner) {
+                // Shown once per account on this device: marked the moment it opens, as the web does.
+                if (account != null && state.loaded && RoomStart.showWelcome(book, account, startPrefs.welcomed(account))) {
+                    startPrefs.setWelcomed(account)
+                    welcome = true
+                }
+            }
+            if (welcome && book != null) {
+                val inviter = state.displayName(book.owner.orEmpty())
+                WelcomeDialog(inviter, RoomStart.welcomeRoom(roomTitle, inviter), container.api.origin.toString(), roomId, onClose = { welcome = false })
+            }
+
+            linkedFile?.let { id ->
+                if (state.loaded) {
+                    val file = state.files.firstOrNull { it.id == id } ?: Attachment(id)
+                    FileViewer(roomId, file, state.files, onClose = { linkedFile = null })
                 }
             }
 
@@ -303,6 +368,7 @@ private fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
 private fun RoomTitle(
     roomId: String,
     book: Book?,
+    me: String?,
     state: RoomState,
     roomTitle: String,
     thread: String,
@@ -320,7 +386,19 @@ private fun RoomTitle(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (epic == null) RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = 26.dp)
+        val peer = book?.takeIf { it.isDM }?.let { it.peer(me.orEmpty()) ?: me }
+        when {
+            epic != null -> Unit
+            // dms.conversation: a DM shows the other person's face (online dot when they are here).
+            peer != null -> Avatar(
+                peer, roomTitle,
+                Modifier.testTag(A11y.Room.DM_FACE),
+                size = 26.dp,
+                photoVersion = book?.peerAvatar,
+                online = (peer != me && peer in state.online).takeIf { it },
+            )
+            else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = 26.dp)
+        }
         Column(Modifier.weight(1f, fill = false)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))

@@ -114,6 +114,9 @@ class RoomShellTest {
     @Test fun peopleIsNotInADmAndDocShowsTasks() {
         assertFalse(PeoplePane in RoomPanes.available(state, isDm = true))
         assertTrue(PeoplePane in RoomPanes.available(state, isDm = false))
+        // dms.conversation: a DM has no Doc either.
+        assertFalse(RoomPanes.byId("doc")!! in RoomPanes.available(state, isDm = true))
+        assertTrue(RoomPanes.byId("doc")!! in RoomPanes.available(state, isDm = false))
         assertEquals("1/2", RoomPanes.byId("doc")!!.badge(state, "a"))
         assertNull(RoomPanes.byId("doc")!!.badge(state, MAIN_THREAD))
         // Ids are unique: test tags and openPane() rely on it.
