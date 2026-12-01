@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -84,7 +86,7 @@ fun FileChip(file: Message.File, actions: RowActions) {
         file.type.startsWith("image/") -> AsyncImage(
             model = fileUrl(room, file.id),
             contentDescription = file.name,
-            modifier = Modifier.widthIn(max = 260.dp).height(200.dp).clip(RoundedCornerShape(10.dp))
+            modifier = Modifier.widthIn(max = 260.dp).height(200.dp).clip(Radius.controlShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable { actions.onFile(file) }.testTag(A11y.Chat.file(file.id)),
             contentScale = ContentScale.Crop,
@@ -97,14 +99,14 @@ fun FileChip(file: Message.File, actions: RowActions) {
 @Composable
 private fun FileCard(file: Message.File, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.widthIn(max = 300.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+        Modifier.widthIn(max = 300.dp).border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape)
             .clickable(onClick = onClick).padding(10.dp).testTag(A11y.Chat.file(file.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(22.dp))
+        Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(IconSize.lg))
         Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        trailing?.invoke() ?: Icon(painterResource(R.drawable.ic_chat_chevron), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        trailing?.invoke() ?: Icon(painterResource(R.drawable.ic_chat_chevron), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +66,7 @@ fun MessageActionsSheet(
     DecoSheet(onDismiss = onDismiss, modifier = Modifier.testTag(A11y.Chat.ACTIONS)) {
         Column(Modifier.padding(bottom = 16.dp)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
