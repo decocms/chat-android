@@ -122,6 +122,22 @@ class HomeModelTest {
         until("posted") { posted("/api/books/b1/read").isNotEmpty() }
     }
 
+    @Test fun aNewFolderIsDrawnAtOnceAndTheWholeRailIsSaved() = runBlocking {
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"A","position":0},{"id":"b2","title":"B","position":1}]}"""
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        main.submit { model.newFolder("b2") }.get()
+        val folder = repo.state.value.me!!.books.first { it.id == "b2" }.railFolder!!
+        assertTrue(folder in model.openFolders.value)
+        until("posted") { posted("/api/rail").isNotEmpty() }
+        val body = ChatJson.parseToJsonElement(posted("/api/rail").single().body!!.utf8()).jsonObject
+        assertEquals("""[{"room":"b1"},{"folder":"$folder","rooms":["b2"]}]""", body["items"].toString())
+
+        main.submit { model.saveFolder(folder, " Clientes ", "green") }.get()
+        until("folder saved") { posted("/api/rail/folders/$folder").isNotEmpty() }
+        assertEquals("""{"name":"Clientes","tint":"green"}""", posted("/api/rail/folders/$folder").single().body!!.utf8())
+    }
+
     @Test fun resolveWaitsForTheUndoWindowThenDropsTheWait() = runBlocking {
         val (model, repo) = model()
         until("loaded") { repo.state.value.me != null }

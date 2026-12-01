@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -102,6 +104,7 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
                         modifier = Modifier.testTag(A11y.Home.busy(book.id)).semantics { contentDescription = busy },
                     )
                 }
+                CallMark(book)
                 Text(
                     book.preview(me?.email.orEmpty(), stringResource(R.string.home_you_lower)).orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -114,6 +117,20 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
             }
         }
     }
+}
+
+/** navigation.room-badges: a call is on in the room (a green speaker; its description says who). */
+@Composable
+fun CallMark(book: Book) {
+    val call = book.callNames
+    if (book.inCall == null) return
+    val label = if (call.isEmpty()) stringResource(R.string.nav_call_on) else stringResource(R.string.nav_call_cd, call.joinToString(", "))
+    Icon(
+        painterResource(R.drawable.ic_nav_call),
+        contentDescription = label,
+        tint = if (isSystemInDarkTheme()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
+        modifier = Modifier.size(16.dp).testTag(A11y.Nav.call(book.id)),
+    )
 }
 
 @Composable

@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
 fun homeModel(container: AppContainer): HomeModel {
     val context = LocalContext.current
     return viewModel {
-        HomeModel(container.me, container.api, SocketRoomCommands(container.realtime), PrefsOnboardingStore(context))
+        HomeModel(container.me, container.api, SocketRoomCommands(container.realtime), PrefsOnboardingStore(context), SharedHomePrefs(context))
     }
 }
 
@@ -126,6 +126,8 @@ fun HomeScreen(
     val state by model.me.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
     val onboardingDone by model.onboardingDone.collectAsStateWithLifecycle()
+    val order by model.order.collectAsStateWithLifecycle()
+    val query by model.query.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
 
@@ -166,6 +168,8 @@ fun HomeScreen(
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
                 filter == HomeFilter.Waiting -> InboxList(model) { onOpenRoom(it.bookId, it.thread) }
+                filter == HomeFilter.All && order == HomeOrder.Mine && query.isBlank() ->
+                    RailList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
                 else -> RoomList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
             }
         }
@@ -286,6 +290,7 @@ private fun Header(
             if (waiting > 0 || filter == HomeFilter.Waiting) {
                 Chip(stringResource(R.string.home_chip_waiting), waiting, filter == HomeFilter.Waiting, HomeFilter.Waiting, model::setFilter)
             }
+            if (filter == HomeFilter.All) OrderChip(model)
         }
     }
 }
@@ -338,7 +343,7 @@ private fun Chip(label: String, count: Int?, on: Boolean, filter: HomeFilter, se
 }
 
 /** A confirmation waiting on the person (navigation.leave-archive). */
-private sealed interface Confirm {
+internal sealed interface Confirm {
     val book: Book
     data class Archive(override val book: Book) : Confirm
     data class Leave(override val book: Book) : Confirm
@@ -430,34 +435,39 @@ private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, on
         }
     }
 
-    confirm?.let { c ->
-        val title = roomTitle(c.book, me, you)
-        AlertDialog(
-            onDismissRequest = { confirm = null },
-            title = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_title else R.string.home_confirm_archive_title)) },
-            text = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_body else R.string.home_confirm_archive_body, title)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirm = null
-                        if (c is Confirm.Leave) model.leave(c.book) else model.archive(c.book)
-                    },
-                    modifier = Modifier.testTag(if (c is Confirm.Leave) A11y.Home.CONFIRM_LEAVE else A11y.Home.CONFIRM_ARCHIVE),
-                ) {
-                    Text(
-                        stringResource(if (c is Confirm.Leave) R.string.home_leave else R.string.home_archive),
-                        color = if (c is Confirm.Leave) DecoColors.destructive else Color.Unspecified,
-                    )
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.home_cancel)) } },
-        )
-    }
+    confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }
+}
+
+/** "Arquivar" / "Sair da sala" asks first (navigation.leave-archive). */
+@Composable
+internal fun ConfirmDialog(c: Confirm, model: HomeModel, onDone: () -> Unit) {
+    val state by model.me.collectAsStateWithLifecycle()
+    val title = roomTitle(c.book, state.me, stringResource(R.string.home_you))
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_title else R.string.home_confirm_archive_title)) },
+        text = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_body else R.string.home_confirm_archive_body, title)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDone()
+                    if (c is Confirm.Leave) model.leave(c.book) else model.archive(c.book)
+                },
+                modifier = Modifier.testTag(if (c is Confirm.Leave) A11y.Home.CONFIRM_LEAVE else A11y.Home.CONFIRM_ARCHIVE),
+            ) {
+                Text(
+                    stringResource(if (c is Confirm.Leave) R.string.home_leave else R.string.home_archive),
+                    color = if (c is Confirm.Leave) DecoColors.destructive else Color.Unspecified,
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.home_cancel)) } },
+    )
 }
 
 /** Long press on a room (navigation.room-menu). */
 @Composable
-private fun RoomMenu(
+internal fun RoomMenu(
     book: Book,
     expanded: Boolean,
     onDismiss: () -> Unit,
@@ -465,6 +475,8 @@ private fun RoomMenu(
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onLeave: () -> Unit,
+    /** navigation.reorder: "Mover…" (Minha ordem); null = not offered. */
+    onMove: (() -> Unit)? = null,
 ) {
     val clipboard = LocalClipboard.current
     val origin = LocalAppContainer.current.api.origin.toString()
@@ -489,6 +501,10 @@ private fun RoomMenu(
         if (!book.isDM) {
             DropdownMenuItem(text = { Text(stringResource(R.string.home_edit_room)) }, onClick = { onDismiss(); onEdit() },
                 modifier = Modifier.testTag(A11y.Home.EDIT))
+        }
+        if (onMove != null && !book.isDM) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.nav_move)) }, onClick = { onDismiss(); onMove() },
+                modifier = Modifier.testTag(A11y.Nav.MOVE))
         }
         DropdownMenuItem(text = { Text(stringResource(R.string.home_archive)) }, onClick = { onDismiss(); onArchive() },
             modifier = Modifier.testTag(A11y.Home.ARCHIVE))
