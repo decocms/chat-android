@@ -76,4 +76,18 @@
     <string name="chat_prod_changed_note">You asked for changes after this deploy; the next version isn\'t up yet.</string>
     <string name="chat_prod_live">🚀 Live</string>
     <string name="chat_prod_live_note">The agent still has to verify it in prod.</string>
+    <string name="chat_other_answer">Other…</string>
+    <string name="chat_other">Other</string>
+    <string name="chat_went_terminal">went to the terminal</string>
+    <string name="chat_waiting_for">waiting for %1$s</string>
+    <string name="chat_approve_title">Approve the request?</string>
+    <string name="chat_deny_title">Deny the request?</string>
+    <string name="chat_poll_closed">Poll closed</string>
+    <string name="chat_poll_close">Close poll</string>
+    <string name="chat_card_loading">Loading %1$s…</string>
+    <string name="chat_card_failed">Couldn\'t read %1$s</string>
+    <string name="chat_card_not_object">not a JSON object</string>
+    <string name="chat_card_updated">Updated %1$s · %2$s</string>
+    <string name="chat_close">Close</string>
+    <string name="chat_embed_full">Open full screen</string>
 </resources>
