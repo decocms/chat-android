@@ -1,4 +1,4 @@
-.PHONY: help build test lint check run screenshot logs loop clean
+.PHONY: help build test lint check run screenshot logs loop release smoke clean
 
 APP_ID    := cx.deco.android
 ACTIVITY  := $(APP_ID)/.MainActivity
@@ -35,6 +35,12 @@ logs: ## Tail this app's logcat (Ctrl-C to stop)
 	@adb logcat --pid=$$(adb shell pidof -s $(APP_ID))
 
 loop: run screenshot ## The agent loop: build, launch, capture. Read the PNG afterwards.
+
+release: ## Signed release APK + AAB (needs DECO_KEYSTORE*, see ~/.android-keys/README; else debug-signed)
+	@./gradlew --quiet assembleRelease bundleRelease
+
+smoke: release ## Release APK on the emulator: launches, signs-in page opens (scripts/smoke-release.sh)
+	@scripts/smoke-release.sh app/build/outputs/apk/release/app-release.apk
 
 clean:
 	@./gradlew --quiet clean
