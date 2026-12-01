@@ -133,7 +133,7 @@ fun SeenFaces(state: RoomState, message: Message, footer: Footers.Footer, now: L
     Row(
         Modifier.clip(RoundedCornerShape(6.dp))
             .clickable(role = Role.Button) { open = true }
-            .padding(4.dp)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
             .semantics { contentDescription = label }
             .testTag(A11y.Chat.seen(message.id)),
         verticalAlignment = Alignment.Bottom,

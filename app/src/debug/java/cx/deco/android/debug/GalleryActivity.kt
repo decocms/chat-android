@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cx.deco.android.core.chat.Ack
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Receipt
@@ -29,6 +31,7 @@ import cx.deco.android.designsystem.DecoTheme
 import cx.deco.android.features.chat.Footers
 import cx.deco.android.features.chat.MessageRow
 import cx.deco.android.features.chat.RowActions
+import cx.deco.android.features.home.RoomRow
 
 /**
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
@@ -46,6 +49,9 @@ class GalleryActivity : ComponentActivity() {
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    Text("Gallery · home rows", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                    HorizontalDivider()
+                    HomeRows()
                     Text("Gallery · chat.receipts", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
                     Receipts()
@@ -89,6 +95,17 @@ private fun sampleRoom(): RoomState {
         ),
         MAIN_THREAD,
     )
+}
+
+@Composable
+private fun HomeRows() {
+    val me = Me(email = "dex@deco.cx", name = "Dex")
+    val books = listOf(
+        Book("r1", "Produto", updatedAt = NOW - 3 * MIN, lastHumanId = 9, readId = 5, lastByName = "Ana", lastText = "Subi a nova versão do onboarding", tint = "purple"),
+        Book("r2", "Infra", updatedAt = NOW - 90 * MIN, lastAgentId = 4, readId = 3, lastByName = "claude", lastText = "Deploy feito ✅", lastAgent = true),
+        Book("d1", "", dm = true, peerName = "Gui", members = "dex@deco.cx,gui@deco.cx", updatedAt = NOW - 26 * 60 * MIN, lastByName = "Gui", lastText = "Fechado, eu escrevo o teste."),
+    )
+    for (book in books) RoomRow(book, me, setOf("gui@deco.cx"), NOW)
 }
 
 @Composable
