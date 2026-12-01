@@ -1,35 +1,537 @@
 package cx.deco.android.features.account
 
-import androidx.compose.foundation.clickable
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.AppLanguage
+import cx.deco.android.core.Prefs
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.ui.Avatar
+import cx.deco.android.deco
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.DecoTopBar
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Settings. iOS: `App/Features/Account/SettingsView.swift` (theme, lock, agents, cloud, sign out). */
+/**
+ * Configurações (account.settings): Perfil, Agents, Agents na nuvem, Este
+ * aparelho, Conta. iOS: `App/Features/Account/SettingsView.swift`; words from
+ * the web's AccountPanel.
+ */
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenProfile: () -> Unit, onSignOut: () -> Unit) {
+fun SettingsScreen(model: SettingsModel, onBack: () -> Unit, onOpenProfile: () -> Unit, onSignOut: () -> Unit) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val account by model.account.collectAsStateWithLifecycle()
+    val me = account.me
     Scaffold(
         modifier = Modifier.testTag(A11y.Settings.ROOT),
-        topBar = { DecoTopBar(stringResource(R.string.settings_title), onBack = onBack) },
+        topBar = { DecoTopBar(stringResource(R.string.settings_title), onBack = onBack, backTag = A11y.Account.DONE) },
     ) { padding ->
-        Column(Modifier.padding(padding)) {
-            ListItem(modifier = Modifier.testTag(A11y.Settings.PROFILE).clickable(onClick = onOpenProfile)) {
-                Text(stringResource(R.string.profile_title))
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(
+                Modifier.fillMaxSize().testTag(A11y.Account.SETTINGS),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (me != null) profileSection(me, state, model, onOpenProfile)
+                agentsSection(state, model)
+                cloudSection(state, model)
+                deviceSection(onSignOut)
+                if (me != null) accountSection(me, model)
             }
-            // iOS: "Sair deste aparelho" (A11y.Home.signOut). Revokes the grant and forgets the tokens.
-            ListItem(modifier = Modifier.testTag(A11y.Home.SIGN_OUT).clickable(onClick = onSignOut)) {
-                Text(stringResource(R.string.sign_out), color = DecoColors.destructive)
+            Notice(state, model, Modifier.align(Alignment.BottomCenter))
+        }
+    }
+}
+
+/** "Salvo", "Esperando confirmação…" or why not, in a pill at the bottom (iOS's status capsule). */
+@Composable
+private fun Notice(state: SettingsModel.State, model: SettingsModel, modifier: Modifier) {
+    val notice = state.notice
+    val text = when {
+        state.saving -> stringResource(R.string.settings_waiting)
+        notice == SettingsModel.Notice.Saved -> stringResource(R.string.settings_saved)
+        notice == SettingsModel.Notice.InvalidHandle -> stringResource(R.string.handle_invalid)
+        notice == SettingsModel.Notice.NameTooLong -> stringResource(R.string.name_too_long)
+        notice == SettingsModel.Notice.BadImage -> stringResource(R.string.photo_unreadable)
+        notice is SettingsModel.Notice.Failed -> notice.message
+        else -> return
+    }
+    val failed = notice != null && notice != SettingsModel.Notice.Saved && !state.saving
+    LaunchedEffect(notice) {
+        if (notice == SettingsModel.Notice.Saved) {
+            delay(2_500)
+            model.dismissNotice()
+        }
+    }
+    Surface(
+        modifier = modifier.navigationBarsPadding().padding(16.dp).testTag(A11y.Account.STATUS),
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shadowElevation = 3.dp,
+    ) {
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = if (failed) DecoColors.destructive else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+private fun LazyListScope.header(text: Int) {
+    item(key = "h$text") {
+        Text(
+            stringResource(text),
+            modifier = Modifier.padding(top = 16.dp, bottom = 2.dp),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun LazyListScope.footer(text: Int) {
+    item(key = "f$text") {
+        Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LabeledRow(label: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
+    Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        trailing()
+    }
+}
+
+private fun LazyListScope.profileSection(me: Me, state: SettingsModel.State, model: SettingsModel, onOpenProfile: () -> Unit) {
+    header(R.string.settings_profile)
+    item(key = "photo") {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) scope.launch { model.uploadPhoto(AvatarImage.squareJpeg(context, uri)) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Avatar(email = me.email, name = me.name.orEmpty(), size = 56.dp, photoVersion = state.photoVersion ?: me.avatar)
+            Spacer(Modifier.width(14.dp))
+            OutlinedButton(
+                onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                modifier = Modifier.testTag(A11y.Account.PHOTO),
+            ) { Text(stringResource(R.string.photo_change)) }
+        }
+    }
+    item(key = "name") {
+        var name by rememberSaveable(me.email, me.name) { mutableStateOf(me.name.orEmpty()) }
+        EditRow(
+            value = name,
+            onChange = { name = it.take(AccountRules.NAME_MAX) },
+            label = stringResource(R.string.name_label),
+            placeholder = stringResource(R.string.name_placeholder),
+            tag = A11y.Account.NAME,
+            dirty = name.trim() != me.name.orEmpty(),
+            onSave = { model.saveName(name) },
+        )
+    }
+    item(key = "handle") {
+        var handle by rememberSaveable(state.handle) { mutableStateOf(state.handle.orEmpty()) }
+        EditRow(
+            value = handle,
+            onChange = { handle = it },
+            label = stringResource(R.string.handle_label),
+            placeholder = "handle",
+            tag = A11y.Account.HANDLE,
+            prefix = "@",
+            dirty = handle.trim().trimStart('@') != state.handle.orEmpty(),
+            capitalization = KeyboardCapitalization.None,
+            onSave = { model.saveHandle(handle) },
+        )
+        Text(stringResource(R.string.handle_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    item(key = "public") {
+        LabeledRow(stringResource(R.string.profile_public)) {
+            Switch(
+                checked = state.isPublic,
+                onCheckedChange = model::setPublic,
+                // A public profile is found by its @: there must be one.
+                enabled = state.handle != null,
+                modifier = Modifier.testTag(A11y.Account.PUBLIC_PROFILE),
+            )
+        }
+    }
+    item(key = "seeProfile") {
+        TextButton(onClick = onOpenProfile, modifier = Modifier.testTag(A11y.Settings.PROFILE)) { Text(stringResource(R.string.profile_see_mine)) }
+    }
+    item(key = "logins") { Logins(state, model) }
+}
+
+@Composable
+private fun EditRow(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    tag: String,
+    dirty: Boolean,
+    onSave: () -> Unit,
+    prefix: String? = null,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Words,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            label = { Text(label) },
+            placeholder = { Text(placeholder) },
+            prefix = prefix?.let { { Text(it) } },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = capitalization, autoCorrectEnabled = false, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (dirty) onSave() }),
+            modifier = Modifier.weight(1f).testTag(tag),
+        )
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onSave, enabled = dirty) { Text(stringResource(R.string.save)) }
+    }
+}
+
+/** "Como você entra" (account.signin-methods): each method's last use and count. */
+@Composable
+private fun Logins(state: SettingsModel.State, model: SettingsModel) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag(A11y.Account.LOGINS)) {
+        Text(stringResource(R.string.logins_title), style = MaterialTheme.typography.titleSmall)
+        val logins = state.logins
+        when {
+            logins == null && state.loginsFailed -> LabeledRow(stringResource(R.string.logins_failed)) {
+                TextButton(onClick = model::loadLogins) { Text(stringResource(R.string.retry)) }
+            }
+            logins == null -> Text(stringResource(R.string.loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> AccountRules.loginRows(logins).forEach { row ->
+                val used = row.used
+                LabeledRow(loginLabel(row.method)) {
+                    Text(
+                        when {
+                            used != null -> stringResource(R.string.logins_used, shortDate(used.last), used.n)
+                            row.method == "email" -> stringResource(R.string.logins_always)
+                            else -> stringResource(R.string.logins_never)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun loginLabel(method: String): String = when (method) {
+    "studio" -> stringResource(R.string.login_studio)
+    "email" -> stringResource(R.string.login_email)
+    "invite" -> stringResource(R.string.login_invite)
+    "google" -> "Google"
+    "github" -> "GitHub"
+    else -> method
+}
+
+/** Seus agents conectados (agents.connections): one per grant, last use, remove. */
+private fun LazyListScope.agentsSection(state: SettingsModel.State, model: SettingsModel) {
+    header(R.string.settings_agents)
+    val grants = state.grants
+    if (grants == null) {
+        item(key = "grantsLoading") { Text(stringResource(R.string.loading), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        return
+    }
+    if (grants.isEmpty()) item(key = "noGrants") { Text(stringResource(R.string.agents_none), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    grants.forEach { grant ->
+        item(key = "grant-${grant.id}") {
+            var confirm by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().testTag(A11y.Agents.GRANTS), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(grant.client.ifBlank { "Claude" })
+                    Text(
+                        grant.usedAt?.let { stringResource(R.string.agents_used, relativeTime(it)) } ?: stringResource(R.string.agents_never_used),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { confirm = true }, modifier = Modifier.testTag(A11y.Agents.revoke(grant.id))) {
+                    Text(stringResource(R.string.remove), color = DecoColors.destructive)
+                }
+            }
+            if (confirm) {
+                ConfirmDialog(
+                    title = stringResource(R.string.agents_remove_confirm, grant.client.ifBlank { "Claude" }),
+                    action = stringResource(R.string.remove),
+                    onConfirm = { confirm = false; model.revoke(grant) },
+                    onDismiss = { confirm = false },
+                )
+            }
+        }
+    }
+}
+
+/** Agents na nuvem (sandboxes.credentials): sealed on the server; only "conectado" comes back. */
+private fun LazyListScope.cloudSection(state: SettingsModel.State, model: SettingsModel) {
+    header(R.string.settings_cloud)
+    item(key = "freestyle") {
+        var confirm by remember { mutableStateOf(false) }
+        if (state.freestyle == true) {
+            LabeledRow("freestyle.sh") { Text(stringResource(R.string.cloud_connected), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.cloud_remove_key), color = DecoColors.destructive) }
+        } else {
+            var key by rememberSaveable { mutableStateOf("") }
+            SecretRow(
+                value = key,
+                onChange = { key = it },
+                label = stringResource(R.string.cloud_key),
+                tag = A11y.Sandboxes.KEY,
+                saveTag = A11y.Sandboxes.SAVE_KEY,
+                enabled = key.trim().length >= 16,
+                onSave = { model.saveFreestyleKey(key); key = "" },
+            )
+        }
+        if (confirm) {
+            ConfirmDialog(
+                title = stringResource(R.string.cloud_remove_confirm),
+                action = stringResource(R.string.remove),
+                onConfirm = { confirm = false; model.saveFreestyleKey(null) },
+                onDismiss = { confirm = false },
+            )
+        }
+    }
+    item(key = "claudeToken") {
+        var token by rememberSaveable { mutableStateOf("") }
+        SecretRow(
+            value = token,
+            onChange = { token = it },
+            label = stringResource(R.string.cloud_token),
+            tag = A11y.Sandboxes.TOKEN,
+            saveTag = A11y.Sandboxes.SAVE_TOKEN,
+            enabled = token.trim().startsWith("sk-ant-"),
+            onSave = { model.saveClaudeToken(token); token = "" },
+        )
+    }
+}
+
+@Composable
+private fun SecretRow(value: String, onChange: (String) -> Unit, label: String, tag: String, saveTag: String, enabled: Boolean, onSave: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            label = { Text(label) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            modifier = Modifier.weight(1f).testTag(tag),
+        )
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onSave, enabled = enabled, modifier = Modifier.testTag(saveTag)) { Text(stringResource(R.string.save)) }
+    }
+}
+
+/** Este aparelho: tema, idioma, trava, sair deste aparelho. */
+private fun LazyListScope.deviceSection(onSignOut: () -> Unit) {
+    header(R.string.settings_device)
+    item(key = "theme") { ThemePicker() }
+    item(key = "language") { LanguagePicker() }
+    item(key = "lock") { LockToggle() }
+    item(key = "signOut") {
+        var confirm by remember { mutableStateOf(false) }
+        LabeledRow(stringResource(R.string.sign_out_here)) {
+            OutlinedButton(onClick = { confirm = true }, modifier = Modifier.testTag(A11y.Home.SIGN_OUT)) {
+                Text(stringResource(R.string.sign_out), color = DecoColors.destructive)
+            }
+        }
+        if (confirm) {
+            ConfirmDialog(
+                title = stringResource(R.string.sign_out_confirm),
+                action = stringResource(R.string.sign_out),
+                onConfirm = { confirm = false; onSignOut() },
+                onDismiss = { confirm = false },
+            )
+        }
+    }
+    footer(R.string.lock_footer)
+}
+
+@Composable
+private fun ThemePicker() {
+    val prefs = LocalContext.current.deco.prefs
+    val theme by prefs.theme.collectAsStateWithLifecycle()
+    Column(Modifier.testTag(A11y.Account.THEME)) {
+        Text(stringResource(R.string.theme_label), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.padding(top = 6.dp))
+        val options = Prefs.Theme.entries
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = theme == option,
+                    onClick = { prefs.setTheme(option) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    modifier = Modifier.testTag(A11y.Account.theme(option.key)),
+                ) {
+                    Text(
+                        stringResource(
+                            when (option) {
+                                Prefs.Theme.Auto -> R.string.theme_auto
+                                Prefs.Theme.Light -> R.string.theme_light
+                                Prefs.Theme.Dark -> R.string.theme_dark
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** system.i18n: Sistema, Português or English; applied at once. */
+@Composable
+private fun LanguagePicker() {
+    val context = LocalContext.current
+    val prefs = context.deco.prefs
+    val current = remember { AppLanguage.current(context, prefs) }
+    Column(Modifier.padding(top = 8.dp).testTag(A11y.Account.LANGUAGE)) {
+        Text(stringResource(R.string.language_label), style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.padding(top = 6.dp))
+        val options = Prefs.Language.entries
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = current == option,
+                    onClick = {
+                        if (option != current && AppLanguage.set(context, prefs, option)) (context as? Activity)?.recreate()
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    modifier = Modifier.testTag(A11y.Account.language(option.tag ?: "system")),
+                ) {
+                    Text(
+                        when (option) {
+                            Prefs.Language.System -> stringResource(R.string.language_system)
+                            // Each language in its own words, as language pickers do.
+                            Prefs.Language.Portuguese -> "Português"
+                            Prefs.Language.English -> "English"
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** account.device-lock: turning it on proves the person can unlock first, so nobody locks themselves out. */
+@Composable
+private fun LockToggle() {
+    val context = LocalContext.current
+    val prefs = context.deco.prefs
+    val available = remember { DeviceAuth.available(context) }
+    var on by remember { mutableStateOf(prefs.lockEnabled) }
+    val prompt = stringResource(R.string.lock_enable_prompt)
+    Column(Modifier.padding(top = 8.dp)) {
+        LabeledRow(stringResource(R.string.lock_label)) {
+            Switch(
+                checked = on,
+                enabled = available || on,
+                onCheckedChange = { want ->
+                    if (!want) {
+                        prefs.lockEnabled = false
+                        on = false
+                    } else {
+                        (context as? Activity)?.let { activity ->
+                            DeviceAuth.prompt(activity, prompt) { ok ->
+                                if (ok) {
+                                    prefs.lockEnabled = true
+                                    on = true
+                                }
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.testTag(A11y.Account.FACE_ID),
+            )
+        }
+        if (!available && !on) {
+            Text(stringResource(R.string.lock_unavailable), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Conta: email, confirmação de leitura. */
+private fun LazyListScope.accountSection(me: Me, model: SettingsModel) {
+    header(R.string.settings_account)
+    item(key = "email") {
+        LabeledRow(stringResource(R.string.email_label)) { Text(me.email, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    item(key = "receipts") {
+        val state by model.state.collectAsStateWithLifecycle()
+        val on = state.readReceipts ?: me.readReceipts ?: true
+        LabeledRow(stringResource(R.string.read_receipts)) {
+            Switch(checked = on, onCheckedChange = model::setReadReceipts, modifier = Modifier.testTag(A11y.Account.READ_RECEIPTS))
+        }
+    }
+    footer(R.string.read_receipts_footer)
+    item(key = "end") { HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline) }
+}
+
+@Composable
+internal fun ConfirmDialog(title: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = DecoColors.destructive) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
