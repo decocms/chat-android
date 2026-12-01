@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -32,6 +34,8 @@ import cx.deco.android.features.account.UserCenterModel
 import cx.deco.android.features.auth.RoomGate
 import cx.deco.android.features.auth.RoomGateModel
 import cx.deco.android.features.auth.LoginScreen
+import cx.deco.android.features.chat.ChatNavigator
+import cx.deco.android.features.chat.LocalChatNavigator
 import cx.deco.android.features.home.ArchivedScreen
 import cx.deco.android.features.home.CompanyRoomsScreen
 import cx.deco.android.features.home.HomeScreen
@@ -117,23 +121,32 @@ fun DecoNavHost(container: AppContainer, onSignIn: () -> Unit) {
         composable<Company> { CompanyRoomsScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Room> { entry ->
             val route = entry.toRoute<Room>()
-            // auth.access-request / invite-accept / room-missing: a room you are not in yet asks first.
-            RoomGate(
-                model = viewModel {
-                    val known = container.me.state.value.me?.books?.any { it.id == route.roomId } == true
-                    RoomGateModel(container.api, route.roomId, known, onChanged = { container.me.load() })
-                },
-                onBack = { nav.popBackStack() },
-                onOpenHome = { nav.popBackStack(Home, inclusive = false) },
-            ) {
-                RoomScreen(
-                    roomId = route.roomId,
-                    threadId = route.threadId,
-                    messageId = route.messageId,
+            // Where the chat sends you: another room (a link, with its message), a person's card (a face).
+            val chatNavigator = remember(nav) {
+                object : ChatNavigator {
+                    override fun openRoom(roomId: String, threadId: String?, messageId: Long?) = nav.navigate(Room(roomId, threadId, messageId))
+                    override fun openProfile(who: String) = nav.navigate(Profile(who))
+                }
+            }
+            CompositionLocalProvider(LocalChatNavigator provides chatNavigator) {
+                // auth.access-request / invite-accept / room-missing: a room you are not in yet asks first.
+                RoomGate(
+                    model = viewModel {
+                        val known = container.me.state.value.me?.books?.any { it.id == route.roomId } == true
+                        RoomGateModel(container.api, route.roomId, known, onChanged = { container.me.load() })
+                    },
                     onBack = { nav.popBackStack() },
-                    onOpenProfile = { who -> nav.navigate(Profile(who)) },
-                    onOpenRoom = openRoom,
-                )
+                    onOpenHome = { nav.popBackStack(Home, inclusive = false) },
+                ) {
+                    RoomScreen(
+                        roomId = route.roomId,
+                        threadId = route.threadId,
+                        messageId = route.messageId,
+                        onBack = { nav.popBackStack() },
+                        onOpenProfile = { who -> nav.navigate(Profile(who)) },
+                        onOpenRoom = openRoom,
+                    )
+                }
             }
         }
         composable<Settings> {
