@@ -48,6 +48,10 @@ class MeRepository(
     private val _alerts = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val alerts: SharedFlow<String> = _alerts.asSharedFlow()
 
+    /** Rooms whose agents or sandboxes changed (/ws-me agents; "*" = all): the ✻ panes refetch. */
+    private val _agentsChanged = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val agentsChanged: SharedFlow<String> = _agentsChanged.asSharedFlow()
+
     private var socket: RoomSocket? = null
     private var liveJob: Job? = null
     private var reload: Job? = null
@@ -82,6 +86,7 @@ class MeRepository(
             when (event) {
                 RoomEvent.MeChanged -> scheduleLoad()
                 is RoomEvent.Alert -> _alerts.tryEmit(event.book)
+                is RoomEvent.AgentsChanged -> _agentsChanged.tryEmit(event.book)
                 is RoomEvent.Presence -> _online.update { current ->
                     val base = if (event.all) emptySet() else current
                     base + event.people.filterValues { it }.keys - event.people.filterValues { !it }.keys

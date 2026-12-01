@@ -162,6 +162,64 @@ object A11y {
         fun searchHit(id: Long) = "pane.searchHit.$id"
     }
 
+    /** The ✻ pane and Adicionar agent (chat-ios A11y.Agents). */
+    object Agents {
+        const val STATE = "agents.state"
+        const val TOGGLE = "agents.toggle"
+        const val ADD = "agents.add"
+        const val COPY_SETUP = "agents.copySetup"
+        const val SETUP_DONE = "agents.setupDone"
+        const val LIMITS = "agents.limits"
+        const val PLACE = "agents.place"
+        const val NAME = "agents.name"
+        const val MACHINE = "agents.machine"
+        const val KIND = "agents.kind"
+        const val CREATE = "agents.create"
+        const val QUEUE_EMPTY = "agents.queueEmpty"
+        const val ERROR = "agents.error"
+        /** Configurações › Seus agents conectados (track D). */
+        const val GRANTS = "agents.grants"
+        fun revoke(id: String) = "agents.revoke.$id"
+        fun place(place: String) = "agents.place.$place"
+        fun delivery(id: String) = "agents.delivery.$id"
+        fun mine(id: String) = "agents.mine.$id"
+        fun other(id: String) = "agents.other.$id"
+        fun menu(id: String) = "agents.menu.$id"
+        fun rename(id: String) = "agents.rename.$id"
+        fun remove(id: String) = "agents.remove.$id"
+        fun queued(id: Long) = "agents.queued.$id"
+        fun dismiss(id: Long) = "agents.dismiss.$id"
+    }
+
+    /** Agents na nuvem (chat-ios A11y.Sandboxes). */
+    object Sandboxes {
+        const val CREATE = "sandboxes.create"
+        const val NOT_CONNECTED = "sandboxes.notConnected"
+        const val EMPTY = "sandboxes.empty"
+        const val LOG_VIEW = "sandboxes.logView"
+        const val TERMINAL_VIEW = "sandboxes.terminalView"
+        const val TERMINAL_STATUS = "sandboxes.terminalStatus"
+        const val INPUT = "sandboxes.input"
+        const val SEND = "sandboxes.send"
+        /** Configurações › Agents na nuvem (track D). */
+        const val KEY = "sandboxes.key"
+        const val SAVE_KEY = "sandboxes.saveKey"
+        const val TOKEN = "sandboxes.token"
+        const val SAVE_TOKEN = "sandboxes.saveToken"
+        const val STUDIO_ORG = "sandboxes.studioOrg"
+        const val STUDIO_CREATE = "sandboxes.studioCreate"
+        fun card(id: String) = "sandboxes.card.$id"
+        fun state(id: String) = "sandboxes.state.$id"
+        fun cost(id: String) = "sandboxes.cost.$id"
+        fun power(id: String) = "sandboxes.power.$id"
+        fun setup(id: String) = "sandboxes.setup.$id"
+        fun log(id: String) = "sandboxes.log.$id"
+        fun terminal(id: String) = "sandboxes.terminal.$id"
+        fun remove(id: String) = "sandboxes.remove.$id"
+        fun key(key: String) = "sandboxes.key.$key"
+        fun project(id: String) = "sandboxes.project.$id"
+    }
+
     object Settings {
         const val ROOT = "settings.root"
         const val PROFILE = "settings.profile"
@@ -213,18 +271,6 @@ object A11y {
         const val DECLINE = "gate.decline"
         const val MISSING = "gate.missing"
         const val HOME = "gate.home"
-    }
-
-    object Agents {
-        const val GRANTS = "agents.grants"
-        fun revoke(id: String) = "agents.revoke.$id"
-    }
-
-    object Sandboxes {
-        const val KEY = "sandboxes.key"
-        const val SAVE_KEY = "sandboxes.saveKey"
-        const val TOKEN = "sandboxes.token"
-        const val SAVE_TOKEN = "sandboxes.saveToken"
     }
 
     object System {
