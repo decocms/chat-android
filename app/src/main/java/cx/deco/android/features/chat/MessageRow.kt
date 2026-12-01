@@ -97,11 +97,12 @@ fun MessageRow(
     selected: Boolean,
     now: Long,
     actions: RowActions,
+    footer: Footers.Footer? = null,
 ) {
     when {
         message.tag == "call" -> CallLine(message, state)
         Timeline.isNotice(message) -> NoticeLine(message, runs)
-        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions)
+        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer)
     }
 }
 
@@ -152,6 +153,7 @@ private fun FullRow(
     selected: Boolean,
     now: Long,
     actions: RowActions,
+    footer: Footers.Footer?,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -227,11 +229,22 @@ private fun FullRow(
                 }
                 message.replyTo?.let { Quote(state, message, it, actions) }
                 Body(state, message, actions)
-                if (message.reactions.isNotEmpty()) Reactions(state, message, actions)
-                MessageFooter(state, message, now)
                 // room-sidebar.thread-cards: the thread this message started.
                 ThreadCardInfo.of(state, message.id)?.let { info ->
                     ThreadCard(info, onOpen = { actions.onThread(info.epic.id) }, onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) })
+                }
+                if (footer != null || message.reactions.isNotEmpty()) {
+                    Column(Modifier.testTag(A11y.Interactive.footer(message.id)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        footer?.let { AckLines(state, it, now) }
+                        // One bar under the message (web): reactions on the left, who saw it on the right (chat.receipts).
+                        val faces = footer != null && (footer.readers.isNotEmpty() || footer.passed.isNotEmpty())
+                        if (message.reactions.isNotEmpty() || faces) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { if (message.reactions.isNotEmpty()) Reactions(state, message, actions) }
+                                if (faces) SeenFaces(state, message, footer!!, now)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -345,39 +358,6 @@ private fun Reactions(state: RoomState, message: Message, actions: RowActions) {
 @Composable
 private fun androidx.compose.material3.ColorScheme.highlight(): Color =
     if (background.luminance() < 0.5f) DecoColors.Dark.highlight else DecoColors.Light.highlight
-
-/** chat.acks + chat.receipts: who is on it, who finished, who read it. */
-@Composable
-fun MessageFooter(state: RoomState, message: Message, now: Long) {
-    val of = stringResource(R.string.chat_agent_of)
-    val lines = Footers.lines(state, message, now) { agent, person -> of.format(agent, person) }
-    val seen = Footers.seen(state, message)
-    if (lines.isEmpty() && seen == null) return
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val style = MaterialTheme.typography.labelSmall
-    Column(Modifier.testTag(A11y.Interactive.footer(message.id)), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        for (line in lines) {
-            when (line) {
-                is Footers.Line.Blocked -> Text(
-                    stringResource(R.string.chat_ack_blocked, line.who) + (line.note?.let { ": $it" } ?: ""), style = style, color = muted,
-                )
-                is Footers.Line.Doing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
-                    Text(stringResource(R.string.chat_ack_doing, line.who, RelativeTime.relative(line.since, now)), style = style, color = muted)
-                }
-                is Footers.Line.Stopped -> Text(stringResource(R.string.chat_ack_stopped, line.agent), style = style, color = muted)
-                is Footers.Line.Done -> Text(stringResource(R.string.chat_ack_done, line.who), style = style, color = muted)
-            }
-        }
-        if (seen != null) {
-            val (readers, others) = seen
-            val names = readers.joinToString(", ")
-            val text = if (readers.size < others) stringResource(R.string.chat_seen_of, readers.size, others) else stringResource(R.string.chat_seen, readers.size)
-            val description = stringResource(R.string.chat_seen_by, names)
-            Text(text, style = style, color = muted, modifier = Modifier.semantics { contentDescription = description })
-        }
-    }
-}
 
 /** A day between messages: "Hoje", "Ontem", else the date (chat.messages). */
 @Composable

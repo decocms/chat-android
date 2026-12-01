@@ -168,6 +168,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val items = remember(messages, state.me) { Timeline.build(messages, state.me, zone).asReversed() }
     val of = stringResource(R.string.chat_agent_of)
     val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
+    val footers = remember(state, thread, now) { Footers.of(state, thread, now) }
 
     val currentItems by rememberUpdatedState(items)
     fun indexOf(id: Long) = currentItems.indexOfFirst { it is TimelineItem.Line && it.message.id == id }
@@ -315,6 +316,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                     selected = item.message.id in ui.selected,
                                     now = now,
                                     actions = rowActions,
+                                    footer = footers[item.message.id],
                                 )
                             }
                         }
