@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
@@ -31,6 +32,8 @@ import java.util.concurrent.TimeUnit
  * - the chime on a /ws-me `alert` for a room not on screen (notifications.sound);
  * - with the app closed and no push, a look at /api/me + /api/inbox every
  *   15 minutes ([InboxCheckWorker]) that notifies what is new (notifications.push);
+ * - with FCM (a build with google-services.json and a server that takes the
+ *   token), real push instead of the 15-minute look ([FcmPush], [pushed]);
  * - forgetting it all on sign-out.
  *
  * With the app on screen only the chime plays, as the web shows a browser
@@ -44,6 +47,8 @@ class DeviceAlerts(
     private val api: ChatApi,
     private val me: MeRepository,
     private val scope: CoroutineScope,
+    /** FCM, when the build has a Firebase config (null in tests). */
+    private val push: FcmPush? = null,
 ) {
     /** The room on screen (DecoNavHost sets it from the back stack): its alerts don't ring. */
     val openRoom = MutableStateFlow<String?>(null)
@@ -68,6 +73,12 @@ class DeviceAlerts(
                 if (!visible && auth.state.value == AuthModel.State.SignedIn && prefs.notifications.value) baseline()
             }
         }
+        // FCM: register while signed in with Notificações on; the server's answer decides pushActive.
+        scope.launch {
+            combine(auth.state, prefs.notifications) { state, on -> state to on }
+                .distinctUntilChanged()
+                .collect { (state, on) -> syncPush(state, on) }
+        }
         scope.launch {
             combine(auth.state, prefs.notifications, pushActive) { state, on, push -> Triple(state, on, push) }
                 .distinctUntilChanged()
@@ -83,6 +94,43 @@ class DeviceAlerts(
                     }
                 }
         }
+    }
+
+    private suspend fun syncPush(state: AuthModel.State, on: Boolean) {
+        val push = push ?: return
+        try {
+            when (state) {
+                AuthModel.State.SignedIn -> if (on) pushActive.value = push.register() else {
+                    push.unregister()
+                    pushActive.value = false
+                }
+                AuthModel.State.SignedOut -> {
+                    pushActive.value = false
+                    push.forget()
+                }
+                else -> Unit
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Offline or no Play services: the 15-minute look stays; the next start tries again.
+            pushActive.value = false
+        }
+    }
+
+    /** FCM made a new token: give it to the server. */
+    fun tokenChanged() {
+        scope.launch { syncPush(auth.state.value, prefs.notifications.value) }
+    }
+
+    /**
+     * A push arrived (FCM's thread). On screen the /ws-me alert already chimed, so
+     * only a closed app shows it; nothing for a signed-out device or with the switch off.
+     */
+    fun pushed(message: PushMessage) {
+        runBlocking { withTimeoutOrNull(3_000) { auth.state.first { it != AuthModel.State.Restoring } } }
+        if (!PushPolicy.shows(auth.state.value == AuthModel.State.SignedIn, prefs.notifications.value, AppForeground.visible.value)) return
+        SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
     }
 
     /** Notifications turned on: start from what is there now. */
@@ -121,6 +169,11 @@ class DeviceAlerts(
     private companion object {
         const val WORK = "deco.inbox-check"
     }
+}
+
+/** Whether a push becomes a notification. Pure, for the tests. */
+object PushPolicy {
+    fun shows(signedIn: Boolean, notificationsOn: Boolean, visible: Boolean): Boolean = signedIn && notificationsOn && !visible
 }
 
 /** The 15-minute look while the app is closed (no push). Restores the session first if the process just started. */

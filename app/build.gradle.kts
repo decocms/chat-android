@@ -23,6 +23,12 @@ val commitCount = providers.exec {
 val appVersionCode = setting("versionCode", "DECO_VERSION_CODE")?.toInt() ?: commitCount.get()
 val appVersionName = setting("versionName", "DECO_VERSION_NAME") ?: "0.1.$appVersionCode"
 
+// Push (FCM) turns on only with a Firebase config: drop the project's google-services.json
+// here (app/). Without it the build is the same and the app uses its local notifications
+// (features/notifications). The Firebase SDK is always compiled, so CI checks that code too.
+val fcmConfig = file("google-services.json").exists()
+if (fcmConfig) apply(plugin = libs.plugins.google.services.get().pluginId)
+
 android {
     // Mirrors the iOS bundle id cx.deco.ios.
     namespace = "cx.deco.android"
@@ -46,6 +52,8 @@ android {
         buildConfigField("String", "CHAT_ORIGIN", "\"$origin\"")
         // navigation.deep-links: the App Links' host (AndroidManifest.xml, verified by the server's assetlinks.json).
         manifestPlaceholders["chatHost"] = origin.substringAfter("://").substringBefore("/").substringBefore(":")
+        // True when this build carries a Firebase config (FCM push); see fcmConfig above.
+        buildConfigField("boolean", "FCM", fcmConfig.toString())
     }
 
     signingConfigs {
@@ -133,6 +141,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.androidx.work.runtime)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

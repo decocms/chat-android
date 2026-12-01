@@ -164,6 +164,19 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("auth/logout-all"), json {})
     }
 
+    /**
+     * This device's FCM token for native push (`POST /api/push/fcm/subscribe`). A server
+     * without FCM support answers 404 ([ApiException.status]): the app keeps its local look.
+     */
+    suspend fun pushSubscribe(token: String) {
+        send("POST", url("api/push/fcm/subscribe"), json { put("token", token); put("platform", "android") })
+    }
+
+    /** Stops push to this device (notifications turned off). */
+    suspend fun pushUnsubscribe(token: String) {
+        send("POST", url("api/push/fcm/unsubscribe"), json { put("token", token) })
+    }
+
     /** "O que é e com quem?": titles the room, posts the text, invites who it names. */
     suspend fun startRoom(text: String): StartedRoom = decode(send("POST", url("api/books/start"), json { put("text", text) }))
 
