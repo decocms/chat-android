@@ -89,6 +89,32 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/waits/resolve"), json { put("book_id", bookId); put("ref", ref) })
     }
 
+    /**
+     * navigation.reorder / folders: your whole rail in order, each item a room
+     * alone (`folder` null) or a folder with its rooms (POST /api/rail).
+     */
+    suspend fun saveRail(items: List<Pair<String?, List<String>>>) {
+        send("POST", url("api/rail"), json {
+            putJsonArray("items") {
+                items.forEach { (folder, rooms) ->
+                    add(buildJsonObject {
+                        if (folder == null) {
+                            put("room", rooms.single())
+                        } else {
+                            put("folder", folder)
+                            putJsonArray("rooms") { rooms.forEach { add(JsonPrimitive(it)) } }
+                        }
+                    })
+                }
+            }
+        })
+    }
+
+    /** "Configurações da pasta": its name (empty = none) and colour (null = none). */
+    suspend fun setRailFolder(id: String, name: String?, tint: String?) {
+        send("POST", url("api/rail/folders", id), json { put("name", name); put("tint", tint) })
+    }
+
     suspend fun markRead(bookId: String) {
         send("POST", url("api/books", bookId, "read"), json {})
     }
