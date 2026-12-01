@@ -79,6 +79,22 @@ jobs:
           if [ "$cert" = "$UPLOAD_CERT_SHA256" ]; then echo "upload=true" >> "$GITHUB_OUTPUT"; else echo "upload=false" >> "$GITHUB_OUTPUT"; fi
           rm -f "$RUNNER_TEMP/upload.jks"
 
+      # The runner's disk (~14 GB free) holds the Gradle caches, the build (WebRTC's native
+      # libraries made it bigger) and then the emulator's userdata partition, which wants
+      # ~7 GB: "Not enough space to create userdata partition". Toolchains this job never
+      # uses go first, and the AVD's data partition is kept small (the smoke needs little).
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/local/share/powershell /usr/local/share/chromium
+          # NDKs: the app has no native code of its own (WebRTC ships prebuilt .so files).
+          sudo rm -rf "$ANDROID_HOME/ndk" "$ANDROID_HOME/ndk-bundle"
+          docker image prune --all --force > /dev/null 2>&1 || true
+          # Intermediates the smoke does not need (the APK and AAB stay in outputs/).
+          rm -rf app/build/intermediates app/build/tmp app/build/kotlin
+          df -h /
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -92,6 +108,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          disk-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: scripts/smoke-release.sh app/build/outputs/apk/release/app-release.apk
 
