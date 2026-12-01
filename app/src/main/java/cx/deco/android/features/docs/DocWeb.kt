@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.Radius
 import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
 import android.webkit.WebView
@@ -97,8 +98,8 @@ fun MermaidBlock(source: String, modifier: Modifier = Modifier) {
     val html = remember(source, dark) { DocHtml.mermaid(source, dark) }
     DocWebView(
         html,
-        modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(10.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).testTag(A11y.Doc.MERMAID),
+        modifier.fillMaxWidth().height(260.dp).clip(Radius.controlShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape).testTag(A11y.Doc.MERMAID),
     )
 }
 
@@ -164,11 +165,11 @@ fun DocAppBlock(
         when {
             host != null -> InlineApp(host, maxHeight = size.heightDp.dp, fixedHeight = size.heightDp.dp, full = full, onCloseFull = { full = false })
             !looked || (part.isRoomApp && file == null && files.isEmpty()) -> Box(
-                Modifier.fillMaxWidth().height(size.heightDp.dp).clip(RoundedCornerShape(10.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)),
+                Modifier.fillMaxWidth().height(size.heightDp.dp).clip(Radius.controlShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
-            else -> Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).padding(12.dp)) {
+            else -> Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape).padding(12.dp)) {
                 Text(
                     stringResource(if (part.isRoomApp) R.string.doc_app_missing else R.string.doc_app_elsewhere, part.tool),
                     style = MaterialTheme.typography.bodyMedium,
