@@ -284,6 +284,51 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
         launchCommand("epic.del", params { put("id", id) })
     }
 
+    // Interactive (chat-interactive.*)
+
+    /** Only the agent's own human answers its question, and only once. */
+    fun canAnswer(message: Message): Boolean {
+        val options = Choices.of(message)
+        return message.isAgent && message.author == room.state.value.me && answer(message) == null && options?.closed == null
+    }
+
+    /** The person's reply to an ask: the first non-agent message by the agent's human replying to it. */
+    fun answer(to: Message): Message? =
+        room.state.value.byId.values.filter { it.replyTo == to.id && it.author == to.author && !it.isAgent }.minByOrNull { it.id }
+
+    /** Picking an option fills the reply; the person still sends it. Multiple choice toggles options joined by " · ". */
+    fun pick(option: String, on: Message) {
+        val thread = currentThread()
+        val draft = _ui.value.draft(thread)
+        val text = if (Choices.of(on)?.multi == true && _ui.value.replyingTo == on.id && draft.isNotEmpty()) {
+            val picked = draft.split(" · ").toMutableList()
+            if (option in picked) picked.remove(option) else picked += option
+            picked.joinToString(" · ")
+        } else {
+            option
+        }
+        _ui.update { it.copy(replyingTo = on.id, editing = null, drafts = it.drafts + (thread to text)) }
+    }
+
+    /** "Outro…": an answer of their own. */
+    fun answerOther(on: Message) {
+        val thread = currentThread()
+        _ui.update { it.copy(replyingTo = on.id, editing = null, drafts = it.drafts - thread) }
+    }
+
+    /** A permission answer or a card button: sent at once, as a reply. */
+    fun answerNow(text: String, to: Message) = launchCommand("msg", params {
+        put("thread", to.thread)
+        put("text", text)
+        put("files", kotlinx.serialization.json.JsonArray(emptyList()))
+        put("reply_to", to.id)
+        put("client_id", UUID.randomUUID().toString())
+    })
+
+    fun vote(poll: String, option: Int) = launchCommand("vote", params { put("id", poll); put("opt", option) })
+
+    fun closePoll(poll: String) = launchCommand("poll.close", params { put("id", poll) })
+
     // Selection (forward.select, forward.copy)
 
     fun startSelecting(first: Long) = _ui.update { it.copy(selecting = true, selected = setOf(first)) }

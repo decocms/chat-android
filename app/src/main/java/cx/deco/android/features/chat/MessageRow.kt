@@ -97,12 +97,11 @@ fun MessageRow(
     selected: Boolean,
     now: Long,
     actions: RowActions,
-    content: @Composable (Message) -> Unit = {},
 ) {
     when {
         message.tag == "call" -> CallLine(message, state)
         Timeline.isNotice(message) -> NoticeLine(message, runs)
-        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, content)
+        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions)
     }
 }
 
@@ -153,7 +152,6 @@ private fun FullRow(
     selected: Boolean,
     now: Long,
     actions: RowActions,
-    content: @Composable (Message) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -228,7 +226,7 @@ private fun FullRow(
                     }
                 }
                 message.replyTo?.let { Quote(state, message, it, actions) }
-                Body(state, message, actions, content)
+                Body(state, message, actions)
                 if (message.reactions.isNotEmpty()) Reactions(state, message, actions)
                 MessageFooter(state, message, now)
                 // room-sidebar.thread-cards: the thread this message started.
@@ -251,7 +249,7 @@ fun agentNameColor(): Color = if (MaterialTheme.colorScheme.background.luminance
 private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 @Composable
-private fun Body(state: RoomState, message: Message, actions: RowActions, extra: @Composable (Message) -> Unit) {
+private fun Body(state: RoomState, message: Message, actions: RowActions) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     when {
         message.deleted -> Text(stringResource(R.string.chat_deleted), fontStyle = FontStyle.Italic, color = muted)
@@ -261,7 +259,7 @@ private fun Body(state: RoomState, message: Message, actions: RowActions, extra:
             Text(thinking(state.typing[message.id]), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            extra(message)
+            InteractiveTop(message, state)
             if (message.text.isNotEmpty()) {
                 val bubble = if (message.isAgent) {
                     // Agents get a bubble of their own (chat.agent-style).
@@ -271,7 +269,10 @@ private fun Body(state: RoomState, message: Message, actions: RowActions, extra:
                 }
                 MarkdownText(message.text, bubble)
             }
-            for (file in message.files) FileChip(file, actions)
+            InteractiveBottom(message, state)
+            for (file in message.files) {
+                if (file.embed == true) EmbedView(file, LocalRichEnv.current.roomId) else FileChip(file, actions)
+            }
             if (message.edited) Text(stringResource(R.string.chat_edited), style = MaterialTheme.typography.labelSmall, color = muted)
         }
     }

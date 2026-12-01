@@ -1,0 +1,498 @@
+package cx.deco.android.features.chat
+
+import android.annotation.SuppressLint
+import android.webkit.WebView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import cx.deco.android.R
+import cx.deco.android.core.A11y
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.ChatJson
+import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Poll
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.ui.RelativeTime
+import coil3.compose.AsyncImage
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+/** The chat's model, for the interactive pieces deep in a row. */
+val LocalChatModel = staticCompositionLocalOf<ChatModel?> { null }
+
+private val chartPalette = listOf(Color(0xFF216BF2), Color(0xFF6F5FE0), Color(0xFF009A41), Color(0xFFC56E00), Color(0xFFDF2225), Color(0xFF0B8A8A), Color(0xFFB0398C))
+
+/** Above a message's text: its poll and its card. */
+@Composable
+fun InteractiveTop(message: Message, state: RoomState) {
+    message.poll?.let { id -> state.polls[id]?.let { PollView(it, state) } }
+    if (message.card != null) CardView(message, state)
+}
+
+/** Below a message's text: the agent's options. */
+@Composable
+fun InteractiveBottom(message: Message, state: RoomState) {
+    Choices.of(message)?.let { ChoicesView(message, it, state) }
+}
+
+/**
+ * chat-interactive.choices / permission: the agent's options. Only its human
+ * answers; a pick fills the reply (they send it). A permission ask answers at
+ * once after a confirmation.
+ */
+@Composable
+private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
+    val model = LocalChatModel.current ?: return
+    val answer = model.answer(message)
+    val picked = answer?.text?.split(" · ")?.toSet().orEmpty()
+    val canAnswer = model.canAnswer(message)
+    val permission = Choices.isPermissionAsk(message)
+    var confirming by remember { mutableStateOf<String?>(null) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (option in choices.options) {
+            val on = option in picked
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+                    .clickable(enabled = canAnswer) { if (permission) confirming = option else model.pick(option, message) }
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag(A11y.Interactive.option(message.id, option)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    option, Modifier.weight(1f), fontWeight = FontWeight.Medium,
+                    color = when {
+                        on -> MaterialTheme.colorScheme.onPrimary
+                        canAnswer -> MaterialTheme.colorScheme.onSurface
+                        else -> muted
+                    },
+                )
+                if (on) Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
+        if (canAnswer && !permission) {
+            TextButton(onClick = { model.answerOther(message) }, modifier = Modifier.testTag(A11y.Interactive.other(message.id))) {
+                Text(stringResource(R.string.chat_other_answer))
+            }
+        }
+        if (answer != null && picked.isNotEmpty() && choices.options.none { it in picked }) {
+            Text(stringResource(R.string.chat_other), style = MaterialTheme.typography.labelSmall, color = muted)
+        }
+        when {
+            choices.closed == Choices.Closed.Terminal -> Text(stringResource(R.string.chat_went_terminal), style = MaterialTheme.typography.labelSmall, color = muted)
+            !canAnswer && answer == null -> Text(stringResource(R.string.chat_waiting_for, state.displayName(message.author)), style = MaterialTheme.typography.labelSmall, color = muted)
+        }
+    }
+    confirming?.let { option ->
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            title = { Text(stringResource(if (option == "Aprovar") R.string.chat_approve_title else R.string.chat_deny_title)) },
+            confirmButton = {
+                TextButton(onClick = { confirming = null; model.answerNow(option, message) }, modifier = Modifier.testTag(A11y.Interactive.CONFIRM)) {
+                    Text(option, color = if (option == "Negar") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.chat_cancel)) } },
+        )
+    }
+}
+
+/** chat-interactive.polls: options with counts and who voted; the author closes it. */
+@Composable
+private fun PollView(poll: Poll, state: RoomState) {
+    val model = LocalChatModel.current ?: return
+    val total = maxOf(1, poll.votes.sumOf { it.size })
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(painterResource(R.drawable.ic_chat_poll), null, Modifier.size(18.dp))
+            Text(poll.question, fontWeight = FontWeight.SemiBold)
+        }
+        poll.options.forEachIndexed { i, option ->
+            val voters = poll.votes.getOrElse(i) { emptyList() }
+            val mine = state.me != null && state.me in voters
+            Column(
+                Modifier.fillMaxWidth().clickable(enabled = !poll.closed) { model.vote(poll.id, i) }.testTag(A11y.Interactive.vote(poll.id, i)),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (poll.multi) (if (mine) "☑" else "☐") else (if (mine) "◉" else "○"),
+                        color = if (mine) RichColors.mine else muted,
+                    )
+                    Text(option, Modifier.weight(1f).padding(start = 8.dp))
+                    Text("${voters.size}", fontFamily = FontFamily.Monospace)
+                }
+                LinearProgressIndicator(
+                    progress = { voters.size.toFloat() / total },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = RichColors.mine,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    drawStopIndicator = {},
+                )
+                if (voters.isNotEmpty()) {
+                    Text(voters.joinToString(", ") { state.displayName(it) }, style = MaterialTheme.typography.labelSmall, color = muted)
+                }
+            }
+        }
+        when {
+            poll.closed -> Text(stringResource(R.string.chat_poll_closed), style = MaterialTheme.typography.labelSmall, color = muted)
+            poll.author == state.me || poll.author == "ai" -> TextButton(
+                onClick = { model.closePoll(poll.id) },
+                modifier = Modifier.testTag(A11y.Interactive.closePoll(poll.id)),
+            ) { Text(stringResource(R.string.chat_poll_close)) }
+        }
+    }
+}
+
+/**
+ * chat-interactive.cards (+ card-charts, card-file-state): the web's card
+ * catalog drawn natively. Buttons answer as replies; callTool / setState stay off, as on the web.
+ */
+@Composable
+private fun CardView(message: Message, state: RoomState) {
+    val spec = remember(message.card) { message.card?.let(CardSpec::parse) } ?: return
+    val container = LocalAppContainer.current
+    val room = LocalRichEnv.current.roomId
+    var fileState by remember { mutableStateOf(JsonObject(emptyMap())) }
+    var fileLine by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf<String?>(null) }
+    val bound = (spec.state["\$file"] as? JsonPrimitive)?.content
+    val file = bound?.let { CardSpec.boundFile(it, state.files) }
+    val loading = bound?.let { stringResource(R.string.chat_card_loading, it) }
+    val failed = stringResource(R.string.chat_card_failed)
+    val notObject = stringResource(R.string.chat_card_not_object)
+    val updated = file?.let { stringResource(R.string.chat_card_updated, RelativeTime.relative(it.ts), bound) }
+    LaunchedEffect(bound, file?.id, file?.ts) {
+        if (bound == null) return@LaunchedEffect
+        if (file == null) {
+            fileLine = loading
+            return@LaunchedEffect
+        }
+        fileLine = try {
+            val bytes = container.api.file(room, file.id)
+            val obj = if (bytes.size <= 256_000) ChatJson.parseToJsonElement(bytes.decodeToString()) as? JsonObject else null
+            if (obj == null) "${failed.format(bound)}: $notObject" else {
+                fileState = obj
+                updated
+            }
+        } catch (e: Exception) {
+            "${failed.format(bound)}: ${e.message}"
+        }
+    }
+    Column(
+        Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+            .padding(12.dp)
+            .testTag(A11y.Interactive.card(message.id)),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CardElement(spec.root, spec, fileState, message, state) { expanded = it }
+        fileLine?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+    expanded?.let { id ->
+        Dialog(onDismissRequest = { expanded = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Card", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { expanded = null }) { Text(stringResource(R.string.chat_close)) }
+                }
+                CardElement(id, spec, fileState, message, state, full = true) {}
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun CardElement(
+    id: String,
+    spec: CardSpec,
+    extra: JsonObject,
+    message: Message,
+    state: RoomState,
+    full: Boolean = false,
+    onExpand: (String) -> Unit,
+) {
+    val node = spec.elements[id] ?: return
+    val props = node.props
+    fun text(key: String) = spec.text(props[key], extra)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val children: @Composable () -> Unit = { for (child in node.children) CardElement(child, spec, extra, message, state, full, onExpand) }
+    when (node.type) {
+        "Card" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (text("title").isNotEmpty()) Text(text("title"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (text("subtitle").isNotEmpty()) Text(text("subtitle"), style = MaterialTheme.typography.bodyMedium, color = muted)
+            children()
+        }
+        "Section" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (text("title").isNotEmpty()) Text(text("title"), fontWeight = FontWeight.SemiBold)
+            children()
+        }
+        "Text" -> {
+            val style = (props["style"] as? JsonPrimitive)?.content
+            Text(
+                inline(text("content")),
+                fontFamily = if (style == "code") FontFamily.Monospace else null,
+                fontWeight = if (style == "bold") FontWeight.SemiBold else null,
+                color = if (style == "muted") muted else MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        "Fields" -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
+            for (child in node.children) Box(Modifier.weight(1f)) { CardElement(child, spec, extra, message, state, full, onExpand) }
+        }
+        "Field", "Stat" -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text("label"), style = MaterialTheme.typography.labelMedium, color = muted)
+            Text(text("value"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            if (text("delta").isNotEmpty()) Text(text("delta"), style = MaterialTheme.typography.labelSmall)
+        }
+        "Table" -> {
+            val headers = (spec.resolve(props["headers"], extra) as? JsonArray)?.map(CardSpec::plain).orEmpty()
+            val rows = (spec.resolve(props["rows"], extra) as? JsonArray)?.take(50)?.map { row -> (row as? JsonArray)?.map(CardSpec::plain).orEmpty() }.orEmpty()
+            Column(Modifier.horizontalScroll(rememberScrollState()).clickable { onExpand(id) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val all = listOf(headers) + rows
+                val columns = all.maxOfOrNull { it.size } ?: 0
+                val widths = (0 until columns).map { c -> (all.maxOf { it.getOrElse(c) { "" }.length } * 8 + 8).coerceIn(40, 220).dp }
+                all.forEachIndexed { r, row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        for (c in 0 until columns) {
+                            Text(
+                                row.getOrElse(c) { "" }, Modifier.width(widths[c]), style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (r == 0) FontWeight.SemiBold else null, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (r == 0) HorizontalDivider()
+                }
+            }
+        }
+        "Chart", "LineChart", "AreaChart", "BarChart", "Sparkline" -> {
+            val points = remember(spec, extra, id) { spec.points(node, extra) }
+            val kind = when {
+                node.type == "BarChart" || (props["kind"] as? JsonPrimitive)?.content == "bar" -> ChartKind.Bar
+                node.type == "AreaChart" || (props["kind"] as? JsonPrimitive)?.content == "area" -> ChartKind.Area
+                node.type == "Sparkline" -> ChartKind.Spark
+                else -> ChartKind.Line
+            }
+            Box(Modifier.clickable { onExpand(id) }.testTag(A11y.Interactive.chart(message.id))) {
+                Chart(points, kind, if (kind == ChartKind.Spark) 40.dp else if (full) 320.dp else 160.dp)
+            }
+        }
+        "Divider" -> HorizontalDivider()
+        "Image" -> {
+            val url = text("url")
+            val link = ChatLink.parse(url, LocalRichEnv.current.hosts)
+            AsyncImage(
+                model = if (link?.file != null) fileUrl(link.roomId, link.file) else url,
+                contentDescription = text("alt"),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).clip(RoundedCornerShape(10.dp)),
+                contentScale = ContentScale.Fit,
+            )
+        }
+        "Actions" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { children() }
+        "Button" -> {
+            val model = LocalChatModel.current
+            val action = props["action"] as? JsonObject
+            val label = text("label")
+            val reply = (action?.get("reply") as? JsonPrimitive)?.content ?: (props["value"] as? JsonPrimitive)?.content ?: label
+            val off = action?.get("callTool") != null || action?.get("setState") != null
+            val danger = (props["style"] as? JsonPrimitive)?.content == "danger"
+            Button(
+                onClick = { model?.answerNow(reply, message) },
+                enabled = !off && model?.canAnswer(message) == true,
+                colors = ButtonDefaults.buttonColors(containerColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary),
+                modifier = Modifier.testTag(A11y.Interactive.button(message.id, label)),
+            ) { Text(label) }
+        }
+        "LinkButton" -> {
+            val env = LocalRichEnv.current
+            val origin = LocalAppContainer.current.api.origin.toString().trimEnd('/')
+            val url = CardSpec.link(text("url"), origin, env.roomId)
+            TextButton(onClick = { env.onLink(url) }) { Text(text("label"), fontWeight = FontWeight.Medium) }
+        }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { children() }
+    }
+}
+
+private enum class ChartKind { Bar, Line, Area, Spark }
+
+/** card-charts: bars, lines, areas and sparklines drawn on a canvas, one colour per series. */
+@Composable
+private fun Chart(points: List<CardSpec.Point>, kind: ChartKind, height: androidx.compose.ui.unit.Dp) {
+    if (points.isEmpty()) return
+    val series = points.map { it.series }.distinct()
+    val labels = points.map { it.label }.distinct()
+    val max = maxOf(points.maxOf { it.value }, 0.0)
+    val min = minOf(points.minOf { it.value }, 0.0)
+    val span = (max - min).takeIf { it > 0 } ?: 1.0
+    val axis = MaterialTheme.colorScheme.outline
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(height)) {
+            fun y(v: Double) = (size.height * (1 - (v - min) / span)).toFloat()
+            if (kind != ChartKind.Spark) drawLine(axis, Offset(0f, y(0.0)), Offset(size.width, y(0.0)), 1f)
+            val step = size.width / labels.size
+            when (kind) {
+                ChartKind.Bar -> {
+                    val group = step * 0.7f
+                    val bar = group / series.size
+                    points.forEach { p ->
+                        val x = labels.indexOf(p.label) * step + (step - group) / 2 + series.indexOf(p.series) * bar
+                        val top = minOf(y(p.value), y(0.0))
+                        drawRect(chartPalette[series.indexOf(p.series) % chartPalette.size], Offset(x, top), Size(bar * 0.9f, kotlin.math.abs(y(p.value) - y(0.0))))
+                    }
+                }
+                else -> series.forEachIndexed { s, name ->
+                    val color = chartPalette[s % chartPalette.size]
+                    val line = points.filter { it.series == name }
+                    val path = Path()
+                    line.forEachIndexed { i, p ->
+                        val x = labels.indexOf(p.label) * step + step / 2
+                        if (i == 0) path.moveTo(x, y(p.value)) else path.lineTo(x, y(p.value))
+                    }
+                    if (kind == ChartKind.Area && line.isNotEmpty()) {
+                        val area = Path().apply {
+                            addPath(path)
+                            lineTo(labels.indexOf(line.last().label) * step + step / 2, y(0.0))
+                            lineTo(labels.indexOf(line.first().label) * step + step / 2, y(0.0))
+                            close()
+                        }
+                        drawPath(area, color.copy(alpha = 0.25f))
+                    }
+                    drawPath(path, color, style = Stroke(width = 2.dp.toPx()))
+                }
+            }
+        }
+        if (kind != ChartKind.Spark) {
+            Row(Modifier.fillMaxWidth()) {
+                for (label in labels) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            if (series.size > 1 || series.firstOrNull()?.isNotEmpty() == true) {
+                FlowRowLegend(series)
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FlowRowLegend(series: List<String>) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        series.forEachIndexed { i, name ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.size(8.dp).background(chartPalette[i % chartPalette.size], RoundedCornerShape(2.dp)))
+                Text(name, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+/**
+ * chat.embeds: an app the agent attached, inline with a capped height and a
+ * full-screen button. ponytail: no AppBridge yet (as iOS), so it only shows.
+ */
+@Composable
+fun EmbedView(file: Message.File, room: String) {
+    val api = LocalAppContainer.current.api
+    var html by remember(file.id) { mutableStateOf<String?>(null) }
+    var full by remember { mutableStateOf(false) }
+    LaunchedEffect(file.id) { html = runCatching { api.file(room, file.id).decodeToString() }.getOrDefault("") }
+    val height = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceAtMost(420f).dp
+    Column(Modifier.fillMaxWidth().testTag(A11y.Interactive.embed(file.id)), horizontalAlignment = Alignment.End) {
+        Box(Modifier.fillMaxWidth().height(height).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).padding(1.dp)) {
+            html?.let { WebHtml(it, Modifier.fillMaxSize()) }
+        }
+        TextButton(onClick = { full = true }) { Text(stringResource(R.string.chat_embed_full)) }
+    }
+    if (full) {
+        Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                TextButton(onClick = { full = false }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.chat_close)) }
+                html?.let { WebHtml(it, Modifier.fillMaxSize()) }
+            }
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun WebHtml(html: String, modifier: Modifier) {
+    AndroidView(
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            }
+        },
+        update = { it.loadDataWithBaseURL(null, html, "text/html", "utf-8", null) },
+        modifier = modifier,
+    )
+}

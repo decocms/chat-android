@@ -211,7 +211,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         )
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich, LocalChatModel provides model) {
         Column(
             modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 // composer.keyboard-inset: the host's Scaffold already pads the nav bar.
