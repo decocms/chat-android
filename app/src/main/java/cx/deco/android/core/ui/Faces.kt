@@ -15,7 +15,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,9 +51,9 @@ fun Avatar(
             contentAlignment = Alignment.Center,
         ) {
             if (isAgent) {
-                Text("✻", color = DecoColors.brandLime, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.5f).sp)
+                Text("✻", color = DecoColors.brandLime, fontWeight = FontWeight.Bold, style = glyph((size.value * 0.5f).sp))
             } else {
-                Text(initial(name.ifBlank { email }), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.42f).sp)
+                Text(initial(name.ifBlank { email }), color = Color.White, fontWeight = FontWeight.SemiBold, style = glyph((size.value * 0.42f).sp))
             }
             if (photo != null) {
                 AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
@@ -83,7 +86,7 @@ fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifi
         modifier.size(size).clip(shape).background(color.copy(alpha = if (tint != null) 0.2f else 0.15f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(title.firstOrNull()?.toString() ?: "#", color = color, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.42f).sp)
+        Text(title.firstOrNull()?.toString() ?: "#", color = color, fontWeight = FontWeight.SemiBold, style = glyph((size.value * 0.42f).sp))
         val origin = originOrNull()
         if (icon != null && origin != null) {
             AsyncImage(model = ChatImages.roomIcon(origin, roomId, icon), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
@@ -112,6 +115,16 @@ fun avatarColor(key: String): Color {
 
 /** The dot for "online" (dms.list). */
 val ONLINE = Color(0xFF009A41)
+
+/**
+ * One letter or glyph centred in a small shape: the line is exactly the font size, trimmed, so a 16 dp face
+ * keeps its initial in the middle instead of pushed down by the body text's line height.
+ */
+fun glyph(size: TextUnit): TextStyle = TextStyle(
+    fontSize = size,
+    lineHeight = size,
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+)
 
 private fun initial(name: String): String = name.trim().firstOrNull()?.uppercase() ?: "?"
 
