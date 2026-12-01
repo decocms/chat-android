@@ -1,13 +1,18 @@
 package cx.deco.android.features.room
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -25,19 +31,56 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import coil3.compose.AsyncImage
+import cx.deco.android.core.LocalRoomSession
 import cx.deco.android.core.chat.Epic
+import cx.deco.android.core.chat.ThreadFile
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.ui.ChatImages
+import cx.deco.android.core.ui.LocalChatOrigin
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.core.ui.RelativeTime
 
 /** What a thread card says (room-sidebar.thread-cards): pure, for the timeline and tests. */
-data class ThreadCardInfo(val epic: Epic, val replies: Int, val lastTs: Double?) {
+data class ThreadCardInfo(val epic: Epic, val replies: Int, val lastTs: Double?, val files: List<ThreadFile> = emptyList()) {
     companion object {
         /** The thread made from [messageId], if any. */
         fun of(state: RoomState, messageId: Long): ThreadCardInfo? {
             val epic = state.epics.firstOrNull { it.fromMsg == messageId && !it.archived } ?: return null
             val loaded = state.messages(epic.id)
-            return ThreadCardInfo(epic, state.counts[epic.id] ?: loaded.size, loaded.lastOrNull()?.ts)
+            return ThreadCardInfo(epic, state.counts[epic.id] ?: loaded.size, loaded.lastOrNull()?.ts, treeFiles(state, epic.id))
+        }
+
+        /**
+         * The files of a thread and its sub-threads, one per name (the newest upload), with how
+         * many versions of it were seen: the loaded messages, newest first, then the threads'
+         * own `files` (web room-sidebar/model.ts treeFiles).
+         */
+        fun treeFiles(state: RoomState, epicId: String): List<ThreadFile> {
+            val ids = mutableListOf(epicId)
+            val children = state.epics.filter { it.parent != null }.groupBy({ it.parent!! }, { it.id })
+            var i = 0
+            while (i < ids.size && ids.size < 60) {
+                children[ids[i]]?.forEach { if (it !in ids) ids += it }
+                i++
+            }
+            class Seen(val file: ThreadFile, val ids: MutableSet<String>, var count: Int = 0)
+            val names = LinkedHashMap<String, Seen>()
+            val messages = state.byId.values.filter { it.thread in ids }.sortedByDescending { it.id }
+            for (message in messages) {
+                for (file in message.files) {
+                    val seen = names[file.name]
+                    if (seen != null) seen.ids += file.id else names[file.name] = Seen(ThreadFile(file.id, file.name, file.type), mutableSetOf(file.id))
+                }
+            }
+            for (id in ids) {
+                for (file in state.epics.firstOrNull { it.id == id }?.files.orEmpty()) {
+                    val seen = names[file.name]
+                    if (seen != null) seen.count = maxOf(seen.count, file.n, seen.ids.size)
+                    else names[file.name] = Seen(file, mutableSetOf(file.id), file.n)
+                }
+            }
+            return names.values.map { it.file.copy(n = maxOf(it.count, it.ids.size)) }
         }
     }
 }
@@ -49,10 +92,66 @@ data class ThreadCardInfo(val epic: Epic, val replies: Int, val lastTs: Double?)
  * { ThreadCard(it, onOpen = { session.open(it.epic.id) }) }`. iOS: MessageRow's thread card.
  */
 @Composable
-fun ThreadCard(info: ThreadCardInfo, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun ThreadCard(info: ThreadCardInfo, onOpen: () -> Unit, modifier: Modifier = Modifier, onFile: ((ThreadFile) -> Unit)? = null) {
+    val epic = info.epic
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Card(info, onOpen)
+        // The thread's files as thumbnails (images) or chips; a tap opens the file.
+        if (info.files.isNotEmpty()) ThreadFiles(info.files, onFile)
+    }
+}
+
+private const val SHOWN_FILES = 6
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ThreadFiles(files: List<ThreadFile>, onFile: ((ThreadFile) -> Unit)?) {
+    val origin = LocalChatOrigin.current
+    val room = LocalRoomSession.current?.roomId
+    FlowRow(
+        Modifier.widthIn(max = 420.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        files.take(SHOWN_FILES).forEach { file ->
+            val image = file.type.startsWith("image/")
+            Row(
+                Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .then(if (onFile != null) Modifier.clickable { onFile(file) } else Modifier)
+                    .padding(start = if (image) 2.dp else 10.dp, end = 10.dp)
+                    .testTag(A11y.Room.threadCardFile(file.id)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (image && origin != null && room != null) {
+                    AsyncImage(
+                        ChatImages.file(origin, room, file.id),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(28.dp).clip(CircleShape),
+                    )
+                } else {
+                    Icon(painterResource(if (image) R.drawable.ic_files_image else R.drawable.ic_files_doc), contentDescription = null, modifier = Modifier.size(14.dp))
+                }
+                Text(file.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 160.dp))
+                if (file.n > 1) Text("v${file.n}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (files.size > SHOWN_FILES) {
+            Text("+${files.size - SHOWN_FILES}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun Card(info: ThreadCardInfo, onOpen: () -> Unit) {
     val epic = info.epic
     Column(
-        modifier
+        Modifier
             .widthIn(max = 420.dp)
             .clip(RoundedCornerShape(10.dp))
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))

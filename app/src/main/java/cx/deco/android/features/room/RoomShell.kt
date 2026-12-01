@@ -101,6 +101,27 @@ object RoomShell {
         return ids.map { if (it == id) other else if (it == other) id else it }
     }
 
+    /**
+     * The order after dragging [id] onto [over]'s place (room-sidebar.reorder): it takes that
+     * slot and the siblings between shift by one. Only open siblings (same parent) trade
+     * places; anything else, or no move, is null.
+     */
+    fun place(epics: List<Epic>, id: String, over: String): List<String>? {
+        if (id == over) return null
+        val ids = epics.map { it.id }
+        fun parentOf(e: Epic) = e.parent?.takeIf { p -> p in ids }
+        val item = epics.firstOrNull { it.id == id } ?: return null
+        val target = epics.firstOrNull { it.id == over } ?: return null
+        if (item.isDone || target.isDone || parentOf(item) != parentOf(target)) return null
+        val slots = epics.indices.filter { parentOf(epics[it]) == parentOf(item) && !epics[it].isDone }
+        val siblings = slots.map { epics[it].id }.toMutableList()
+        siblings.remove(id)
+        siblings.add(siblings.indexOf(over).let { if (ids.indexOf(id) < ids.indexOf(over)) it + 1 else it }, id)
+        val out = ids.toMutableList()
+        slots.forEachIndexed { k, slot -> out[slot] = siblings[k] }
+        return out
+    }
+
     /** Where ← goes (room-shell.phone-header / phone-sheet). */
     enum class Back { ClosePane, PreviousThread, MainThread, LeaveRoom }
 

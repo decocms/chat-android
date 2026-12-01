@@ -230,7 +230,9 @@ private fun FullRow(
                 if (message.reactions.isNotEmpty()) Reactions(state, message, actions)
                 MessageFooter(state, message, now)
                 // room-sidebar.thread-cards: the thread this message started.
-                ThreadCardInfo.of(state, message.id)?.let { info -> ThreadCard(info, onOpen = { actions.onThread(info.epic.id) }) }
+                ThreadCardInfo.of(state, message.id)?.let { info ->
+                    ThreadCard(info, onOpen = { actions.onThread(info.epic.id) }, onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) })
+                }
             }
         }
         if (selecting) {

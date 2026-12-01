@@ -50,6 +50,7 @@
     <string name="threads_order_updated">Thread order updated</string>
     <string name="threads_more">Show more (%1$d)</string>
     <string name="threads_less">Show less</string>
+    <string name="thread_drag">Drag %1$s to reorder</string>
     <string name="thread_move_up">Move %1$s up</string>
     <string name="thread_move_down">Move %1$s down</string>
     <string name="thread_mark_done">Mark as done</string>
@@ -105,6 +106,8 @@
     <string name="agent_off">off</string>
     <string name="agent_seen">seen %1$s</string>
     <string name="agent_context">%1$d%% context</string>
+    <string name="agent_details">See context and limits</string>
+    <string name="agent_no_context">No context reported yet</string>
     <string name="search_field">Search %1$s</string>
     <string name="search_dm_field">Search the conversation</string>
     <string name="search_filter_person">Filter by person</string>

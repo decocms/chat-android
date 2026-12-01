@@ -150,8 +150,12 @@ class RoomModel(
     }
 
     /** room-sidebar.reorder: the room's thread order, for everyone. */
-    fun reorder(ids: List<String>) = run(ok = R.string.threads_order_updated) {
-        session.command("epic.order", params { putJsonArray("ids") { ids.forEach { add(JsonPrimitive(it)) } } })
+    fun reorder(ids: List<String>, settled: () -> Unit = {}) = run(ok = R.string.threads_order_updated) {
+        try {
+            session.command("epic.order", params { putJsonArray("ids") { ids.forEach { add(JsonPrimitive(it)) } } })
+        } finally {
+            settled()
+        }
     }
 
     /** room-sidebar.suggestions: accept (your agent is asked to make it) or dismiss, by index with what we saw. */
