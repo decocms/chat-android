@@ -27,6 +27,7 @@ import cx.deco.android.core.ui.LocalChatOrigin
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.designsystem.DecoTheme
 import cx.deco.android.navigation.DecoNavHost
+import cx.deco.android.features.notifications.AskNotificationsOnce
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +82,8 @@ class MainActivity : ComponentActivity() {
                             onLinkTaken = { link.value = null },
                         )
                     }
+                    // notifications.push: Android 13+ asks once, the first time the app opens signed in.
+                    if (auth == AuthModel.State.SignedIn && !locked) AskNotificationsOnce()
                     // account.device-lock: over everything, only while signed in.
                     if (locked && auth == AuthModel.State.SignedIn) LockScreen(deco.lock)
                 }

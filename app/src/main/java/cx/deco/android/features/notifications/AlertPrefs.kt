@@ -33,6 +33,11 @@ class AlertPrefs(private val store: Prefs.Store) {
         get() = store.bool(ASKED)
         set(value) = store.putBool(ASKED, value)
 
+    /** True once the app asked on its own, the first time it opened signed in ([AskNotificationsOnce]): never again. */
+    var prompted: Boolean
+        get() = store.bool(PROMPTED)
+        set(value) = store.putBool(PROMPTED, value)
+
     /** What was already there (or shown) at the last look; null = never looked. */
     var seen: Seen?
         get() = store.string(SEEN)?.let(Seen::decode)
@@ -53,6 +58,7 @@ class AlertPrefs(private val store: Prefs.Store) {
         const val SOUND = "alerts.sound"
         const val NOTIFY = "alerts.notifications"
         const val ASKED = "alerts.asked"
+        const val PROMPTED = "alerts.prompted"
         const val SEEN = "alerts.seen"
         const val PUSH_TOKEN = "alerts.pushToken"
         private const val ON = "1"

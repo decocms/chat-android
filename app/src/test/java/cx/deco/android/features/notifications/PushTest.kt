@@ -37,4 +37,14 @@ class PushTest {
         assertFalse(PushPolicy.shows(signedIn = false, notificationsOn = true, visible = false))
         assertFalse(PushPolicy.shows(signedIn = true, notificationsOn = false, visible = false))
     }
+
+    /** Android 13+ asks once, the first time the app opens signed in, only while the system can still ask. */
+    @Test fun asksOnceOnAndroid13() {
+        assertTrue(shouldAskOnce(33, prompted = false, on = false, permission = Permission.Ask))
+        assertFalse(shouldAskOnce(33, prompted = true, on = false, permission = Permission.Ask))
+        assertFalse(shouldAskOnce(32, prompted = false, on = false, permission = Permission.Ask))
+        assertFalse(shouldAskOnce(34, prompted = false, on = true, permission = Permission.Ask))
+        assertFalse(shouldAskOnce(34, prompted = false, on = false, permission = Permission.Granted))
+        assertFalse(shouldAskOnce(34, prompted = false, on = false, permission = Permission.Blocked))
+    }
 }
