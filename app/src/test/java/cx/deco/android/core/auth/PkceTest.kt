@@ -9,7 +9,7 @@ class PkceTest {
     /** RFC 7636, appendix B. */
     @Test
     fun challengeMatchesTheRfcVector() {
-        val pkce = Pkce("dBjftJeZ4CVP-mJ92IZ1lQRjQCFi-WwzNkpVtJ5I4xw")
+        val pkce = Pkce("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
         assertEquals("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", pkce.challenge)
     }
 
