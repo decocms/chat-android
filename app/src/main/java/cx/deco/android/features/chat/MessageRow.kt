@@ -110,26 +110,9 @@ fun MessageRow(
     }
 }
 
-/** chat.call-lines */
+/** chat.call-lines: drawn by features/call (who called, Entrar na call, the ring's Atender/Recusar). */
 @Composable
-private fun CallLine(message: Message, state: RoomState) {
-    val name = state.displayName(message.author)
-    val text = when (val call = Timeline.call(message.text)) {
-        Timeline.Call.Started -> stringResource(R.string.chat_call_started, name)
-        Timeline.Call.Missed -> stringResource(R.string.chat_call_missed, name)
-        is Timeline.Call.Lasted -> stringResource(R.string.chat_call_lasted, call.minutes)
-        is Timeline.Call.Other -> call.text
-    }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag(A11y.Interactive.call(message.id)),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_chat_phone), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.width(6.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
+private fun CallLine(message: Message, state: RoomState) = cx.deco.android.features.call.CallLine(message, state)
 
 /** Reminders, @vibe notes, issues: one discreet line (chat.notices). */
 @Composable
