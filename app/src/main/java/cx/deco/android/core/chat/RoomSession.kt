@@ -4,7 +4,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -14,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.util.UUID
@@ -76,6 +80,16 @@ class RoomSession(
     private val _loadingOlder = MutableStateFlow(false)
     val loadingOlder: StateFlow<Boolean> = _loadingOlder.asStateFlow()
 
+    private val _events = MutableSharedFlow<RoomEvent>(extraBufferCapacity = 64)
+    /** Every event as it arrives, after it is folded into [state] (for one-off answers like `history`). */
+    val events: SharedFlow<RoomEvent> = _events.asSharedFlow()
+
+    /**
+     * chat.scroll-anchor: a message to scroll to and light up (the route's
+     * `#m<id>`, a search hit); the chat clears it once shown.
+     */
+    val focus = MutableStateFlow<Long?>(null)
+
     val connected: StateFlow<Boolean> get() = socket.connected
     val failures: Int get() = socket.failures
 
@@ -108,6 +122,7 @@ class RoomSession(
             scope.launch { runCatching { socket.send("doc.get", docParams(event.epic)) } }
         }
         _state.update { it.apply(event, _thread.value) }
+        _events.tryEmit(event)
     }
 
     /**
@@ -150,12 +165,19 @@ class RoomSession(
      * room never answered: send again with the same [clientId] and the room
      * answers with the first message if it did land.
      */
-    suspend fun send(text: String, thread: String = _thread.value, replyTo: Long? = null, clientId: String = UUID.randomUUID().toString()) {
+    suspend fun send(
+        text: String,
+        thread: String = _thread.value,
+        replyTo: Long? = null,
+        clientId: String = UUID.randomUUID().toString(),
+        files: List<String> = emptyList(),
+    ) {
         socket.send("msg", params {
             put("thread", thread)
             put("text", text)
             put("client_id", clientId)
             if (replyTo != null) put("reply_to", replyTo)
+            if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
         })
     }
 

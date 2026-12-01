@@ -91,4 +91,14 @@ class RoomEventTest {
         assertEquals(listOf("c@x"), s.declined)
         assertEquals(listOf("b@x"), s.pending)
     }
+
+    @Test fun historyCarriesTheVersions() {
+        val event = RoomEvent.parse("""{"method":"history","params":{"id":9,"versions":[{"kind":"edit","text":"antes","by":"dex@x","ts":5}]}}""")
+        assertEquals(RoomEvent.History(9, listOf(MessageVersion("edit", "antes", "dex@x", 5.0))), event)
+    }
+
+    @Test fun anEpicCarriesItsDeployStage() {
+        val event = RoomEvent.parse("""{"method":"epics","params":{"epics":[{"id":"e1","prod":{"stage":"verified","note":"ok","at":3}}]}}""") as RoomEvent.Epics
+        assertEquals(Epic.Production("verified", "ok", 3.0), event.epics.single().prod)
+    }
 }

@@ -1,0 +1,160 @@
+package cx.deco.android.features.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cx.deco.android.R
+
+/** The room's names for chips and mentions, and where a tapped link goes. */
+data class RichEnv(val roomId: String = "", val context: RichContext = RichContext(), val hosts: Set<String> = setOf("chat.decocms.com"), val onLink: (String) -> Unit = {})
+
+val LocalRichEnv = compositionLocalOf { RichEnv() }
+
+object RichColors {
+    val link = Color(0xFF216BF2)
+    val mine = Color(0xFF6F5FE0)
+}
+
+/** Localized chip labels (iOS `chipLabel`). */
+@Composable
+fun chipLabel(chip: Chip): String = when (chip) {
+    is Chip.GitHub -> "⌥ ${chip.label}"
+    is Chip.File -> "📎 " + (chip.name ?: stringResource(R.string.chat_chip_file))
+    Chip.Message -> "↪ " + stringResource(R.string.chat_chip_message)
+    is Chip.Thread -> "# " + (chip.name ?: stringResource(R.string.chat_chip_thread))
+    Chip.Dm -> "@ " + stringResource(R.string.chat_chip_dm)
+    is Chip.Room -> "# " + (chip.name ?: stringResource(R.string.chat_chip_room))
+}
+
+/** Inline Markdown as an AnnotatedString; links are tappable through [RichEnv.onLink]. */
+@Composable
+fun inline(text: String): AnnotatedString {
+    val env = LocalRichEnv.current
+    val spans = remember(text, env.context, env.hosts) { InlineMarkdown.parse(text, env.context, env.hosts) }
+    val labels = spans.mapNotNull { it.chip }.distinct().associateWith { chipLabel(it) }
+    val muted = MaterialTheme.colorScheme.surfaceVariant
+    return remember(spans, labels, muted, env.onLink) {
+        buildAnnotatedString {
+            for (span in spans) {
+                val style = SpanStyle(
+                    fontWeight = if (span.bold || span.mention || span.chip != null) FontWeight.SemiBold else null,
+                    fontStyle = if (span.italic) FontStyle.Italic else null,
+                    fontFamily = if (span.code) FontFamily.Monospace else null,
+                    background = if (span.code || span.chip != null) muted else Color.Unspecified,
+                    textDecoration = if (span.strike) TextDecoration.LineThrough else null,
+                    color = if (span.mine) RichColors.mine else Color.Unspecified,
+                    fontSize = if (span.code) 0.92.em() else androidx.compose.ui.unit.TextUnit.Unspecified,
+                )
+                val url = span.link
+                val shown = span.chip?.let { " ${labels[it]} " } ?: span.text
+                if (url != null) {
+                    val linkStyle = if (span.chip != null) style else style.merge(SpanStyle(color = RichColors.link))
+                    withLink(LinkAnnotation.Clickable(url, TextLinkStyles(linkStyle)) { env.onLink(url) }) { append(shown) }
+                } else {
+                    withStyle(style) { append(shown) }
+                }
+            }
+        }
+    }
+}
+
+private fun Double.em() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
+
+/** Message Markdown drawn as blocks. iOS: `MarkdownText`. */
+@Composable
+fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
+    if (MarkdownBlock.isJumbo(text)) {
+        Text(text.trim(), modifier.testTag("jumbo"), fontSize = 44.sp, lineHeight = 52.sp)
+        return
+    }
+    val blocks = remember(text) { MarkdownBlock.parse(text) }
+    val body = MaterialTheme.typography.bodyLarge.copy(color = color)
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (block in blocks) {
+            when (block) {
+                is MarkdownBlock.Paragraph -> Text(inline(block.text), style = body)
+                is MarkdownBlock.Bullet -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(block.marker, style = body.copy(color = muted))
+                    Text(inline(block.text), style = body)
+                }
+                is MarkdownBlock.Heading -> Text(
+                    inline(block.text),
+                    style = body.copy(fontWeight = FontWeight.Bold, fontSize = if (block.level <= 1) 19.sp else if (block.level == 2) 17.sp else body.fontSize),
+                )
+                is MarkdownBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
+                    Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
+                    Text(inline(block.text), Modifier.padding(start = 10.dp), style = body.copy(color = muted))
+                }
+                is MarkdownBlock.Code -> Box(
+                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    Text(block.text, Modifier.padding(10.dp), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = color))
+                }
+                is MarkdownBlock.Table -> MarkdownTable(block, body)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownTable(table: MarkdownBlock.Table, body: TextStyle) {
+    val all = listOf(table.header) + table.rows
+    val columns = all.maxOf { it.size }
+    // Each column as wide as its longest cell, within reason; rows wrap together.
+    val widths = (0 until columns).map { c -> (all.maxOf { it.getOrElse(c) { "" }.length } * 8 + 8).coerceIn(48, 240).dp }
+    Box(
+        Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            all.forEachIndexed { r, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    for (c in 0 until columns) {
+                        Text(
+                            inline(row.getOrElse(c) { "" }),
+                            Modifier.width(widths[c]),
+                            style = body.copy(fontSize = 14.sp, fontWeight = if (r == 0) FontWeight.SemiBold else null),
+                        )
+                    }
+                }
+                if (r == 0) HorizontalDivider()
+            }
+        }
+    }
+}

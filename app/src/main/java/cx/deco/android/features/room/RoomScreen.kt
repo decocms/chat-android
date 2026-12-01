@@ -91,6 +91,8 @@ fun RoomScreen(
         val start = threadId ?: MAIN_THREAD
         RoomModel(roomId, start, container.foreground) { scope -> container.roomSession(roomId, start, scope) }
     }
+    // chat.scroll-anchor: the route's #m<id> scrolls the chat there.
+    LaunchedEffect(model, messageId) { if (messageId != null) model.session.focus.value = messageId }
     val state by model.session.state.collectAsStateWithLifecycle()
     val thread by model.session.thread.collectAsStateWithLifecycle()
     val connected by model.session.connected.collectAsStateWithLifecycle()

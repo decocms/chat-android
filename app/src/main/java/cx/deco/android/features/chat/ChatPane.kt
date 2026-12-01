@@ -1,21 +1,395 @@
 package cx.deco.android.features.chat
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import cx.deco.android.BuildConfig
 import cx.deco.android.R
 import cx.deco.android.core.A11y
-import cx.deco.android.designsystem.Placeholder
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.Epic
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.features.account.PersonCardSheet
+import cx.deco.android.core.LocalRoomSession
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import java.net.URI
+import java.time.ZoneId
 
 /**
- * The conversation inside a room: the message list (timeline) and the composer.
- * iOS: `RoomView.timeline` + `composer`, `MessageRow`, `MarkdownText`,
- * `ComposerExtras`, `Interactive`. The room screen hosts it and owns the
- * [cx.deco.android.core.chat.RoomSession]; this pane draws `session.state`
- * for `session.thread` and calls `session.send/react/loadOlder`.
+ * The conversation inside a room: the message list (timeline) and the
+ * composer. iOS: `RoomView.timeline` + `composer`, `MessageRow`, `MarkdownText`,
+ * `ComposerExtras`, `Interactive`.
+ *
+ * The room's session comes from [LocalRoomSession] (the room screen owns it;
+ * no second socket). The session's thread is the truth: [threadId] changing opens that
+ * thread; a thread opened from inside the chat (a card, a new thread) moves
+ * the session too, and the shell follows `session.thread`.
  */
 @Composable
 fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
-    Placeholder(stringResource(R.string.room_empty), modifier.testTag(A11y.Room.TIMELINE))
+    val session = LocalRoomSession.current ?: return
+    val container = LocalAppContainer.current
+    val model: ChatModel = viewModel(key = "chat:$roomId") { ChatModel(SessionRoom(session, container.api)) }
+    LaunchedEffect(threadId) { model.open(threadId) }
+
+    val state by model.state.collectAsStateWithLifecycle()
+    val thread by model.thread.collectAsStateWithLifecycle()
+    val ui by model.ui.collectAsStateWithLifecycle()
+    val loadingOlder by session.loadingOlder.collectAsStateWithLifecycle()
+    val focusTarget by session.focus.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val navigator = LocalChatNavigator.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val composerFocus = remember { FocusRequester() }
+    val zone = remember { ZoneId.systemDefault() }
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(30_000)
+            value = System.currentTimeMillis()
+        }
+    }
+
+    var actionsFor by remember { mutableStateOf<Message?>(null) }
+    var deleting by remember { mutableStateOf<Message?>(null) }
+    var viewing by remember { mutableStateOf<Message.File?>(null) }
+    var lit by remember { mutableStateOf<Long?>(null) }
+    var person by remember { mutableStateOf<String?>(null) }
+
+    val origin = container.api.origin
+    val hosts = remember(origin) { setOf("chat.decocms.com", URI(BuildConfig.CHAT_ORIGIN).host ?: "chat.decocms.com") }
+    val messages = remember(state, thread) { state.messages(thread) }
+    val items = remember(messages, state.me) { Timeline.build(messages, state.me, zone).asReversed() }
+    val of = stringResource(R.string.chat_agent_of)
+    val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
+
+    val currentItems by rememberUpdatedState(items)
+    fun indexOf(id: Long) = currentItems.indexOfFirst { it is TimelineItem.Line && it.message.id == id }
+
+    fun scrollTo(id: Long) {
+        val index = indexOf(id)
+        if (index < 0) return
+        scope.launch {
+            listState.animateScrollToItem(index)
+            lit = id
+            delay(2_500)
+            if (lit == id) lit = null
+        }
+    }
+
+    fun openFile(file: Message.File) {
+        if (file.type.startsWith("image/")) {
+            viewing = file
+            return
+        }
+        scope.launch {
+            val ok = runCatching { FileDownload.local(context, container.api, roomId, file.id, file.name) }
+                .map { FileDownload.view(context, it, file.type) }.getOrDefault(false)
+            if (!ok) model.notify(ChatNotice.CantOpen(file.name))
+        }
+    }
+
+    val onLink: (String) -> Unit = { url ->
+        val link = ChatLink.parse(url, hosts)
+        when {
+            link == null -> runCatching { uriHandler.openUri(url) }
+            link.file != null && link.roomId == roomId -> {
+                val name = state.files.firstOrNull { it.id == link.file }
+                openFile(Message.File(link.file, name?.name.orEmpty(), name?.type.orEmpty()))
+            }
+            link.roomId == roomId -> {
+                model.open(link.thread ?: if (link.message != null) state.message(link.message)?.thread ?: thread else MAIN_THREAD)
+                link.message?.let { session.focus.value = it }
+            }
+            navigator != null -> navigator.openRoom(link.roomId, link.thread, link.message)
+            else -> runCatching { uriHandler.openUri(url) }
+        }
+    }
+
+    val latestOnLink by rememberUpdatedState(onLink)
+    val stableOnLink = remember { { url: String -> latestOnLink(url) } }
+    val rich = remember(state.me, state.names, state.handles, state.files, state.epics, state.title, roomId) {
+        RichEnv(roomId = roomId, context = richContext(state, roomId), hosts = hosts, onLink = stableOnLink)
+    }
+
+    // Older pages as the top comes near (chat.scroll-history).
+    LaunchedEffect(listState, thread) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
+            .distinctUntilChanged()
+            .collect { (last, total) ->
+                if (last != null && total > 0 && last >= total - 3 && state.hasOlder(thread) && state.loaded) model.loadOlder()
+            }
+    }
+    // A new line keeps the end in sight when you were there, and always for your own (chat.scroll-anchor).
+    val newest = messages.lastOrNull()
+    LaunchedEffect(newest?.id) {
+        if (newest == null) return@LaunchedEffect
+        if (listState.firstVisibleItemIndex <= 2 || newest.author == state.me) listState.animateScrollToItem(0)
+    }
+    LaunchedEffect(thread) { if (items.isNotEmpty()) listState.scrollToItem(0) }
+    // A link to a message scrolls to it and lights it up.
+    LaunchedEffect(focusTarget, state.loaded, items.size) {
+        val id = focusTarget ?: return@LaunchedEffect
+        if (!state.loaded || indexOf(id) < 0) return@LaunchedEffect
+        session.focus.value = null
+        scrollTo(id)
+    }
+    ui.notice?.let { notice ->
+        val text = noticeText(notice)
+        LaunchedEffect(notice) {
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            model.dismissNotice()
+        }
+    }
+
+    val rowActions = remember(model, navigator) {
+        RowActions(
+            onReply = { model.reply(it.id); runCatching { composerFocus.requestFocus() } },
+            onQuote = { scrollTo(it) },
+            onPerson = { person = it },
+            onThread = { model.open(it) },
+            onFile = { openFile(it) },
+            onLongPress = { actionsFor = it },
+            onReact = { m, emoji -> model.react(m.id, emoji) },
+            onToggleSelected = { model.toggleSelected(it) },
+        )
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich) {
+        Column(
+            modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                // composer.keyboard-inset: the host's Scaffold already pads the nav bar.
+                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars)),
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (!state.loaded) {
+                    Skeleton()
+                } else {
+                    LazyColumn(
+                        Modifier.fillMaxSize().testTag(A11y.Room.TIMELINE),
+                        state = listState,
+                        reverseLayout = true,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp),
+                    ) {
+                        state.epic(thread)?.prod?.let { prod ->
+                            item(key = "prod") { ProductionBanner(prod, state.epic(thread)!!, messages, state.me) }
+                        }
+                        if (messages.isEmpty()) {
+                            item(key = "empty") {
+                                Text(
+                                    stringResource(R.string.chat_empty),
+                                    Modifier.fillMaxWidth().padding(top = 40.dp).testTag(A11y.Chat.EMPTY),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                        items(items, key = { it.key }, contentType = { it::class }) { item ->
+                            when (item) {
+                                is TimelineItem.Day -> DaySeparator(item.ts, now)
+                                is TimelineItem.Line -> MessageRow(
+                                    state = state,
+                                    message = item.message,
+                                    grouped = item.grouped,
+                                    runs = item.runs,
+                                    focused = lit == item.message.id,
+                                    selecting = ui.selecting,
+                                    selected = item.message.id in ui.selected,
+                                    now = now,
+                                    actions = rowActions,
+                                )
+                            }
+                        }
+                        if (state.hasOlder(thread)) {
+                            item(key = "older") {
+                                Box(Modifier.fillMaxWidth().padding(8.dp).testTag(A11y.Chat.OLDER), contentAlignment = Alignment.Center) {
+                                    if (loadingOlder || messages.isNotEmpty()) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Composer(model, ui, state, thread, workers, composerFocus)
+        }
+    }
+
+    actionsFor?.let { message ->
+        MessageActionsSheet(
+            message = message,
+            actions = messageActions(message, model, state, thread, context, origin.toString().trimEnd('/'), roomId,
+                onEdit = { model.startEditing(message); runCatching { composerFocus.requestFocus() } },
+                onDelete = { deleting = message },
+                onReply = { rowActions.onReply(message) },
+                newThreadTitle = stringResource(R.string.chat_new_thread),
+                copied = { model.notify(ChatNotice.Copied) },
+            ),
+            onReact = { model.react(message.id, it) },
+            onMoreEmoji = null,
+            onDismiss = { actionsFor = null },
+        )
+    }
+    deleting?.let { message -> DeleteDialog(onConfirm = { model.delete(message) }, onDismiss = { deleting = null }) }
+    ui.history?.let { (_, versions) -> HistorySheet(versions, state) { model.closeHistory() } }
+    viewing?.let { file -> ImageViewer(roomId, file) { viewing = null } }
+    // profile.person-card: a tap on a face opens their card; "Ver perfil" goes to the profile.
+    person?.let { who ->
+        PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })
+    }
+}
+
+/** Who you are and the names behind ids, for chips and mentions. iOS: `RoomView.richContext`. */
+fun richContext(state: RoomState, roomId: String): RichContext {
+    val me = buildSet {
+        state.me?.let { email ->
+            add(email.substringBefore('@').lowercase())
+            state.displayName(email).split(' ').firstOrNull()?.takeIf { it.isNotEmpty() }?.let { add(it.lowercase()) }
+            state.handles[email]?.let { add(it.lowercase()) }
+        }
+    }
+    return RichContext(
+        me = me,
+        files = state.files.associate { it.id to it.name },
+        threads = state.epics.associate { it.id to it.title },
+        rooms = mapOf(roomId to state.title),
+    )
+}
+
+fun copy(context: Context, text: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
+}
+
+private fun messageActions(
+    message: Message,
+    model: ChatModel,
+    state: RoomState,
+    thread: String,
+    context: Context,
+    origin: String,
+    roomId: String,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onReply: () -> Unit,
+    newThreadTitle: String,
+    copied: () -> Unit,
+): List<MessageAction> = buildList {
+    add(MessageAction(R.drawable.ic_chat_reply, R.string.chat_action_reply, A11y.Chat.ACTION_REPLY, run = onReply))
+    add(MessageAction(R.drawable.ic_chat_copy, R.string.chat_action_copy, A11y.Chat.ACTION_COPY) { copy(context, message.text); copied() })
+    add(MessageAction(R.drawable.ic_chat_link, R.string.chat_action_link, A11y.Chat.ACTION_LINK) { copy(context, "$origin/b/$roomId#m${message.id}"); copied() })
+    if (thread == MAIN_THREAD && state.epics.none { it.fromMsg == message.id } && !message.deleted) {
+        add(MessageAction(R.drawable.ic_chat_thread, R.string.chat_action_thread, A11y.Chat.ACTION_THREAD) { model.createThread(message, newThreadTitle) })
+    }
+    if (message.edited || message.deleted) {
+        add(MessageAction(R.drawable.ic_chat_history, R.string.chat_action_history, A11y.Interactive.ACTION_HISTORY) { model.askHistory(message) })
+    }
+    if (model.isMine(message) && !message.deleted) {
+        add(MessageAction(R.drawable.ic_chat_edit, R.string.chat_action_edit, A11y.Chat.ACTION_EDIT, run = onEdit))
+        add(MessageAction(R.drawable.ic_chat_delete, R.string.chat_action_delete, A11y.Chat.ACTION_DELETE, destructive = true, run = onDelete))
+    }
+}
+
+/** chat.production: the thread's deploy stage at its end. */
+@Composable
+private fun ProductionBanner(prod: Epic.Production, epic: Epic, messages: List<Message>, me: String?) {
+    val changedSince = !epic.isDone && messages.any { it.author == me && it.ts > (prod.at ?: Double.MAX_VALUE) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        Modifier.fillMaxWidth().padding(14.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(12.dp)
+            .testTag(A11y.Interactive.PRODUCTION),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        when {
+            prod.stage == "verified" -> Text(stringResource(R.string.chat_prod_verified), fontWeight = FontWeight.SemiBold, color = Color(0xFF009A41))
+            changedSince -> {
+                Text(stringResource(R.string.chat_prod_changed), fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.chat_prod_changed_note), style = MaterialTheme.typography.labelMedium)
+            }
+            else -> {
+                Text(stringResource(R.string.chat_prod_live), fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.chat_prod_live_note), style = MaterialTheme.typography.labelMedium, color = muted)
+            }
+        }
+        prod.note?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = muted) }
+    }
+}
+
+/** room-shell.skeleton: the room's shape while it loads. */
+@Composable
+private fun Skeleton() {
+    val description = stringResource(R.string.chat_loading)
+    val muted = MaterialTheme.colorScheme.surfaceVariant
+    Column(
+        Modifier.fillMaxSize().padding(16.dp).semantics { contentDescription = description }.testTag(A11y.Chat.SKELETON),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        listOf(220, 160, 260, 120, 200, 240).forEachIndexed { i, width ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(32.dp).background(muted, CircleShape))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(4.dp)))
+                    Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(4.dp)))
+                    if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(4.dp)))
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+    }
 }

@@ -49,6 +49,8 @@ sealed interface RoomEvent {
     data class Delta(val id: Long, val text: String) : RoomEvent
     data class Closed(val id: Long, val choices: String) : RoomEvent
     data class Card(val id: Long, val card: String) : RoomEvent
+    /** A message's earlier versions, answering `msg.history` (room owner only). */
+    data class History(val id: Long, val versions: List<MessageVersion>) : RoomEvent
     data class Older(val thread: String, val messages: List<Message>, val more: Boolean) : RoomEvent
     /** /ws-me: something in /api/me changed. */
     data object MeChanged : RoomEvent
@@ -115,6 +117,7 @@ sealed interface RoomEvent {
                 "delta" -> Delta(long("id") ?: return null, str("text").orEmpty())
                 "closed" -> Closed(long("id") ?: return null, str("choices") ?: return null)
                 "msgCard" -> Card(long("id") ?: return null, str("card") ?: return null)
+                "history" -> History(long("id") ?: return null, decodeOr(p["versions"], emptyList()))
                 "older" -> Older(str("thread") ?: return null, decodeOr(p["messages"], emptyList()), bool("more") ?: false)
                 "me" -> MeChanged
                 "alert" -> Alert(str("book") ?: return null)

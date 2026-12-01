@@ -221,7 +221,12 @@ data class Epic(
     val parent: String? = null,
     @Serializable(with = FlexBool::class) val pinned: Boolean = false,
     @Serializable(with = FlexBool::class) val archived: Boolean = false,
+    /** chat.production: deployed ("live") or verified in production. */
+    val prod: Production? = null,
 ) {
+    @Serializable
+    data class Production(val stage: String = "", val note: String? = null, val at: Double? = null)
+
     @Serializable
     data class Task(
         val id: String,
@@ -356,6 +361,10 @@ data class Receipt(
     val person: Boolean? = null,
     val name: String? = null,
 )
+
+/** One earlier version of a message, for the room owner (chat.history). */
+@Serializable
+data class MessageVersion(val kind: String = "", val text: String = "", val by: String = "", val ts: Double = 0.0)
 
 /** `GET /api/inbox`: what waits on you across rooms. */
 @Serializable

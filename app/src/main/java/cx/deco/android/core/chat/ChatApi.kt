@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -106,12 +107,22 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun join(bookId: String): Boolean =
         decode<JoinResult>(send("POST", url("api/books", bookId, "request"), json {})).member == true
 
-    /** A post over HTTP (inbox replies, the ask router's with [routed]), as the web's. */
-    suspend fun post(bookId: String, text: String, thread: String, clientId: String = UUID.randomUUID().toString(), routed: Boolean = false) {
+    /** A post over HTTP (inbox replies, the ask router's with [routed], forwards with [files]), as the web's. */
+    suspend fun post(
+        bookId: String,
+        text: String,
+        thread: String,
+        clientId: String = UUID.randomUUID().toString(),
+        routed: Boolean = false,
+        files: List<String> = emptyList(),
+    ) {
         val result = decode<PostResult>(
             send("POST", url("api/books", bookId, "post"), json {
-                put("text", text); put("thread", thread); put("client_id", clientId)
+                put("text", text)
+                put("thread", thread)
+                put("client_id", clientId)
                 if (routed) put("routed", true)
+                if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
             }),
         )
         if (!result.ok) throw ApiException(400, result.error ?: "recusado")
@@ -268,6 +279,20 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** The projects of a deco Studio organization (sandboxes.studio-agent). */
     suspend fun studioProjects(org: String): List<StudioProject> =
         decode<StudioProjectsResult>(get(url("api/studio/orgs", org, "projects"))).projects
+
+    // Room files (chat.attachments, composer.attachments)
+
+    /** Uploads a file to the room (raw body, `x-filename`); its id rides on the next `msg`. */
+    suspend fun upload(bookId: String, bytes: ByteArray, name: String, type: String): Attachment {
+        val request = Request.Builder().url(url("api/books", bookId, "files"))
+            .header("x-filename", java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
+            .post(bytes.toRequestBody(type.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()))
+            .build()
+        return decode(call(request))
+    }
+
+    /** A room file's bytes (images, the viewer, a card's JSON). */
+    suspend fun file(bookId: String, fileId: String): ByteArray = get(url("api/books", bookId, "files", fileId))
 
     // Agents (Settings)
 

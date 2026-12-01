@@ -155,4 +155,22 @@ class ChatApiTest {
         assertEquals("a@x", search.queryParameter("from"))
         assertEquals("50", search.queryParameter("before"))
     }
+
+    @Test fun uploadSendsTheRawBodyAndItsName() = runBlocking {
+        ok("""{"id":"f1","name":"foto 1.jpg","type":"image/jpeg","size":3,"author":"dex@x","ts":1}""")
+        val file = api.upload("b1", byteArrayOf(1, 2, 3), "foto 1.jpg", "image/jpeg")
+        assertEquals("f1", file.id)
+        val request = server.takeRequest()
+        assertEquals("/api/books/b1/files", request.url.encodedPath)
+        assertEquals("foto%201.jpg", request.headers["x-filename"])
+        assertEquals("image/jpeg", request.headers["content-type"])
+        assertEquals(3L, request.bodySize)
+    }
+
+    @Test fun postCarriesFileIds() = runBlocking {
+        ok("""{"ok":true}""")
+        api.post("b1", "oi", "main", clientId = "c1", files = listOf("f1"))
+        val body = server.takeRequest().body!!.utf8()
+        assertTrue(body.contains("\"files\":[\"f1\"]"))
+    }
 }
