@@ -1,0 +1,313 @@
+package cx.deco.android.features.chat
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.MessageVersion
+import cx.deco.android.core.chat.RoomEvent
+import cx.deco.android.core.chat.RoomSession
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.SocketException
+import cx.deco.android.core.chat.params
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
+import kotlinx.coroutines.CancellationException
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.stripMarkdownForPreview
+import java.util.UUID
+
+/** What the chat needs from a room: its state and its commands. A [RoomSession] in the app, a fake in tests. */
+interface ChatRoom {
+    val roomId: String
+    val state: StateFlow<RoomState>
+    val thread: StateFlow<String>
+    val loadingOlder: StateFlow<Boolean>
+    val events: Flow<RoomEvent>
+    fun open(thread: String)
+    fun loadOlder()
+    suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>)
+    suspend fun command(method: String, params: JsonObject)
+}
+
+class SessionRoom(private val session: RoomSession, @Suppress("unused") private val api: cx.deco.android.core.chat.ChatApi) : ChatRoom {
+    override val roomId get() = session.roomId
+    override val state get() = session.state
+    override val thread get() = session.thread
+    override val loadingOlder get() = session.loadingOlder
+    override val events get() = session.events
+    override fun open(thread: String) = session.open(thread)
+    override fun loadOlder() = session.loadOlder()
+    override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) =
+        session.send(text, thread, replyTo, clientId, files)
+    override suspend fun command(method: String, params: JsonObject) = session.command(method, params)
+}
+
+/** Something the chat says for a moment (a toast) or under the composer; the UI picks the words. */
+sealed interface ChatNotice {
+    data object TooLong : ChatNotice
+    data object Offline : ChatNotice
+    data object Copied : ChatNotice
+    data object TooManyFiles : ChatNotice
+    data class TooBig(val name: String, val mb: Int) : ChatNotice
+    data class Forwarded(val room: String) : ChatNotice
+    data class CantOpen(val name: String) : ChatNotice
+    /** The room's refusal or a network error, as it came. */
+    data class Failed(val reason: String) : ChatNotice
+}
+
+/** The composer and everything the person is in the middle of, for one open room. iOS: the UI half of `RoomModel`. */
+data class ChatUi(
+    /** One draft per thread (composer.drafts), so switching threads keeps it. */
+    val drafts: Map<String, String> = emptyMap(),
+    val replyingTo: Long? = null,
+    /** Your message being edited in the composer (chat.edit). */
+    val editing: Long? = null,
+    /** Files uploaded for the next message (composer.attachments). */
+    val attachments: List<Attachment> = emptyList(),
+    val uploading: Int = 0,
+    val sending: Boolean = false,
+    /** forward.select */
+    val selecting: Boolean = false,
+    val selected: Set<Long> = emptySet(),
+    /** A thread just made from a message, undoable for 5 s (chat.create-thread). */
+    val madeThread: String? = null,
+    /** A send the room never answered: it may have landed (system.unconfirmed). */
+    val unconfirmed: Unconfirmed? = null,
+    val sendError: ChatNotice? = null,
+    /** A toast. */
+    val notice: ChatNotice? = null,
+    /** A message's earlier versions, once asked for (chat.history). */
+    val history: Pair<Long, List<MessageVersion>>? = null,
+) {
+    data class Unconfirmed(val text: String, val clientId: String, val replyTo: Long?, val thread: String, val files: List<String>)
+
+    fun draft(thread: String) = drafts[thread].orEmpty()
+}
+
+class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel() {
+    private val scope: CoroutineScope = scope ?: viewModelScope
+    private val _ui = MutableStateFlow(ChatUi(drafts = Drafts.of(room.roomId)))
+    val ui: StateFlow<ChatUi> = _ui.asStateFlow()
+
+    val state get() = room.state
+    val thread get() = room.thread
+
+    init {
+        this.scope.launch {
+            room.events.collect { event ->
+                when (event) {
+                    is RoomEvent.NewMessage -> settle(event.message)
+                    is RoomEvent.History -> _ui.update { it.copy(history = event.id to event.versions) }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun currentThread() = room.thread.value
+
+    // Composer
+
+    fun setDraft(text: String, thread: String = currentThread()) {
+        _ui.update { it.copy(drafts = it.drafts + (thread to text), sendError = null) }
+        Drafts.save(room.roomId, _ui.value.drafts)
+    }
+
+    fun reply(to: Long?) = _ui.update { it.copy(replyingTo = to, editing = if (to != null) null else it.editing) }
+
+    fun dismissNotice() = _ui.update { it.copy(notice = null) }
+
+    fun closeHistory() = _ui.update { it.copy(history = null) }
+
+    val canSend: Boolean
+        get() = _ui.value.let { ui ->
+            !ui.sending && ui.uploading == 0 &&
+                (ui.draft(currentThread()).isNotBlank() || (ui.attachments.isNotEmpty() && ui.editing == null))
+        }
+
+    /**
+     * Sends the draft. Nothing is appended here: the message comes back as a
+     * `msg` event like everyone else's (no duplicates, no lies).
+     */
+    fun send() {
+        if (_ui.value.editing != null) return saveEdit()
+        val thread = currentThread()
+        val text = _ui.value.draft(thread).trim()
+        if (text.isEmpty() && _ui.value.attachments.isEmpty()) return
+        if (text.length > MAX_CHARS) {
+            _ui.update { it.copy(sendError = ChatNotice.TooLong) }
+            return
+        }
+        post(text, UUID.randomUUID().toString(), _ui.value.replyingTo, thread, _ui.value.attachments.map { it.id })
+    }
+
+    /** "Enviar de novo" after no confirmation: the same client id, so the room answers with the first message if it landed. */
+    fun resend() {
+        val pending = _ui.value.unconfirmed ?: return
+        post(pending.text, pending.clientId, pending.replyTo, pending.thread, pending.files)
+    }
+
+    /** "Conferi a sala": the person looked and decides; the draft stays. */
+    fun dismissUnconfirmed() = _ui.update { it.copy(unconfirmed = null) }
+
+    private fun post(text: String, clientId: String, replyTo: Long?, thread: String, files: List<String>) {
+        _ui.update { it.copy(sending = true, sendError = null) }
+        scope.launch {
+            try {
+                room.send(text, thread, replyTo, clientId, files)
+                _ui.update {
+                    it.copy(
+                        drafts = if (it.draft(thread).trim() == text) it.drafts - thread else it.drafts,
+                        replyingTo = null, unconfirmed = null, attachments = emptyList(), sending = false,
+                    )
+                }
+                Drafts.save(room.roomId, _ui.value.drafts)
+            } catch (_: SocketException.Unconfirmed) {
+                // Keep the draft: it may not have landed. Nothing claims either way.
+                _ui.update { it.copy(unconfirmed = ChatUi.Unconfirmed(text, clientId, replyTo, thread, files), sending = false) }
+            } catch (_: SocketException.Offline) {
+                _ui.update { it.copy(sendError = ChatNotice.Offline, sending = false) }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _ui.update { it.copy(sendError = ChatNotice.Failed(e.message ?: "erro"), sending = false) }
+            }
+        }
+    }
+
+    /** The send that was never confirmed shows up: it landed after all. */
+    private fun settle(message: Message) {
+        val pending = _ui.value.unconfirmed ?: return
+        if (message.clientId == null || message.clientId != pending.clientId) return
+        _ui.update {
+            it.copy(
+                unconfirmed = null,
+                drafts = if (it.draft(pending.thread).trim() == pending.text) it.drafts - pending.thread else it.drafts,
+                replyingTo = if (it.replyingTo == pending.replyTo) null else it.replyingTo,
+                attachments = if (pending.files.isNotEmpty()) emptyList() else it.attachments,
+            )
+        }
+        Drafts.save(room.roomId, _ui.value.drafts)
+    }
+
+    /** Any room command; a refusal shows as a toast. The change itself comes back as events. Returns true when accepted. */
+    suspend fun command(method: String, params: JsonObject): Boolean = try {
+        room.command(method, params)
+        true
+    } catch (e: Exception) {
+        if (e is CancellationException) throw e
+        _ui.update { it.copy(notice = if (e is SocketException.Offline) ChatNotice.Offline else ChatNotice.Failed(e.message ?: "erro")) }
+        false
+    }
+
+    fun launchCommand(method: String, params: JsonObject) {
+        scope.launch { command(method, params) }
+    }
+
+    /** Toggles your reaction; the new map comes back as a `reactions` event. */
+    fun react(id: Long, emoji: String) = launchCommand("react", params { put("id", id); put("emoji", emoji) })
+
+    fun open(thread: String) {
+        if (thread == currentThread()) return
+        _ui.update { it.copy(replyingTo = null, editing = null) }
+        room.open(thread)
+    }
+
+    fun loadOlder() = room.loadOlder()
+
+    // Message actions (chat.edit, chat.delete, chat.history, chat.create-thread)
+
+    fun isMine(message: Message) = message.author == room.state.value.me && !message.isAgent
+
+    fun startEditing(message: Message) {
+        val thread = currentThread()
+        _ui.update { it.copy(editing = message.id, replyingTo = null, drafts = it.drafts + (thread to message.text)) }
+    }
+
+    fun cancelEditing() {
+        val thread = currentThread()
+        _ui.update { it.copy(editing = null, drafts = it.drafts - thread) }
+        Drafts.save(room.roomId, _ui.value.drafts)
+    }
+
+    /** Saves the edit; the room answers with `msgEdit` and the line shows (editada). */
+    fun saveEdit() {
+        val id = _ui.value.editing ?: return
+        val thread = currentThread()
+        val text = _ui.value.draft(thread).trim()
+        if (text.isEmpty()) return
+        if (text.length > MAX_CHARS) {
+            _ui.update { it.copy(sendError = ChatNotice.TooLong) }
+            return
+        }
+        scope.launch {
+            _ui.update { it.copy(sending = true) }
+            val ok = command("msg.edit", params { put("id", id); put("text", text) })
+            _ui.update { if (ok) it.copy(editing = null, drafts = it.drafts - thread, sending = false) else it.copy(sending = false) }
+            Drafts.save(room.roomId, _ui.value.drafts)
+        }
+    }
+
+    fun delete(message: Message) = launchCommand("msg.delete", params { put("id", message.id) })
+
+    fun askHistory(message: Message) = launchCommand("msg.history", params { put("id", message.id) })
+
+    /** Makes a thread from the message and opens it at once; Desfazer for 5 s. */
+    fun createThread(from: Message, fallbackTitle: String, id: String = "%08x".format(kotlin.random.Random.nextLong(0, 0xFFFFFFFFL))) {
+        val title = stripMarkdownForPreview(from.text).take(60).ifEmpty { fallbackTitle }
+        scope.launch {
+            val ok = command("epic", params {
+                put("title", title)
+                put("from", from.id)
+                put("id", id)
+            })
+            if (!ok) return@launch
+            _ui.update { it.copy(madeThread = id) }
+            open(id)
+            delay(UNDO_MS)
+            _ui.update { if (it.madeThread == id) it.copy(madeThread = null) else it }
+        }
+    }
+
+    fun undoThread(main: String = MAIN_THREAD) {
+        val id = _ui.value.madeThread ?: return
+        _ui.update { it.copy(madeThread = null) }
+        open(main)
+        launchCommand("epic.del", params { put("id", id) })
+    }
+
+    // Selection (forward.select, forward.copy)
+
+    fun startSelecting(first: Long) = _ui.update { it.copy(selecting = true, selected = setOf(first)) }
+
+    fun toggleSelected(id: Long) = _ui.update { it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id) }
+
+    fun stopSelecting() = _ui.update { it.copy(selecting = false, selected = emptySet()) }
+
+    fun notify(notice: ChatNotice) = _ui.update { it.copy(notice = notice) }
+
+    companion object {
+        const val MAX_CHARS = 4000
+        const val UNDO_MS = 5_000L
+    }
+}
+
+/** Drafts outlive the room screen while the app runs (composer.drafts): leave a room, come back, it's there. */
+object Drafts {
+    private val byRoom = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+    fun of(room: String): Map<String, String> = byRoom[room].orEmpty()
+
+    fun save(room: String, drafts: Map<String, String>) {
+        val kept = drafts.filterValues { it.isNotEmpty() }
+        if (kept.isEmpty()) byRoom.remove(room) else byRoom[room] = kept
+    }
+}
