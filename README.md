@@ -24,7 +24,7 @@ surface `android`).
 
 ## Quick start
 
-Needs JDK 17+ and the Android SDK (API 36). Android Studio brings both.
+Needs JDK 17+ and the Android SDK (API 37). Android Studio brings both.
 
 ```bash
 make build        # ./gradlew assembleDebug
@@ -40,7 +40,7 @@ screens are reachable while sign-in is being built.
 
 - Kotlin, Jetpack Compose, Material 3, Navigation Compose (type-safe routes)
 - AGP 9.5 (built-in Kotlin), Kotlin 2.4, Gradle 9.9, Compose BOM 2026.11
-- minSdk 26, compile/target 36; application id `cx.deco.android` (iOS is `cx.deco.ios`)
+- minSdk 26, compile/target 37; application id `cx.deco.android` (iOS is `cx.deco.ios`)
 - Planned: OkHttp (REST + WebSocket), kotlinx.serialization, Custom Tabs for sign-in
 
 ## Layout
