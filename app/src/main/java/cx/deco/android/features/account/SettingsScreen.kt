@@ -22,10 +22,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenProfile: () -> Unit) {
         topBar = { DecoTopBar(stringResource(R.string.settings_title), onBack = onBack) },
     ) { padding ->
         Column(Modifier.padding(padding)) {
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.profile_title)) },
-                modifier = Modifier.testTag(A11y.Settings.PROFILE).clickable(onClick = onOpenProfile),
-            )
+            ListItem(modifier = Modifier.testTag(A11y.Settings.PROFILE).clickable(onClick = onOpenProfile)) {
+                Text(stringResource(R.string.profile_title))
+            }
         }
     }
 }
