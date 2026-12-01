@@ -113,4 +113,11 @@
     <string name="gate_missing">Sala não encontrada</string>
     <string name="gate_missing_body">O link pode estar errado, ou a sala não existe mais.</string>
     <string name="gate_open_home">Abrir o deco.chat</string>
+    <!-- account.signout-all (the web's AccountPanel) -->
+    <string name="sign_out_all">Sair de todos os aparelhos</string>
+    <string name="sign_out_all_action">Sair de tudo</string>
+    <string name="sign_out_all_hint">Sai em todos os navegadores e celulares onde você entrou</string>
+    <string name="sign_out_all_confirm">Sair de todos os aparelhos?</string>
+    <string name="sign_out_all_confirm_text">Todo navegador e celular vai pedir login de novo, este também. Seus agents conectados continuam.</string>
+    <string name="sign_out_all_unsupported">Este servidor ainda não deixa o app sair de todos os aparelhos. Use a web: Configurações › Conta.</string>
 </resources>

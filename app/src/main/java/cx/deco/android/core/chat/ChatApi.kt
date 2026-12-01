@@ -156,6 +156,14 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         if (!result.ok) throw ApiException(400, result.error ?: "recusado")
     }
 
+    /**
+     * "Sair de todos os aparelhos" (account.signout-all): ends every session of the person,
+     * this one too. A server that takes only the cookie answers 401 ([ApiException.status]).
+     */
+    suspend fun logoutAll() {
+        send("POST", url("auth/logout-all"), json {})
+    }
+
     /** "O que é e com quem?": titles the room, posts the text, invites who it names. */
     suspend fun startRoom(text: String): StartedRoom = decode(send("POST", url("api/books/start"), json { put("text", text) }))
 

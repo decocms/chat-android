@@ -88,7 +88,7 @@ fun SettingsScreen(model: SettingsModel, onBack: () -> Unit, onOpenProfile: () -
                 agentsSection(state, model)
                 cloudSection(state, model)
                 deviceSection(onSignOut)
-                if (me != null) accountSection(me, model)
+                if (me != null) accountSection(me, model, onSignOut)
             }
             Notice(state, model, Modifier.align(Alignment.BottomCenter))
         }
@@ -106,6 +106,7 @@ private fun Notice(state: SettingsModel.State, model: SettingsModel, modifier: M
         notice == SettingsModel.Notice.NameTooLong -> stringResource(R.string.name_too_long)
         notice == SettingsModel.Notice.BadImage -> stringResource(R.string.photo_unreadable)
         notice is SettingsModel.Notice.Failed -> notice.message
+        notice == SettingsModel.Notice.SignOutAllUnsupported -> stringResource(R.string.sign_out_all_unsupported)
         else -> return
     }
     val failed = notice != null && notice != SettingsModel.Notice.Saved && !state.saving
@@ -510,7 +511,7 @@ private fun LockToggle() {
 }
 
 /** Conta: email, confirmação de leitura. */
-private fun LazyListScope.accountSection(me: Me, model: SettingsModel) {
+private fun LazyListScope.accountSection(me: Me, model: SettingsModel, onSignOut: () -> Unit) {
     header(R.string.settings_account)
     item(key = "email") {
         LabeledRow(stringResource(R.string.email_label)) { Text(me.email, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -523,14 +524,40 @@ private fun LazyListScope.accountSection(me: Me, model: SettingsModel) {
         }
     }
     footer(R.string.read_receipts_footer)
+    item(key = "signOutAll") { SignOutAllRow(model, onSignOut) }
     item(key = "end") { HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline) }
 }
 
+/** account.signout-all: "Sair de todos os aparelhos" › "Sair de tudo" › confirm "Sair" (the web's AccountPanel). */
 @Composable
-internal fun ConfirmDialog(title: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun SignOutAllRow(model: SettingsModel, onSignOut: () -> Unit) {
+    val state by model.state.collectAsStateWithLifecycle()
+    var confirm by remember { mutableStateOf(false) }
+    Column(Modifier.padding(top = 8.dp)) {
+        LabeledRow(stringResource(R.string.sign_out_all)) {
+            OutlinedButton(onClick = { confirm = true }, enabled = !state.saving, modifier = Modifier.testTag(A11y.Account.SIGN_OUT_ALL)) {
+                Text(stringResource(R.string.sign_out_all_action), color = DecoColors.destructive)
+            }
+        }
+        Text(stringResource(R.string.sign_out_all_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (confirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.sign_out_all_confirm),
+            text = stringResource(R.string.sign_out_all_confirm_text),
+            action = stringResource(R.string.sign_out),
+            onConfirm = { confirm = false; model.signOutAll(onSignOut) },
+            onDismiss = { confirm = false },
+        )
+    }
+}
+
+@Composable
+internal fun ConfirmDialog(title: String, action: String, onConfirm: () -> Unit, onDismiss: () -> Unit, text: String? = null) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        text = text?.let { { Text(it, style = MaterialTheme.typography.bodyMedium) } },
         confirmButton = { TextButton(onClick = onConfirm) { Text(action, color = DecoColors.destructive) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
