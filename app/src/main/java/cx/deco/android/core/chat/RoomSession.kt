@@ -29,6 +29,16 @@ class ChatRealtime(
     private val token: suspend () -> String,
     private val backoff: RoomSocket.Backoff = RoomSocket.Backoff(),
 ) {
+    /**
+     * A plain WebSocket on the server as the person (Bearer), for a protocol that is not the room's
+     * JSON-RPC: the doc editor's Yjs at `/yjs/<room>[~<epic>]` (documents.edit). [path] starts with `/`.
+     */
+    suspend fun raw(path: String, listener: okhttp3.WebSocketListener): okhttp3.WebSocket {
+        val url = origin.newBuilder().encodedPath(path).build()
+        val request = okhttp3.Request.Builder().url(url).header("Authorization", "Bearer ${token()}").build()
+        return http.newWebSocket(request, listener)
+    }
+
     /** The person's channel: `me`, `presence`, `alert`. */
     fun me(): RoomSocket = RoomSocket(http, origin, "/ws-me", token = token, backoff = backoff)
 
