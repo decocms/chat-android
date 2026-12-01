@@ -37,8 +37,24 @@ class DocPartsTest {
         assertTrue((parts[2] as DocPart.Card).json.contains("Placar"))
         assertEquals(DocPart.App("room", "placar", AppSize.G), parts[3])
         assertTrue((parts[3] as DocPart.App).isRoomApp)
-        assertEquals(DocPart.App("a1b2c3d4e5f6", "weather", AppSize.M), parts[4])
+        assertEquals(DocPart.App("a1b2c3d4e5f6", "weather", AppSize.M, occurrence = 1), parts[4])
         assertEquals(5, parts.size)
+    }
+
+    @Test fun tamanhoIsSavedInTheDocsMarker() {
+        val doc = "# A\n\n```\n[[app:room/placar]]\n```\n\n[[app:room/placar|g]]\n\n  [[app:c1/weather]]  \n"
+        val apps = DocParts.parse(doc).filterIsInstance<DocPart.App>()
+        assertEquals(2, apps.size)
+        assertEquals(
+            "# A\n\n```\n[[app:room/placar]]\n```\n\n[[app:room/placar|p]]\n\n  [[app:c1/weather]]  \n",
+            DocParts.resize(doc, apps[0], AppSize.P),
+        )
+        assertEquals(
+            "# A\n\n```\n[[app:room/placar]]\n```\n\n[[app:room/placar|g]]\n\n  [[app:c1/weather|g]]  \n",
+            DocParts.resize(doc, apps[1], AppSize.G),
+        )
+        // The marker moved or changed since it was drawn: nothing is rewritten.
+        assertEquals(null, DocParts.resize("[[app:room/outro]]", apps[0], AppSize.P))
     }
 
     @Test fun aMarkerInsideCodeOrProseStaysText() {

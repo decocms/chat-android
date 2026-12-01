@@ -19,7 +19,7 @@
     <string name="doc_back_current">Back to current</string>
     <string name="doc_restored">Version restored</string>
     <string name="doc_app_missing">The app %1$s is not in the room\'s files.</string>
-    <string name="doc_app_elsewhere">%1$s is a connection app; it opens in the Apps pane.</string>
+    <string name="doc_app_elsewhere">The app %1$s is not among this room\'s connections.</string>
     <string name="doc_app_open_apps">Open in the Apps pane</string>
     <string name="tasks_progress">%1$d/%2$d done</string>
     <string name="tasks_open_thread">Open a thread to see its tasks.</string>

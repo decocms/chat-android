@@ -126,7 +126,7 @@ private fun ConsentDialog(consent: AppHost.Consent) {
 
 /** Shows a web view made elsewhere, taking it from wherever it was (inline ↔ full screen). */
 @Composable
-private fun WebHost(web: WebView, modifier: Modifier) {
+internal fun WebHost(web: WebView, modifier: Modifier) {
     AndroidView(
         factory = { (web.parent as? ViewGroup)?.removeView(web); web },
         modifier = modifier.testTag(A11y.Apps.WEB),
@@ -154,8 +154,8 @@ object AppWebView {
         return web
     }
 
-    fun load(web: WebView, html: String) {
-        web.loadDataWithBaseURL(null, AppHost.withShim(html), "text/html", "utf-8", null)
+    fun load(web: WebView, html: String, measure: Boolean = false) {
+        web.loadDataWithBaseURL(null, AppHost.withShim(html, measure), "text/html", "utf-8", null)
     }
 
     private class Bridge(private val host: AppHost, private val main: Handler) {

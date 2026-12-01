@@ -355,6 +355,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                             MentionSuggestions(model, state, ui.draft(thread), origin, roomId)
                             if (state.epic(thread)?.isDone != true && model.suggestsDone(thread)) MarkDone { model.markDone(thread) }
                             AttachmentCards(ui) { model.detach(it) }
+                            QuoteChips(ui.quotes[thread].orEmpty()) { model.removeQuote(it) }
                         },
                         leading = { AttachButton(onPhotos = pickers.photos, onFiles = pickers.files, onPoll = { showPoll = true }) },
                         trailing = {
@@ -445,6 +446,32 @@ fun richContext(state: RoomState, roomId: String): RichContext {
         threads = state.epics.associate { it.id to it.title },
         rooms = mapOf(roomId to state.title),
     )
+}
+
+/** composer.app-reference: what an app cited, as chips above the field; × = "Remover trecho". */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun QuoteChips(quotes: List<AppQuote>, onRemove: (Int) -> Unit) {
+    if (quotes.isEmpty()) return
+    val remove = stringResource(R.string.chat_quote_remove)
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(A11y.Chat.APP_QUOTES),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        quotes.forEachIndexed { i, quote ->
+            androidx.compose.material3.InputChip(
+                selected = false,
+                onClick = {},
+                label = { Text(quote.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                trailingIcon = {
+                    IconButton(onClick = { onRemove(i) }, modifier = Modifier.size(24.dp).testTag(A11y.Chat.appQuoteRemove(i))) {
+                        Icon(painterResource(R.drawable.ic_chat_close), contentDescription = "$remove: ${quote.label}", modifier = Modifier.size(16.dp))
+                    }
+                },
+                modifier = Modifier.testTag(A11y.Chat.appQuote(i)),
+            )
+        }
+    }
 }
 
 /** composer.dictation: "Ouvindo…" above the composer while the mic is on, with "Descartar ditado". */

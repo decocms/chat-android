@@ -454,26 +454,42 @@ private fun FlowRowLegend(series: List<String>) {
 }
 
 /**
- * chat.embeds: an app the agent attached, inline with a capped height and a
- * full-screen button. ponytail: no AppBridge yet (as iOS), so it only shows.
+ * chat.embeds + chat.embed-permission: an app the agent attached, inline in an
+ * isolated web view (no access to your account) with the room app bridge of
+ * features/apps: its height follows the page up to 420 dp (55% of the screen),
+ * "Abrir em tela cheia ↗" below; what it wants to do as you asks Permitir /
+ * Cancelar under it (web Embed.svelte + apps/embed.ts).
  */
 @Composable
 fun EmbedView(file: Message.File, room: String) {
+    val max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceAtMost(420f).dp
+    var full by remember { mutableStateOf(false) }
+    val host = cx.deco.android.features.apps.rememberRoomAppHost(
+        remember(file.id) { cx.deco.android.features.apps.AppSource.Room(file.name.ifEmpty { "app" }, file.id) },
+    )
+    Column(Modifier.fillMaxWidth().testTag(A11y.Interactive.embed(file.id)), horizontalAlignment = Alignment.End) {
+        if (host != null) {
+            cx.deco.android.features.apps.InlineApp(host, maxHeight = max, full = full, onCloseFull = { full = false }, modifier = Modifier.fillMaxWidth())
+        } else {
+            PlainEmbed(file, room, max, full) { full = it }
+        }
+        TextButton(onClick = { full = true }, modifier = Modifier.testTag(A11y.Interactive.embedFull(file.id))) { Text(stringResource(R.string.chat_embed_full)) }
+    }
+}
+
+/** Outside a room (no session to bridge to): the page only shows. */
+@Composable
+private fun PlainEmbed(file: Message.File, room: String, height: androidx.compose.ui.unit.Dp, full: Boolean, setFull: (Boolean) -> Unit) {
     val api = LocalAppContainer.current.api
     var html by remember(file.id) { mutableStateOf<String?>(null) }
-    var full by remember { mutableStateOf(false) }
     LaunchedEffect(file.id) { html = runCatching { api.file(room, file.id).decodeToString() }.getOrDefault("") }
-    val height = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceAtMost(420f).dp
-    Column(Modifier.fillMaxWidth().testTag(A11y.Interactive.embed(file.id)), horizontalAlignment = Alignment.End) {
-        Box(Modifier.fillMaxWidth().height(height).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).padding(1.dp)) {
-            html?.let { WebHtml(it, Modifier.fillMaxSize()) }
-        }
-        TextButton(onClick = { full = true }) { Text(stringResource(R.string.chat_embed_full)) }
+    Box(Modifier.fillMaxWidth().height(height).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).padding(1.dp)) {
+        html?.let { WebHtml(it, Modifier.fillMaxSize()) }
     }
     if (full) {
-        Dialog(onDismissRequest = { full = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Dialog(onDismissRequest = { setFull(false) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                TextButton(onClick = { full = false }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.chat_close)) }
+                TextButton(onClick = { setFull(false) }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.chat_close)) }
                 html?.let { WebHtml(it, Modifier.fillMaxSize()) }
             }
         }

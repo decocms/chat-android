@@ -19,7 +19,7 @@
     <string name="doc_back_current">Voltar ao atual</string>
     <string name="doc_restored">Versão restaurada</string>
     <string name="doc_app_missing">O app %1$s não está nos arquivos da sala.</string>
-    <string name="doc_app_elsewhere">%1$s é um app de conexão; ele abre no painel Apps.</string>
+    <string name="doc_app_elsewhere">O app %1$s não está nas conexões desta sala.</string>
     <string name="doc_app_open_apps">Abrir no painel Apps</string>
     <string name="tasks_progress">%1$d/%2$d feitas</string>
     <string name="tasks_open_thread">Abra uma thread pra ver as tarefas dela.</string>

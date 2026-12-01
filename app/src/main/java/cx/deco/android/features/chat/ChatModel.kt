@@ -75,6 +75,8 @@ sealed interface ChatNotice {
 data class ChatUi(
     /** One draft per thread (composer.drafts), so switching threads keeps it. */
     val drafts: Map<String, String> = emptyMap(),
+    /** composer.app-reference: excerpts an app put above the field, per thread (chips; sent before the text). */
+    val quotes: Map<String, List<AppQuote>> = emptyMap(),
     val replyingTo: Long? = null,
     /** Your message being edited in the composer (chat.edit). */
     val editing: Long? = null,
@@ -95,6 +97,9 @@ data class ChatUi(
     /** A message's earlier versions, once asked for (chat.history). */
     val history: Pair<Long, List<MessageVersion>>? = null,
 ) {
+    /** The message as it goes: the app quotes of [thread], then its draft. */
+    fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
+
     data class Unconfirmed(val text: String, val clientId: String, val replyTo: Long?, val thread: String, val files: List<String>)
 
     fun draft(thread: String) = drafts[thread].orEmpty()
@@ -109,6 +114,10 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
     val thread get() = room.thread
 
     init {
+        // composer.app-reference: what an app of this room drops in the composer.
+        this.scope.launch {
+            ComposerInbox.drafts.collect { d -> if (d.roomId == room.roomId) compose(d.draft, d.thread) }
+        }
         this.scope.launch {
             room.events.collect { event ->
                 when (event) {
@@ -129,6 +138,27 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
         Drafts.save(room.roomId, _ui.value.drafts)
     }
 
+    /** composer.app-reference: an app's text joins the draft (after a blank line) and its quotes become chips. Nothing is sent. */
+    fun compose(draft: AppDraft, thread: String = currentThread()) {
+        _ui.update { ui ->
+            val quotes = draft.quotes.fold(ui.quotes[thread].orEmpty()) { acc, q ->
+                if (acc.size >= ComposerInbox.MAX_QUOTES || acc.any { it.text == q.text }) acc else acc + q
+            }
+            val before = ui.draft(thread).trimEnd()
+            val text = when {
+                draft.text.isBlank() -> ui.draft(thread)
+                before.isEmpty() -> draft.text
+                else -> "$before\n\n${draft.text}"
+            }
+            ui.copy(quotes = ui.quotes + (thread to quotes), drafts = ui.drafts + (thread to text), sendError = null)
+        }
+        Drafts.save(room.roomId, _ui.value.drafts)
+    }
+
+    /** "Remover trecho". */
+    fun removeQuote(index: Int, thread: String = currentThread()) =
+        _ui.update { ui -> ui.copy(quotes = ui.quotes + (thread to ui.quotes[thread].orEmpty().filterIndexed { i, _ -> i != index })) }
+
     /** composer.drafts: "Descartar rascunho" on a draft whose thread is gone. */
     fun discardDraft(thread: String) {
         _ui.update { it.copy(drafts = it.drafts - thread) }
@@ -144,7 +174,7 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
     val canSend: Boolean
         get() = _ui.value.let { ui ->
             !ui.sending && ui.uploading == 0 &&
-                (ui.draft(currentThread()).isNotBlank() || (ui.attachments.isNotEmpty() && ui.editing == null))
+                (ui.composed(currentThread()).isNotBlank() || (ui.attachments.isNotEmpty() && ui.editing == null))
         }
 
     /**
@@ -154,7 +184,7 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
     fun send() {
         if (_ui.value.editing != null) return saveEdit()
         val thread = currentThread()
-        val text = _ui.value.draft(thread).trim()
+        val text = _ui.value.composed(thread)
         if (text.isEmpty() && _ui.value.attachments.isEmpty()) return
         if (text.length > MAX_CHARS) {
             _ui.update { it.copy(sendError = ChatNotice.TooLong) }
@@ -179,7 +209,8 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
                 room.send(text, thread, replyTo, clientId, files)
                 _ui.update {
                     it.copy(
-                        drafts = if (it.draft(thread).trim() == text) it.drafts - thread else it.drafts,
+                        drafts = if (it.composed(thread) == text) it.drafts - thread else it.drafts,
+                        quotes = if (it.composed(thread) == text) it.quotes - thread else it.quotes,
                         replyingTo = null, unconfirmed = null, attachments = emptyList(), sending = false,
                     )
                 }
@@ -203,7 +234,8 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
         _ui.update {
             it.copy(
                 unconfirmed = null,
-                drafts = if (it.draft(pending.thread).trim() == pending.text) it.drafts - pending.thread else it.drafts,
+                drafts = if (it.composed(pending.thread) == pending.text) it.drafts - pending.thread else it.drafts,
+                quotes = if (it.composed(pending.thread) == pending.text) it.quotes - pending.thread else it.quotes,
                 replyingTo = if (it.replyingTo == pending.replyTo) null else it.replyingTo,
                 attachments = if (pending.files.isNotEmpty()) emptyList() else it.attachments,
             )
