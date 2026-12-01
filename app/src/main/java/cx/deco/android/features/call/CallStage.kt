@@ -1,5 +1,7 @@
 package cx.deco.android.features.call
 
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -177,7 +179,7 @@ fun CallStage(
             when {
                 screen != null -> {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.Black)) {
+                        Box(Modifier.weight(1f).fillMaxWidth().clip(Radius.cardShape).background(Color.Black)) {
                             VideoView(screen.second, Modifier.fillMaxSize(), fit = true, mirror = false)
                             Label(stringResource(R.string.call_screen_of, if (screen.first == me) you else room.state.displayName(screen.first)), Modifier.align(Alignment.BottomStart).padding(8.dp))
                         }
@@ -349,13 +351,13 @@ private fun Tile(t: TileModel, modifier: Modifier, small: Boolean = false, onTap
         }
         Row(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                Modifier.clip(RoundedCornerShape(Radius.sm)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (t.muted) Icon(painterResource(R.drawable.ic_call_mic_off), contentDescription = stringResource(R.string.call_unmute), tint = StageColors.danger, modifier = Modifier.size(14.dp))
-                if (t.sharing) Icon(painterResource(R.drawable.ic_call_screen), contentDescription = stringResource(R.string.call_share), tint = StageColors.text, modifier = Modifier.size(14.dp))
-                if (t.silenced) Icon(painterResource(R.drawable.ic_call_volume_off), contentDescription = stringResource(R.string.call_silence_for_me), tint = StageColors.text, modifier = Modifier.size(14.dp))
+                if (t.muted) Icon(painterResource(R.drawable.ic_call_mic_off), contentDescription = stringResource(R.string.call_unmute), tint = StageColors.danger, modifier = Modifier.size(IconSize.sm))
+                if (t.sharing) Icon(painterResource(R.drawable.ic_call_screen), contentDescription = stringResource(R.string.call_share), tint = StageColors.text, modifier = Modifier.size(IconSize.sm))
+                if (t.silenced) Icon(painterResource(R.drawable.ic_call_volume_off), contentDescription = stringResource(R.string.call_silence_for_me), tint = StageColors.text, modifier = Modifier.size(IconSize.sm))
                 Text(t.name, color = StageColors.text, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -368,7 +370,7 @@ private fun Label(text: String, modifier: Modifier) {
         text,
         color = StageColors.text,
         style = MaterialTheme.typography.labelSmall,
-        modifier = modifier.clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = modifier.clip(RoundedCornerShape(Radius.sm)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
 
@@ -454,7 +456,7 @@ private fun Notices(view: CallView, session: CallSession, room: StageRoom, me: S
 @Composable
 private fun Note(text: String, modifier: Modifier = Modifier, onDismiss: (() -> Unit)?) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(StageColors.surface).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(Radius.controlShape).background(StageColors.surface).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, color = StageColors.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -526,7 +528,7 @@ private fun Recording(view: CallView, session: CallSession, room: StageRoom, me:
             consent != null && consent.no.isNotEmpty() -> Note(stringResource(R.string.call_consent_refused), onDismiss = null)
             consent != null && me in consent.yes -> Note(stringResource(R.string.call_consent_waiting), onDismiss = null)
             else -> Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(StageColors.surface).padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(Radius.controlShape).background(StageColors.surface).padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.call_consent_ask), color = StageColors.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -563,7 +565,7 @@ private fun PersonMenu(email: String, name: String, session: CallSession, view: 
             modifier = Modifier.testTag(A11y.Call.VOLUME),
         )
         OutlinedButton(onClick = { session.toggleSilence(email) }, modifier = Modifier.testTag(A11y.Call.SILENCE)) {
-            Icon(painterResource(R.drawable.ic_call_volume_off), contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_call_volume_off), contentDescription = null, modifier = Modifier.size(IconSize.md))
             Spacer(Modifier.width(8.dp))
             Text(stringResource(if (silenced) R.string.call_hear_again else R.string.call_silence_for_me))
         }
@@ -645,7 +647,7 @@ private fun CameraDialog(hub: CallHub, session: CallSession, view: CallView, onC
         Card(Modifier.fillMaxWidth().testTag(A11y.Call.CAMERA_DIALOG)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.call_camera_title), style = MaterialTheme.typography.titleMedium)
-                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Radius.controlShape).background(Color.Black)) {
                     view.preview?.let { VideoView(it, Modifier.fillMaxSize(), mirror = mirror && view.front) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

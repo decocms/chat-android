@@ -1,5 +1,8 @@
 package cx.deco.android.features.call
 
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.AvatarSize
 import android.Manifest
 import android.media.AudioAttributes
 import android.media.RingtoneManager
@@ -110,7 +113,7 @@ private fun Strip(call: LiveCall, onOpen: () -> Unit, onHangUp: () -> Unit) {
             .testTag(A11y.Call.STRIP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(painterResource(R.drawable.ic_call_phone), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(painterResource(R.drawable.ic_call_phone), contentDescription = null, tint = Color.White, modifier = Modifier.size(IconSize.md))
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.call_in_call), color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
@@ -153,11 +156,11 @@ private fun RingCard(ring: IncomingRing, hub: CallHub, onAnswered: () -> Unit, m
     }
     Card(
         modifier.fillMaxWidth().testTag(A11y.Call.RING),
-        shape = RoundedCornerShape(16.dp),
+        shape = Radius.surfaceShape,
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Avatar(ring.from, ring.name, size = 44.dp, photoVersion = ring.avatar)
+            Avatar(ring.from, ring.name, size = AvatarSize.row, photoVersion = ring.avatar)
             Column(Modifier.weight(1f)) {
                 Text(ring.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.call_ringing), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
