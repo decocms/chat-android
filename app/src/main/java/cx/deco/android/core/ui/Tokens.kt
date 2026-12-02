@@ -137,11 +137,44 @@ object RoomLayout {
     val fieldControl = 32.dp
 
     /** The room's top bar: a round button (back, Doc, Pessoas, busca, ⋮) and the room icon's corner. */
-    val barControl = 40.dp
+    val barControl = ControlSize.iconButton
     val barIconCorner = 11.dp
 }
 
 /** Touch targets (Material: 48 dp minimum; web phone rows 44–48 px). */
 object TouchSize {
     val min = 48.dp
+}
+
+/**
+ * Heights of controls, so things that sit side by side are the same size (web `lib/studio/button.ts`, `input.ts`
+ * and the phone's home bar). A control smaller than [TouchSize.min] still takes a 48 dp touch area.
+ */
+object ControlSize {
+    /** A round icon button in a bar or a header (web `size-10`: Home's +, the room's top bar). */
+    val iconButton = 40.dp
+    /** A filter chip (web `h-8`: Home's Todas / Não lidas). */
+    val chip = 32.dp
+    /** A text button, filled or outlined (web `lg`, `h-10`, a pill). */
+    val button = 40.dp
+    /** A one-line field (web phone search `h-11`). */
+    val field = 44.dp
+}
+
+/**
+ * Counts and dots (core/ui `DecoBadge`, `DecoDot`). One digit is a circle of the height; more is a pill with full
+ * radius. web: `ChatRowEnd` (unread, "@": `h-5 min-w-5 px-1.5`), `Count` (what waits on you: `h-[1.125rem] px-1`),
+ * `railBadges.ts` (`RAIL_COUNT`: `h-4 min-w-4 px-1`).
+ */
+object BadgeSize {
+    /** The unread count and the "@" at the end of a chat row. */
+    val md = 20.dp
+    /** What waits on you: the red count on a room's face, a folder, a thread. */
+    val sm = 18.dp
+    /** On a small face: the count on your own photo in a header. */
+    val xs = 16.dp
+    /** A mark without a number (web `size-2.5`): only agents wrote. */
+    val dot = 10.dp
+    /** The ring that lifts a badge off the face it sits on (web `ring-2`). */
+    val ring = 2.dp
 }

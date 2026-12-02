@@ -5,7 +5,7 @@ import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
 import android.webkit.WebView
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import cx.deco.android.designsystem.decoDark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,7 +94,7 @@ fun DocWebView(html: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun MermaidBlock(source: String, modifier: Modifier = Modifier) {
-    val dark = isSystemInDarkTheme()
+    val dark = decoDark()
     val html = remember(source, dark) { DocHtml.mermaid(source, dark) }
     DocWebView(
         html,

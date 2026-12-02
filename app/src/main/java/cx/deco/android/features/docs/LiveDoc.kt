@@ -8,7 +8,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.isSystemInDarkTheme
+import cx.deco.android.designsystem.decoDark
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -155,7 +155,7 @@ fun LiveDocEditor(
 ) {
     val context = LocalContext.current
     val container = LocalAppContainer.current
-    val dark = isSystemInDarkTheme()
+    val dark = decoDark()
     val scope = rememberCoroutineScope()
     val text by rememberUpdatedState(onText)
     val status by rememberUpdatedState(onStatus)

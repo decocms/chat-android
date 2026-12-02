@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -73,7 +72,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,6 +87,8 @@ import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.ErrorState
 import cx.deco.android.core.ui.LoadingState
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.core.ui.BadgeSize
+import cx.deco.android.core.ui.DecoBadge
 import kotlinx.coroutines.launch
 
 /** The home's model for this nav entry, built from the app's container. */
@@ -266,15 +266,12 @@ private fun Header(
                 }
                 if (waiting > 0) {
                     // user-center.count: what waits on you, on your face.
-                    Text(
-                        waiting.toString(),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp)
-                            .clip(CircleShape).background(DecoColors.destructive).widthIn(min = 16.dp)
-                            .padding(horizontal = 4.dp).testTag(A11y.Home.CENTER_COUNT),
+                    DecoBadge(
+                        waiting,
+                        DecoColors.destructive,
+                        Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).testTag(A11y.Home.CENTER_COUNT),
+                        size = BadgeSize.xs,
+                        ring = MaterialTheme.colorScheme.background,
                     )
                 }
                 DropdownMenu(expanded = accountMenu, onDismissRequest = { accountMenu = false }) {

@@ -4,12 +4,10 @@ import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.AvatarSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,9 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -38,7 +34,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +46,12 @@ import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.designsystem.RoomColors
+import cx.deco.android.designsystem.decoDark
+import cx.deco.android.core.ui.BadgeSize
+import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.DecoDot
+import cx.deco.android.core.ui.IconSize
 
 /**
  * A room or DM in the list (home.chat-list): face or icon, name, who wrote
@@ -84,7 +85,7 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
                 RoomIcon(book, size = AvatarSize.row)
             }
             // inbox.wait-badges: the red number of what waits on you here, on the face (web WaitBadge).
-            if (waits > 0) WaitBadge(waits, Modifier.align(Alignment.TopEnd).testTag(A11y.Home.waits(book.id)))
+            if (waits > 0) WaitBadge(waits, Modifier.align(Alignment.TopEnd).testTag(A11y.Home.waits(book.id)), onFace = true)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -113,7 +114,7 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
                     val label = stringResource(R.string.home_agent_working)
                     Text(
                         "✻",
-                        color = if (isSystemInDarkTheme()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
+                        color = if (decoDark()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
                         modifier = Modifier.testTag(A11y.Home.busy(book.id)).semantics { contentDescription = label },
                     )
                 }
@@ -144,26 +145,22 @@ fun callLine(names: List<String>, more: String): String =
 
 /** The unread badge's colour: the web's `--vb-brand-purple-text` (the @mention's colour in the chat). */
 @Composable
-fun unreadColor(): Color = if (isSystemInDarkTheme()) Color(0xFFA595FF) else Color(0xFF6A58D6)
+fun unreadColor(): Color = RoomColors.brandPurpleText(decoDark())
 
-/** The red number of what waits on you, on a room's face (web WaitBadge). */
+/**
+ * The red number of what waits on you (web WaitBadge → Count): ringed in the background colour when it sits on a
+ * room's face ([onFace]: lifted to the face's corner), plain when it sits in a row.
+ */
 @Composable
-fun WaitBadge(count: Int, modifier: Modifier = Modifier) {
+fun WaitBadge(count: Int, modifier: Modifier = Modifier, onFace: Boolean = false) {
     val label = pluralStringResource(R.plurals.home_waits_cd, count, count)
-    Text(
-        if (count > 99) "99+" else count.toString(),
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        color = Color.White,
-        textAlign = TextAlign.Center,
-        modifier = modifier
-            .offset(x = 4.dp, y = (-4).dp)
-            .clip(CircleShape)
-            .background(DecoColors.destructive)
-            .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
-            .widthIn(min = 20.dp)
-            .padding(horizontal = 5.dp, vertical = 1.dp)
-            .semantics { contentDescription = label },
+    DecoBadge(
+        count,
+        DecoColors.destructive,
+        if (onFace) modifier.offset(x = 6.dp, y = (-6).dp) else modifier,
+        size = BadgeSize.sm,
+        ring = if (onFace) MaterialTheme.colorScheme.background else null,
+        description = label,
     )
 }
 
@@ -176,8 +173,8 @@ fun CallMark(book: Book) {
     Icon(
         painterResource(R.drawable.ic_nav_call),
         contentDescription = label,
-        tint = if (isSystemInDarkTheme()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
-        modifier = Modifier.size(16.dp).testTag(A11y.Nav.call(book.id)),
+        tint = if (decoDark()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
+        modifier = Modifier.size(IconSize.sm).testTag(A11y.Nav.call(book.id)),
     )
 }
 
@@ -187,41 +184,33 @@ private fun Marks(book: Book, mentions: Boolean) {
     val color = unreadColor()
     if (mentions) {
         val label = stringResource(R.string.nav_mentions_you)
-        Text(
+        // web: the badge's 20 circle, "@" a little larger and bold.
+        DecoBadge(
             "@",
-            fontSize = 13.sp,
+            color,
+            Modifier.testTag(A11y.Nav.mention(book.id)),
+            contentColor = MaterialTheme.colorScheme.background,
+            fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.background,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.size(20.dp).clip(CircleShape).background(color).testTag(A11y.Nav.mention(book.id))
-                .semantics { contentDescription = label },
+            description = label,
         )
     }
     when (val unread = book.unread) {
         Book.Unread.None -> Unit
         is Book.Unread.Human -> {
             val label = pluralStringResource(R.plurals.nav_unread_cd, unread.count.toInt().coerceAtMost(999), unread.count.toInt())
-            Text(
-                if (unread.count > 99) "99+" else unread.count.toString(),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.background,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(color)
-                    .widthIn(min = 20.dp)
-                    .padding(horizontal = 6.dp, vertical = 1.dp)
-                    .testTag(A11y.Home.unread(book.id))
-                    .semantics { contentDescription = label },
+            DecoBadge(
+                unread.count,
+                color,
+                Modifier.testTag(A11y.Home.unread(book.id)),
+                contentColor = MaterialTheme.colorScheme.background,
+                description = label,
             )
         }
         Book.Unread.Agent -> {
             val label = stringResource(R.string.nav_new_agent)
-            Box(
-                Modifier.padding(5.dp).size(10.dp).clip(CircleShape).background(color).testTag(A11y.Home.unread(book.id))
-                    .semantics { contentDescription = label },
-            )
+            // web `m-[5px] size-2.5`: the dot keeps the badge's 20 so rows line up.
+            DecoDot(color, Modifier.padding(5.dp).testTag(A11y.Home.unread(book.id)), description = label)
         }
     }
 }
