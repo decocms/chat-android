@@ -116,6 +116,18 @@ has the passwords; CI has it as `ANDROID_KEYSTORE_*` secrets). `make release` /
 have different signatures: never install one over the other on Dex's phone (it would
 need an uninstall, which signs him out).
 
+Google Play: after the GitHub release, the `play` job of release.yml uploads the AAB +
+`mapping.txt` (deobfuscation) to Play with `r0adkll/upload-google-play` (pinned SHA).
+Only on pushes to main (a `v*` tag has the same versionCode as its main build; Play
+refuses duplicates). Skipped with a notice unless secret `PLAY_SERVICE_ACCOUNT_JSON` (key of
+`play-publisher@deco-chat-android.iam.gserviceaccount.com`, no GCP roles; its Play
+permissions are granted in Play Console) is set AND repo variable `PLAY_TRACK` is non-empty
+(`internal`). `PLAY_RELEASE_STATUS` = `draft` (default, required while the app has never
+passed review) or `completed`. A Play failure turns only that job red; the GitHub release is
+already out. Push an existing build by hand: Actions › Release › Run workflow with
+`play_from` = a release tag (e.g. `android-latest`), optional `play_track`/`play_status`.
+The first AAB of the app must be uploaded by hand in Play Console (API limitation).
+
 ## Writing
 
 - User-visible text in Portuguese first (`res/values`) and English (`res/values-en`).

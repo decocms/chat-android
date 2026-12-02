@@ -5,6 +5,7 @@ name: Release
 # and as the rolling "android-latest" release, whose asset URL never changes:
 #   https://github.com/decocms/chat-android/releases/download/android-latest/deco-chat-android.apk
 # A PR that touches the build, R8 rules or this workflow runs the same build + smoke, without publishing.
+# Then, on pushes to main only, the "play" job uploads that AAB to Google Play (see its comment).
 on:
   push:
     branches: [main]
@@ -17,6 +18,22 @@ on:
       - .github/workflows/release.yml
       - scripts/smoke-release.sh
   workflow_dispatch:
+    inputs:
+      play_from:
+        description: >-
+          Push an existing build to Google Play instead of building: the GitHub release tag
+          whose AAB + mapping.txt to upload (e.g. android-latest, android-0.1.312-140).
+          Empty = build and publish as on a merge (no Play upload: same versionCode as the last one).
+        required: false
+        default: ""
+      play_track:
+        description: Play track for play_from (empty = repo variable PLAY_TRACK)
+        required: false
+        default: ""
+      play_status:
+        description: Release status for play_from (empty = repo variable PLAY_RELEASE_STATUS, else draft)
+        required: false
+        default: ""
 
 concurrency:
   group: release-${{ github.ref }}
@@ -29,10 +46,16 @@ env:
 
 jobs:
   release:
+    # A manual run with play_from re-uses a build that is already published: nothing to build.
+    if: github.event_name != 'workflow_dispatch' || inputs.play_from == ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: write
+    outputs:
+      code: ${{ steps.version.outputs.code }}
+      name: ${{ steps.version.outputs.name }}
+      upload: ${{ steps.signature.outputs.upload }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -173,3 +196,103 @@ jobs:
         run: |
           echo "::error::The release APK is not signed with the upload key (missing ANDROID_KEYSTORE_* secrets?): not published."
           exit 1
+
+  # Google Play: the AAB (+ mapping.txt as the deobfuscation file) to a Play track, after
+  # the smoke test passed and the GitHub release is out. A separate job, so a Play failure
+  # never touches the GitHub release; it only turns this job red.
+  # Skipped (with a notice) until Play is set up:
+  #   - secret PLAY_SERVICE_ACCOUNT_JSON: the JSON key of
+  #     play-publisher@deco-chat-android.iam.gserviceaccount.com (invited in Play Console);
+  #   - variable PLAY_TRACK: internal | alpha | beta | production (empty = skip);
+  #   - variable PLAY_RELEASE_STATUS: draft (default; the only status Play accepts while the
+  #     app is a draft that never passed review) | completed (rolls out to the track).
+  # Automatic only on pushes to main: a v* tag builds the same versionCode (commit count) as
+  # the main build of that commit, and Play refuses a versionCode it already has. To push an
+  # existing build by hand: Actions > Release > Run workflow, play_from = a release tag.
+  # The very first AAB of a new app must be uploaded by hand in Play Console (API limit).
+  # Action: r0adkll/upload-google-play (pinned) rather than Gradle Play Publisher, because it
+  # uploads the AAB this workflow already built and smoke-tested, without a second Gradle
+  # build, and works the same for the manual play_from path (no checkout needed).
+  play:
+    needs: release
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main'
+          && needs.release.result == 'success' && needs.release.outputs.upload == 'true')
+        || (github.event_name == 'workflow_dispatch' && inputs.play_from != '')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Play gate
+        id: gate
+        env:
+          PLAY_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ inputs.play_track || vars.PLAY_TRACK }}
+          STATUS: ${{ inputs.play_status || vars.PLAY_RELEASE_STATUS || 'draft' }}
+        run: |
+          if [ -z "$PLAY_JSON" ]; then
+            echo "::notice::Play upload skipped: no PLAY_SERVICE_ACCOUNT_JSON secret."; echo "enabled=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$TRACK" ]; then
+            echo "::notice::Play upload skipped: repo variable PLAY_TRACK is empty."; echo "enabled=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          case "$STATUS" in draft|completed) ;; *)
+            echo "::error::PLAY_RELEASE_STATUS must be draft or completed (got '$STATUS')."; exit 1;;
+          esac
+          {
+            echo "enabled=true"
+            echo "track=$TRACK"
+            echo "status=$STATUS"
+          } >> "$GITHUB_OUTPUT"
+          echo "Play: track=$TRACK status=$STATUS"
+
+      - name: AAB from this run
+        if: steps.gate.outputs.enabled == 'true' && github.event_name == 'push'
+        uses: actions/download-artifact@v4
+        with:
+          name: deco-chat-android-${{ needs.release.outputs.name }}
+          path: dist
+
+      - name: AAB from a published release
+        if: steps.gate.outputs.enabled == 'true' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.play_from }}
+        run: |
+          gh release download "$FROM" -R "$GITHUB_REPOSITORY" -D dist -p deco-chat-android.aab -p mapping.txt
+          ls -l dist
+
+      - name: Release name
+        if: steps.gate.outputs.enabled == 'true'
+        id: meta
+        env:
+          NAME: ${{ needs.release.outputs.name }}
+          CODE: ${{ needs.release.outputs.code }}
+          FROM: ${{ inputs.play_from }}
+        run: |
+          if [ -n "$NAME" ]; then echo "name=$NAME ($CODE)" >> "$GITHUB_OUTPUT"; else echo "name=$FROM" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Upload to Google Play
+        if: steps.gate.outputs.enabled == 'true'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: cx.deco.android
+          releaseFiles: dist/deco-chat-android.aab
+          mappingFile: dist/mapping.txt
+          track: ${{ steps.gate.outputs.track }}
+          status: ${{ steps.gate.outputs.status }}
+          releaseName: ${{ steps.meta.outputs.name }}
+
+      - name: Summary
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          TRACK: ${{ steps.gate.outputs.track }}
+          STATUS: ${{ steps.gate.outputs.status }}
+          NAME: ${{ steps.meta.outputs.name }}
+        run: |
+          echo "### Google Play: $NAME on $TRACK ($STATUS)" >> "$GITHUB_STEP_SUMMARY"
