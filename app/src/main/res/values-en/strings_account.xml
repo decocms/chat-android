@@ -112,4 +112,13 @@
     <string name="sign_out_all_hint">Signs you out of every browser and phone you signed in on</string>
     <string name="sign_out_all_confirm">Sign out on every device?</string>
     <string name="sign_out_all_confirm_text">Every browser and phone will need to sign in again, including this one. Connected agents stay.</string>
+    <string name="delete_account">Delete account</string>
+    <string name="delete_account_action">Delete account</string>
+    <string name="delete_account_hint">Asks the decocms team to delete your account and your data</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_text">Deletion is done on request, by email to %1$s, from your account\'s address. We confirm the request and, within 30 days, delete your account (name, email, photo), messages, files, docs, tasks, notification tokens, and call recordings and transcripts.</string>
+    <string name="delete_account_kept">Backups and security logs are gone within 90 days; what the law requires us to keep stays for the legal period.</string>
+    <string name="delete_account_send">Send the request by email</string>
+    <string name="delete_account_details">See details</string>
+    <string name="delete_account_mail_body">I want to delete my deco.chat account.\n\nAccount email: %1$s</string>
 </resources>
