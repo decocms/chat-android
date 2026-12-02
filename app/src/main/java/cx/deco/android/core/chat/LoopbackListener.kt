@@ -90,10 +90,13 @@ class LoopbackListener(private val returnUrl: String? = null) : Closeable {
     }
 
     private fun page(text: String): String {
+        // Tries to go back on its own too: the app also brings itself forward, but Android
+        // refuses that when the browser runs in another task. The link stays as the fallback.
+        val autoReturn = returnUrl?.let { "<script>setTimeout(function(){location.replace(\"$it\")},300)</script>" } ?: ""
         val link = returnUrl?.let { "<p><a href=\"$it\" style=\"display:inline-block;margin-top:24px;padding:14px 28px;border-radius:12px;background:#07401A;color:#D0EC1A;text-decoration:none;font-weight:600\">Voltar ao app</a></p>" } ?: ""
         return "<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
             "<title>deco.chat</title></head><body style=\"font:17px system-ui,sans-serif;text-align:center;padding:48px 16px;background:#FEFDFB;color:#0A0A09\">" +
-            "<p>$text</p>$link</body></html>"
+            "<p>$text</p>$link$autoReturn</body></html>"
     }
 
     companion object {

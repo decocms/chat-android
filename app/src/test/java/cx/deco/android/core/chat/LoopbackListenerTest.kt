@@ -39,6 +39,8 @@ class LoopbackListenerTest {
         assertTrue(page.startsWith("HTTP/1.1 200"))
         assertTrue(page.contains("Pode voltar ao app"))
         assertTrue(page.contains("intent://signed-in"))
+        // Goes back to the app on its own too (Android may refuse the app's own startActivity).
+        assertTrue(page.contains("location.replace(\"intent://signed-in"))
 
         assertEquals(mapOf("code" to "c1", "state" to "s1"), withTimeout(5_000) { listener.callback() })
         listener.close()

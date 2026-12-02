@@ -12,6 +12,7 @@ import cx.deco.android.core.Connectivity
 import cx.deco.android.core.Prefs
 import cx.deco.android.core.FileCache
 import cx.deco.android.features.chat.Drafts
+import cx.deco.android.core.auth.AndroidExchangeGate
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.auth.DataStoreTokenStore
 import cx.deco.android.core.auth.KeystoreSealer
@@ -46,7 +47,7 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     val origin by lazy { BuildConfig.CHAT_ORIGIN.toHttpUrl() }
     private val baseHttp by lazy { ChatOAuth.newHttpClient() }
 
-    override val auth by lazy { AuthModel(ChatOAuth(origin, baseHttp), DataStoreTokenStore(tokens, KeystoreSealer()), appScope) }
+    override val auth by lazy { AuthModel(ChatOAuth(origin, baseHttp), DataStoreTokenStore(tokens, KeystoreSealer()), appScope, gate = AndroidExchangeGate(this)) }
     val http by lazy { ChatHttp.client(auth, baseHttp) }
     override val api by lazy { ChatApi(origin, http) }
     override val realtime by lazy { ChatRealtime(origin, http, auth::accessToken) }

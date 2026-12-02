@@ -302,6 +302,12 @@ Sign-in traps found on Android (besides the iOS ones):
   loopback callback is allowed (BAL_ALLOW_FOREGROUND). From another task (plain
   Chrome) Android 15+ blocks it, hence the page's "Voltar ao app" link
   (`cx.deco.android://signed-in`, carries no data).
+- Android 15+ cuts a background app's network ~5 s after it leaves the screen
+  (`dumpsys netpolicy`: `<uid>-background-default`), and the callback arrives while
+  the browser is in front: the code exchange waits for the app to be in front and for
+  the network to be unblocked, then retries network errors with backoff
+  (`core/auth/ExchangeGate.kt`, `AndroidExchangeGate`). Sent at once, it failed with
+  "Can't reach deco.chat" ~20 ms before the firewall let the app through.
 - The server ignores the port of a loopback redirect when matching, so the client
   id is cached per origin; a sign-in that does not complete forgets it.
 - Closing the tab is detected in `MainActivity.onResume` (listener still waiting
