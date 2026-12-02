@@ -43,9 +43,12 @@ object Timeline {
             }
             val day = date(message, zone)
             if (previous == null || date(previous, zone) != day) out += TimelineItem.Day(day, message.ts)
+            // The web's `continues` (room-shell.phone-layout): same author, same kind, under 5 min, not a reply
+            // nor a poll; a new day breaks the run.
             val grouped = previous != null && date(previous, zone) == day && message.replyTo == null &&
-                previous.author == message.author && previous.isAgent == message.isAgent &&
+                previous.author == message.author && previous.kind == message.kind &&
                 previous.agentName == message.agentName && message.ts - previous.ts < GROUP_MS &&
+                previous.poll == null && message.poll == null &&
                 !isNotice(previous) && !isNotice(message)
             out += TimelineItem.Line(message, grouped, runs)
             previous = shown[i + runs - 1]
@@ -213,12 +216,16 @@ object Footers {
     }
 
     /** Agents working in the thread on screen (chat.thinking): "claude-2 de Gui". */
-    fun workers(state: RoomState, thread: String, now: Long, of: (String, String) -> String): List<String> {
+    fun workers(state: RoomState, thread: String, now: Long, of: (String, String) -> String): List<String> =
+        working(state, thread, now).map { of(it.name ?: it.who, state.displayName(it.email)) }.distinct().sorted()
+
+    /** The acks behind [workers]: each agent working here now, once (who = its model, email = whom it works for). */
+    fun working(state: RoomState, thread: String, now: Long): List<Ack> {
         val ids = state.messages(thread).map { it.id }.toSet()
         // The latest ack per message and agent: one that said "doing" and then dismissed or finished is not working.
         val latest = state.acks.groupBy { "${it.msgId}|${agentOf(it.name, it.who)}|${it.email}" }.values.map { rows -> rows.maxBy { it.ts } }
         return latest.filter { it.msgId in ids && it.status == "doing" && isFresh(it, now) }
-            .map { of(it.name ?: it.who, state.displayName(it.email)) }
-            .distinct().sorted()
+            .distinctBy { "${agentOf(it.name, it.who)}|${it.email}" }
+            .sortedBy { it.ts }
     }
 }

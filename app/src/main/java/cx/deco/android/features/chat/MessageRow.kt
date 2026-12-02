@@ -5,6 +5,30 @@ import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import cx.deco.android.core.ui.AgentFace
+import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.glyph
+import cx.deco.android.designsystem.AgentColors
+import cx.deco.android.designsystem.AgentKind
+import cx.deco.android.designsystem.Motion
+import cx.deco.android.designsystem.RoomColors
+import cx.deco.android.designsystem.rememberReducedMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,11 +126,12 @@ fun MessageRow(
     now: Long,
     actions: RowActions,
     footer: Footers.Footer? = null,
+    afterFaces: Boolean = false,
 ) {
     when {
         message.tag == "call" -> CallLine(message, state)
-        Timeline.isNotice(message) -> NoticeLine(message, runs)
-        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer)
+        Timeline.isNotice(message) -> NoticeLine(message, runs, afterFaces)
+        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, afterFaces)
     }
 }
 
@@ -116,11 +141,11 @@ private fun CallLine(message: Message, state: RoomState) = cx.deco.android.featu
 
 /** Reminders, @vibe notes, issues: one discreet line (chat.notices). */
 @Composable
-private fun NoticeLine(message: Message, runs: Int) {
+private fun NoticeLine(message: Message, runs: Int, afterFaces: Boolean = false) {
     val text = stripMarkdownForPreview(message.text)
     Text(
         if (runs > 1) stringResource(R.string.chat_notice_runs, text, runs) else text,
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp).testTag(A11y.Chat.message(message.id)),
+        Modifier.fillMaxWidth().padding(start = RoomLayout.messageInset, end = RoomLayout.messageInset, top = if (afterFaces) 0.dp else 6.dp, bottom = 6.dp).testTag(A11y.Chat.message(message.id)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -141,6 +166,7 @@ private fun FullRow(
     now: Long,
     actions: RowActions,
     footer: Footers.Footer?,
+    afterFaces: Boolean,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -149,6 +175,17 @@ private fun FullRow(
     var drag by remember { mutableFloatStateOf(0f) }
     val shown by animateFloatAsState(drag, label = "swipe")
     val highlight = if (focused) Color(0xFFFFE89A).copy(alpha = 0.35f) else Color.Transparent
+    // The chips already there when the row first drew: only a chip that comes later pops (web #760).
+    val firstReactions = remember(message.id) { message.reactions.keys.toSet() }
+    val reacted = message.reactions.isNotEmpty()
+    val faces = footer != null && (footer.readers.isNotEmpty() || footer.passed.isNotEmpty())
+    // room-shell.phone-layout: 24 above a new group, 6 above the same person's next one; right after a message whose
+    // seen faces sit in the gap under it, those faces already are the gap.
+    val top = when {
+        afterFaces -> 0.dp
+        grouped -> RoomLayout.followTop
+        else -> RoomLayout.groupTop
+    }
     Box(
         Modifier.fillMaxWidth().background(highlight).testTag(A11y.Chat.message(message.id))
             .then(
@@ -183,71 +220,114 @@ private fun FullRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Row(
+        Column(
             Modifier.offset { IntOffset(shown.roundToInt(), 0) }
-                .padding(start = if (selecting) 36.dp else Spacing.screen, end = Spacing.screen, top = if (grouped) Spacing.xxs else Spacing.lg),
-            // The web's message row: a 40 dp face, then the text (shape.ts MESSAGE_ROW / MESSAGE_AVATAR).
-            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+                // 28 from each edge (the list's 16 + the message's 12); 32 more for the checkbox while selecting.
+                .padding(start = RoomLayout.messageInset + if (selecting) SELECT_COLUMN else 0.dp, end = RoomLayout.messageInset, top = top),
         ) {
-            if (grouped) {
-                Spacer(Modifier.width(AvatarSize.message))
-            } else {
-                // A tap on a face opens the person's card (profile.person-card).
-                Box(
-                    Modifier.size(AvatarSize.message).clip(CircleShape).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
-                        .semantics { contentDescription = state.displayName(message.author) },
-                ) {
-                    Avatar(message.author, state.displayName(message.author), size = AvatarSize.message, photoVersion = state.avatars[message.author], isAgent = message.isAgent)
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (!grouped) {
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            authorName(state, message),
-                            // As big as the message under it; only the weight differs (web Message.svelte).
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (message.isAgent) agentNameColor() else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Text(RelativeTime.clock(message.ts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                message.replyTo?.let { Quote(state, message, it, actions) }
-                Body(state, message, actions)
-                // room-sidebar.thread-cards: the thread this message started.
-                ThreadCardInfo.of(state, message.id)?.let { info ->
-                    ThreadCard(info, onOpen = { actions.onThread(info.epic.id) }, onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) })
-                }
-                if (footer != null || message.reactions.isNotEmpty()) {
-                    Column(Modifier.testTag(A11y.Interactive.footer(message.id)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        footer?.let { AckLines(state, it, now) }
-                        // One bar under the message (web): reactions on the left, who saw it on the right (chat.receipts).
-                        val faces = footer != null && (footer.readers.isNotEmpty() || footer.passed.isNotEmpty())
-                        if (message.reactions.isNotEmpty() || faces) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) { if (message.reactions.isNotEmpty()) Reactions(state, message, actions) }
-                                if (faces) SeenFaces(state, message, footer!!, now)
-                            }
+            message.replyTo?.let { QuoteLine(state, message, it, actions) }
+            Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
+                if (grouped) {
+                    Spacer(Modifier.width(AvatarSize.message))
+                } else {
+                    // A tap on a face opens the person's card (profile.person-card).
+                    val name = state.displayName(message.author)
+                    Box(
+                        Modifier.size(AvatarSize.message).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
+                            .semantics { contentDescription = name },
+                    ) {
+                        if (message.isAgent) {
+                            AgentFace(message.author, name, message.via ?: message.agentName, photoVersion = state.avatars[message.author])
+                        } else {
+                            Avatar(message.author, name, size = AvatarSize.message, photoVersion = state.avatars[message.author])
                         }
                     }
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+                    if (!grouped) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.nameTime)) {
+                            Text(
+                                authorName(state, message),
+                                // As big as the message under it (17/24); only the weight differs (web Message.svelte).
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                                color = if (message.isAgent) agentNameColor(message) else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                            )
+                            Text(
+                                RelativeTime.clock(message.ts),
+                                Modifier.alignByBaseline(),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Body(state, message, actions)
+                    // room-sidebar.thread-cards: the thread this message started.
+                    ThreadCardInfo.of(state, message.id)?.let { info ->
+                        val owner = info.epic.owner ?: message.author
+                        ThreadCard(
+                            info,
+                            onOpen = { actions.onThread(info.epic.id) },
+                            onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) },
+                            face = { Avatar(owner, state.displayName(owner), size = THREAD_FACE, photoVersion = state.avatars[owner]) },
+                        )
+                    }
+                    if (footer != null && footer.statuses.isNotEmpty()) {
+                        Column(Modifier.testTag(A11y.Interactive.footer(message.id)), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+                            AckLines(state, footer, now)
+                        }
+                    }
+                    if (reacted) {
+                        // One bar under the message (web): reactions on the left, who saw it on the right (chat.receipts).
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = RoomLayout.chip).then(
+                                if (footer != null && footer.statuses.isEmpty()) Modifier.testTag(A11y.Interactive.footer(message.id)) else Modifier,
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f)) { Reactions(state, message, actions, firstReactions) }
+                            if (faces) SeenFaces(state, message, footer!!, now)
+                        }
+                    }
+                }
+            }
+            if (faces && !reacted) {
+                // Faces only: right-aligned in the 24 under the message, where the next group's gap is (afterFaces).
+                Box(
+                    Modifier.fillMaxWidth().height(RoomLayout.groupTop).then(
+                        if (footer!!.statuses.isEmpty()) Modifier.testTag(A11y.Interactive.footer(message.id)) else Modifier,
+                    ),
+                    contentAlignment = Alignment.CenterEnd,
+                ) { SeenFaces(state, message, footer, now) }
             }
         }
         if (selecting) {
             Icon(
                 painterResource(if (selected) R.drawable.ic_chat_select else R.drawable.ic_chat_circle), null,
-                Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = if (grouped) 4.dp else 14.dp).size(22.dp),
+                Modifier.align(Alignment.TopStart).padding(start = RoomLayout.messageInset, top = top + if (grouped) 2.dp else 10.dp).size(22.dp),
                 tint = if (selected) RichColors.link else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
+/** The checkbox column while selecting (web `pl-11` instead of `pl-3`). */
+private val SELECT_COLUMN = 32.dp
+
+/** The thread owner's face on a thread card. */
+private val THREAD_FACE = 32.dp
+
+/** Whether [message]'s seen faces hang in the gap under it (no reaction row to sit in): the next row leaves it. */
+fun hangsFaces(message: Message, footer: Footers.Footer?): Boolean =
+    footer != null && (footer.readers.isNotEmpty() || footer.passed.isNotEmpty()) && message.reactions.isEmpty() &&
+        message.tag != "call" && !Timeline.isNotice(message)
+
+/** An agent's name in the colour of its model (web `--vb-agent-*-text`). */
 @Composable
-fun agentNameColor(): Color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText
+fun agentNameColor(message: Message): Color =
+    AgentColors.name(AgentKind.of(message.via ?: message.agentName), MaterialTheme.colorScheme.background.luminance() < 0.5f)
 
 private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
@@ -261,17 +341,10 @@ private fun Body(state: RoomState, message: Message, actions: RowActions) {
             CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
             Text(thinking(state.typing[message.id]), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
-        else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        else -> Column(verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
             InteractiveTop(message, state)
-            if (message.text.isNotEmpty()) {
-                val bubble = if (message.isAgent) {
-                    // Agents get a bubble of their own (chat.agent-style).
-                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant, Radius.cardShape).padding(10.dp)
-                } else {
-                    Modifier
-                }
-                MarkdownText(message.text, bubble)
-            }
+            // An agent has no bubble (room-shell.phone-layout): it reads as a person; its tile and its name's colour say it.
+            if (message.text.isNotEmpty()) MarkdownText(message.text)
             InteractiveBottom(message, state)
             for (file in message.files) {
                 if (file.embed == true) EmbedView(file, LocalRichEnv.current.roomId) else FileChip(file, actions)
@@ -291,50 +364,118 @@ fun thinking(note: String?): String = when (note) {
     else -> note
 }
 
-/** The message it answers; a tap scrolls there (chat.reply). */
+/**
+ * The message it answers, as a 22 line above the head (web Message.svelte): its author's face (16), @name and a
+ * piece of it, with a rounded line down to this message's face. A tap scrolls there (chat.reply).
+ */
 @Composable
-private fun Quote(state: RoomState, message: Message, id: Long, actions: RowActions) {
+private fun QuoteLine(state: RoomState, message: Message, id: Long, actions: RowActions) {
     val original = state.message(id)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val line = muted.copy(alpha = 0.35f)
+    val small = MaterialTheme.typography.labelLarge
     Row(
-        Modifier.height(IntrinsicSize.Min).clickable { actions.onQuote(id) }.testTag(A11y.Chat.quote(message.id)),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth().padding(bottom = RoomLayout.parts).height(RoomLayout.quoteLine)
+            .drawBehind {
+                // From the middle of the line to the face below: x 19..48, a corner of 8 at the top left.
+                val stroke = 2.dp.toPx()
+                val x = 20.dp.toPx()
+                val y = size.height / 2
+                val corner = 8.dp.toPx()
+                val path = Path().apply {
+                    moveTo(x, size.height + RoomLayout.parts.toPx())
+                    lineTo(x, y + corner)
+                    quadraticTo(x, y, x + corner, y)
+                    lineTo(48.dp.toPx(), y)
+                }
+                drawPath(path, line, style = Stroke(width = stroke))
+            }
+            .clickable { actions.onQuote(id) }
+            .padding(start = AvatarSize.message + RoomLayout.faceGap)
+            .testTag(A11y.Chat.quote(message.id)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(RoomLayout.parts),
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
-        Column {
+        if (original != null) {
+            Avatar(original.author, state.displayName(original.author), size = AvatarSize.xs, photoVersion = state.avatars[original.author], isAgent = false)
+            Text("@" + authorName(state, original), style = small, color = muted, maxLines = 1)
             Text(
-                original?.let { authorName(state, it) } ?: stringResource(R.string.chat_quote_message),
-                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = muted,
+                stripMarkdownForPreview(original.text),
+                style = small.copy(fontWeight = FontWeight.Normal), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                original?.let { stripMarkdownForPreview(it.text) } ?: stringResource(R.string.chat_quote_earlier),
-                style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+        } else {
+            Text(stringResource(R.string.chat_quote_earlier), style = small.copy(fontWeight = FontWeight.Normal, fontStyle = FontStyle.Italic), color = muted, maxLines = 1)
         }
     }
 }
 
-/** Emoji chips with counts; yours highlighted; a tap toggles, a long press says who (chat.reactions). */
+/**
+ * Emoji chips with counts; yours in purple; a tap toggles, a long press says who (chat.reactions). A chip 24 tall,
+ * the emoji 15, the number 12. A new chip (not in [first], the ones there when the row drew) pops 0 → 115% → 100%,
+ * and a count that changes rolls (web #760); with reduced motion only a fade.
+ */
 @OptIn(ExperimentalFoundationApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun Reactions(state: RoomState, message: Message, actions: RowActions) {
+private fun Reactions(state: RoomState, message: Message, actions: RowActions, first: Set<String>) {
     var who by remember { mutableStateOf<String?>(null) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val reduced = rememberReducedMotion()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(RoomLayout.parts), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
         for (emoji in message.reactions.keys.sorted()) {
-            val people = message.reactions[emoji].orEmpty()
-            val mine = state.me != null && state.me in people
-            val label = stringResource(if (mine) R.string.chat_reaction_mine else R.string.chat_reaction, emoji, people.size)
-            Text(
-                "$emoji ${people.size}",
-                Modifier
-                    .background(if (mine) MaterialTheme.colorScheme.highlight() else MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                    .border(1.dp, if (mine) RichColors.link else Color.Transparent, CircleShape)
-                    .combinedClickable(onClick = { actions.onReact(message, emoji) }, onLongClick = { who = if (who == emoji) null else emoji })
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                    .semantics { contentDescription = label }
-                    .testTag(A11y.Chat.reaction(message.id, emoji)),
-                style = MaterialTheme.typography.labelMedium,
-            )
+            key(emoji) {
+                val people = message.reactions[emoji].orEmpty()
+                val mine = state.me != null && state.me in people
+                val label = stringResource(if (mine) R.string.chat_reaction_mine else R.string.chat_reaction, emoji, people.size)
+                val pop = emoji !in first
+                val scale = remember { Animatable(if (pop && !reduced) 0f else 1f) }
+                val alpha = remember { Animatable(if (pop && reduced) 0f else 1f) }
+                LaunchedEffect(Unit) {
+                    if (pop && reduced) alpha.animateTo(1f, tween(Motion.REDUCED)) else if (pop) scale.animateTo(1f, Motion.popScale)
+                }
+                Row(
+                    Modifier
+                        .graphicsLayer {
+                            scaleX = scale.value
+                            scaleY = scale.value
+                            this.alpha = alpha.value
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .height(RoomLayout.chip)
+                        .clip(CircleShape)
+                        .background(if (mine) RoomColors.brandPurple.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant)
+                        .border(1.dp, if (mine) RoomColors.brandPurple.copy(alpha = 0.6f) else Color.Transparent, CircleShape)
+                        .combinedClickable(onClick = { actions.onReact(message, emoji) }, onLongClick = { who = if (who == emoji) null else emoji })
+                        .padding(horizontal = Spacing.md)
+                        .semantics(mergeDescendants = true) { contentDescription = label }
+                        .testTag(A11y.Chat.reaction(message.id, emoji)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    Text(emoji, style = glyph(15.sp))
+                    AnimatedContent(
+                        people.size,
+                        transitionSpec = {
+                            if (reduced) {
+                                fadeIn(tween(Motion.REDUCED)) togetherWith fadeOut(tween(Motion.REDUCED))
+                            } else {
+                                val up = targetState > initialState
+                                (slideInVertically(Motion.fast()) { if (up) it else -it } + fadeIn(Motion.fast())) togetherWith
+                                    (slideOutVertically(Motion.fast()) { if (up) -it else it } + fadeOut(Motion.fast()))
+                            }
+                        },
+                        label = "count",
+                    ) { count ->
+                        Text(
+                            "$count",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Medium,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (mine) RoomColors.brandPurpleText(dark) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
     who?.let { emoji ->
@@ -343,21 +484,27 @@ private fun Reactions(state: RoomState, message: Message, actions: RowActions) {
     }
 }
 
+/**
+ * A day between messages: "Hoje", "Ontem", else the date, between two hairlines, 12 above and below
+ * (chat.messages; web Chat.svelte `data-day-divider`). [afterFaces]: the seen faces above already are its gap.
+ */
 @Composable
-private fun androidx.compose.material3.ColorScheme.highlight(): Color =
-    if (background.luminance() < 0.5f) DecoColors.Dark.highlight else DecoColors.Light.highlight
-
-/** A day between messages: "Hoje", "Ontem", else the date (chat.messages). */
-@Composable
-fun DaySeparator(ts: Double, now: Long) {
-    Box(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {
+fun DaySeparator(ts: Double, now: Long, afterFaces: Boolean = false) {
+    val line = MaterialTheme.colorScheme.outline
+    Row(
+        Modifier.fillMaxWidth().padding(
+            start = RoomLayout.messageInset, end = RoomLayout.messageInset,
+            top = if (afterFaces) 0.dp else Spacing.lg, bottom = Spacing.lg,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+    ) {
+        Box(Modifier.weight(1f).height(1.dp).background(line))
         Text(
             RelativeTime.day(ts, now),
-            Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
         )
+        Box(Modifier.weight(1f).height(1.dp).background(line))
     }
 }

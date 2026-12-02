@@ -98,8 +98,10 @@ private fun Double.em() = androidx.compose.ui.unit.TextUnit(this.toFloat(), andr
 /** Message Markdown drawn as blocks. iOS: `MarkdownText`. */
 @Composable
 fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
-    if (MarkdownBlock.isJumbo(text)) {
-        Text(text.trim(), modifier.testTag("jumbo"), fontSize = 44.sp, lineHeight = 52.sp)
+    val jumbo = MarkdownBlock.jumboCount(text)
+    if (jumbo > 0) {
+        // room-shell.phone-layout: one emoji 31, two or three 24 (web text-3xl / text-2xl on a phone).
+        Text(text.trim(), modifier.testTag("jumbo"), style = if (jumbo == 1) MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Normal) else MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Normal))
         return
     }
     val blocks = remember(text) { MarkdownBlock.parse(text) }

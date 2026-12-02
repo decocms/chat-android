@@ -135,9 +135,10 @@ fun AttachButton(onPhotos: () -> Unit, onFiles: () -> Unit, onPoll: () -> Unit) 
     Box {
         IconButton(
             onClick = { open = true },
-            modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+            // Inside the field (room-shell.phone-layout): 32, round, a 16 icon, no fill of its own.
+            modifier = Modifier.size(cx.deco.android.core.ui.RoomLayout.fieldControl)
                 .semantics { contentDescription = label }.testTag(A11y.Chat.ATTACH),
-        ) { Icon(painterResource(R.drawable.ic_chat_add), null) }
+        ) { Icon(painterResource(R.drawable.ic_chat_add), null, Modifier.size(cx.deco.android.core.ui.IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.chat_attach_photos)) },

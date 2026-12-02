@@ -32,10 +32,34 @@ import cx.deco.android.features.chat.Footers
 import cx.deco.android.features.chat.MessageRow
 import cx.deco.android.features.chat.RowActions
 import cx.deco.android.features.home.RoomRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.res.painterResource
+import cx.deco.android.R
+import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.Epic
+import cx.deco.android.features.chat.AttachButton
+import cx.deco.android.features.chat.ChatModel
+import cx.deco.android.features.chat.ChatRoom
+import cx.deco.android.features.chat.Composer
+import cx.deco.android.features.chat.ComposerSlots
+import cx.deco.android.features.chat.DaySeparator
+import cx.deco.android.features.chat.Timeline
+import cx.deco.android.features.chat.TimelineItem
+import cx.deco.android.features.chat.WorkingCard
+import cx.deco.android.features.chat.hangsFaces
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
- * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true]`).
+ * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true]`;
+ * `room`: a room on a phone, room-shell.phone-layout).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -49,6 +73,11 @@ class GalleryActivity : ComponentActivity() {
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
                         .verticalScroll(rememberScrollState()),
                 ) {
+                    if (intent.getBooleanExtra("room", false)) {
+                        // room-shell.phone-layout: a room's timeline, its working card and its composer.
+                        PhoneRoom()
+                        return@Column
+                    }
                     Text("Gallery · home rows", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
                     HomeRows()
@@ -119,4 +148,97 @@ private fun Receipts() {
             selecting = false, selected = false, now = NOW, actions = actions, footer = footers[message.id],
         )
     }
+}
+
+/** A room that sends nowhere: the composer's model needs one. */
+private class GalleryRoom(state: RoomState) : ChatRoom {
+    override val roomId = "gallery"
+    override val state = MutableStateFlow(state)
+    override val thread = MutableStateFlow(MAIN_THREAD)
+    override val loadingOlder = MutableStateFlow(false)
+    override val events = MutableSharedFlow<RoomEvent>()
+    override fun open(thread: String) = Unit
+    override fun loadOlder() = Unit
+    override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) = Unit
+    override suspend fun command(method: String, params: JsonObject) = Unit
+    override suspend fun upload(bytes: ByteArray, name: String, type: String) = Attachment("x", name, type)
+}
+
+private fun phoneRoom(): RoomState {
+    fun m(id: Long, author: String, text: String, ago: Double, kind: String? = null, name: String? = null, via: String? = null,
+          replyTo: Long? = null, reactions: Map<String, List<String>> = emptyMap(), files: List<Message.File> = emptyList()) =
+        Message(id = id, author = author, ts = NOW - ago * MIN, text = text, kind = kind, agentName = name, via = via,
+            replyTo = replyTo, reactions = reactions, files = files)
+    return RoomState().apply(
+        RoomEvent.State(
+            RoomSnapshot(
+                me = "dex@deco.cx",
+                members = listOf("dex@deco.cx", "ana@deco.cx", "gui@deco.cx", "rui@deco.cx"),
+                names = mapOf("dex@deco.cx" to "Dex", "ana@deco.cx" to "Ana", "gui@deco.cx" to "Gui", "rui@deco.cx" to "Rui"),
+                messages = listOf(
+                    m(1, "ana@deco.cx", "Bom dia! Subi a nova versão do onboarding.", 50.0),
+                    m(2, "ana@deco.cx", "Dá uma olhada quando puder", 49.0),
+                    m(3, "dex@deco.cx", "Valeu, vou olhar agora.", 40.0, reactions = mapOf("👍" to listOf("ana@deco.cx", "gui@deco.cx", "dex@deco.cx"), "🎉" to listOf("rui@deco.cx"))),
+                    m(4, "dex@deco.cx", "Claude, revisa o PR #42 e me diz o que falta.", 39.0),
+                    m(5, "dex@deco.cx", "Revisei: falta o teste do fluxo de convite e um caso de erro no link expirado.", 30.0, kind = "agent", name = "claude-2", via = "claude-code"),
+                    m(6, "gui@deco.cx", "Fechado, eu escrevo o teste.", 8.0, replyTo = 5),
+                    m(7, "rui@deco.cx", "Relatório da semana", 6.0, files = listOf(Message.File("f1", "relatorio-semana.pdf", "application/pdf"))),
+                    m(8, "ana@deco.cx", "🎉", 5.0),
+                ),
+                epics = listOf(
+                    Epic(
+                        id = "e1", title = "Revisar o PR #42", owner = "dex@deco.cx", fromMsg = 4,
+                        tasks = listOf(Epic.Task("t1", done = true), Epic.Task("t2", done = true), Epic.Task("t3"), Epic.Task("t4"), Epic.Task("t5")),
+                    ),
+                ),
+                counts = mapOf("e1" to 3),
+                acks = listOf(Ack(8, "ana@deco.cx", "claude-code", "doing", NOW - 1 * MIN, name = "claude")),
+                receipts = listOf(
+                    Receipt("ana@deco.cx", read = 8, delivered = 8, person = true),
+                    Receipt("rui@deco.cx", read = 6, delivered = 8, person = true),
+                    Receipt("gui@deco.cx", read = 6, delivered = 8, person = true),
+                    Receipt("dex@deco.cx", read = 8, delivered = 8, person = true),
+                ),
+            ),
+        ),
+        MAIN_THREAD,
+    )
+}
+
+/** The room's chat on a phone, drawn like ChatPane's list (oldest first here, not reversed) over the composer. */
+@Composable
+private fun PhoneRoom() {
+    val state = remember { phoneRoom() }
+    val model = remember { ChatModel(GalleryRoom(state)) }
+    val ui by model.ui.collectAsState()
+    val footers = remember { Footers.of(state, MAIN_THREAD, NOW) }
+    val actions = RowActions({}, {}, {}, {}, {}, {}, { _, _ -> }, {})
+    val items = remember { Timeline.build(state.messages(MAIN_THREAD), state.me) }
+    var above: TimelineItem.Line? = null
+    for (item in items) {
+        val afterFaces = above?.let { hangsFaces(it.message, footers[it.message.id]) } == true
+        when (item) {
+            is TimelineItem.Day -> DaySeparator(item.ts, NOW, afterFaces)
+            is TimelineItem.Line -> MessageRow(
+                state = state, message = item.message, grouped = item.grouped, runs = item.runs, focused = false,
+                selecting = false, selected = false, now = NOW, actions = actions, footer = footers[item.message.id],
+                afterFaces = afterFaces,
+            )
+        }
+        above = item as? TimelineItem.Line
+    }
+    val working = remember { Footers.working(state, MAIN_THREAD, NOW) }
+    WorkingCard(working, listOf("claude de Ana"))
+    Composer(
+        model, ui, state, MAIN_THREAD, remember { FocusRequester() },
+        slots = ComposerSlots(
+            leading = { AttachButton(onPhotos = {}, onFiles = {}, onPoll = {}) },
+            trailing = {
+                Icon(painterResource(R.drawable.ic_chat_emoji), null, Modifier.padding(8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            dictate = {
+                Icon(painterResource(R.drawable.ic_chat_mic), null, Modifier.padding(8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+        ),
+    )
 }

@@ -89,9 +89,12 @@ sealed interface MarkdownBlock {
             line.trim().removePrefix("|").removeSuffix("|").split("|").map { it.trim() }
 
         /** chat.jumbo-emoji: a message of one to three emoji only. */
-        fun isJumbo(text: String): Boolean {
+        fun isJumbo(text: String): Boolean = jumboCount(text) > 0
+
+        /** How many emoji the text is (1–3), or 0 when it has anything else or more (web `jumboEmojiCount`). */
+        fun jumboCount(text: String): Int {
             val points = text.filterNot { it.isWhitespace() }.codePoints().toArray()
-            if (points.isEmpty() || points.any { !isEmojiPart(it) }) return false
+            if (points.isEmpty() || points.any { !isEmojiPart(it) }) return 0
             var count = 0
             var i = 0
             while (i < points.size) {
@@ -107,7 +110,7 @@ sealed interface MarkdownBlock {
                 }
                 i++
             }
-            return count in 1..3
+            return if (count in 1..3) count else 0
         }
 
         private const val ZWJ = 0x200D

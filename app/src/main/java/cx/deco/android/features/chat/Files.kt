@@ -11,6 +11,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
+import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.designsystem.RoomColors
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -86,7 +95,10 @@ fun FileChip(file: Message.File, actions: RowActions) {
         file.type.startsWith("image/") -> AsyncImage(
             model = fileUrl(room, file.id),
             contentDescription = file.name,
-            modifier = Modifier.widthIn(max = 260.dp).height(200.dp).clip(Radius.controlShape)
+            // room-shell.phone-layout: 220–320 wide, up to 260 tall, corner 10, a hairline border.
+            modifier = Modifier.widthIn(min = RoomLayout.imageMin, max = RoomLayout.imageMax).heightIn(max = RoomLayout.imageMaxHeight)
+                .clip(Radius.controlShape)
+                .border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
                 .clickable { actions.onFile(file) }.testTag(A11y.Chat.file(file.id)),
             contentScale = ContentScale.Crop,
@@ -96,19 +108,49 @@ fun FileChip(file: Message.File, actions: RowActions) {
     }
 }
 
+/**
+ * The web's AttachmentCard (room-shell.phone-layout): up to 448 wide, corner 18, a flat gray, 6 inside; the kind's
+ * icon on a 40 tile (corner 10), the name (15) over its kind (14, gray).
+ */
 @Composable
 private fun FileCard(file: Message.File, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
+    val shape = RoundedCornerShape(RoomLayout.fileCorner)
     Row(
-        Modifier.widthIn(max = 300.dp).border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape)
-            .clickable(onClick = onClick).padding(10.dp).testTag(A11y.Chat.file(file.id)),
+        Modifier.widthIn(max = RoomLayout.fileMax).fillMaxWidth().clip(shape).background(RoomColors.card(dark))
+            .clickable(onClick = onClick).padding(Spacing.sm).padding(end = Spacing.xs).testTag(A11y.Chat.file(file.id)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(IconSize.lg))
-        Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        trailing?.invoke() ?: Icon(painterResource(R.drawable.ic_chat_chevron), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.weight(1f).padding(Spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+        ) {
+            Box(
+                Modifier.size(AvatarSize.message).background(RoomColors.input(dark), Radius.controlShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    kindOf(file),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+        trailing?.invoke()
     }
 }
+
+/** The card's gray line: the file's extension ("PDF"), else its type. */
+private fun kindOf(file: Message.File): String =
+    file.name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 5 }?.uppercase()
+        ?: file.type.substringAfter('/').uppercase()
 
 /** An audio file plays right there (chat.attachments). */
 @Composable
