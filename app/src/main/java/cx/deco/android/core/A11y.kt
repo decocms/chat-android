@@ -461,6 +461,8 @@ object A11y {
         fun orphan(thread: String) = "room.orphan.$thread"
         fun attachment(id: String) = "room.attachment.$id"
         fun file(id: String) = "room.file.$id"
+        /** ▶ / ❚❚ on an audio file's card. */
+        fun audio(id: String) = "room.audio.$id"
         fun message(id: Long) = "room.message.$id"
         fun quote(id: Long) = "room.quote.$id"
         fun avatar(id: Long) = "room.avatar.$id"
