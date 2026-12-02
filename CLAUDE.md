@@ -116,7 +116,8 @@ core/                      no UI; JVM-testable
     RoomSession.kt         ChatRealtime (socket factory) + RoomSession (socket + state + commands)
     MeRepository.kt        /api/me live over /ws-me, cached
     RoomCache.kt           rooms opened on this device (room-<id>.json, 7 days); the socket resumes
-                           from them (since/at/eh): `container.rooms`, saved by RoomModel
+                           from them (since/at/eh/rev): `container.rooms`, saved by RoomModel;
+                           the spec is decocms/chat docs/replica.md (PrivateAsks = its Invariant 4)
   ui/                      shared UI kit — use it, don't rebuild it
     Faces.kt               Avatar (photo/initial/agent ✻, online dot), RoomIcon, Tint, avatarColor
     States.kt              LoadingState, EmptyState, ErrorState(retry)

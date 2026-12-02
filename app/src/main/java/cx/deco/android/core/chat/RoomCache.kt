@@ -6,9 +6,11 @@ import kotlinx.serialization.Serializable
 /**
  * The rooms you opened, kept on this device (navigation.room-cache): a room
  * opened again draws at once from here, and its socket resumes from it
- * (`since`/`at`/`eh`), so the server sends only what changed. It is a cache,
+ * (`since`/`at`/`eh`/`rev`), so the server sends only what changed. It is a cache,
  * never the truth: the room's answer replaces it. Kept 7 days; signing out
- * clears [LocalCache] with everything in it. iOS: `LocalCache room-<id>.json`;
+ * clears [LocalCache] with everything in it. The spec every client follows:
+ * decocms/chat `docs/replica.md` (one account per copy, never another person's
+ * private ask: [PrivateAsks]). iOS: `LocalCache room-<id>.json`;
  * web: `web/features/room-cache/store.ts`.
  */
 class RoomCache(private val files: LocalCache, private val now: () -> Long = System::currentTimeMillis) {
@@ -36,6 +38,7 @@ class RoomCache(private val files: LocalCache, private val now: () -> Long = Sys
         val docs: Map<String, String> = emptyMap(),
         val at: Double? = null,
         val eh: String? = null,
+        val rev: Long? = null,
         val messages: List<Message> = emptyList(),
     )
 
@@ -51,7 +54,9 @@ class RoomCache(private val files: LocalCache, private val now: () -> Long = Sys
             drop(roomId)
             return null
         }
+        // docs/replica.md "Account check": the row and the room it holds are both this person's.
         if (account != null && saved.account != null && !saved.account.equals(account, ignoreCase = true)) return null
+        if (account != null && saved.me != null && !saved.me.equals(account, ignoreCase = true)) return null
         if (saved.savedAt < now() - MAX_AGE_MS) {
             drop(roomId)
             return null
@@ -59,8 +64,12 @@ class RoomCache(private val files: LocalCache, private val now: () -> Long = Sys
         return restore(saved)
     }
 
-    /** Saves the room as it is now (only a room that loaded, never a lost one). */
+    /**
+     * Saves the room as it is now: only a room that loaded and was built for
+     * [account]. A room you were removed from, or never in, is dropped.
+     */
     fun save(account: String?, roomId: String, state: RoomState) {
+        if (state.lost != null) return drop(roomId)
         val saved = snapshot(account, roomId, state) ?: return
         files.write(name(roomId), ChatJson.encodeToString(Saved.serializer(), saved).encodeToByteArray())
     }
@@ -78,7 +87,8 @@ class RoomCache(private val files: LocalCache, private val now: () -> Long = Sys
 
     fun snapshot(account: String?, roomId: String, state: RoomState): Saved? {
         if (!state.loaded || state.lost != null) return null
-        val messages = state.byId.values.sortedBy { it.id }.takeLast(MAX_MESSAGES)
+        if (account != null && state.me != null && !state.me.equals(account, ignoreCase = true)) return null
+        val messages = PrivateAsks.visible(state.me, state.byId.values.sortedBy { it.id }).takeLast(MAX_MESSAGES)
         // A thread whose first message was cut here is no longer whole.
         val kept = messages.groupBy { it.thread }.mapValues { (_, list) -> list.first().id }
         val cut = state.byId.values.filter { it.id < (kept[it.thread] ?: Long.MAX_VALUE) }.map { it.thread }.toSet()
@@ -104,6 +114,7 @@ class RoomCache(private val files: LocalCache, private val now: () -> Long = Sys
             docs = state.docs,
             at = state.at,
             eh = state.eh,
+            rev = state.rev,
             messages = messages,
         )
     }
@@ -127,7 +138,9 @@ class RoomCache(private val files: LocalCache, private val now: () -> Long = Sys
         docs = saved.docs,
         at = saved.at,
         eh = saved.eh,
-        byId = saved.messages.associateBy { it.id },
+        rev = saved.rev,
+        // A copy saved before the server kept private asks to their owner can still have one (Invariant 4).
+        byId = PrivateAsks.visible(saved.me, saved.messages).associateBy { it.id },
         loaded = true,
         cached = true,
     )

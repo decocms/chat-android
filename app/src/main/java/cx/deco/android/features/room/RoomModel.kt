@@ -40,7 +40,7 @@ class RoomModel(
     private val foreground: Flow<Boolean>,
     /**
      * navigation.room-cache: keeps the room on the device (a second after it
-     * settles, and when the room closes). Null = nothing kept (tests).
+     * settles, and when the room closes; a room lost is dropped). Null = nothing kept (tests).
      */
     private val persist: ((RoomState) -> Unit)? = null,
     newSession: (CoroutineScope) -> RoomSession,
@@ -71,7 +71,7 @@ class RoomModel(
         session.start(foreground)
         if (persist != null) {
             viewModelScope.launch(Dispatchers.IO) {
-                session.state.filter { it.loaded && !it.cached }.debounce(SAVE_AFTER_MS).collect { persist.invoke(it) }
+                session.state.filter { it.loaded && (!it.cached || it.lost != null) }.debounce(SAVE_AFTER_MS).collect { persist.invoke(it) }
             }
         }
         // The socket always opens on main: say where we are once it's up.
@@ -191,7 +191,7 @@ class RoomModel(
     override fun onCleared() {
         persist?.let { save ->
             val last = session.state.value
-            if (last.loaded && !last.cached) CoroutineScope(Dispatchers.IO).launch { save(last) }
+            if (last.loaded && (!last.cached || last.lost != null)) CoroutineScope(Dispatchers.IO).launch { save(last) }
         }
         session.stop()
     }

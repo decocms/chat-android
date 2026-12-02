@@ -47,9 +47,10 @@ data class RoomState(
     val byId: Map<Long, Message> = emptyMap(),
     /** Bumped on `conns`, so the Apps pane reads the room's connections again. */
     val connectionsVersion: Int = 0,
-    /** The last state's time and threads hash, sent back to resume ([resumeQuery]). */
+    /** The last state's time, threads hash and change-log position, sent back to resume ([resumeQuery]). */
     val at: Double? = null,
     val eh: String? = null,
+    val rev: Long? = null,
     /**
      * Drawn from the device's copy (navigation.room-cache), not yet confirmed by
      * the room: a full (not resumed) state replaces its messages instead of adding to them.
@@ -69,18 +70,22 @@ data class RoomState(
     val callPeople: List<String> get() = call.orEmpty().map { it.email }.filterNot(::isCallRecorder).distinct()
 
     /**
-     * The upgrade's resume parameters (chat `Book.resumeOf`): the newest message
-     * this copy has, when its state was built and its threads' hash. Empty when
-     * there is nothing to resume from: the room sends everything.
+     * The upgrade's resume parameters (chat `Book.resumeOf`, docs/replica.md "Open"):
+     * the newest message this copy has, when its state was built, its threads'
+     * hash and its change-log position. Empty when there is nothing to resume
+     * from (no `rev`: the room resumes only from its log): the room sends
+     * everything and that replaces a copy from the device.
      */
     fun resumeQuery(): Map<String, String> {
         val since = byId.keys.maxOrNull() ?: return emptyMap()
         val at = at?.toLong() ?: return emptyMap()
-        if (since <= 0 || at <= 0) return emptyMap()
+        val rev = rev ?: return emptyMap()
+        if (since <= 0 || at <= 0 || rev < 0) return emptyMap()
         return buildMap {
             put("since", since.toString())
             put("at", at.toString())
             eh?.let { put("eh", it) }
+            put("rev", rev.toString())
         }
     }
 
@@ -126,6 +131,9 @@ data class RoomState(
         is RoomEvent.State -> event.snapshot.let { s ->
             // A copy from the device that the room could not resume from: the room's messages replace it.
             val replace = cached && s.resume != true
+            val who = s.me ?: me
+            // docs/replica.md Invariant 4: never another person's private ask, nor a reply to one.
+            val incoming = PrivateAsks.visible(who, s.messages, if (replace) emptyMap() else byId)
             copy(
                 title = s.book?.title?.takeIf { it.isNotEmpty() } ?: title,
                 me = s.me ?: me,
@@ -149,15 +157,24 @@ data class RoomState(
                 suggestions = s.suggestions ?: suggestions,
                 counts = s.counts ?: counts,
                 polls = s.polls ?: polls,
-                acks = s.acks ?: acks,
+                // A resume's acks are only the window's: they merge by message, like the messages.
+                acks = when {
+                    s.acks == null -> acks
+                    s.resume == true -> {
+                        val ids = s.acks.map { it.msgId }.toSet()
+                        acks.filter { it.msgId !in ids } + s.acks
+                    }
+                    else -> s.acks
+                },
                 receipts = s.receipts ?: receipts,
                 docs = docs + s.docs.orEmpty() + listOfNotNull(s.doc?.let { "" to it }),
                 // A reconnect's snapshot is the newest page: keep older pages already loaded.
-                byId = (if (replace) emptyMap() else byId) + s.messages.associateBy { it.id },
+                byId = (if (replace) emptyMap() else byId) + incoming.associateBy { it.id },
                 loaded = true,
                 lost = null,
                 at = s.at ?: at,
                 eh = s.eh ?: eh,
+                rev = s.rev ?: rev,
                 cached = false,
                 call = s.call ?: call,
                 callThread = if (s.call != null) s.callThread else callThread,
@@ -167,7 +184,7 @@ data class RoomState(
                 transcriptOff = s.transcriptOff ?: transcriptOff,
             )
         }
-        is RoomEvent.NewMessage -> {
+        is RoomEvent.NewMessage -> if (PrivateAsks.forOther(me, event.message, byId::get)) this else {
             val m = event.message
             val unread = if (m.thread != openThread && m.author != me && !m.quiet) unreadThreads + m.thread else unreadThreads
             copy(byId = byId + (m.id to m), unreadThreads = unread, typing = if (m.text.isNotEmpty()) typing - m.id else typing)
@@ -223,7 +240,7 @@ data class RoomState(
         is RoomEvent.Closed -> change(event.id) { it.copy(choices = event.choices) }
         is RoomEvent.Card -> change(event.id) { it.copy(card = event.card) }
         is RoomEvent.Older -> copy(
-            byId = byId + event.messages.associateBy { it.id },
+            byId = byId + PrivateAsks.visible(me, event.messages, byId).associateBy { it.id },
             complete = if (event.more) complete else complete + event.thread,
         )
         is RoomEvent.Call -> copy(

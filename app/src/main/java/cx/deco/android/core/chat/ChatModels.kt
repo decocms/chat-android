@@ -218,6 +218,12 @@ data class Message(
     val choices: String? = null,
     val poll: String? = null,
     val card: String? = null,
+    /**
+     * The one person this message is for (a Claude's ask and its answer; decocms/chat
+     * src/privateAsk.ts). The server keeps it to itself today and sends such a message
+     * only to that person; read here so a copy that has it is still kept private ([PrivateAsks]).
+     */
+    @SerialName("private_to") val privateTo: String? = null,
 ) {
     @Serializable
     data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null)
@@ -314,6 +320,8 @@ data class RoomSnapshot(
      */
     val at: Double? = null,
     val eh: String? = null,
+    /** The room's change-log position (decocms/chat src/bookChanges.ts): sent back as `rev` to resume (docs/replica.md). */
+    val rev: Long? = null,
     /** A resumed state: only what changed since the app's copy, merged into it. */
     val resume: Boolean? = null,
     /** The threads did not change: `epics` is empty and the app keeps its own. */
