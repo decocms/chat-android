@@ -362,7 +362,7 @@ private fun FolderMarks(signals: Rail.Signals) {
 
 /** The folder's menu (web FolderMenu): mark read, settings, move, close all. */
 @Composable
-private fun FolderMenu(
+internal fun FolderMenu(
     expanded: Boolean,
     canUp: Boolean,
     canDown: Boolean,
@@ -387,7 +387,7 @@ private fun FolderMenu(
 
 /** The room menu's "Mover…" (web RoomMenu ▸ Mover): up, down, into a folder, a new folder, out of its folder. */
 @Composable
-private fun MoveMenu(
+internal fun MoveMenu(
     expanded: Boolean,
     room: String,
     shape: List<Rail.Item>,
@@ -427,7 +427,7 @@ private fun MoveMenu(
 /** "Configurações da pasta": its name and colour (web FolderSettings). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FolderSettingsDialog(folder: Me.Folder, onDismiss: () -> Unit, onSave: (String, String?) -> Unit) {
+internal fun FolderSettingsDialog(folder: Me.Folder, onDismiss: () -> Unit, onSave: (String, String?) -> Unit) {
     var name by remember { mutableStateOf(folder.name.orEmpty()) }
     var tint by remember { mutableStateOf(folder.tint) }
     AlertDialog(

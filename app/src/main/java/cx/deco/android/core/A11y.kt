@@ -573,4 +573,32 @@ object A11y {
         fun toFolder(id: String) = "nav.toFolder.$id"
         fun drag(id: String) = "nav.drag.$id"
     }
+
+    /** navigation.rail: the phone's rail (Discord's servers column) and the shell around it. */
+    object Rail {
+        const val ROOT = "rail.root"
+        const val INBOX = "rail.inbox"
+        const val INBOX_COUNT = "rail.inboxCount"
+        const val WORKING = "rail.working"
+        const val COMPANY = "rail.company"
+        const val SEARCH = "rail.search"
+        const val PLUS = "rail.plus"
+        const val ACCOUNT = "rail.account"
+        const val GUIDE = "rail.guide"
+        /** The strip by the left edge of a full-screen thread: drag right to see the rail over it. */
+        const val EDGE = "rail.edge"
+        /** The rail over a full-screen thread, and the scrim that closes it. */
+        const val PEEK = "rail.peek"
+        const val SCRIM = "rail.scrim"
+        /** The main area with nothing selected, and its tabs. */
+        const val HOME = "shell.home"
+        const val TAB_INBOX = "shell.tabInbox"
+        const val TAB_DMS = "shell.tabDms"
+        const val DMS = "shell.dms"
+        const val ROOM = "shell.room"
+        fun room(id: String) = "rail.room.$id"
+        fun dm(id: String) = "rail.dm.$id"
+        fun folder(id: String) = "rail.folder.$id"
+        fun pill(id: String) = "rail.pill.$id"
+    }
 }

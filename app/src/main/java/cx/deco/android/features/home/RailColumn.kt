@@ -1,0 +1,584 @@
+package cx.deco.android.features.home
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.R
+import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.ui.Avatar
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.BadgeSize
+import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.RailLayout
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.RoomIcon
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.Tint
+import cx.deco.android.core.ui.glyph
+import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.designsystem.Motion
+import kotlinx.coroutines.delay
+
+/**
+ * navigation.rail on the phone: the column of the web's rail (AppNavigation) and of Discord's
+ * servers. The cube on top is the Inbox (what waits on you, turning while an agent works), then
+ * the DMs with news, then your rooms in your order with their folders and colour runs; at the foot
+ * Salas da empresa, search, + and you. Each tile carries the room's marks (navigation.room-badges):
+ * the edge pill (open / news), the red number of what waits on you, the call's speaker and ✻ when
+ * an agent works. A long press opens the room's menu (or the folder's).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun RailColumn(
+    model: HomeModel,
+    selected: String?,
+    onHome: () -> Unit,
+    onOpenRoom: (roomId: String) -> Unit,
+    onCompany: () -> Unit,
+    onSearch: () -> Unit,
+    onNewRoom: () -> Unit,
+    onNewMessage: () -> Unit,
+    onEdit: (Book) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val onGuide = { model.openGuide { id -> onOpenRoom(id) } }
+    val state by model.me.collectAsStateWithLifecycle()
+    val openFolders by model.openFolders.collectAsStateWithLifecycle()
+    val me = state.me
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    // The cube's turn and each ✻ end on their own when busy_until passes: wake up then.
+    LaunchedEffect(me) {
+        now = System.currentTimeMillis()
+        while (true) {
+            val next = Rail.nextBusyEnd(me, now) ?: break
+            delay((next - now).coerceAtLeast(250))
+            now = System.currentTimeMillis()
+        }
+    }
+    val entries = Rail.entries(me)
+    val shape = Rail.shape(entries)
+    val tiles = Rail.tiles(entries)
+    val dms = Rail.freshDms(me, selected)
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var moveFor by remember { mutableStateOf<String?>(null) }
+    var folderMenu by remember { mutableStateOf<String?>(null) }
+    var folderSettings by remember { mutableStateOf<Me.Folder?>(null) }
+    var confirm by remember { mutableStateOf<Confirm?>(null) }
+
+    @Composable
+    fun Menus(book: Book) {
+        RoomMenu(
+            book = book,
+            expanded = menuFor == book.id,
+            onDismiss = { menuFor = null },
+            onMarkRead = { model.markRead(book) },
+            onEdit = { onEdit(book) },
+            onArchive = { confirm = Confirm.Archive(book) },
+            onLeave = { confirm = Confirm.Leave(book) },
+            onMove = if (book.isDM) null else ({ moveFor = book.id }),
+        )
+        if (!book.isDM) {
+            MoveMenu(
+                expanded = moveFor == book.id,
+                room = book.id,
+                shape = shape,
+                folders = entries.filterIsInstance<Rail.Entry.Folder>(),
+                onDismiss = { moveFor = null },
+                onShape = model::saveRail,
+                onNewFolder = { model.newFolder(book.id) },
+            )
+        }
+    }
+
+    @Composable
+    fun Room(book: Book) {
+        Box {
+            RoomTile(
+                book, me, now,
+                selected = book.id == selected,
+                onClick = { onOpenRoom(book.id) },
+                onLongClick = { menuFor = book.id },
+            )
+            Menus(book)
+        }
+    }
+
+    Column(
+        modifier
+            .width(RailLayout.width)
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+            .testTag(A11y.Rail.ROOT),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Cube(
+            waiting = me?.waits?.size ?: 0,
+            working = Rail.working(me, now),
+            current = Rail.atHome(me, selected),
+            onClick = onHome,
+        )
+        Separator()
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            items(dms, key = { "dm:" + it.book.id }) { dm ->
+                Box {
+                    DmTile(dm, me, onClick = { onOpenRoom(dm.book.id) }, onLongClick = { menuFor = dm.book.id })
+                    Menus(dm.book)
+                }
+            }
+            if (dms.isNotEmpty()) item(key = "dms-end") { Separator() }
+            items(tiles, key = { it.entry.id }) { tile ->
+                when (val entry = tile.entry) {
+                    is Rail.Entry.Room -> Run(tile) { Room(entry.book) }
+                    is Rail.Entry.Folder -> {
+                        val open = entry.id in openFolders
+                        Box {
+                            FolderTile(
+                                entry, me, open, selected,
+                                onToggle = { model.toggleFolder(entry.id) },
+                                onLongClick = { folderMenu = entry.id },
+                            ) { book -> Room(book) }
+                            FolderMenu(
+                                expanded = folderMenu == entry.id,
+                                canUp = Rail.canStep(shape, entry.id, -1),
+                                canDown = Rail.canStep(shape, entry.id, 1),
+                                onDismiss = { folderMenu = null },
+                                onRead = { model.markFolderRead(entry.rooms) },
+                                onSettings = { folderSettings = entry.folder },
+                                onStep = { model.saveRail(Rail.step(shape, entry.id, it)) },
+                                onCloseAll = model::closeFolders,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Separator()
+        RailButton(R.drawable.ic_nav_company, stringResource(R.string.home_company), A11y.Rail.COMPANY, onCompany)
+        RailButton(R.drawable.ic_search, stringResource(R.string.home_search), A11y.Rail.SEARCH, onSearch)
+        Box {
+            var plus by remember { mutableStateOf(false) }
+            RailButton(R.drawable.ic_add, stringResource(R.string.home_new), A11y.Rail.PLUS) { plus = true }
+            DropdownMenu(expanded = plus, onDismissRequest = { plus = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.home_new_room)) },
+                    onClick = { plus = false; onNewRoom() },
+                    modifier = Modifier.testTag(A11y.Home.NEW_ROOM),
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.home_new_message)) },
+                    onClick = { plus = false; onNewMessage() },
+                    modifier = Modifier.testTag(A11y.Home.NEW_MESSAGE),
+                )
+            }
+        }
+        AccountTile(me, onOpenSettings, onOpenArchived, onGuide, onSignOut)
+    }
+
+    confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }
+    folderSettings?.let { folder ->
+        FolderSettingsDialog(folder, onDismiss = { folderSettings = null }) { name, tint ->
+            folderSettings = null
+            model.saveFolder(folder.id, name, tint)
+        }
+    }
+}
+
+@Composable
+private fun Separator() {
+    HorizontalDivider(
+        Modifier.padding(vertical = Spacing.sm).width(Spacing.xxxl),
+        color = MaterialTheme.colorScheme.outline,
+    )
+}
+
+/** The edge mark (web RailPill): a bar beside the open tile, a dot for news (strong = a person wrote). */
+@Composable
+private fun Pill(pill: Rail.Pill, modifier: Modifier = Modifier) {
+    val height by animateDpAsState(
+        when (pill) {
+            Rail.Pill.Selected -> RailLayout.pillSelected
+            Rail.Pill.Human, Rail.Pill.Agent -> RailLayout.pillDot
+            Rail.Pill.Idle -> 0.dp
+        },
+        Motion.fast(),
+        label = "pill",
+    )
+    if (height == 0.dp) return
+    val color = if (pill == Rail.Pill.Agent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier
+            .width(RailLayout.pillWidth)
+            .height(height)
+            .clip(RoundedCornerShape(topEnd = RailLayout.pillWidth, bottomEnd = RailLayout.pillWidth))
+            .background(color),
+    )
+}
+
+/** A tile's row: the pill on the rail's left edge, the tile in the middle, [RailLayout.gap] around. */
+@Composable
+private fun TileRow(pill: Rail.Pill, tag: String? = null, content: @Composable () -> Unit) {
+    Box(
+        Modifier.width(RailLayout.width).padding(vertical = RailLayout.gap / 2).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Pill(pill, Modifier.align(Alignment.CenterStart))
+        content()
+    }
+}
+
+/** A colour run (web `tiles`): rooms of one tint side by side stand on a backdrop of it. */
+@Composable
+private fun Run(tile: Rail.Tile, content: @Composable () -> Unit) {
+    val tint = Tint.color(tile.tint)
+    if (tint == null) {
+        content()
+        return
+    }
+    val r = Radius.surface
+    val shape = RoundedCornerShape(
+        topStart = if (tile.joinsBefore) 0.dp else r,
+        topEnd = if (tile.joinsBefore) 0.dp else r,
+        bottomStart = if (tile.joinsAfter) 0.dp else r,
+        bottomEnd = if (tile.joinsAfter) 0.dp else r,
+    )
+    Box(Modifier.width(RailLayout.width)) {
+        Box(
+            Modifier.matchParentSize()
+                .padding(horizontal = (RailLayout.width - RailLayout.tile) / 2 - RailLayout.runPadding)
+                .clip(shape)
+                .background(tint.copy(alpha = 0.16f)),
+        )
+        content()
+    }
+}
+
+/** What a room's tile says to a screen reader: its name, then each of its marks. */
+@Composable
+private fun describe(title: String, book: Book, waits: Int, busy: Boolean, selected: Boolean): String {
+    val parts = mutableListOf(title)
+    if (selected) parts += stringResource(R.string.rail_open)
+    if (waits > 0) parts += pluralStringResource(R.plurals.home_waits_cd, waits, waits)
+    when (val u = book.unread) {
+        is Book.Unread.Human -> parts += pluralStringResource(R.plurals.nav_unread_cd, u.count.toInt(), u.count.toInt())
+        Book.Unread.Agent -> parts += stringResource(R.string.rail_new_agent)
+        Book.Unread.None -> Unit
+    }
+    if (busy) parts += stringResource(R.string.home_agent_working)
+    if (book.inCall != null) parts += stringResource(R.string.nav_call_on)
+    return parts.joinToString(" · ")
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RoomTile(book: Book, me: Me?, now: Long, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val title = roomTitle(book, me, stringResource(R.string.home_you)).ifBlank { stringResource(R.string.home_untitled) }
+    val waits = me?.waitCount(book.id) ?: 0
+    val busy = book.isBusy(now)
+    val label = describe(title, book, waits, busy, selected)
+    TileRow(Rail.pill(book, selected), tag = A11y.Rail.pill(book.id).takeIf { Rail.pill(book, selected) != Rail.Pill.Idle }) {
+        Box(
+            Modifier
+                .size(RailLayout.tile)
+                .clip(RoundedCornerShape(if (selected) RailLayout.tile / 3 else RailLayout.tile / 4))
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .semantics {
+                    contentDescription = label
+                    role = Role.Button
+                    this.selected = selected
+                }
+                .testTag(A11y.Rail.room(book.id)),
+        ) {
+            RoomIcon(book, size = RailLayout.tile, modifier = Modifier.clip(RoundedCornerShape(if (selected) RailLayout.tile / 3 else RailLayout.tile / 4)))
+        }
+        TileMarks(waits = waits, call = book.inCall != null, busy = busy)
+    }
+}
+
+/** The tile's corners (web railBadges): the red number bottom right (WaitBadge lifts a face badge; the rail drops it back), the call's speaker top right, ✻ bottom left. */
+@Composable
+private fun TileMarks(waits: Int, call: Boolean, busy: Boolean) {
+    Box(Modifier.size(RailLayout.tile)) {
+        if (waits > 0) WaitBadge(waits, Modifier.align(Alignment.BottomEnd).offset(y = Spacing.lg), onFace = true)
+        if (call) {
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(IconSize.md).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_nav_call),
+                    contentDescription = null,
+                    tint = if (isSystemInDarkTheme()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
+                    modifier = Modifier.size(IconSize.xs),
+                )
+            }
+        }
+        if (busy) {
+            Box(
+                Modifier.align(Alignment.BottomStart).offset(x = (-4).dp, y = 4.dp).size(IconSize.md).clip(CircleShape)
+                    .background(DecoColors.brandGreen).border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Text("✻", color = DecoColors.Dark.brandGreenText, style = glyph(10.sp), fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** The cube (web RailCube): the Inbox, with what waits on you; a ring turns while an agent works. */
+@Composable
+private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -> Unit) {
+    val inbox = stringResource(R.string.rail_inbox)
+    val label = listOfNotNull(
+        inbox,
+        pluralStringResource(R.plurals.home_waits_cd, waiting, waiting).takeIf { waiting > 0 },
+        stringResource(R.string.rail_agents_working).takeIf { working },
+    ).joinToString(" · ")
+    TileRow(if (current) Rail.Pill.Selected else Rail.Pill.Idle) {
+        if (working) {
+            CircularProgressIndicator(
+                Modifier.size(RailLayout.tile + Spacing.md).testTag(A11y.Rail.WORKING),
+                strokeWidth = 2.dp,
+                color = DecoColors.Light.brandGreenText.takeIf { !isSystemInDarkTheme() } ?: DecoColors.Dark.brandGreenText,
+            )
+        }
+        Box(
+            Modifier
+                .size(RailLayout.tile)
+                .clip(RoundedCornerShape(if (current) RailLayout.tile / 3 else RailLayout.tile / 2))
+                .background(DecoColors.brandGreen)
+                .combinedClickableCompat(onClick)
+                .semantics {
+                    contentDescription = label
+                    role = Role.Button
+                    selected = current
+                }
+                .testTag(A11y.Rail.INBOX),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(RailLayout.tile * 1.5f))
+        }
+        if (waiting > 0) {
+            Box(Modifier.size(RailLayout.tile)) {
+                WaitBadge(waiting, Modifier.align(Alignment.BottomEnd).offset(y = Spacing.lg).testTag(A11y.Rail.INBOX_COUNT), onFace = true)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier = combinedClickable(onClick = onClick)
+
+/** A DM with news (web RailDm): the person's face with the count of new messages. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DmTile(dm: Rail.FreshDm, me: Me?, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val book = dm.book
+    val name = roomTitle(book, me, stringResource(R.string.home_you))
+    val label = pluralStringResource(R.plurals.rail_dm_unread, dm.count.toInt(), name, dm.count.toInt())
+    val peer = me?.let { book.peer(it.email) } ?: book.id
+    // The edge says who wrote: a person (strong) or only agents (faint), as for a room.
+    TileRow(Rail.pill(book, selected = false)) {
+        Box(
+            Modifier
+                .size(RailLayout.tile)
+                .clip(CircleShape)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .semantics {
+                    contentDescription = label
+                    role = Role.Button
+                }
+                .testTag(A11y.Rail.dm(book.id)),
+        ) { Avatar(peer, name, size = RailLayout.tile, photoVersion = book.peerAvatar) }
+        Box(Modifier.size(RailLayout.tile)) {
+            DecoBadge(
+                dm.count,
+                DecoColors.destructive,
+                Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp),
+                size = BadgeSize.sm,
+                ring = MaterialTheme.colorScheme.background,
+            )
+        }
+    }
+}
+
+/**
+ * A folder (web RailFolder): closed, its tile in its colour with its rooms' marks summed;
+ * open, its rooms below it on a backdrop of its colour. A tap opens or closes it.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderTile(
+    entry: Rail.Entry.Folder,
+    me: Me?,
+    open: Boolean,
+    selected: String?,
+    onToggle: () -> Unit,
+    onLongClick: () -> Unit,
+    room: @Composable (Book) -> Unit,
+) {
+    val folder = entry.folder
+    val tint = Tint.color(folder.tint) ?: MaterialTheme.colorScheme.onSurfaceVariant
+    val signals = Rail.signals(me, entry.rooms)
+    val inside = entry.rooms.any { it.id == selected }
+    val name = folder.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.nav_folder)
+    val label = listOfNotNull(
+        name,
+        pluralStringResource(R.plurals.nav_folder_rooms, entry.rooms.size, entry.rooms.size),
+        stringResource(if (open) R.string.rail_folder_open else R.string.rail_folder_closed),
+        stringResource(R.string.rail_open).takeIf { !open && inside },
+        pluralStringResource(R.plurals.home_waits_cd, signals.waits, signals.waits).takeIf { signals.waits > 0 && !open },
+        // Closed, the folder speaks its rooms' signals too, as its pill and speaker show them.
+        when (val u = signals.unread) {
+            is Book.Unread.Human -> pluralStringResource(R.plurals.nav_unread_cd, u.count.toInt(), u.count.toInt())
+            Book.Unread.Agent -> stringResource(R.string.rail_new_agent)
+            else -> null
+        }?.takeIf { !open },
+        stringResource(R.string.nav_call_on).takeIf { signals.call && !open },
+    ).joinToString(" · ")
+    val pill = when {
+        !open && inside -> Rail.Pill.Selected
+        open -> Rail.Pill.Idle
+        signals.unread is Book.Unread.Human -> Rail.Pill.Human
+        signals.unread == Book.Unread.Agent -> Rail.Pill.Agent
+        else -> Rail.Pill.Idle
+    }
+    Box(Modifier.width(RailLayout.width)) {
+        if (open) {
+            Box(
+                Modifier.matchParentSize()
+                    .padding(horizontal = (RailLayout.width - RailLayout.tile) / 2 - RailLayout.runPadding)
+                    .clip(Radius.surfaceShape)
+                    .background(tint.copy(alpha = 0.12f)),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            TileRow(pill) {
+                Box(
+                    Modifier
+                        .size(if (open) RailLayout.tile - Spacing.md else RailLayout.tile)
+                        .clip(Radius.cardShape)
+                        .background(tint.copy(alpha = 0.2f))
+                        .combinedClickable(onClick = onToggle, onLongClick = onLongClick)
+                        .semantics {
+                            contentDescription = label
+                            role = Role.Button
+                            this.selected = !open && inside
+                        }
+                        .testTag(A11y.Rail.folder(folder.id)),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(R.drawable.ic_nav_folder), contentDescription = null, tint = tint) }
+                if (!open) TileMarks(waits = signals.waits, call = signals.call, busy = false)
+            }
+            if (open) entry.rooms.forEach { room(it) }
+        }
+    }
+}
+
+/** A round button at the rail's foot: 48 to touch, the icon 24. */
+@Composable
+private fun RailButton(icon: Int, label: String, tag: String, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(RailLayout.tile).testTag(tag)) {
+        Icon(painterResource(icon), contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.lg))
+    }
+}
+
+/** You, at the foot (Discord's account corner): Configurações, Arquivadas, Guia, Sair. */
+@Composable
+private fun AccountTile(me: Me?, onOpenSettings: () -> Unit, onOpenArchived: () -> Unit, onGuide: () -> Unit, onSignOut: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val account = stringResource(R.string.home_account)
+    Box(Modifier.padding(vertical = Spacing.xs)) {
+        Box(
+            Modifier.size(RailLayout.tile).clip(CircleShape)
+                .combinedClickableCompat { menu = true }
+                .semantics { contentDescription = account; role = Role.Button }
+                .testTag(A11y.Rail.ACCOUNT),
+            contentAlignment = Alignment.Center,
+        ) { Avatar(me?.email.orEmpty(), me?.name ?: me?.email ?: "?", size = RailLayout.tile - Spacing.md, photoVersion = me?.avatar) }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            me?.email?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md))
+            }
+            DropdownMenuItem(text = { Text(stringResource(R.string.settings_title)) }, onClick = { menu = false; onOpenSettings() },
+                modifier = Modifier.testTag(A11y.Home.SETTINGS))
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_archived)) }, onClick = { menu = false; onOpenArchived() },
+                modifier = Modifier.testTag(A11y.Home.ARCHIVED))
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_guide)) }, onClick = { menu = false; onGuide() },
+                modifier = Modifier.testTag(A11y.Rail.GUIDE))
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_sign_out_device), color = DecoColors.destructive) },
+                onClick = { menu = false; onSignOut() },
+                modifier = Modifier.testTag(A11y.Home.SIGN_OUT),
+            )
+        }
+    }
+}
+

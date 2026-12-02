@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- navigation.rail: the phone's rail and the shell around it. -->
+    <string name="rail_inbox">Caixa de entrada</string>
+    <string name="rail_agents_working">agents trabalhando</string>
+    <string name="rail_rooms">Suas salas</string>
+    <string name="rail_new_messages">nova mensagem</string>
+    <string name="rail_new_agent">novidade de agent</string>
+    <string name="rail_open">aberta</string>
+    <plurals name="rail_dm_unread">
+        <item quantity="one">%1$s · %2$d mensagem nova</item>
+        <item quantity="other">%1$s · %2$d mensagens novas</item>
+    </plurals>
+    <string name="rail_folder_open">aberta</string>
+    <string name="rail_folder_closed">fechada</string>
+    <string name="rail_show">Mostrar as salas</string>
+    <string name="rail_hide">Ocultar as salas</string>
+    <string name="shell_tab_inbox">Esperando você</string>
+    <string name="shell_tab_dms">Mensagens</string>
+    <string name="shell_dms_empty">Nenhuma conversa direta ainda.</string>
+</resources>
