@@ -1,6 +1,10 @@
 package cx.deco.android.features.agents
 
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.ControlSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -155,7 +159,7 @@ private fun AgentsList(
 
     LazyColumn(modifier) {
         item(key = "state") {
-            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.lg)) {
                 Text(
                     statusText(summary),
                     style = MaterialTheme.typography.titleSmall,
@@ -168,12 +172,12 @@ private fun AgentsList(
                         stringResource(R.string.agents_setup_done),
                         color = ONLINE,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 4.dp).testTag(A11y.Agents.SETUP_DONE),
+                        modifier = Modifier.padding(top = Spacing.xs).testTag(A11y.Agents.SETUP_DONE),
                     )
                 }
                 // agents.toggle: your seats here.
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    Modifier.fillMaxWidth().padding(top = Spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -214,7 +218,7 @@ private fun AgentsList(
                     stringResource(R.string.agents_queue_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp).testTag(A11y.Agents.QUEUE_EMPTY),
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs).testTag(A11y.Agents.QUEUE_EMPTY),
                 )
             }
         }
@@ -222,7 +226,7 @@ private fun AgentsList(
             Column(
                 Modifier.fillMaxWidth()
                     .clickable { room.openThread(item.message.thread, item.message.id) }
-                    .padding(horizontal = Spacing.screen, vertical = 8.dp)
+                    .padding(horizontal = Spacing.screen, vertical = Spacing.md)
                     .testTag(A11y.Agents.queued(item.message.id)),
             ) {
                 Text(stripMarkdownForPreview(item.message.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -235,7 +239,7 @@ private fun AgentsList(
                                 Agents.QueueState.Queued -> R.string.agents_queue_queued
                             },
                         ),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = MaterialTheme.typography.labelMedium,
                         color = if (item.state == Agents.QueueState.Blocked) DecoColors.destructive else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
@@ -247,8 +251,9 @@ private fun AgentsList(
                                     .onFailure { room.notify(it.message ?: dismissed) }
                             }
                         },
-                        modifier = Modifier.testTag(A11y.Agents.dismiss(item.message.id)),
-                    ) { Text(stringResource(R.string.agents_queue_dismiss), style = MaterialTheme.typography.labelSmall) }
+                        // A button's text (labelLarge, 14), not a footer's 11; TextButton keeps the 48 touch area.
+                        modifier = Modifier.height(ControlSize.button).testTag(A11y.Agents.dismiss(item.message.id)),
+                    ) { Text(stringResource(R.string.agents_queue_dismiss), style = MaterialTheme.typography.labelLarge) }
                 }
             }
         }
@@ -256,13 +261,18 @@ private fun AgentsList(
         item(key = "add") {
             OutlinedButton(
                 onClick = onAdd,
-                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 12.dp).testTag(A11y.Agents.ADD),
-            ) { Text("+ " + stringResource(R.string.agents_add)) }
+                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.xl),
+                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg).height(ControlSize.button).testTag(A11y.Agents.ADD),
+            ) {
+                Icon(painterResource(R.drawable.ic_files_add), contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                Spacer(Modifier.width(Spacing.xs))
+                Text(stringResource(R.string.agents_add))
+            }
         }
 
         // agents.setup
         if (!hasAgent) {
-            item(key = "setup") { SetupCard(room, Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp)) }
+            item(key = "setup") { SetupCard(room, Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md)) }
         }
 
         ui.error?.let { failure ->
@@ -271,11 +281,11 @@ private fun AgentsList(
                     failureText(failure),
                     color = DecoColors.destructive,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(16.dp).testTag(A11y.Agents.ERROR),
+                    modifier = Modifier.padding(Spacing.xl).testTag(A11y.Agents.ERROR),
                 )
             }
         }
-        item(key = "end") { Spacer(Modifier.height(24.dp)) }
+        item(key = "end") { Spacer(Modifier.height(Spacing.xxxl)) }
     }
 }
 
@@ -309,7 +319,7 @@ private fun LazyListScope.header(text: Int) {
                 stringResource(text),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.lg, bottom = Spacing.xs),
             )
         }
     }
@@ -321,7 +331,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Agents.mine(row.key))) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm).testTag(A11y.Agents.mine(row.key))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("✻ @${row.name}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -340,7 +350,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
                     checked = row.on,
                     onCheckedChange = { model.setDelivery(row, it) },
                     enabled = !busy,
-                    modifier = Modifier.padding(start = 8.dp).testTag(A11y.Agents.delivery(row.key)).semantics { contentDescription = label },
+                    modifier = Modifier.padding(start = Spacing.md).testTag(A11y.Agents.delivery(row.key)).semantics { contentDescription = label },
                 )
             }
             if (row.persona != null) {
@@ -367,7 +377,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
                 }
             }
         }
-        Limits(row.context, Modifier.padding(top = 4.dp))
+        Limits(row.context, Modifier.padding(top = Spacing.xs))
     }
     if (renaming && row.persona != null) {
         RenameDialog(row.name, onDismiss = { renaming = false }, onSave = { name -> model.rename(row, name) { renaming = false } })
@@ -422,7 +432,7 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
 /** Someone else's agent: ✻ @name de Pessoa · folder, listening or when seen, and its context and limits. */
 @Composable
 private fun OtherRow(agent: RoomAgent, state: RoomState) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Agents.other(agent.id))) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm).testTag(A11y.Agents.other(agent.id))) {
         Text(
             "✻ " + stringResource(R.string.agents_of, agent.name ?: agent.who, state.displayName(agent.email)),
             fontWeight = FontWeight.Medium,
@@ -441,7 +451,7 @@ private fun OtherRow(agent: RoomAgent, state: RoomState) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Limits(agent.context, Modifier.padding(top = 4.dp))
+        Limits(agent.context, Modifier.padding(top = Spacing.xs))
     }
 }
 
@@ -450,9 +460,9 @@ private fun OtherRow(agent: RoomAgent, state: RoomState) {
 internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier) {
     val meters = Agents.meters(context)
     if (meters.isEmpty()) return
-    Column(modifier.testTag(A11y.Agents.LIMITS), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.testTag(A11y.Agents.LIMITS), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         meters.forEach { meter ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(
                     stringResource(
                         when (meter.kind) {
@@ -492,7 +502,7 @@ private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
     val prompt = Agents.prompt(room.api.origin.toString(), room.roomId)
     var copied by remember { mutableStateOf(false) }
     Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text(stringResource(R.string.agents_setup_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(stringResource(R.string.agents_setup_body), style = MaterialTheme.typography.bodySmall)
             PromptBox(prompt)

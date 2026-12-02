@@ -70,6 +70,9 @@ import cx.deco.android.core.chat.AgentsRoom
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.BadgeSize
+import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.ControlSize
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.DecoColors
@@ -145,9 +148,9 @@ internal fun AddAgentWizard(agents: AgentsRoom, room: RoomPaneScope, model: Agen
 /** ‹ (not on step 1), the two-step bar with "Passo n de 2" (not on the other ways), ×. */
 @Composable
 private fun Top(step: WizardStep, onBack: () -> Unit, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = ControlSize.iconButton), verticalAlignment = Alignment.CenterVertically) {
         if (step != WizardStep.Pick) {
-            IconButton(onClick = onBack, modifier = Modifier.testTag(A11y.Agents.WIZARD_BACK)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(ControlSize.iconButton).testTag(A11y.Agents.WIZARD_BACK)) {
                 Icon(
                     painterResource(R.drawable.ic_files_chevron_left),
                     contentDescription = stringResource(R.string.agents_wiz_back),
@@ -277,12 +280,13 @@ private fun MachineCard(card: Agents.WizardCard, onPick: (machine: String, kind:
         ) {
             Box {
                 Box(
-                    Modifier.size(28.dp).alpha(if (off) 0.55f else 1f).clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant),
+                    // A computer's tile: as big as the ways' tiles in "Outras formas" (AvatarSize.list), not 28.
+                    Modifier.size(AvatarSize.list).alpha(if (off) 0.55f else 1f).clip(RoundedCornerShape(Radius.control)).background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(R.drawable.ic_agents_laptop), contentDescription = null, modifier = Modifier.size(IconSize.sm)) }
+                ) { Icon(painterResource(R.drawable.ic_agents_laptop), contentDescription = null, modifier = Modifier.size(IconSize.md)) }
                 Box(
-                    Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(10.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(2.dp).clip(CircleShape)
+                    Modifier.align(Alignment.BottomEnd).offset(BadgeSize.ring, BadgeSize.ring).size(BadgeSize.dot).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(BadgeSize.ring).clip(CircleShape)
                         .background(if (m.online) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant),
                 )
             }
@@ -348,7 +352,7 @@ private fun MachineCard(card: Agents.WizardCard, onPick: (machine: String, kind:
 private fun AgentChoice(machine: String, agent: Agents.WizardAgent, onPick: (machine: String, kind: String) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(RoundedCornerShape(Radius.md))
+        Modifier.fillMaxWidth().heightIn(min = ControlSize.button).clip(RoundedCornerShape(Radius.md))
             .clickable(enabled = agent.ok) { onPick(machine, agent.kind) }
             .padding(horizontal = Spacing.md, vertical = Spacing.sm)
             .testTag(A11y.Agents.pick(machine, agent.kind)),
@@ -495,7 +499,7 @@ private fun Way(key: String, icon: Int, title: String, hint: String, body: Strin
     ) {
         Row(Modifier.padding(Spacing.lg + Spacing.xxs), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(Radius.control)).background(MaterialTheme.colorScheme.surfaceVariant),
+                Modifier.size(AvatarSize.list).clip(RoundedCornerShape(Radius.control)).background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(IconSize.md)) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {

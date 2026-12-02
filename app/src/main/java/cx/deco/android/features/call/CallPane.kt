@@ -1,5 +1,6 @@
 package cx.deco.android.features.call
 
+import cx.deco.android.core.ui.Spacing
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -195,8 +196,8 @@ private fun Waiting(
     onSettings: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        Modifier.fillMaxSize().padding(Spacing.xxxl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val people = state.callPeople.map(state::displayName)

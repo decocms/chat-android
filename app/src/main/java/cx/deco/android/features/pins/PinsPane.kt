@@ -1,5 +1,6 @@
 package cx.deco.android.features.pins
 
+import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
 import android.content.ClipData
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import cx.deco.android.core.ui.RoomLayout
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -59,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
+import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.Pin
@@ -88,7 +89,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
         if (state.pins.isEmpty()) {
             EmptyState(stringResource(R.string.pins_empty), modifier)
         } else {
-            LazyColumn(modifier, contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(modifier, contentPadding = PaddingValues(vertical = Spacing.md)) {
                 items(state.pins, key = { it.id }) { pin ->
                     val target = PinTarget.resolve(pin, state.files)
                     PinRow(
@@ -108,9 +109,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
     override fun Actions(room: RoomPaneScope) {
         var adding by rememberSaveable { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        IconButton(onClick = { adding = true }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Files.PIN_LINK)) {
-            Icon(painterResource(R.drawable.ic_files_add), contentDescription = stringResource(R.string.pins_add))
-        }
+        PaneAction.Icon(R.drawable.ic_files_add, stringResource(R.string.pins_add), onClick = { adding = true }, modifier = Modifier.testTag(A11y.Files.PIN_LINK))
         if (adding) {
             AddLinkDialog(onDismiss = { adding = false }) { url, title ->
                 adding = false
@@ -168,7 +167,7 @@ private fun PinRow(pin: Pin, target: PinTarget, name: (String) -> String, onOpen
     val context = LocalContext.current
     Row(
         Modifier.fillMaxWidth().combinedClickable(onLongClick = { menu = true }, onClick = onOpen)
-            .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp).testTag(A11y.Files.pin(pin.id)),
+            .padding(start = Spacing.xl, end = Spacing.xs, top = Spacing.sm, bottom = Spacing.sm).testTag(A11y.Files.pin(pin.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -220,7 +219,7 @@ private fun AddLinkDialog(onDismiss: () -> Unit, onPin: (url: String, title: Str
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.pins_add)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
@@ -257,7 +256,7 @@ fun LiveFrame(target: PinTarget.Live, name: (String) -> String, onClose: () -> U
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().testTag(A11y.Files.LIVE)) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Spacing.xs, vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onClose, modifier = Modifier.testTag(A11y.Files.LIVE_CLOSE)) {
                         Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.files_close))
                     }

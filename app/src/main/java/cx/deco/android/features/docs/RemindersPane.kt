@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.R
+import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Reminder
 import cx.deco.android.core.chat.RoomState
@@ -62,11 +64,9 @@ object RemindersPane : RoomPane("reminders", R.string.pane_reminders, R.drawable
         var deleting by remember { mutableStateOf<Reminder?>(null) }
         val send: (List<Command>) -> Unit = { model.send(it, room::notify) }
 
+        // "Novo lembrete" is the header's + (Actions), as Fixados and Apps: once, not again under the empty state.
         if (state.reminders.isEmpty()) {
-            Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyState(stringResource(R.string.reminders_empty), Modifier.weight(1f))
-                NewButton(onClick = model::newReminder, modifier = Modifier.padding(bottom = 24.dp))
-            }
+            EmptyState(stringResource(R.string.reminders_empty), modifier)
         } else {
             LazyColumn(modifier) {
                 items(state.reminders, key = { it.id }) { r ->
@@ -109,13 +109,8 @@ object RemindersPane : RoomPane("reminders", R.string.pane_reminders, R.drawable
     @Composable
     override fun Actions(room: RoomPaneScope) {
         val model = model(room)
-        NewButton(onClick = model::newReminder)
+        PaneAction.Icon(R.drawable.ic_files_add, stringResource(R.string.reminder_new), onClick = model::newReminder, modifier = Modifier.testTag(A11y.Pane.NEW_REMINDER))
     }
-}
-
-@Composable
-private fun NewButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier.testTag(A11y.Pane.NEW_REMINDER)) { Text("+ " + stringResource(R.string.reminder_new)) }
 }
 
 @Composable
@@ -125,10 +120,10 @@ private fun ReminderRow(r: Reminder, state: RoomState, onToggle: (Boolean) -> Un
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val onLabel = stringResource(R.string.reminder_on)
     Row(
-        Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp).testTag(A11y.Pane.reminder(r.id)),
+        Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(start = Spacing.xl, top = Spacing.md, bottom = Spacing.md).testTag(A11y.Pane.reminder(r.id)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             Text(r.name ?: r.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val from = stringResource(R.string.reminder_from, state.displayName(r.owner))
             Text(listOfNotNull(from, r.every).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = muted)
@@ -136,7 +131,7 @@ private fun ReminderRow(r: Reminder, state: RoomState, onToggle: (Boolean) -> Un
                 Text(stringResource(R.string.reminder_next, RelativeTime.relative(it)), style = MaterialTheme.typography.bodySmall, color = muted)
             }
             r.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-            if (expanded && r.name != null) Text(r.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp))
+            if (expanded && r.name != null) Text(r.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Spacing.xs))
         }
         Switch(
             checked = r.enabled,
@@ -165,7 +160,7 @@ private fun ReminderEditor(d: DocsModel.ReminderDraft, onChange: (String, String
         onDismissRequest = onDismiss,
         title = { Text(stringResource(if (d.fixed) R.string.reminder_edit_title else R.string.reminder_new)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                 OutlinedTextField(
                     value = d.name,
                     onValueChange = { onChange(it, d.text) },

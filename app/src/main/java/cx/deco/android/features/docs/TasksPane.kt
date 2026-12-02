@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -64,7 +65,7 @@ object TasksPane : RoomPane("tasks", R.string.pane_tasks, R.drawable.ic_room_tas
             EmptyState(stringResource(R.string.tasks_open_thread), modifier)
             return
         }
-        Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(modifier.verticalScroll(rememberScrollState()).padding(Spacing.xl)) {
             TaskList(epic, state, send = { model.send(it, room::notify) })
         }
     }
@@ -83,7 +84,7 @@ fun TaskList(epic: Epic, state: RoomState, send: (List<Command>) -> Unit, modifi
         DocCommands.addTask(epic.id, newTitle)?.let { send(listOf(it)) }
         newTitle = ""
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(
             stringResource(R.string.tasks_progress, epic.tasksDone, epic.tasks.size),
             style = MaterialTheme.typography.labelLarge,
@@ -95,16 +96,16 @@ fun TaskList(epic: Epic, state: RoomState, send: (List<Command>) -> Unit, modifi
                 progress = { epic.tasksDone.toFloat() / epic.tasks.size },
                 color = DoneGreen,
                 drawStopIndicator = {},
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
             )
         }
         for (task in epic.tasks) {
             TaskRow(task, state, onToggle = { send(listOf(DocCommands.toggle(task))) }, onEdit = { editing = task })
         }
         if (epic.tasks.isEmpty()) {
-            Text(stringResource(R.string.tasks_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+            Text(stringResource(R.string.tasks_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Spacing.md))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             OutlinedTextField(
                 value = newTitle,
                 onValueChange = { newTitle = it },
@@ -143,8 +144,8 @@ private fun TaskRow(task: Epic.Task, state: RoomState, onToggle: () -> Unit, onE
             modifier = Modifier.semantics { contentDescription = doneLabel }.testTag(A11y.Tasks.toggle(task.id)),
         )
         Column(
-            Modifier.weight(1f).clickable(onClick = onEdit).padding(vertical = 6.dp).testTag(A11y.Tasks.row(task.id)),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            Modifier.weight(1f).clickable(onClick = onEdit).padding(vertical = Spacing.sm).testTag(A11y.Tasks.row(task.id)),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
         ) {
             Text(
                 task.title,
@@ -175,7 +176,7 @@ private fun TaskEditor(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.task_sheet_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
