@@ -178,3 +178,26 @@ object BadgeSize {
     /** The ring that lifts a badge off the face it sits on (web `ring-2`). */
     val ring = 2.dp
 }
+
+/**
+ * navigation.rail on the phone (web AppNavigation / RailPill, Discord's servers column): the column, its tiles and
+ * the mark on its left edge.
+ */
+object RailLayout {
+    /** The column beside the room (Discord's 72). */
+    val width = 72.dp
+    /** A room, a DM or the cube: a 48 touch target that is also the icon. */
+    val tile = 48.dp
+    /** Between two tiles. */
+    val gap = 8.dp
+    /** The colour run's backdrop around its tiles. */
+    val runPadding = 6.dp
+    /** The edge mark: 4 wide; the open room's bar, a dot for news. */
+    val pillWidth = 4.dp
+    val pillSelected = 36.dp
+    val pillDot = 8.dp
+    /** The strip by a full-screen thread's left edge that pulls the rail over it. */
+    val edge = 24.dp
+    /** How far the finger travels before the rail comes. */
+    val edgePull = 48.dp
+}
