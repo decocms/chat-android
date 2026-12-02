@@ -187,7 +187,7 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable ()
             Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(epic.title, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(epic.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val done = stringResource(R.string.thread_card_done)
             val parts = buildList {
                 if (epic.tasks.isNotEmpty()) add(stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size))

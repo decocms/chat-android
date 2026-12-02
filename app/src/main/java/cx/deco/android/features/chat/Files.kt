@@ -134,7 +134,7 @@ private fun FileCard(file: Message.File, trailing: (@Composable () -> Unit)? = n
                 Icon(painterResource(R.drawable.ic_chat_file), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(Modifier.weight(1f)) {
-                Text(file.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(file.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     kindOf(file),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
