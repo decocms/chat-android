@@ -302,6 +302,26 @@ class HomeModel(
         }
     }
 
+    private val _openingGuide = MutableStateFlow(false)
+    /** The guide's room is on its way (the 📖 waits instead of asking twice). */
+    val openingGuide: StateFlow<Boolean> = _openingGuide.asStateFlow()
+
+    /**
+     * navigation.guide: the 📖 opens your "deco.chat docs" room, which the server
+     * makes the first time and brings up to the guide (GET /guide, as the web's rail).
+     */
+    fun openGuide(onOpen: (roomId: String) -> Unit) {
+        if (_openingGuide.value) return
+        _openingGuide.value = true
+        viewModelScope.launch {
+            try {
+                attempt { api.guideRoom() }?.let { onOpen(it.value) }
+            } finally {
+                _openingGuide.value = false
+            }
+        }
+    }
+
     fun finishOnboarding() {
         onboarding.done = true
         _onboardingDone.value = true

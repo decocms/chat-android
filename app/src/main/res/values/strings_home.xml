@@ -4,6 +4,7 @@
     <string name="onboarding_command" translatable="false">npm i -g @decocms/chat &amp;&amp; deco-chat login</string>
     <string name="home_conversations">Conversas</string>
     <string name="home_new">Novo</string>
+    <string name="home_guide">Guia do deco.chat</string>
     <string name="home_new_room">Nova sala</string>
     <string name="home_new_message">Nova mensagem</string>
     <string name="home_account">Conta</string>

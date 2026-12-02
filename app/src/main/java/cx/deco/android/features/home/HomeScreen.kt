@@ -163,6 +163,7 @@ fun HomeScreen(
                 model,
                 onNewRoom = { sheet = HomeSheet.NewRoom },
                 onNewMessage = { sheet = HomeSheet.NewMessage },
+                onOpenGuide = { model.openGuide { id -> onOpenRoom(id, null) } },
                 onOpenSettings = onOpenSettings,
                 onOpenArchived = onOpenArchived,
                 onOpenCompany = onOpenCompany,
@@ -197,12 +198,14 @@ private fun Header(
     model: HomeModel,
     onNewRoom: () -> Unit,
     onNewMessage: () -> Unit,
+    onOpenGuide: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
     onOpenCompany: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val state by model.me.collectAsStateWithLifecycle()
+    val openingGuide by model.openingGuide.collectAsStateWithLifecycle()
     val inbox by model.inbox.collectAsStateWithLifecycle()
     val resolving by model.resolving.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -221,6 +224,17 @@ private fun Header(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )
+            // navigation.guide: the guide is a room of your own the server keeps up to date (the web's 📖 by the +).
+            IconButton(
+                onClick = onOpenGuide,
+                enabled = !openingGuide,
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                    .testTag(A11y.Home.GUIDE),
+            ) {
+                if (openingGuide) CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
+                else Icon(painterResource(R.drawable.ic_nav_guide), contentDescription = stringResource(R.string.home_guide))
+            }
+            Spacer(Modifier.width(10.dp))
             Box {
                 val newLabel = stringResource(R.string.home_new)
                 IconButton(
