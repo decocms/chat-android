@@ -4,6 +4,10 @@ import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.TouchSize
+import cx.deco.android.core.ui.ControlSize
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.ripple
 import cx.deco.android.designsystem.RoomColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
@@ -32,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -161,15 +164,16 @@ fun Composer(
                 ) { model.reply(null) }
             }
             Row(
+                // The controls are 48 tall to the finger (32 drawn), so 8 of the row's 12 above and below is theirs.
                 Modifier.fillMaxWidth().heightIn(min = RoomLayout.fieldRow)
-                    .padding(horizontal = RoomLayout.fieldRowSide, vertical = RoomLayout.fieldRowVertical),
+                    .padding(horizontal = RoomLayout.fieldRowSide, vertical = RoomLayout.fieldRowVertical - TOUCH_SLACK),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
                 slots.leading()
                 val draft = ui.draft(thread)
                 // The text: 17/24 with 6 / 4 around it, so one line is as tall as a 32 control.
-                Box(Modifier.weight(1f).heightIn(min = RoomLayout.fieldControl).padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
+                Box(Modifier.weight(1f).padding(vertical = TOUCH_SLACK).heightIn(min = RoomLayout.fieldControl).padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
                     if (draft.isEmpty()) {
                         Text(
                             epic?.let { stringResource(R.string.chat_write_in, it.title) } ?: stringResource(R.string.chat_placeholder),
@@ -194,13 +198,12 @@ fun Composer(
                     dictate()
                 } else {
                     val label = stringResource(if (editing) R.string.chat_save_edit else R.string.chat_send)
-                    Box(
-                        Modifier.size(RoomLayout.fieldControl).clip(CircleShape)
-                            .background(if (can) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable(enabled = can, role = Role.Button, onClickLabel = label) { model.send() }
-                            .semantics { contentDescription = label }
-                            .testTag(A11y.Room.SEND),
-                        contentAlignment = Alignment.Center,
+                    RoundControl(
+                        onClick = { model.send() },
+                        label = label,
+                        modifier = Modifier.testTag(A11y.Room.SEND),
+                        enabled = can,
+                        background = if (can) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         if (ui.sending) {
                             CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
@@ -222,7 +225,8 @@ fun Composer(
 @Composable
 private fun Bar(title: String, text: String, close: String, tag: String, onClose: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = Spacing.lg + Spacing.xs, end = Spacing.md, top = Spacing.md).testTag(tag),
+        // The × (24) takes 48 × 40 to the finger: 4 of the 8 above is its, and its slot reaches the field's end.
+        Modifier.fillMaxWidth().padding(start = Spacing.lg + Spacing.xs, top = Spacing.xs).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
@@ -230,11 +234,45 @@ private fun Bar(title: String, text: String, close: String, tag: String, onClose
             Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Box(
-            Modifier.size(AvatarSize.sm).clip(CircleShape).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = close },
-            contentAlignment = Alignment.Center,
-        ) {
+        RoundControl(onClick = onClose, label = close, size = AvatarSize.sm, width = TouchSize.min, height = ControlSize.iconButton) {
             Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/** What a 32 control in the field gives the finger above and below: (48 − 32) / 2. */
+private val TOUCH_SLACK = (TouchSize.min - RoomLayout.fieldControl) / 2
+
+/**
+ * A round control drawn [size] (32 in the composer's field: +, emoji, mic, send; 24 for a strip's ×) that a finger
+ * can still hit: its touch area is [width] × [height] (48 tall by default) around the drawn circle, so the layout
+ * keeps the web's sizes. Where a row has no room for 48 across (the field's controls sit 2 apart), Compose extends
+ * the touch to 48, the nearest control first.
+ */
+@Composable
+internal fun RoundControl(
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    size: Dp = RoomLayout.fieldControl,
+    width: Dp = size,
+    height: Dp = TouchSize.min,
+    enabled: Boolean = true,
+    background: Color = Color.Transparent,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier.size(width, height)
+            .clickable(
+                interactionSource = null,
+                indication = ripple(bounded = false, radius = size / 2),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(size).clip(CircleShape).background(background), contentAlignment = Alignment.Center) { content() }
     }
 }

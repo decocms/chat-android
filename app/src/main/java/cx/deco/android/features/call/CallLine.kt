@@ -3,6 +3,9 @@ package cx.deco.android.features.call
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.Spacing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,13 +128,15 @@ fun CallLine(message: Message, state: RoomState) {
     val first = { email: String -> state.displayName(email).substringBefore(' ') }
     val join = { actions?.openPane(CallPane.id) ?: Unit }
     if (line is CallLines.Line.Ringing) {
+        // The card's 12 inside it puts the caller's face in the messages' face column (28) and the name where their
+        // text starts (84): room-shell.phone-layout.
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).clip(Radius.cardShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant).padding(12.dp).testTag(A11y.Interactive.call(message.id)),
+            Modifier.fillMaxWidth().padding(horizontal = RoomLayout.messageInset - Spacing.lg, vertical = Spacing.md).clip(Radius.cardShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(Spacing.lg).testTag(A11y.Interactive.call(message.id)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap),
         ) {
-            Avatar(line.from, state.displayName(line.from), size = AvatarSize.row, photoVersion = state.avatars[line.from])
+            Avatar(line.from, state.displayName(line.from), size = AvatarSize.message, photoVersion = state.avatars[line.from])
             Column(Modifier.weight(1f)) {
                 Text(state.displayName(line.from), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.call_ringing_you), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -157,16 +162,20 @@ fun CallLine(message: Message, state: RoomState) {
         is CallLines.Line.Ringing -> ""
     }
     val missed = line is CallLines.Line.Missed
+    // room-shell.phone-layout: lined up with the messages: the phone (32, web `size-8`) centred in their 40 face
+    // column at 28 from the edge, the sentence where their text starts (28 + 40 + 16 = 84).
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag(A11y.Interactive.call(message.id)),
+        Modifier.fillMaxWidth().padding(horizontal = RoomLayout.messageInset, vertical = Spacing.sm).testTag(A11y.Interactive.call(message.id)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap),
     ) {
-        Box(
-            Modifier.size(28.dp).clip(CircleShape).background(if (missed) MaterialTheme.colorScheme.surfaceVariant else Green),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_call_phone), null, Modifier.size(IconSize.sm), tint = if (missed) MaterialTheme.colorScheme.onSurfaceVariant else Color.White)
+        Box(Modifier.width(AvatarSize.message), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(RoomLayout.fieldControl).clip(CircleShape).background(if (missed) MaterialTheme.colorScheme.surfaceVariant else Green),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_call_phone), null, Modifier.size(IconSize.sm), tint = if (missed) MaterialTheme.colorScheme.onSurfaceVariant else Color.White)
+            }
         }
         Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (line is CallLines.Line.Started && line.joinable && actions != null) {

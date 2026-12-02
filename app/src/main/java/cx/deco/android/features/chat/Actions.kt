@@ -1,6 +1,7 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.TouchSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,7 +72,7 @@ fun MessageActionsSheet(
             ) {
                 for (emoji in QUICK_REACTIONS) {
                     Box(
-                        Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                        Modifier.size(TouchSize.min).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                             .clickable { onReact(emoji); close() }.testTag(A11y.Chat.quickReaction(emoji)),
                         contentAlignment = Alignment.Center,
                     ) { Text(emoji, fontSize = 22.sp) }
@@ -80,7 +80,7 @@ fun MessageActionsSheet(
                 if (onMoreEmoji != null) {
                     val more = stringResource(R.string.chat_more_emoji)
                     Box(
-                        Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                        Modifier.size(TouchSize.min).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
                             .clickable { onMoreEmoji() }.semantics { contentDescription = more },
                         contentAlignment = Alignment.Center,
                     ) { Icon(painterResource(R.drawable.ic_chat_emoji), null) }
@@ -117,12 +117,11 @@ fun DeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     )
 }
 
-/** chat.history: a message's earlier versions (the room owner only). */
-@OptIn(ExperimentalMaterial3Api::class)
+/** chat.history: a message's earlier versions (the room owner only). A [DecoSheet]: it slides away, as every sheet. */
 @Composable
 fun HistorySheet(versions: List<MessageVersion>, state: RoomState, onDismiss: () -> Unit) {
     val format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(A11y.Interactive.HISTORY)) {
+    DecoSheet(onDismiss = onDismiss, modifier = Modifier.testTag(A11y.Interactive.HISTORY)) {
         Text(
             stringResource(R.string.chat_history_title),
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp),

@@ -4,6 +4,14 @@ import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
+import cx.deco.android.core.ui.TouchSize
+import cx.deco.android.designsystem.decoDark
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -126,12 +134,12 @@ fun MessageRow(
     now: Long,
     actions: RowActions,
     footer: Footers.Footer? = null,
-    afterFaces: Boolean = false,
+    above: Dp = 0.dp,
 ) {
     when {
         message.tag == "call" -> CallLine(message, state)
-        Timeline.isNotice(message) -> NoticeLine(message, runs, afterFaces)
-        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, afterFaces)
+        Timeline.isNotice(message) -> NoticeLine(message, runs, above)
+        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, above)
     }
 }
 
@@ -141,11 +149,11 @@ private fun CallLine(message: Message, state: RoomState) = cx.deco.android.featu
 
 /** Reminders, @vibe notes, issues: one discreet line (chat.notices). */
 @Composable
-private fun NoticeLine(message: Message, runs: Int, afterFaces: Boolean = false) {
+private fun NoticeLine(message: Message, runs: Int, above: Dp = 0.dp) {
     val text = stripMarkdownForPreview(message.text)
     Text(
         if (runs > 1) stringResource(R.string.chat_notice_runs, text, runs) else text,
-        Modifier.fillMaxWidth().padding(start = RoomLayout.messageInset, end = RoomLayout.messageInset, top = if (afterFaces) 0.dp else 6.dp, bottom = 6.dp).testTag(A11y.Chat.message(message.id)),
+        Modifier.fillMaxWidth().padding(start = RoomLayout.messageInset, end = RoomLayout.messageInset, top = (6.dp - above).coerceAtLeast(0.dp), bottom = 6.dp).testTag(A11y.Chat.message(message.id)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
@@ -166,7 +174,7 @@ private fun FullRow(
     now: Long,
     actions: RowActions,
     footer: Footers.Footer?,
-    afterFaces: Boolean,
+    above: Dp,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -174,18 +182,14 @@ private fun FullRow(
     val max = with(density) { 90.dp.toPx() }
     var drag by remember { mutableFloatStateOf(0f) }
     val shown by animateFloatAsState(drag, label = "swipe")
-    val highlight = if (focused) Color(0xFFFFE89A).copy(alpha = 0.35f) else Color.Transparent
+    val highlight = if (focused) focusColor() else Color.Transparent
     // The chips already there when the row first drew: only a chip that comes later pops (web #760).
     val firstReactions = remember(message.id) { message.reactions.keys.toSet() }
     val reacted = message.reactions.isNotEmpty()
     val faces = footer != null && (footer.readers.isNotEmpty() || footer.passed.isNotEmpty())
-    // room-shell.phone-layout: 24 above a new group, 6 above the same person's next one; right after a message whose
-    // seen faces sit in the gap under it, those faces already are the gap.
-    val top = when {
-        afterFaces -> 0.dp
-        grouped -> RoomLayout.followTop
-        else -> RoomLayout.groupTop
-    }
+    // room-shell.phone-layout: 24 above a new group, 6 above the same person's next one; less what the row above
+    // already drew in that gap (its hanging seen faces, its chips' touch area: [hangBelow]).
+    val top = ((if (grouped) RoomLayout.followTop else RoomLayout.groupTop) - above).coerceAtLeast(0.dp)
     Box(
         Modifier.fillMaxWidth().background(highlight).testTag(A11y.Chat.message(message.id))
             .then(
@@ -281,8 +285,16 @@ private fun FullRow(
                     }
                     if (reacted) {
                         // One bar under the message (web): reactions on the left, who saw it on the right (chat.receipts).
+                        // Its chips are 48 tall to the finger and 24 drawn: the bar is lifted by the 12 above the chips
+                        // (they stay 4 under the text) and keeps the 12 below, which the next row takes off its gap.
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = RoomLayout.chip).then(
+                            Modifier.fillMaxWidth()
+                                .layout { measurable, constraints ->
+                                    val bar = measurable.measure(constraints)
+                                    val lift = CHIP_SLACK.roundToPx().coerceAtMost(bar.height / 2)
+                                    layout(bar.width, bar.height - lift) { bar.place(0, -lift) }
+                                }
+                                .heightIn(min = RoomLayout.chip).then(
                                 if (footer != null && footer.statuses.isEmpty()) Modifier.testTag(A11y.Interactive.footer(message.id)) else Modifier,
                             ),
                             verticalAlignment = Alignment.CenterVertically,
@@ -294,7 +306,7 @@ private fun FullRow(
                 }
             }
             if (faces && !reacted) {
-                // Faces only: right-aligned in the 24 under the message, where the next group's gap is (afterFaces).
+                // Faces only: right-aligned in the 24 under the message, where the next group's gap is (hangBelow).
                 Box(
                     Modifier.fillMaxWidth().height(RoomLayout.groupTop).then(
                         if (footer!!.statuses.isEmpty()) Modifier.testTag(A11y.Interactive.footer(message.id)) else Modifier,
@@ -318,6 +330,23 @@ private val SELECT_COLUMN = 32.dp
 
 /** The thread owner's face on a thread card. */
 private val THREAD_FACE = 32.dp
+
+/** A message's highlight when a link or a reply jumps to it (iOS's yellow; on dark the web's `--vb-highlight`). */
+@Composable
+private fun focusColor(): Color = if (decoDark()) DecoColors.Dark.highlight else Color(0xFFFFE89A).copy(alpha = 0.35f)
+
+/** What a reaction chip gives the finger above and below its drawn 24: (48 − 24) / 2. */
+private val CHIP_SLACK = (TouchSize.min - RoomLayout.chip) / 2
+
+/**
+ * How much of the gap under [message] it already drew, for the next row to leave out: its seen faces hanging there
+ * (all of it), or the touch area under its reaction chips ([CHIP_SLACK]).
+ */
+fun hangBelow(message: Message, footer: Footers.Footer?): Dp = when {
+    hangsFaces(message, footer) -> RoomLayout.groupTop
+    message.reactions.isNotEmpty() && message.tag != "call" && !Timeline.isNotice(message) -> CHIP_SLACK
+    else -> 0.dp
+}
 
 /** Whether [message]'s seen faces hang in the gap under it (no reaction row to sit in): the next row leaves it. */
 fun hangsFaces(message: Message, footer: Footers.Footer?): Boolean =
@@ -420,7 +449,9 @@ private fun Reactions(state: RoomState, message: Message, actions: RowActions, f
     var who by remember { mutableStateOf<String?>(null) }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val reduced = rememberReducedMotion()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(RoomLayout.parts), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+    // Each chip is drawn 24 and takes 48 × 48 (at least) to the finger; wrapped rows overlap their spare 12 so the
+    // chips are 12 apart, not 24.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(RoomLayout.parts), verticalArrangement = Arrangement.spacedBy(-CHIP_SLACK)) {
         for (emoji in message.reactions.keys.sorted()) {
             key(emoji) {
                 val people = message.reactions[emoji].orEmpty()
@@ -432,47 +463,60 @@ private fun Reactions(state: RoomState, message: Message, actions: RowActions, f
                 LaunchedEffect(Unit) {
                     if (pop && reduced) alpha.animateTo(1f, tween(Motion.REDUCED)) else if (pop) scale.animateTo(1f, Motion.popScale)
                 }
-                Row(
+                val press = remember { MutableInteractionSource() }
+                Box(
                     Modifier
-                        .graphicsLayer {
-                            scaleX = scale.value
-                            scaleY = scale.value
-                            this.alpha = alpha.value
-                            transformOrigin = TransformOrigin(0f, 0.5f)
-                        }
-                        .height(RoomLayout.chip)
-                        .clip(CircleShape)
-                        .background(if (mine) RoomColors.brandPurple.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant)
-                        .border(1.dp, if (mine) RoomColors.brandPurple.copy(alpha = 0.6f) else Color.Transparent, CircleShape)
-                        .combinedClickable(onClick = { actions.onReact(message, emoji) }, onLongClick = { who = if (who == emoji) null else emoji })
-                        .padding(horizontal = Spacing.md)
+                        .minimumInteractiveComponentSize()
+                        .combinedClickable(
+                            interactionSource = press,
+                            indication = null,
+                            onClick = { actions.onReact(message, emoji) },
+                            onLongClick = { who = if (who == emoji) null else emoji },
+                        )
                         .semantics(mergeDescendants = true) { contentDescription = label }
                         .testTag(A11y.Chat.reaction(message.id, emoji)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(emoji, style = glyph(15.sp))
-                    AnimatedContent(
-                        people.size,
-                        transitionSpec = {
-                            if (reduced) {
-                                fadeIn(tween(Motion.REDUCED)) togetherWith fadeOut(tween(Motion.REDUCED))
-                            } else {
-                                val up = targetState > initialState
-                                (slideInVertically(Motion.fast()) { if (up) it else -it } + fadeIn(Motion.fast())) togetherWith
-                                    (slideOutVertically(Motion.fast()) { if (up) -it else it } + fadeOut(Motion.fast()))
+                    Row(
+                        Modifier
+                            .graphicsLayer {
+                                scaleX = scale.value
+                                scaleY = scale.value
+                                this.alpha = alpha.value
+                                transformOrigin = TransformOrigin(0f, 0.5f)
                             }
-                        },
-                        label = "count",
-                    ) { count ->
-                        Text(
-                            "$count",
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Medium,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = if (mine) RoomColors.brandPurpleText(dark) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                            .height(RoomLayout.chip)
+                            .clip(CircleShape)
+                            .background(if (mine) RoomColors.brandPurple.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant)
+                            .border(1.dp, if (mine) RoomColors.brandPurple.copy(alpha = 0.6f) else Color.Transparent, CircleShape)
+                            .indication(press, ripple())
+                            .padding(horizontal = Spacing.md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        Text(emoji, style = glyph(15.sp))
+                        AnimatedContent(
+                            people.size,
+                            transitionSpec = {
+                                if (reduced) {
+                                    fadeIn(tween(Motion.REDUCED)) togetherWith fadeOut(tween(Motion.REDUCED))
+                                } else {
+                                    val up = targetState > initialState
+                                    (slideInVertically(Motion.fast()) { if (up) it else -it } + fadeIn(Motion.fast())) togetherWith
+                                        (slideOutVertically(Motion.fast()) { if (up) -it else it } + fadeOut(Motion.fast()))
+                                }
+                            },
+                            label = "count",
+                        ) { count ->
+                            Text(
+                                "$count",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (mine) FontWeight.SemiBold else FontWeight.Medium,
+                                    fontFeatureSettings = "tnum",
+                                ),
+                                color = if (mine) RoomColors.brandPurpleText(dark) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -486,15 +530,15 @@ private fun Reactions(state: RoomState, message: Message, actions: RowActions, f
 
 /**
  * A day between messages: "Hoje", "Ontem", else the date, between two hairlines, 12 above and below
- * (chat.messages; web Chat.svelte `data-day-divider`). [afterFaces]: the seen faces above already are its gap.
+ * (chat.messages; web Chat.svelte `data-day-divider`). [above]: what the row above already drew of its gap ([hangBelow]).
  */
 @Composable
-fun DaySeparator(ts: Double, now: Long, afterFaces: Boolean = false) {
+fun DaySeparator(ts: Double, now: Long, above: Dp = 0.dp) {
     val line = MaterialTheme.colorScheme.outline
     Row(
         Modifier.fillMaxWidth().padding(
             start = RoomLayout.messageInset, end = RoomLayout.messageInset,
-            top = if (afterFaces) 0.dp else Spacing.lg, bottom = Spacing.lg,
+            top = (Spacing.lg - above).coerceAtLeast(0.dp), bottom = Spacing.lg,
         ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
