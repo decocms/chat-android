@@ -173,6 +173,14 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/push/fcm/subscribe"), json { put("token", token); put("platform", "android") })
     }
 
+    /**
+     * The welcome push when Notificações is turned on (`POST /api/push/test`), to this device
+     * only: the server sends it through FCM to [fcmToken] and no web push.
+     */
+    suspend fun pushTest(fcmToken: String) {
+        send("POST", url("api/push/test"), json { put("fcm_token", fcmToken) })
+    }
+
     /** Stops push to this device (notifications turned off). */
     suspend fun pushUnsubscribe(token: String) {
         send("POST", url("api/push/fcm/unsubscribe"), json { put("token", token) })

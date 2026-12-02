@@ -31,6 +31,8 @@ class PushTest {
         val push = PushMessage.parse(mapOf("title" to "Notificações ligadas", "body" to "Assim chega", "url" to "/", "tag" to "test"))!!
         assertNull(push.link)
         assertEquals("test", push.tag)
+        assertTrue(push.isTest)
+        assertFalse(PushMessage.parse(mapOf("title" to "Ana", "url" to "/b/r1#m2", "tag" to "test"))!!.isTest)
         assertEquals("deco-chat", PushMessage.parse(mapOf("title" to "x", "url" to "/"))!!.tag)
     }
 
@@ -44,6 +46,13 @@ class PushTest {
         assertFalse(PushPolicy.shows(signedIn = true, notificationsOn = true, visible = true))
         assertFalse(PushPolicy.shows(signedIn = false, notificationsOn = true, visible = false))
         assertFalse(PushPolicy.shows(signedIn = true, notificationsOn = false, visible = false))
+    }
+
+    /** The welcome push shows on screen too (it is the answer to turning Notificações on), never signed out or off. */
+    @Test fun theTestPushShowsWithTheAppOpen() {
+        assertTrue(PushPolicy.shows(signedIn = true, notificationsOn = true, visible = true, test = true))
+        assertFalse(PushPolicy.shows(signedIn = false, notificationsOn = true, visible = true, test = true))
+        assertFalse(PushPolicy.shows(signedIn = true, notificationsOn = false, visible = true, test = true))
     }
 
     /** Android 13+ asks once, the first time the app opens signed in, only while the system can still ask. */
