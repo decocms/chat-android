@@ -17,11 +17,14 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -157,6 +160,33 @@ class SignInExchangeTest {
         val state = auth.state.value
         assertTrue(state is AuthModel.State.Failed && (state.error as AuthException.Http).status == 400)
         assertEquals(2, server.requestCount)
+    }
+
+    /**
+     * The code is single-use: once the request may have reached the server (here a read
+     * timeout), a retry could only get invalid_grant, so the first failure is final.
+     */
+    @Test fun aFailureAfterTheRequestWasSentIsNotRetried() = runBlocking {
+        server.enqueue(token().newBuilder().headersDelay(2, TimeUnit.SECONDS).build())
+        server.enqueue(token())
+        val slow = http.newBuilder().readTimeout(300, TimeUnit.MILLISECONDS).build()
+        val auth = AuthModel(ChatOAuth(server.url("/"), slow), store, scope, now = { 1_000L }, gate = FakeGate().apply { front.complete(Unit) }, exchangePolicy = fast)
+        auth.restore()
+
+        auth.runSignIn(Browser())
+
+        val state = auth.state.value
+        assertTrue(state is AuthModel.State.Failed && state.error is SocketTimeoutException)
+        assertEquals(2, server.requestCount) // register + the one exchange
+    }
+
+    @Test fun onlyFailuresBeforeTheRequestLeftAreRetried() {
+        assertTrue(isNetworkFailure(UnknownHostException("blocked")))
+        assertTrue(isNetworkFailure(java.net.ConnectException("Failed to connect")))
+        assertTrue(isNetworkFailure(java.net.SocketException("socket failed: EPERM (Operation not permitted)")))
+        assertFalse(isNetworkFailure(java.net.SocketException("Connection reset")))
+        assertFalse(isNetworkFailure(SocketTimeoutException("timeout")))
+        assertFalse(isNetworkFailure(AuthException.Http("token exchange", 400, "invalid_grant", "")))
     }
 
     /** The app never comes back in front (the person stays in the browser): the wait is bounded. */

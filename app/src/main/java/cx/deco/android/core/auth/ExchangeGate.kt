@@ -4,6 +4,10 @@ import cx.deco.android.core.chat.AuthException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketException
+import java.net.UnknownHostException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -50,15 +54,23 @@ data class ExchangePolicy(
 }
 
 /**
- * A transport failure (DNS, connect, reset, timeout): the request may never
- * have left the device, so it is worth another try. An [AuthException] is an
- * answer from the server (or a refusal of ours) and is final.
+ * A failure that happened before the request left the device: no address
+ * (DNS refused, as while Android blocks the app), no connection, or the socket
+ * refused outright (EPERM). Only these are retried: the authorization code is
+ * single-use, and after a read timeout or a reset the server may already have
+ * spent it, so a second try would only turn a slow success into `invalid_grant`.
+ * An [AuthException] is an answer from the server (or a refusal of ours) and is final.
  */
-internal fun isNetworkFailure(e: Throwable): Boolean = e is IOException && e !is AuthException
+internal fun isNetworkFailure(e: Throwable): Boolean = when (e) {
+    is AuthException -> false
+    is UnknownHostException, is ConnectException, is NoRouteToHostException -> true
+    is SocketException -> e.message?.let { "EPERM" in it || "Operation not permitted" in it } == true
+    else -> false
+}
 
 /**
  * Runs [block] once the network is usable, again (up to [ExchangePolicy.attempts])
- * after a network failure, waiting for the network and backing off in between.
+ * after a failure that never reached the server ([isNetworkFailure]), waiting for the network and backing off in between.
  * The last failure is thrown as is, so the screen words it.
  */
 internal suspend fun <T> withNetworkRetry(
