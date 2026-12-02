@@ -35,6 +35,7 @@ class RoomCacheTest {
                 full = listOf("e1"),
                 at = 5_000.0,
                 eh = "h1",
+                rev = 77,
             ),
         ),
         MAIN_THREAD,
@@ -49,7 +50,7 @@ class RoomCacheTest {
         assertEquals(listOf(10L, 11L), back.messages(MAIN_THREAD).map { it.id })
         assertEquals("Thread", back.epic("e1")?.title)
         assertFalse(back.hasOlder("e1"))
-        assertEquals(mapOf("since" to "12", "at" to "5000", "eh" to "h1"), back.resumeQuery())
+        assertEquals(mapOf("since" to "12", "at" to "5000", "eh" to "h1", "rev" to "77"), back.resumeQuery())
     }
 
     @Test fun notForAnotherAccountNotAfterSevenDaysAndNeverALostRoom() {
@@ -119,5 +120,65 @@ class RoomCacheTest {
     @Test fun nothingToResumeFromSendsNothing() {
         assertEquals(emptyMap<String, String>(), RoomState().resumeQuery())
         assertEquals(emptyMap<String, String>(), loaded.copy(at = null).resumeQuery())
+        // docs/replica.md: resume only from a copy that has the room's change-log position.
+        assertEquals(emptyMap<String, String>(), loaded.copy(rev = null).resumeQuery())
+    }
+
+    @Test fun aResumeMovesTheChangeLogAndMergesTheWindowsAcks() {
+        val acked = loaded.copy(acks = listOf(Ack(10, "a@x", status = "done"), Ack(12, "a@x", status = "working")))
+        val resumed = acked.apply(
+            RoomEvent.State(
+                RoomSnapshot(
+                    me = "dex@x",
+                    messages = listOf(msg(13)),
+                    epics = emptyList(),
+                    resume = true,
+                    epicsSame = true,
+                    rev = 90,
+                    acks = listOf(Ack(12, "a@x", status = "done")),
+                ),
+            ),
+            MAIN_THREAD,
+        )
+        assertEquals("90", resumed.resumeQuery()["rev"])
+        assertEquals(mapOf(10L to "done", 12L to "done"), resumed.acks.associate { it.msgId to it.status })
+    }
+
+    @Test fun aCopyWithoutRevIsReplacedByTheRoomsAnswer() {
+        val old = cache.run { save("dex@x", "r1", loaded.copy(rev = null)); load("dex@x", "r1")!! }
+        assertNull(old.rev)
+        assertEquals(emptyMap<String, String>(), old.resumeQuery())
+        val full = old.apply(RoomEvent.State(RoomSnapshot(me = "dex@x", messages = listOf(msg(30)), epics = emptyList(), rev = 5)), MAIN_THREAD)
+        assertEquals(listOf(30L), full.byId.keys.toList())
+        assertEquals(5L, full.rev)
+    }
+
+    @Test fun aRoomBuiltForAnotherPersonIsNeitherSavedNorLoaded() {
+        cache.save("ana@x", "r1", loaded)
+        assertNull(cache.load("ana@x", "r1"))
+        assertNull(cache.load("dex@x", "r1"))
+        // A row of another account is not deleted by load (only by keep or clear).
+        files.write(RoomCache.name("r2"), ChatJson.encodeToString(RoomCache.Saved.serializer(), cache.snapshot("dex@x", "r2", loaded)!!.copy(account = null)).encodeToByteArray())
+        assertNull(cache.load("ana@x", "r2"))
+        assertNotNull(cache.load("dex@x", "r2"))
+    }
+
+    @Test fun aRoomYouLostLeavesTheDevice() {
+        cache.save("dex@x", "r1", loaded)
+        cache.save("dex@x", "r1", loaded.copy(lost = true))
+        assertTrue(files.files.isEmpty())
+    }
+
+    @Test fun anotherPersonsPrivateAskSavedBeforeTheServerHidItNeverDraws() {
+        val ask = Message(id = 20, author = "ana@x", kind = "agent", text = "⏸ Seu Claude pede permissão para rodar `rm`", choices = "{}")
+        val answer = Message(id = 21, author = "ana@x", text = "Aprovar", replyTo = 20)
+        val mine = Message(id = 22, author = "dex@x", kind = "agent", text = "❓ Seu Claude pergunta: qual branch?")
+        val saved = cache.snapshot("dex@x", "r1", loaded)!!.copy(messages = listOf(msg(10), ask, answer, mine))
+        files.write(RoomCache.name("r1"), ChatJson.encodeToString(RoomCache.Saved.serializer(), saved).encodeToByteArray())
+        val back = cache.load("dex@x", "r1")!!
+        assertEquals(listOf(10L, 22L), back.byId.keys.sorted())
+        // And a state that somehow has one is not written back with it.
+        val leaked = back.copy(byId = back.byId + (20L to ask) + (21L to answer))
+        assertEquals(listOf(10L, 22L), cache.snapshot("dex@x", "r1", leaked)!!.messages.map { it.id })
     }
 }

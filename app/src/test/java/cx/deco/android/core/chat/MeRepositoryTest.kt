@@ -38,6 +38,8 @@ class MeRepositoryTest {
         override fun read(name: String) = files[name]
         override fun write(name: String, bytes: ByteArray) { files[name] = bytes }
         override fun clear() = files.clear()
+        override fun names() = files.keys.toList()
+        override fun delete(name: String) { files.remove(name) }
     }
 
     @Before fun setUp() {
@@ -81,6 +83,15 @@ class MeRepositoryTest {
         repo.clear()
         assertNull(repo.state.value.me)
         assertNull(cache.read("me.json"))
+    }
+
+    @Test fun aRoomNoLongerInYourListLeavesTheDevice() = runBlocking {
+        val cache = MemoryCache().apply {
+            write(RoomCache.name("b1"), ByteArray(1))
+            write(RoomCache.name("gone"), ByteArray(1))
+        }
+        repo(cache).load()
+        assertEquals(setOf("me.json", RoomCache.name("b1")), cache.files.keys)
     }
 
     @Test fun aFailedRefreshKeepsTheLastList() = runBlocking {

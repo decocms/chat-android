@@ -74,6 +74,8 @@ class MeRepository(
             val (fresh, raw) = api.meWithBytes()
             cache?.write(CACHE, raw)
             _state.value = State(me = fresh, loading = false)
+            // navigation.room-cache (docs/replica.md "Prune"): a room no longer in your list leaves the device.
+            cache?.let { runCatching { RoomCache(it).keep(fresh.books.map { b -> b.id }) } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
