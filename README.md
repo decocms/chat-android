@@ -45,6 +45,27 @@ another server, e.g. a local `bun run dev` seen from the emulator:
 ./gradlew assembleDebug -PdecoChatOrigin=http://10.0.2.2:8787
 ```
 
+## Release
+
+Every merge to `main` builds a signed release APK + AAB, smoke-tests it on an emulator
+and publishes it as a GitHub prerelease, plus the rolling
+[`android-latest`](https://github.com/decocms/chat-android/releases/tag/android-latest)
+(`.github/workflows/release.yml`; versionCode = commit count of `main`).
+
+Google Play (internal testing) is wired but off until Play is set up. The `play` job
+uploads the AAB + `mapping.txt` when both exist:
+
+| Setting (repo › Settings › Secrets and variables › Actions) | Value |
+|---|---|
+| secret `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of `play-publisher@deco-chat-android.iam.gserviceaccount.com` (set) |
+| variable `PLAY_TRACK` | `internal` (empty = skip) |
+| variable `PLAY_RELEASE_STATUS` | `draft` (default, while the app is a draft) → `completed` after the first review |
+
+The service account needs release permissions for the app in Play Console › Users and
+permissions, and the first AAB has to be uploaded by hand (the API cannot create an app's
+first release). To send an already published build to Play: Actions › Release › Run
+workflow, `play_from` = a release tag such as `android-latest`.
+
 ## Stack
 
 - Kotlin, Jetpack Compose, Material 3, Navigation Compose (type-safe routes)
