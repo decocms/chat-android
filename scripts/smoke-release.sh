@@ -74,8 +74,10 @@ done
 [ -n "$opened" ] || fail "the sign-in page never opened"
 echo "SMOKE: sign-in page opened ($(echo "$opened" | tr -s ' ' | cut -c1-120))"
 
-adb shell pidof "$APP" > /dev/null || fail "the app process died"
-adb logcat -d | grep -E "SerializationException|ClassNotFoundException|NoSuchMethodError|NoSuchFieldError|AbstractMethodError" | grep -v "^--" > "$OUT/r8-suspects.txt" || true
+pid=$(adb shell pidof "$APP" | tr -d '\r') || true
+[ -n "$pid" ] || fail "the app process died"
+# Only the app's own process: system apps (e.g. Settings) log ClassNotFoundException on their own.
+adb logcat -d --pid="$pid" | grep -E "SerializationException|ClassNotFoundException|NoSuchMethodError|NoSuchFieldError|AbstractMethodError" | grep -v "^--" > "$OUT/r8-suspects.txt" || true
 [ -s "$OUT/r8-suspects.txt" ] && fail "R8 suspects in logcat: $(head -3 "$OUT/r8-suspects.txt")"
 adb exec-out screencap -p > "$OUT/signin-page.png" || true
 adb shell input keyevent KEYCODE_BACK
