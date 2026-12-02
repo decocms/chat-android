@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -78,6 +77,9 @@ import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.core.ui.BadgeSize
+import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.DecoDot
 
 /**
  * The room's threads (room-sidebar.*): the room itself on top, the tabs
@@ -455,16 +457,8 @@ private fun ThreadRow(
                 }
             }
         }
-        if (waits > 0) {
-            Text(
-                "$waits",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.Black,
-                modifier = Modifier.clip(CircleShape).background(WAIT_YELLOW).padding(horizontal = 6.dp, vertical = 2.dp).testTag(A11y.Room.threadWaits(id)),
-            )
-        }
-        if (unread) Box(Modifier.size(8.dp).clip(CircleShape).background(DecoColors.destructive))
+        if (waits > 0) DecoBadge(waits, WAIT_YELLOW, Modifier.testTag(A11y.Room.threadWaits(id)), contentColor = Color.Black, size = BadgeSize.sm)
+        if (unread) DecoDot(DecoColors.destructive)
         trailing?.invoke()
     }
 }

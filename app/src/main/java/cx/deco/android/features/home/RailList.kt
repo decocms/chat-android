@@ -68,6 +68,9 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.ui.Tint
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.designsystem.decoDark
+import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.DecoDot
 import kotlinx.coroutines.launch
 
 /** "Minha ordem" ⇄ "Recentes": the list in your rail's order with its folders, or newest first. */
@@ -341,18 +344,17 @@ private fun FolderRow(entry: Rail.Entry.Folder, open: Boolean, me: Me?, handle: 
 private fun FolderMarks(signals: Rail.Signals) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (signals.call) {
-            Icon(painterResource(R.drawable.ic_nav_call), contentDescription = stringResource(R.string.nav_call_on), tint = DecoColors.Light.brandGreenText, modifier = Modifier.size(IconSize.sm))
+            Icon(
+                painterResource(R.drawable.ic_nav_call),
+                contentDescription = stringResource(R.string.nav_call_on),
+                tint = if (decoDark()) DecoColors.Dark.brandGreenText else DecoColors.Light.brandGreenText,
+                modifier = Modifier.size(IconSize.sm),
+            )
         }
         if (signals.waits > 0) WaitBadge(signals.waits)
         when (val u = signals.unread) {
-            is Book.Unread.Human -> Text(
-                if (u.count > 99) "99+" else u.count.toString(),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.clip(CircleShape).background(unreadColor()).padding(horizontal = 7.dp, vertical = 1.dp),
-            )
-            Book.Unread.Agent -> Box(Modifier.size(10.dp).clip(CircleShape).background(unreadColor()))
+            is Book.Unread.Human -> DecoBadge(u.count, unreadColor(), contentColor = MaterialTheme.colorScheme.background)
+            Book.Unread.Agent -> DecoDot(unreadColor())
             Book.Unread.None -> Unit
         }
     }
