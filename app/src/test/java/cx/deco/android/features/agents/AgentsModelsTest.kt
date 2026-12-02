@@ -100,6 +100,47 @@ class AgentsModelsTest {
         assertEquals("false", ChatJson.parseToJsonElement(sent.body!!.utf8()).jsonObject["on"]!!.jsonPrimitive.content)
     }
 
+    @Test fun addingAnAgentGoesToRoomAgentsThenReloads() = runBlocking {
+        ok("""{"ok":true,"id":"a_2","name":"codex"}""")
+        ok("""{"claude_on":true,"sandboxes":[],"agents":[],"mine":[{"id":"a_2","name":"codex","kind":"codex","managed":true,"online":true,"on":true,"listening":false}]}""")
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }
+        var done = false
+        model.addOnComputer("m1", "codex", "@codex ") { done = true }
+        until("added and reloaded") { done && model.state.value.room?.mine?.single()?.id == "a_2" && AgentsModel.ADD !in model.state.value.busy }
+        val sent = server.takeRequest()
+        assertEquals("POST /api/books/b1/room-agents", "${sent.method} ${sent.url.encodedPath}")
+        assertEquals("""{"machine":"m1","kind":"codex","name":"codex"}""", sent.body!!.utf8())
+        assertEquals(listOf("a_2"), Agents.mine(model.state.value.room!!, "dex@x").map { it.key })
+    }
+
+    @Test fun aTakenNameKeepsTheWizardOpenWithWhy() = runBlocking {
+        server.enqueue(MockResponse.Builder().code(409).body("""{"error":"name taken"}""").build())
+        ok(none)
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }
+        var done = false
+        model.addOnComputer("m1", "claude", "claude") { done = true }
+        until("refused") { model.state.value.error != null && AgentsModel.ADD !in model.state.value.busy }
+        assertFalse(done)
+        assertEquals(Agents.AddError.Taken, Agents.addError(model.state.value.error!!.status))
+    }
+
+    @Test fun renameAndRemoveARoomAgentGoThroughTheRoom() = runBlocking {
+        ok(); ok(none); ok(); ok(none)
+        val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }
+        val row = Agents.Mine("a_1", "claude", null, Agents.RowStatus.Listening, true, Agents.Switch(agent = "a_1"), null, persona = "a_1", roomAgent = true)
+        var renamed = false
+        model.rename(row, " revisor ") { renamed = true }
+        until("renamed") { renamed && "a_1" !in model.state.value.busy }
+        val rename = server.takeRequest()
+        assertEquals("PATCH /api/books/b1/room-agents/a_1", "${rename.method} ${rename.url.encodedPath}")
+        assertEquals("""{"name":"revisor"}""", rename.body!!.utf8())
+        server.takeRequest()
+        model.remove(row)
+        until("removed") { server.requestCount >= 4 && "a_1" !in model.state.value.busy }
+        val remove = server.takeRequest()
+        assertEquals("DELETE /api/books/b1/room-agents/a_1", "${remove.method} ${remove.url.encodedPath}")
+    }
+
     @Test fun toggleUsesTheServersAnswer() = runBlocking {
         ok("""{"ok":true,"claude_on":true}"""); ok(one)
         val model = main.model { AgentsModel(api, "b1", me = { "dex@x" }) }

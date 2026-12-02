@@ -34,7 +34,6 @@
     <string name="agents_rename_title">Renomear agent</string>
     <string name="agents_remove_title">Remover @%1$s?</string>
     <string name="agents_remove_body">O agent sai de todas as salas. As conversas continuam.</string>
-    <string name="agents_name_hint">Nome (ex.: revisor)</string>
     <string name="agents_name_help">Letras minúsculas, números e -. Vira o @ dele em todas as salas.</string>
     <string name="agents_name_taken">Você já tem um agent com esse nome.</string>
     <string name="agents_name_bad">Use letras minúsculas, números e -.</string>
@@ -59,18 +58,10 @@
     <string name="agents_queue_dismissed">Tirado da fila</string>
     <!-- agents.where -->
     <string name="agents_add">Adicionar agent</string>
-    <string name="agents_place_computer">Computador</string>
     <string name="agents_place_cloud">Nuvem</string>
     <string name="agents_place_session">Sessão</string>
     <string name="agents_computer">Computador</string>
-    <string name="agents_kind">Agent</string>
-    <string name="agents_computer_help">Com o computador ligado e o app do deco.chat aberto.</string>
-    <string name="agents_no_computer">Nenhum computador seu com o app do deco.chat. Copie o setup e cole no Claude Code do computador:</string>
     <string name="agents_computer_offline">offline</string>
-    <string name="agents_cloud_name">Nome da máquina</string>
-    <string name="agents_cloud_help">24h · cerca de US$0,13/h na sua conta do freestyle.sh.</string>
-    <string name="agents_session_help">Cole num agent já aberto.</string>
-    <string name="agents_create">Criar</string>
     <!-- agents.setup -->
     <string name="agents_setup_title">Conecte seu agent</string>
     <string name="agents_setup_body">Cole isto no Claude Code, dentro da pasta do projeto. Ele instala o deco.chat, entra nesta sala e fica ouvindo.</string>
@@ -134,4 +125,33 @@
     <string name="sandboxes_terminal_failed">Não foi possível abrir o terminal. Confira a máquina antes de tentar novamente.</string>
     <string name="sandboxes_terminal_input">Digite no terminal</string>
     <string name="sandboxes_terminal_send">Enter ↵</string>
+    <!-- agents.add-wizard (web AgentAddWizard / roomCopy.ts) -->
+    <string name="agents_wiz_step">Passo %1$d de 2</string>
+    <string name="agents_wiz_pick_desc">Escolha o agent e o computador onde ele roda. Cada computador mostra os agents instalados nele.</string>
+    <string name="agents_wiz_no_machine">Nenhum computador com o app deco.chat ainda.</string>
+    <string name="agents_wiz_online">online</string>
+    <string name="agents_wiz_offline_body">Abra o app deco.chat nele para usar.</string>
+    <string name="agents_wiz_empty">Nenhum agent encontrado</string>
+    <string name="agents_wiz_empty_hint">Instale o Claude Code ou o Codex neste computador e ele aparece aqui.</string>
+    <string name="agents_wiz_missing">não instalado</string>
+    <string name="agents_wiz_old_app">Atualize o app deco.chat neste computador para ver os agents instalados.</string>
+    <string name="agents_wiz_other">Outras formas de conectar</string>
+    <string name="agents_wiz_other_sub">Outro computador, uma sessão aberta ou a nuvem</string>
+    <string name="agents_wiz_other_desc">Ele ouve esta sala e responde quando alguém chama.</string>
+    <string name="agents_wiz_name_title">Dê um nome</string>
+    <string name="agents_wiz_name_desc">É o @ dele em todas as salas. Ele já começa ligado nesta sala.</string>
+    <string name="agents_wiz_name">Nome</string>
+    <string name="agents_wiz_add">Adicionar</string>
+    <string name="agents_wiz_back">Voltar</string>
+    <string name="agents_wiz_close">Fechar</string>
+    <string name="agents_wiz_computer_sub">Com o computador ligado</string>
+    <string name="agents_wiz_computer_body">Instale o app deco.chat em outra máquina. Ela aparece no passo 1 com os agents dela.</string>
+    <string name="agents_wiz_copy_setup">Copiar setup</string>
+    <string name="agents_wiz_turn_on">Ligar aqui</string>
+    <string name="agents_wiz_session_sub">Cole num agent já aberto</string>
+    <string name="agents_wiz_session_body">Cole em qualquer Claude Code, dentro da pasta do projeto. Ele entra nesta sala e fica ouvindo até você fechar o terminal.</string>
+    <string name="agents_wiz_copy_prompt">Copiar prompt</string>
+    <string name="agents_wiz_cloud_sub">24h · cerca de US$0,13/h</string>
+    <string name="agents_wiz_cloud_body">Seu Claude rodando na nuvem, com uma máquina por sala. Roda no seu freestyle.sh; pausado, só o disco.</string>
+    <string name="agents_wiz_set_up">Configurar</string>
 </resources>

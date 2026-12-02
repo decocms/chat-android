@@ -84,13 +84,26 @@ class AgentsModel(
         act(row.key) { api.setDelivery(roomId, on, persona = switch.persona, machine = switch.machine, agent = switch.agent) }
     }
 
-    fun rename(persona: String, name: String, done: () -> Unit) = act(persona) { api.renamePersona(persona, name.trim()); done() }
+    /** Renames one of your agents: a room agent (decocms/chat#717) or, on an older server, a persona. */
+    fun rename(row: Agents.Mine, name: String, done: () -> Unit) {
+        val id = row.persona ?: return
+        act(row.key) {
+            if (row.roomAgent) api.renameRoomAgent(roomId, id, name.trim()) else api.renamePersona(id, name.trim())
+            done()
+        }
+    }
 
-    fun remove(persona: String) = act(persona) { api.deletePersona(persona) }
+    fun remove(row: Agents.Mine) {
+        val id = row.persona ?: return
+        act(row.key) { if (row.roomAgent) api.removeRoomAgent(roomId, id) else api.deletePersona(id) }
+    }
 
-    /** Adicionar agent › Computador: a named agent on that machine, on in this room. */
+    /**
+     * agents.add-wizard › Adicionar: an agent of yours on that machine, on in this room
+     * (`POST /api/books/:id/room-agents`). A refusal stays in [State.error] with its status.
+     */
     fun addOnComputer(machine: String, kind: String, name: String, done: () -> Unit) =
-        act(ADD) { api.createPersona(machine, kind, name.trim().ifBlank { null }, roomId); done() }
+        act(ADD) { api.addRoomAgent(roomId, machine, kind, name.trim().removePrefix("@").ifBlank { null }); done() }
 
     /** Adicionar agent › Nuvem: a sandbox for this room. */
     fun addInCloud(name: String, done: () -> Unit) = act(ADD) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }

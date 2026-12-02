@@ -3,6 +3,7 @@ package cx.deco.android.features.agents
 import cx.deco.android.core.chat.AgentsRoom
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomAgent
+import cx.deco.android.core.chat.RoomAgentRow
 import cx.deco.android.core.chat.RoomMachine
 import cx.deco.android.core.chat.RoomState
 
@@ -70,21 +71,22 @@ object Agents {
         val me = state.me
         val queue = queue(state, now)
         val mine = room.agents.filter { it.email == me }
-        val hasAgent = mine.isNotEmpty() || room.personas.isNotEmpty()
+        val hasAgent = hasAgent(room, me)
         val working = state.acks.any { it.email == me && it.status == "doing" && now - it.ts < FRESH_MS }
         val status = when {
             queue.any { it.state == QueueState.Blocked } -> Status.Blocked
             !hasAgent -> Status.None
             !room.claudeOn -> Status.Off
             working -> Status.Working
-            mine.any { it.listening } || room.personas.any { it.listening } -> Status.Listening
+            mine.any { it.listening } || room.personas.any { it.listening } || room.mine.orEmpty().any { it.listening } -> Status.Listening
             else -> Status.NotListening
         }
         return Summary(status, queue.size)
     }
 
     /** Whether you have any agent here at all: without one the pane shows "Conecte seu agent". */
-    fun hasAgent(room: AgentsRoom, me: String?): Boolean = room.personas.isNotEmpty() || room.agents.any { it.email == me }
+    fun hasAgent(room: AgentsRoom, me: String?): Boolean =
+        !room.mine.isNullOrEmpty() || room.personas.isNotEmpty() || room.agents.any { it.email == me }
 
     // agents.personas: your agents, each with its switch here
 
@@ -112,6 +114,8 @@ object Agents {
         val context: RoomAgent.Context?,
         /** An agent (persona) of yours: it can be renamed and removed. */
         val persona: String? = null,
+        /** [persona] is a room agent's id (`a_…`, `/api/books/:id/room-agents`), not a persona's. */
+        val roomAgent: Boolean = false,
     )
 
     /**
@@ -120,6 +124,7 @@ object Agents {
      */
     fun mine(room: AgentsRoom, me: String?): List<Mine> {
         val yours = room.agents.filter { it.email == me }
+        room.mine?.let { return roomAgents(it, yours) }
         val personaIds = room.personas.map { it.id }.toSet()
         val agents = room.personas.map { p ->
             val process = yours.filter { it.persona == p.id }.let { rows -> rows.firstOrNull { it.listening } ?: rows.firstOrNull() }
@@ -163,11 +168,119 @@ object Agents {
         return agents + sessions
     }
 
+    /**
+     * decocms/chat#717: every agent of yours here comes as `mine` (the runner's and the ones opened
+     * by hand), renamed and removed through room-agents; a connection that runs none stays a session.
+     */
+    private fun roomAgents(rows: List<RoomAgentRow>, yours: List<RoomAgent>): List<Mine> {
+        val ids = rows.map { it.id }.toSet()
+        val agents = rows.map { a ->
+            val process = yours.firstOrNull { it.agentId != null && it.agentId == a.process } ?: yours.firstOrNull { it.agent == a.id }
+            Mine(
+                key = a.id,
+                name = a.name,
+                detail = listOfNotNull(kindName(a.kind), a.machineName).filter { it.isNotBlank() }.joinToString(" · "),
+                status = when {
+                    !a.on -> RowStatus.Off
+                    a.listening -> RowStatus.Listening
+                    !a.online -> RowStatus.Offline
+                    else -> RowStatus.Opening
+                },
+                on = a.on,
+                switch = Switch(agent = a.id),
+                context = process?.context,
+                persona = a.id,
+                roomAgent = true,
+            )
+        }
+        val processes = rows.mapNotNull { it.process }.toSet()
+        val sessions = yours.filter { (it.agent == null || it.agent !in ids) && it.agentId !in processes }.map { a ->
+            Mine(
+                key = a.agentId ?: a.id,
+                name = a.name ?: a.who,
+                detail = a.repo,
+                status = when {
+                    a.listening -> RowStatus.Listening
+                    a.delivery == false -> RowStatus.Muted
+                    a.seenAt != null -> RowStatus.Seen(a.seenAt!!)
+                    else -> RowStatus.Offline
+                },
+                on = a.delivery ?: true,
+                switch = when {
+                    a.machine != null -> Switch(machine = a.machine)
+                    a.agentId != null -> Switch(agent = a.agentId)
+                    else -> null
+                },
+                context = a.context,
+            )
+        }
+        return agents + sessions
+    }
+
     /** Other people's agents here (the web's "Outros agents"). */
     fun others(room: AgentsRoom, me: String?): List<RoomAgent> = room.agents.filter { it.email != me }
 
     /** The computers "Adicionar agent › Computador" offers (not sandboxes). */
     fun computers(room: AgentsRoom): List<RoomMachine> = room.machines.filter { !it.isSandbox }
+
+    // agents.add-wizard (web/features/agents/wizard.ts)
+
+    /** The kinds the runner opens now; the wizard shows only these. */
+    val RUNS = listOf("claude", "codex")
+
+    enum class CardState { Ready, Offline, Empty }
+
+    /** One agent in a computer's card: its [version] ("" when the app doesn't say), null = not installed. */
+    data class WizardAgent(val kind: String, val version: String?, val ok: Boolean)
+
+    /**
+     * A computer of yours in step 1. [CardState.Offline]: its app isn't running; [CardState.Empty]:
+     * no agent the runner opens is installed. [oldApp]: it doesn't send its agents (Claude assumed).
+     */
+    data class WizardCard(val machine: RoomMachine, val state: CardState, val agents: List<WizardAgent>, val oldApp: Boolean)
+
+    /** One card per computer (no sandboxes); the ones you can use first, then the disabled ones, each in order. */
+    fun wizardCards(machines: List<RoomMachine>): List<WizardCard> {
+        val cards = machines.filter { !it.isSandbox }.map { machine ->
+            val kinds = machine.kinds
+            val agents = RUNS.map { kind ->
+                val version = if (kinds == null) "".takeIf { kind == "claude" } else kinds[kind]
+                WizardAgent(kind, version, ok = machine.online && version != null)
+            }
+            val state = when {
+                !machine.online -> CardState.Offline
+                agents.any { it.ok } -> CardState.Ready
+                else -> CardState.Empty
+            }
+            WizardCard(machine, state, agents, oldApp = kinds == null)
+        }
+        return cards.filter { it.state == CardState.Ready } + cards.filter { it.state != CardState.Ready }
+    }
+
+    private val ADDRESS = Regex("""^\d{1,3}(\.\d{1,3}){3}$|^localhost$""", RegexOption.IGNORE_CASE)
+
+    /** A computer that reports an address for a name (192.168.…) reads as [computer] ("Computador"). */
+    fun machineLabel(name: String, computer: String): String = if (name.isBlank() || ADDRESS.matches(name)) computer else name
+
+    /** The first of base, base-2, … that isn't taken (shared/agentNames.ts freeName). */
+    fun freeName(base: String, taken: Collection<String>): String {
+        val names = taken.toSet()
+        return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }.first { it !in names }
+    }
+
+    /** Every name of yours here, so the suggestion is free: your agents and what you can call that is yours. */
+    fun takenNames(room: AgentsRoom, me: String?): Set<String> =
+        (room.mine.orEmpty().map { it.name } + room.personas.map { it.name } + room.callable.filter { it.email == me }.map { it.name })
+            .filter { it.isNotBlank() }.toSet()
+
+    /** What a refused add says (web errorText): 409 the name is yours already, 400 a bad name. */
+    enum class AddError { Taken, BadName, Failed }
+
+    fun addError(status: Int): AddError = when (status) {
+        409 -> AddError.Taken
+        400 -> AddError.BadName
+        else -> AddError.Failed
+    }
 
     /** The kinds a computer has; an older CLI that doesn't say gets Claude Code. */
     fun kinds(machine: RoomMachine?): List<String> =
