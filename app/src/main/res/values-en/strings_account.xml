@@ -112,5 +112,4 @@
     <string name="sign_out_all_hint">Signs you out of every browser and phone you signed in on</string>
     <string name="sign_out_all_confirm">Sign out on every device?</string>
     <string name="sign_out_all_confirm_text">Every browser and phone will need to sign in again, including this one. Connected agents stay.</string>
-    <string name="sign_out_all_unsupported">This server doesn\'t let the app sign out everywhere yet. Use the web: Settings › Account.</string>
 </resources>
