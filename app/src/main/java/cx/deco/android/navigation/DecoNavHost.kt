@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -78,6 +79,11 @@ import kotlinx.serialization.Serializable
     val fileId: String? = null,
     /** inbox.workspace: opened from an Inbox item, so what it is about opens beside the thread. */
     val workspace: Boolean = false,
+    /**
+     * navigation.deep-links: when this room was asked for again while open (RoomNav). The screen is
+     * reused, not stacked, so a new value tells it to follow this route's thread, message and pane.
+     */
+    val asked: Long = 0,
 )
 @Serializable data object Settings
 /** Salas arquivadas (home.archived). */
@@ -123,9 +129,9 @@ fun DecoNavHost(
         }
     }
 
-    val openRoom: (String, String?) -> Unit = { roomId, threadId -> nav.navigate(Room(roomId, threadId)) }
+    val openRoom: (String, String?) -> Unit = { roomId, threadId -> nav.openRoom(Room(roomId, threadId)) }
     val openItem: (InboxItem) -> Unit = { item ->
-        nav.navigate(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, Workspace.messageOf(item.ref), workspace = true))
+        nav.openRoom(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, Workspace.messageOf(item.ref), workspace = true))
     }
 
     // navigation.deep-links: a link opens its screen once you are signed in (signed out, it waits for the sign-in).
@@ -141,9 +147,7 @@ fun DecoNavHost(
         nav.currentBackStackEntryFlow.first { it.destination.route?.endsWith("Login") != true }
         onLinkTaken()
         when (target) {
-            is AppLink.Room -> nav.navigate(Room(target.roomId, target.thread, target.message, target.pane, target.file)) {
-                popUpTo(Home) { inclusive = false }
-            }
+            is AppLink.Room -> nav.openRoom(Room(target.roomId, target.thread, target.message, target.pane, target.file), fromOutside = true)
             is AppLink.Home -> {
                 nav.popBackStack(Home, inclusive = false)
                 if (target.inbox) nav.navigate(Inbox)
@@ -167,7 +171,7 @@ fun DecoNavHost(
         if (!signedIn) return@LaunchedEffect
         NotificationLinks.pending.filterNotNull().collect { link ->
             NotificationLinks.pending.value = null
-            nav.navigate(Room(link.roomId, link.threadOrNull, link.messageId))
+            nav.openRoom(Room(link.roomId, link.threadOrNull, link.messageId), fromOutside = true)
         }
     }
     LaunchedEffect(nav) {
@@ -181,7 +185,7 @@ fun DecoNavHost(
     // call.persist / call.ring: the "Na call" strip above every screen and the ring's card over them.
     val openCall: (String) -> Unit = { roomId ->
         val here = runCatching { nav.currentBackStackEntry?.toRoute<Room>()?.roomId }.getOrNull()
-        if (here != roomId) nav.navigate(Room(roomId))
+        if (here != roomId) nav.openRoom(Room(roomId))
     }
     cx.deco.android.features.call.CallChrome(onOpenRoom = openCall, enabled = signedIn) {
     // Screens push from the end and pop back to it (designsystem Motion), instead of the library's 700 ms fade.
@@ -207,7 +211,7 @@ fun DecoNavHost(
                 userCenter = {
                     UserCenterBox(
                         model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
-                        onOpen = { roomId, thread, messageId -> nav.navigate(Room(roomId, thread, messageId)) },
+                        onOpen = { roomId, thread, messageId -> nav.openRoom(Room(roomId, thread, messageId)) },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 },
@@ -221,7 +225,7 @@ fun DecoNavHost(
             // Where the chat sends you: another room (a link, with its message), a person's card (a face).
             val chatNavigator = remember(nav) {
                 object : ChatNavigator {
-                    override fun openRoom(roomId: String, threadId: String?, messageId: Long?) = nav.navigate(Room(roomId, threadId, messageId))
+                    override fun openRoom(roomId: String, threadId: String?, messageId: Long?) = nav.openRoom(Room(roomId, threadId, messageId))
                     override fun openProfile(who: String) = nav.navigate(Profile(who))
                 }
             }
@@ -242,6 +246,7 @@ fun DecoNavHost(
                         pane = route.pane,
                         fileId = route.fileId,
                         workspace = route.workspace,
+                        asked = route.asked,
                         onBack = { nav.popBackStack() },
                         onOpenProfile = { who -> nav.navigate(Profile(who)) },
                         onOpenRoom = openRoom,
@@ -266,5 +271,20 @@ fun DecoNavHost(
             )
         }
     }
+    }
+}
+
+/**
+ * navigation.deep-links: opens a room without stacking it twice (RoomNav). The room on top is
+ * reused in place (launchSingleTop: same screen and ViewModels, the new route's thread and
+ * message); from outside the app it opens over Home; from inside it is pushed.
+ */
+private fun NavController.openRoom(target: Room, fromOutside: Boolean = false) {
+    val entry = currentBackStackEntry
+    val top = entry?.takeIf { it.destination.hasRoute<Room>() }?.let { runCatching { it.toRoute<Room>() }.getOrNull() }
+    when (RoomNav.decide(top, target.roomId, fromOutside)) {
+        RoomNav.Move.Reuse -> navigate(target.copy(asked = System.currentTimeMillis())) { launchSingleTop = true }
+        RoomNav.Move.PushOverHome -> navigate(target) { popUpTo(Home) { inclusive = false } }
+        RoomNav.Move.Push -> navigate(target)
     }
 }

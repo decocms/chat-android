@@ -58,6 +58,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -120,6 +121,8 @@ fun RoomScreen(
     fileId: String? = null,
     /** inbox.workspace: opened from an Inbox item: what it is about opens beside the thread. */
     workspace: Boolean = false,
+    /** navigation.deep-links: a new value = the room was asked for again while open (RoomNav reuses this screen). */
+    asked: Long = 0,
 ) {
     val container = LocalAppContainer.current
     val model = viewModel(key = "room/$roomId") {
@@ -133,15 +136,23 @@ fun RoomScreen(
     }
     val previous by model.previous.collectAsStateWithLifecycle()
     var showSwitcher by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(model, pane) { if (pane != null) model.openPane(pane) }
-    var linkedFile by rememberSaveable(fileId) { mutableStateOf(fileId) }
-    var workspaceDone by rememberSaveable { mutableStateOf(!workspace) }
+    // navigation.deep-links: a link or notification for this room while it is open reuses the screen;
+    // it goes to the link's thread (the model started on the first route's, so only a later ask moves it).
+    var followed by rememberSaveable { mutableLongStateOf(asked) }
+    LaunchedEffect(model, asked) {
+        if (asked == followed) return@LaunchedEffect
+        followed = asked
+        model.open(threadId ?: MAIN_THREAD)
+    }
+    LaunchedEffect(model, pane, asked) { if (pane != null) model.openPane(pane) }
+    var linkedFile by rememberSaveable(fileId, asked) { mutableStateOf(fileId) }
+    var workspaceDone by rememberSaveable(asked) { mutableStateOf(!workspace) }
     // onboarding.welcome / onboarding.room-start: marks kept on this device.
     val context = LocalContext.current
     val startPrefs = remember { RoomStartPrefs(context) }
     var startDismissed by remember(roomId) { mutableStateOf(startPrefs.startDismissed(roomId)) }
     // chat.scroll-anchor: the route's #m<id> scrolls the chat there.
-    LaunchedEffect(model, messageId) { if (messageId != null) model.session.focus.value = messageId }
+    LaunchedEffect(model, messageId, asked) { if (messageId != null) model.session.focus.value = messageId }
     // call.persist: the "Na call" strip or Atender asked for this room's stage.
     cx.deco.android.features.call.StageRequests(roomId) { model.openPane(it) }
     val state by model.session.state.collectAsStateWithLifecycle()
