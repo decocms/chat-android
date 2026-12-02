@@ -1,5 +1,8 @@
 package cx.deco.android.features.notifications
 
+import cx.deco.android.core.ui.TouchSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,7 +115,9 @@ private fun BlockedHelp() {
             stringResource(R.string.alerts_how_allow),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clickable { open = !open }.padding(vertical = Spacing.xs).testTag(A11y.Account.NOTIFICATIONS_HELP),
+            // A link line is still a 48 dp touch target.
+            modifier = Modifier.heightIn(min = TouchSize.min).clickable { open = !open }.wrapContentHeight(Alignment.CenterVertically)
+                .testTag(A11y.Account.NOTIFICATIONS_HELP),
         )
         if (open) {
             Text(stringResource(R.string.alerts_allow_steps), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

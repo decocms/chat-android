@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.EmptyState
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.AvatarSize
@@ -83,7 +84,7 @@ fun ArchivedScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) -> Uni
         Box(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(Modifier.fillMaxSize().testTag(A11y.Home.ARCHIVED_LIST)) {
                 if (rooms?.isEmpty() == true) {
-                    item { Muted(stringResource(R.string.archived_empty)) }
+                    item { EmptyState(stringResource(R.string.archived_empty), Modifier.fillParentMaxSize()) }
                 }
                 items(rooms.orEmpty(), key = { it.id }) { room ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {

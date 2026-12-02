@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.IconSize
+import androidx.compose.ui.unit.sp
 import cx.deco.android.core.ui.Spacing
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -229,8 +231,10 @@ private fun InboxRow(
                     InboxItem.Kind.Mention -> "@"
                 },
                 color = DecoColors.destructive,
+                // The mark sits on the room's line (labelMedium, 16 line): same line, so it does not hang 4 dp low.
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp),
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.width(24.dp),
+                modifier = Modifier.width(IconSize.lg),
             )
             Column(Modifier.weight(1f)) {
                 Text(item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
