@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import cx.deco.android.core.ui.RoomLayout
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -137,7 +138,7 @@ object AppsPane : RoomPane("apps", R.string.pane_apps, R.drawable.ic_room_apps) 
     @Composable
     override fun Actions(room: RoomPaneScope) {
         val model = appsModel(room)
-        IconButton(onClick = { model.showConnect(true) }, modifier = Modifier.testTag(A11y.Apps.CONNECT)) {
+        IconButton(onClick = { model.showConnect(true) }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Apps.CONNECT)) {
             Icon(painterResource(R.drawable.ic_files_add), contentDescription = stringResource(R.string.apps_connect))
         }
     }

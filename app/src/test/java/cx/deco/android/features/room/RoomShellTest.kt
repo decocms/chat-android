@@ -173,6 +173,20 @@ class RoomShellTest {
         assertEquals(0, highlight("abc", "a").spanStyles.size)
     }
 
+    @Test fun theBarKeepsTheTitleReadableAndSendsTheRestToMore() {
+        val plain = List(4) { false }
+        // A room beside the rail (≈340 dp) without ←: two icons, the rest in ⋮.
+        assertEquals(2, RoomShell.barIcons(340, back = false, badged = plain))
+        // A full phone (412) with ←: three.
+        assertEquals(3, RoomShell.barIcons(412, back = true, badged = plain))
+        // A badge ("2/5") makes its button wider: one fewer fits.
+        assertEquals(2, RoomShell.barIcons(412, back = true, badged = listOf(true, false, false, false)))
+        // Wide: all of them, never more than there are.
+        assertEquals(4, RoomShell.barIcons(800, back = true, badged = plain))
+        // Very narrow: none, never negative.
+        assertEquals(0, RoomShell.barIcons(200, back = true, badged = plain))
+    }
+
     @Test fun suggestionsRideInTheState() {
         assertEquals(1, state.copy(suggestions = listOf(Suggestion("x"))).suggestions.size)
     }

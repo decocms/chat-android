@@ -49,6 +49,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextOverflow
+import cx.deco.android.core.ui.ControlSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -236,26 +240,21 @@ private fun Header(
                 stringResource(R.string.home_conversations),
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
+                // With ← on a 320 dp phone it would wrap and clip in the 56 row: one line, ellipsized.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             // navigation.guide: the guide is a room of your own the server keeps up to date (the web's 📖 by the +).
-            IconButton(
-                onClick = onOpenGuide,
-                enabled = !openingGuide,
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                    .testTag(A11y.Home.GUIDE),
-            ) {
+            // 📖, + and your face: one size (ControlSize.iconButton, 40), each in a 48 touch area.
+            RoundButton(stringResource(R.string.home_guide), enabled = !openingGuide, onClick = onOpenGuide, modifier = Modifier.testTag(A11y.Home.GUIDE)) {
                 if (openingGuide) CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
-                else Icon(painterResource(R.drawable.ic_nav_guide), contentDescription = stringResource(R.string.home_guide))
+                else Icon(painterResource(R.drawable.ic_nav_guide), contentDescription = null, modifier = Modifier.size(IconSize.md))
             }
-            Spacer(Modifier.width(10.dp))
             Box {
-                val newLabel = stringResource(R.string.home_new)
-                IconButton(
-                    onClick = { plusMenu = true },
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                        .testTag(A11y.Home.PLUS),
-                ) { Icon(painterResource(R.drawable.ic_add), contentDescription = newLabel) }
+                RoundButton(stringResource(R.string.home_new), onClick = { plusMenu = true }, modifier = Modifier.testTag(A11y.Home.PLUS)) {
+                    Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(IconSize.md))
+                }
                 DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.home_new_room)) },
@@ -269,14 +268,13 @@ private fun Header(
                     )
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            Box {
+            Box(Modifier.minimumInteractiveComponentSize(), contentAlignment = Alignment.Center) {
                 val accountLabel = stringResource(R.string.home_account)
                 Box(
                     Modifier.clip(CircleShape).clickable { accountMenu = true }
                         .testTag(A11y.Home.ACCOUNT).semantics { contentDescription = accountLabel },
                 ) {
-                    Avatar(me?.email.orEmpty(), me?.name ?: me?.email ?: "?", size = AvatarSize.list, photoVersion = me?.avatar)
+                    Avatar(me?.email.orEmpty(), me?.name ?: me?.email ?: "?", size = ControlSize.iconButton, photoVersion = me?.avatar)
                 }
                 if (waiting > 0) {
                     // user-center.count: what waits on you, on your face.
@@ -331,25 +329,29 @@ private fun SearchPill(query: String, onChange: (String) -> Unit, focus: Boolean
     val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(focus) { if (focus) runCatching { focuser.requestFocus() } }
     Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 14.dp),
+        Modifier.fillMaxWidth().height(ControlSize.field).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = Spacing.lg, end = if (query.isEmpty()) Spacing.lg else Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = muted, modifier = Modifier.size(IconSize.md))
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text(stringResource(R.string.home_search), color = muted, fontSize = 17.sp)
+        // The hint and the text share one style (size and line), so nothing moves on the first letter.
+        val style = fieldText(17.sp)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text(stringResource(R.string.home_search), color = muted, style = style, maxLines = 1)
             BasicTextField(
                 value = query,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface),
+                textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
                 modifier = Modifier.fillMaxWidth().focusRequester(focuser).testTag(A11y.Home.SEARCH),
             )
         }
         if (query.isNotEmpty()) {
-            IconButton(onClick = { onChange("") }, modifier = Modifier.size(28.dp)) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.home_clear_search), tint = muted)
+            // A 36 round button in the 44 pill (its touch area is still 48).
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(ControlSize.field - Spacing.md)) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.home_clear_search), tint = muted, modifier = Modifier.size(IconSize.md))
             }
         }
     }
@@ -359,14 +361,14 @@ private fun SearchPill(query: String, onChange: (String) -> Unit, focus: Boolean
 private fun Chip(label: String, count: Int?, on: Boolean, filter: HomeFilter, select: (HomeFilter) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.height(32.dp).clip(CircleShape)
+        Modifier.height(ControlSize.chip).clip(CircleShape)
             .background(if (on) scheme.primary else scheme.surfaceVariant)
             .clickable { select(filter) }
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = Spacing.lg)
             .testTag(A11y.Home.chip(filter.key))
             .semantics { if (on) selected = true },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         val color = if (on) scheme.onPrimary else scheme.onSurfaceVariant
         Text(label, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
@@ -566,12 +568,14 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
                 Modifier.weight(1f).clip(CircleShape).background(scheme.surface).border(1.dp, scheme.outline, CircleShape)
                     .padding(horizontal = Spacing.screen, vertical = 11.dp),
             ) {
-                if (text.isEmpty()) Text(stringResource(R.string.home_ask_hint), color = scheme.onSurfaceVariant)
+                // One style for the hint and the text, so typing doesn't change the size.
+                val style = fieldText(16.sp)
+                if (text.isEmpty()) Text(stringResource(R.string.home_ask_hint), color = scheme.onSurfaceVariant, style = style, maxLines = 1)
                 BasicTextField(
                     value = text,
                     onValueChange = { text = it },
                     maxLines = 4,
-                    textStyle = TextStyle(fontSize = 16.sp, color = scheme.onSurface),
+                    textStyle = style.copy(color = scheme.onSurface),
                     cursorBrush = SolidColor(scheme.onSurface),
                     modifier = Modifier.fillMaxWidth().testTag(A11y.Home.ASK),
                 )
@@ -588,7 +592,7 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
                     }
                 },
                 enabled = enabled,
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(if (enabled) scheme.primary else scheme.surfaceVariant)
+                modifier = Modifier.size(ControlSize.iconButton).clip(CircleShape).background(if (enabled) scheme.primary else scheme.surfaceVariant)
                     .testTag(A11y.Home.ASK_SEND),
             ) {
                 if (busy) {
@@ -603,4 +607,30 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
             }
         }
     }
+}
+
+/** A field's text and its hint: the body style at [size] with the line set to match, so both sit the same. */
+@Composable
+private fun fieldText(size: androidx.compose.ui.unit.TextUnit): TextStyle =
+    MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = size * 1.3f)
+
+/** A round 40 button on the surface tone (web `size-10` in the home bar), in a 48 touch area. */
+@Composable
+private fun RoundButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .minimumInteractiveComponentSize()
+            .size(ControlSize.iconButton)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = null, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }

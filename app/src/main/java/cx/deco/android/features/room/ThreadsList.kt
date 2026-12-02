@@ -76,10 +76,10 @@ import cx.deco.android.features.pins.rememberOpenPin
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.ui.RoomIcon
-import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
 import cx.deco.android.core.ui.DecoDot
+import cx.deco.android.features.home.unreadColor
 
 /**
  * The room's threads (room-sidebar.*): the room itself on top, the tabs
@@ -458,7 +458,7 @@ private fun ThreadRow(
             }
         }
         if (waits > 0) DecoBadge(waits, WAIT_YELLOW, Modifier.testTag(A11y.Room.threadWaits(id)), contentColor = Color.Black, size = BadgeSize.sm)
-        if (unread) DecoDot(DecoColors.destructive)
+        if (unread) DecoDot(unreadColor())
         trailing?.invoke()
     }
 }
