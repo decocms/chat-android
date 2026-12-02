@@ -1,11 +1,15 @@
 package cx.deco.android.designsystem
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -27,6 +31,14 @@ object DecoColors {
         val primaryForeground = Color(0xFFFFFFFF)
         val brandGreenText = Color(0xFF07401A)
         val highlight = Color(0xFFE6EDFC)
+        /** `--vb-popover`: menus. */
+        val popover = Color(0xFFFFFFFD)
+        /** `--vb-accent` / `--vb-secondary`: a chosen segment, a pressed row. */
+        val accent = Color(0xFFF5F4F2)
+        /** `--vb-input`: a field's outline. */
+        val input = Color(0xFFE4E3E1)
+        /** `--vb-secondary-hover`: a chosen segment, a tonal button (visible on a white sheet). */
+        val secondaryHover = Color(0xFFEDECEA)
     }
 
     object Dark {
@@ -40,6 +52,14 @@ object DecoColors {
         val primaryForeground = Color(0xFF090909)
         val brandGreenText = Color(0xFFD0EC1A)
         val highlight = Color(0xFF1B2A4A)
+        /** `--vb-popover` (oklch 22%): menus. */
+        val popover = Color(0xFF1B1B1B)
+        /** `--vb-accent` / `--vb-secondary` (oklch 26%): a chosen segment, a pressed row. */
+        val accent = Color(0xFF242424)
+        /** `--vb-input` (oklch 28%): a field's outline. */
+        val input = Color(0xFF2E2E2E)
+        /** `--vb-secondary-hover` (oklch 30%): a chosen segment, a tonal button. */
+        val secondaryHover = Color(0xFF2E2E2E)
     }
 
     val destructive = Color(0xFFDF2225)
@@ -64,6 +84,30 @@ private val LightScheme = lightColorScheme(
     onSurfaceVariant = DecoColors.Light.mutedForeground,
     outline = DecoColors.Light.border,
     error = DecoColors.destructive,
+    // The roles Material 3 would otherwise fill with its baseline purple (sheets, menus, dialogs, a chosen
+    // segment, dividers, a switch's track): the web's neutral surfaces instead.
+    surfaceTint = DecoColors.Light.foreground,
+    secondary = DecoColors.Light.foreground,
+    onSecondary = DecoColors.Light.primaryForeground,
+    secondaryContainer = DecoColors.Light.secondaryHover,
+    onSecondaryContainer = DecoColors.Light.foreground,
+    tertiary = DecoColors.Light.foreground,
+    onTertiary = DecoColors.Light.primaryForeground,
+    tertiaryContainer = DecoColors.Light.accent,
+    onTertiaryContainer = DecoColors.Light.foreground,
+    primaryContainer = DecoColors.Light.accent,
+    onPrimaryContainer = DecoColors.Light.foreground,
+    surfaceDim = DecoColors.Light.muted,
+    surfaceBright = DecoColors.Light.card,
+    surfaceContainerLowest = DecoColors.Light.card,
+    surfaceContainerLow = DecoColors.Light.card,
+    surfaceContainer = DecoColors.Light.popover,
+    surfaceContainerHigh = DecoColors.Light.card,
+    surfaceContainerHighest = DecoColors.Light.input,
+    outlineVariant = DecoColors.Light.border,
+    inverseSurface = DecoColors.Light.foreground,
+    inverseOnSurface = DecoColors.Light.background,
+    inversePrimary = DecoColors.Dark.primary,
 )
 
 private val DarkScheme = darkColorScheme(
@@ -77,6 +121,28 @@ private val DarkScheme = darkColorScheme(
     onSurfaceVariant = DecoColors.Dark.mutedForeground,
     outline = DecoColors.Dark.border,
     error = DecoColors.destructive,
+    surfaceTint = DecoColors.Dark.foreground,
+    secondary = DecoColors.Dark.primary,
+    onSecondary = DecoColors.Dark.primaryForeground,
+    secondaryContainer = DecoColors.Dark.secondaryHover,
+    onSecondaryContainer = DecoColors.Dark.foreground,
+    tertiary = DecoColors.Dark.primary,
+    onTertiary = DecoColors.Dark.primaryForeground,
+    tertiaryContainer = DecoColors.Dark.accent,
+    onTertiaryContainer = DecoColors.Dark.foreground,
+    primaryContainer = DecoColors.Dark.accent,
+    onPrimaryContainer = DecoColors.Dark.foreground,
+    surfaceDim = DecoColors.Dark.background,
+    surfaceBright = DecoColors.Dark.accent,
+    surfaceContainerLowest = DecoColors.Dark.background,
+    surfaceContainerLow = DecoColors.Dark.card,
+    surfaceContainer = DecoColors.Dark.popover,
+    surfaceContainerHigh = DecoColors.Dark.popover,
+    surfaceContainerHighest = DecoColors.Dark.input,
+    outlineVariant = DecoColors.Dark.border,
+    inverseSurface = DecoColors.Dark.foreground,
+    inverseOnSurface = DecoColors.Dark.background,
+    inversePrimary = DecoColors.Light.primary,
 )
 
 /**
@@ -103,7 +169,23 @@ val DecoTypography = Typography(
     labelSmall = style(11, 16, FontWeight.Medium),         // text-2xs: time, footers
 )
 
+/** The scheme [DecoTheme] uses (visible for tests). */
+internal fun decoColorScheme(dark: Boolean): ColorScheme = if (dark) DarkScheme else LightScheme
+
+/**
+ * Whether the app is drawn dark: the person's choice in Configurações (system.theme), not only the system's. Read
+ * it with [decoDark] instead of `isSystemInDarkTheme()`, which is wrong when the two differ.
+ */
+val LocalDecoDark = staticCompositionLocalOf { false }
+
+/** The app's light/dark, as [DecoTheme] was given it. */
+@Composable
+@ReadOnlyComposable
+fun decoDark(): Boolean = LocalDecoDark.current
+
 @Composable
 fun DecoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = DecoTypography, content = content)
+    CompositionLocalProvider(LocalDecoDark provides dark) {
+        MaterialTheme(colorScheme = decoColorScheme(dark), typography = DecoTypography, content = content)
+    }
 }
