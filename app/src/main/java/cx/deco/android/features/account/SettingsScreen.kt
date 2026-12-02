@@ -61,6 +61,9 @@ import cx.deco.android.core.AppLanguage
 import cx.deco.android.core.Prefs
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.ui.Avatar
+import androidx.compose.foundation.layout.heightIn
+import cx.deco.android.core.ui.TouchSize
+import cx.deco.android.core.ui.Radius
 import cx.deco.android.deco
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.DecoTopBar
@@ -120,7 +123,7 @@ private fun Notice(state: SettingsModel.State, model: SettingsModel, modifier: M
     }
     Surface(
         modifier = modifier.navigationBarsPadding().padding(16.dp).testTag(A11y.Account.STATUS),
-        shape = RoundedCornerShape(50),
+        shape = Radius.pill,
         color = MaterialTheme.colorScheme.surfaceVariant,
         shadowElevation = 3.dp,
     ) {
@@ -151,9 +154,16 @@ private fun LazyListScope.footer(text: Int) {
     }
 }
 
+/**
+ * An OutlinedTextField with a label keeps 8 dp above its box for the label to sit on the border: a button beside
+ * it moves down as much, so it is centred on the box and not on box + label.
+ */
+private val FIELD_LABEL_INSET = 8.dp
+
 @Composable
 internal fun LabeledRow(label: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
-    Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    // One rhythm for every row of the list: a row with only text is as tall as one with a switch (48).
+    Row(modifier.fillMaxWidth().heightIn(min = TouchSize.min), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         trailing()
     }
@@ -169,7 +179,7 @@ private fun LazyListScope.profileSection(me: Me, state: SettingsModel.State, mod
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Avatar(email = me.email, name = me.name.orEmpty(), size = AvatarSize.header, photoVersion = state.photoVersion ?: me.avatar)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(Spacing.lg))
             OutlinedButton(
                 onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 modifier = Modifier.testTag(A11y.Account.PHOTO),
@@ -215,7 +225,12 @@ private fun LazyListScope.profileSection(me: Me, state: SettingsModel.State, mod
         }
     }
     item(key = "seeProfile") {
-        TextButton(onClick = onOpenProfile, modifier = Modifier.testTag(A11y.Settings.PROFILE)) { Text(stringResource(R.string.profile_see_mine)) }
+        // A text action in a list starts at the list's margin, like the rows around it (no button inset).
+        TextButton(
+            onClick = onOpenProfile,
+            contentPadding = PaddingValues(horizontal = 0.dp),
+            modifier = Modifier.testTag(A11y.Settings.PROFILE),
+        ) { Text(stringResource(R.string.profile_see_mine)) }
     }
     item(key = "logins") { Logins(state, model) }
 }
@@ -244,8 +259,8 @@ private fun EditRow(
             keyboardActions = KeyboardActions(onDone = { if (dirty) onSave() }),
             modifier = Modifier.weight(1f).testTag(tag),
         )
-        Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onSave, enabled = dirty) { Text(stringResource(R.string.save)) }
+        Spacer(Modifier.width(Spacing.md))
+        TextButton(onClick = onSave, enabled = dirty, modifier = Modifier.padding(top = FIELD_LABEL_INSET)) { Text(stringResource(R.string.save)) }
     }
 }
 
@@ -253,7 +268,7 @@ private fun EditRow(
 @Composable
 private fun Logins(state: SettingsModel.State, model: SettingsModel) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).testTag(A11y.Account.LOGINS)) {
-        Text(stringResource(R.string.logins_title), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.logins_title), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val logins = state.logins
         when {
             logins == null && state.loginsFailed -> LabeledRow(stringResource(R.string.logins_failed)) {
@@ -380,8 +395,8 @@ private fun SecretRow(value: String, onChange: (String) -> Unit, label: String, 
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
             modifier = Modifier.weight(1f).testTag(tag),
         )
-        Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onSave, enabled = enabled, modifier = Modifier.testTag(saveTag)) { Text(stringResource(R.string.save)) }
+        Spacer(Modifier.width(Spacing.md))
+        TextButton(onClick = onSave, enabled = enabled, modifier = Modifier.padding(top = FIELD_LABEL_INSET).testTag(saveTag)) { Text(stringResource(R.string.save)) }
     }
 }
 
