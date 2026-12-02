@@ -187,4 +187,58 @@ object Rail {
         }
         return Signals(waits, unread, rooms.any { it.callNames.isNotEmpty() })
     }
+
+    // navigation.rail: the phone's rail (web AppNavigation, RailRoom, RailPill, RailDm, RailCube).
+
+    /** The mark on the rail's left edge beside a tile (web RailPill): the open room's bar, else a dot for news. */
+    enum class Pill { Selected, Human, Agent, Idle }
+
+    fun pill(book: Book, selected: Boolean): Pill = when {
+        selected -> Pill.Selected
+        book.unread is Book.Unread.Human -> Pill.Human
+        book.unread == Book.Unread.Agent -> Pill.Agent
+        else -> Pill.Idle
+    }
+
+    /** A DM with something new, under the cube: the room and how many new messages (at least 1). */
+    data class FreshDm(val book: Book, val count: Long)
+
+    /**
+     * DMs with news (web `unreadDms`): a person or an agent wrote since you read; not the one open,
+     * not your self-DM. Newest first.
+     */
+    fun freshDms(me: Me?, current: String?): List<FreshDm> = me?.books.orEmpty()
+        .filter { it.isDM && it.id != current && it.id != me?.dm && it.unread != Book.Unread.None }
+        .sortedByDescending { it.updatedAt }
+        .map { FreshDm(it, maxOf(1L, (it.unread as? Book.Unread.Human)?.count ?: 1L)) }
+
+    /** The cube turns while an agent works in any of your rooms (web: some `busy_until` ahead of now). */
+    fun working(me: Me?, nowMs: Long): Boolean = me?.books.orEmpty().any { (it.busyUntil ?: 0.0) > nowMs }
+
+    /** When [working] next changes on its own: the earliest `busy_until` still ahead; null = never. */
+    fun nextBusyEnd(me: Me?, nowMs: Long): Long? =
+        me?.books.orEmpty().mapNotNull { it.busyUntil?.toLong() }.filter { it > nowMs }.minOrNull()
+
+    /** The cube is the current page with nothing open, or a DM (a DM belongs to your home, as on the web). */
+    fun atHome(me: Me?, selected: String?): Boolean =
+        selected == null || me?.books.orEmpty().any { it.id == selected && it.isDM }
+
+    /**
+     * One rail tile with its colour run (web `tiles`): neighbouring rooms of one tint stand on a
+     * backdrop of it; a folder breaks the run. [joinsBefore]/[joinsAfter]: the run goes on.
+     */
+    data class Tile(val entry: Entry, val tint: String?, val joinsBefore: Boolean, val joinsAfter: Boolean)
+
+    fun tiles(entries: List<Entry>): List<Tile> {
+        fun tintOf(e: Entry?): String? = (e as? Entry.Room)?.book?.tint?.takeIf { t -> cx.deco.android.core.ui.Tint.entries.any { it.id == t } }
+        return entries.mapIndexed { i, entry ->
+            val tint = tintOf(entry)
+            Tile(
+                entry,
+                tint,
+                joinsBefore = tint != null && tintOf(entries.getOrNull(i - 1)) == tint,
+                joinsAfter = tint != null && tintOf(entries.getOrNull(i + 1)) == tint,
+            )
+        }
+    }
 }

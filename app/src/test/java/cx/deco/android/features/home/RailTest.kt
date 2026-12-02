@@ -84,4 +84,72 @@ class RailTest {
         assertEquals(listOf("Ana"), decoded.books.single().callNames)
         assertEquals("blue", decoded.folders.single().tint)
     }
+
+    // navigation.rail: the phone rail's marks.
+
+    @Test fun theEdgePillIsTheOpenRoomsBarElseADotForNews() {
+        assertEquals(Rail.Pill.Selected, Rail.pill(Book(id = "a", lastHumanId = 5, readId = 1), selected = true))
+        assertEquals(Rail.Pill.Human, Rail.pill(Book(id = "a", lastHumanId = 5, readId = 1), selected = false))
+        assertEquals(Rail.Pill.Agent, Rail.pill(Book(id = "a", lastAgentId = 5, readId = 1), selected = false))
+        assertEquals(Rail.Pill.Idle, Rail.pill(Book(id = "a", lastHumanId = 1, readId = 1), selected = false))
+    }
+
+    @Test fun freshDmsAreTheUnreadOnesNewestFirstButNotTheOpenOneNorYourOwn() {
+        val me = Me(
+            email = "dex@x",
+            dm = "self",
+            books = listOf(
+                Book(id = "ana", dm = true, lastHumanId = 9, readId = 6, updatedAt = 10.0),
+                Book(id = "bia", dm = true, lastAgentId = 3, readId = 1, updatedAt = 30.0),
+                Book(id = "caio", dm = true, lastHumanId = 2, readId = 2, updatedAt = 40.0),
+                Book(id = "self", dm = true, lastHumanId = 4, readId = 1, updatedAt = 50.0),
+                Book(id = "room", lastHumanId = 4, readId = 1, updatedAt = 60.0),
+            ),
+        )
+        assertEquals(listOf("bia" to 1L, "ana" to 3L), Rail.freshDms(me, current = null).map { it.book.id to it.count })
+        assertEquals(listOf("bia"), Rail.freshDms(me, current = "ana").map { it.book.id })
+    }
+
+    @Test fun theCubeTurnsWhileAnAgentWorksAndKnowsWhenToStop() {
+        val me = Me(email = "dex@x", books = listOf(Book(id = "a", busyUntil = 2_000.0), Book(id = "b", busyUntil = 5_000.0), Book(id = "c")))
+        assertTrue(Rail.working(me, 1_000))
+        assertEquals(2_000L, Rail.nextBusyEnd(me, 1_000))
+        assertEquals(5_000L, Rail.nextBusyEnd(me, 2_000))
+        assertFalse(Rail.working(me, 5_000))
+        assertEquals(null, Rail.nextBusyEnd(me, 5_000))
+    }
+
+    @Test fun theCubeIsCurrentWithNothingOpenOrADm() {
+        val me = Me(email = "dex@x", books = listOf(Book(id = "dm", dm = true), Book(id = "room")))
+        assertTrue(Rail.atHome(me, null))
+        assertTrue(Rail.atHome(me, "dm"))
+        assertFalse(Rail.atHome(me, "room"))
+    }
+
+    @Test fun neighboursOfOneTintStandAsARunAndAFolderBreaksIt() {
+        val me = Me(
+            email = "dex@x",
+            books = listOf(
+                Book(id = "a", position = 0.0, tint = "blue"),
+                Book(id = "b", position = 1.0, tint = "blue"),
+                Book(id = "c", position = 2.0, tint = "blue", railFolder = "f"),
+                Book(id = "d", position = 3.0, tint = "blue"),
+                Book(id = "e", position = 4.0, tint = "pink"),
+                Book(id = "g", position = 5.0, tint = "nope"),
+            ),
+            folders = listOf(Me.Folder("f", position = 2.0)),
+        )
+        val tiles = Rail.tiles(Rail.entries(me)).map { Triple(it.entry.id, it.joinsBefore, it.joinsAfter) to it.tint }
+        assertEquals(
+            listOf(
+                Triple("a", false, true) to "blue",
+                Triple("b", true, false) to "blue",
+                Triple("f", false, false) to null,
+                Triple("d", false, false) to "blue",
+                Triple("e", false, false) to "pink",
+                Triple("g", false, false) to null,
+            ),
+            tiles,
+        )
+    }
 }

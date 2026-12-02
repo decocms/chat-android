@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rail_inbox">Inbox</string>
+    <string name="rail_agents_working">agents working</string>
+    <string name="rail_rooms">Your rooms</string>
+    <string name="rail_new_messages">new message</string>
+    <string name="rail_new_agent">News from an agent</string>
+    <string name="rail_open">open</string>
+    <plurals name="rail_dm_unread">
+        <item quantity="one">%1$s · %2$d new message</item>
+        <item quantity="other">%1$s · %2$d new messages</item>
+    </plurals>
+    <string name="rail_folder_open">open</string>
+    <string name="rail_folder_closed">closed</string>
+    <string name="rail_show">Show rooms</string>
+    <string name="rail_hide">Hide rooms</string>
+    <string name="shell_tab_inbox">Waiting on you</string>
+    <string name="shell_tab_dms">Messages</string>
+    <string name="shell_dms_empty">No direct conversations yet.</string>
+</resources>
