@@ -33,6 +33,33 @@ object RoomShell {
         return Layout(sidebar = sidebar, paneBeside = paneBeside)
     }
 
+    /** The room bar's side padding, a round button and the gap between buttons (room-shell.phone-layout). */
+    const val BAR_SIDE_DP = 16
+    const val BAR_BUTTON_DP = 40
+    const val BAR_GAP_DP = 4
+    /** What the title keeps at least: the 36 icon, its gap and about eight letters ("Marketing", "Produto"). */
+    const val BAR_TITLE_DP = 150
+
+    /** What a pane with a badge ("2/5", a call's count) adds to its button: the text beside the icon. */
+    const val BAR_BADGE_DP = 36
+
+    /**
+     * How many of the bar's panes fit beside the title at [widthDp] (with ← when [back]), in order; the rest go into
+     * ⋮. [badged] says, per pane, whether it shows a badge (a wider button). A phone (or a room beside the rail) keeps
+     * the name readable instead of "De…".
+     */
+    fun barIcons(widthDp: Int, back: Boolean, badged: List<Boolean>): Int {
+        val step = BAR_BUTTON_DP + BAR_GAP_DP
+        var room = widthDp - 2 * BAR_SIDE_DP - (if (back) step else 0) - BAR_TITLE_DP - step
+        var fit = 0
+        for (wide in badged) {
+            room -= step + if (wide) BAR_BADGE_DP else 0
+            if (room < 0) break
+            fit++
+        }
+        return fit
+    }
+
     /** The header's second line (room-shell.phone-header). */
     sealed interface Subtitle {
         data object Reconnecting : Subtitle

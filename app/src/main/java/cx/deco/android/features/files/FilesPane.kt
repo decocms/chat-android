@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import cx.deco.android.core.ui.RoomLayout
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -127,7 +128,7 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
         val model = filesModel(room)
         val ui by model.ui.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> model.upload(uris) }
-        IconButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = ui.uploading == 0, modifier = Modifier.testTag(A11y.Files.UPLOAD)) {
+        IconButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = ui.uploading == 0, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Files.UPLOAD)) {
             Icon(painterResource(R.drawable.ic_files_upload), contentDescription = stringResource(R.string.files_upload))
         }
     }

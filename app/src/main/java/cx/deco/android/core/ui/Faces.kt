@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import cx.deco.android.designsystem.decoDark
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
@@ -86,11 +88,19 @@ fun RoomIcon(room: Book, modifier: Modifier = Modifier, size: Dp = 40.dp) =
 fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, corner: Dp = size / 4) {
     val color = Tint.color(tint) ?: avatarColor(roomId)
     val shape = RoundedCornerShape(corner)
+    // Dark: the letter a step lighter and the square a little stronger, or a blue "D" on a 20% blue over near-black
+    // is hard to read (papercut audit, epic aa91f41e).
+    val dark = decoDark()
+    val letter = if (dark) lerp(color, Color.White, 0.4f) else color
+    val fill = when {
+        dark -> if (tint != null) 0.32f else 0.26f
+        else -> if (tint != null) 0.2f else 0.15f
+    }
     Box(
-        modifier.size(size).clip(shape).background(color.copy(alpha = if (tint != null) 0.2f else 0.15f)),
+        modifier.size(size).clip(shape).background(color.copy(alpha = fill)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(title.firstOrNull()?.toString() ?: "#", color = color, fontWeight = FontWeight.SemiBold, style = glyph((size.value * 0.42f).sp))
+        Text(title.firstOrNull()?.toString() ?: "#", color = letter, fontWeight = FontWeight.SemiBold, style = glyph((size.value * 0.42f).sp))
         val origin = originOrNull()
         if (icon != null && origin != null) {
             AsyncImage(model = ChatImages.roomIcon(origin, roomId, icon), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))

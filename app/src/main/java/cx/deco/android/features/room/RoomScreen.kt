@@ -5,6 +5,10 @@ import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.BadgeSize
+import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.DecoDot
+import cx.deco.android.features.home.unreadColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,14 +40,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import cx.deco.android.designsystem.DecoColors
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -208,6 +214,7 @@ fun RoomScreen(
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag(A11y.Room.ROOT)) {
         val layout = RoomShell.layout(maxWidth.value.toInt(), paneOpen = pane != null)
+        val widthDp = maxWidth.value.toInt()
         val compact by rememberUpdatedState(layout.compact)
         val actions = remember(model) {
             object : RoomActions {
@@ -287,6 +294,11 @@ fun RoomScreen(
                                     onPane = model::togglePane,
                                     onThreads = { showThreads = true },
                                     onSwitchRoom = { showSwitcher = true },
+                                    fit = RoomShell.barIcons(
+                                        widthDp,
+                                        back = !(inShell && back == RoomShell.Back.LeaveRoom),
+                                        badged = panes.filter { it.slot == PaneSlot.Bar }.map { it.badge(state, thread) != null },
+                                    ),
                                 )
                             }
                         },
@@ -351,7 +363,7 @@ fun RoomScreen(
                                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(stringResource(beside.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                     beside.Actions(scope)
-                                    IconButton(onClick = model::closePane, modifier = Modifier.testTag(A11y.Pane.CLOSE)) {
+                                    IconButton(onClick = model::closePane, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.CLOSE)) {
                                         Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.room_close_pane))
                                     }
                                 }
@@ -444,9 +456,19 @@ private fun RoomBar(
 /** ← (40, round, arrow 20) with the count of what waits on you in your other rooms (room-shell.phone-header). */
 @Composable
 private fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Room.BACK)) {
-        BadgedBox(badge = { if (waiting > 0) Badge { Text(if (waiting > 99) "99+" else "$waiting") } }) {
+    // The count sits on the button's corner, outside its round clip (a BadgedBox inside an IconButton is cut off).
+    Box {
+        IconButton(onClick = onClick, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Room.BACK)) {
             Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = description, modifier = Modifier.size(IconSize.md))
+        }
+        if (waiting > 0) {
+            DecoBadge(
+                waiting,
+                DecoColors.destructive,
+                Modifier.align(Alignment.TopEnd).offset(x = Spacing.xs, y = -Spacing.xs).clearAndSetSemantics {},
+                size = BadgeSize.xs,
+                ring = MaterialTheme.colorScheme.background,
+            )
         }
     }
 }
@@ -566,8 +588,13 @@ private fun BarButtons(
     onPane: (String) -> Unit,
     onThreads: () -> Unit,
     onSwitchRoom: () -> Unit,
+    fit: Int = Int.MAX_VALUE,
 ) {
-    panes.filter { it.slot == PaneSlot.Bar }.forEach { pane ->
+    // RoomShell.barIcons: on a narrow bar the panes past [fit] go into ⋮, so the title stays readable.
+    val bar = panes.filter { it.slot == PaneSlot.Bar }
+    val shown = if (labels) bar else bar.take(fit)
+    val folded = bar - shown.toSet()
+    shown.forEach { pane ->
         val active = pane == open
         val badge = pane.badge(state, thread)
         val tint = pane.barTint(state) ?: if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
@@ -588,10 +615,10 @@ private fun BarButtons(
     var menu by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { menu = true }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.MORE)) {
-            BadgedBox(badge = { if (unreadElsewhere && threadsItem) Badge(Modifier.size(8.dp)) }) {
-                Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.room_more), modifier = Modifier.size(IconSize.md))
-            }
+            Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.room_more), modifier = Modifier.size(IconSize.md))
         }
+        // Unread in another thread: Home's purple dot (unreadColor), on the corner outside the round clip.
+        if (unreadElsewhere && threadsItem) DecoDot(unreadColor(), Modifier.align(Alignment.TopEnd))
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (threadsItem) {
                 DropdownMenuItem(
@@ -608,6 +635,16 @@ private fun BarButtons(
                 onClick = { menu = false; onSwitchRoom() },
                 modifier = Modifier.testTag(A11y.Nav.SWITCHER_OPEN),
             )
+            folded.forEach { pane ->
+                val badge = pane.badge(state, thread)
+                val name = pane.barLabel(state, isDm)
+                DropdownMenuItem(
+                    text = { Text(listOfNotNull(name, badge).joinToString(" "), fontWeight = if (pane == open) FontWeight.Bold else null) },
+                    leadingIcon = { Icon(painterResource(pane.icon), contentDescription = null, tint = pane.barTint(state) ?: LocalContentColor.current) },
+                    onClick = { menu = false; onPane(pane.id) },
+                    modifier = Modifier.testTag(A11y.Pane.open(pane.id)),
+                )
+            }
             panes.filter { it.slot == PaneSlot.More }.forEach { pane ->
                 DropdownMenuItem(
                     text = { Text(stringResource(pane.title), fontWeight = if (pane == open) FontWeight.Bold else null) },

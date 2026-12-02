@@ -36,6 +36,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import cx.deco.android.core.ui.ControlSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -339,10 +345,7 @@ fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).testTag(A11y.Home.EDIT_TITLE),
             )
             Text(stringResource(R.string.home_color), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = Spacing.screen))
-            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen), horizontalArrangement = Arrangement.SpaceBetween) {
-                Swatch(null, tint == null, stringResource(R.string.home_no_color)) { tint = null }
-                Tint.entries.forEach { t -> Swatch(t.color, tint == t.id, stringResource(t.label)) { tint = t.id } }
-            }
+            TintPicker(tint, { tint = it }, Modifier.fillMaxWidth().padding(horizontal = Spacing.screen))
             ErrorLine(pickError ?: saveError)
         }
     }
@@ -358,15 +361,28 @@ private val Tint.label: Int
         Tint.PURPLE -> R.string.home_tint_purple
     }
 
+/**
+ * The one colour picker (Editar sala and Configurações da pasta): "no colour" and the six tints, a ring on the chosen
+ * one. It wraps in a narrow dialog.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TintPicker(selected: String?, onPick: (String?) -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Swatch(null, selected == null, stringResource(R.string.home_no_color)) { onPick(null) }
+        Tint.entries.forEach { t -> Swatch(t.color, selected == t.id, stringResource(t.label)) { onPick(t.id) } }
+    }
+}
+
 @Composable
 private fun Swatch(color: Color?, selected: Boolean, label: String, onClick: () -> Unit) {
     val ring = MaterialTheme.colorScheme.onSurface
     Box(
-        Modifier.size(38.dp).clip(CircleShape)
+        Modifier.minimumInteractiveComponentSize().size(ControlSize.iconButton).clip(CircleShape)
             .border(if (selected) 2.5.dp else 0.dp, if (selected) ring else Color.Transparent, CircleShape)
-            .padding(4.dp).clip(CircleShape)
+            .padding(Spacing.xs).clip(CircleShape)
             .background(color ?: MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {

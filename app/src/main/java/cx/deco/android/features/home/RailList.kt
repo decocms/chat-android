@@ -12,8 +12,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,6 +68,7 @@ import cx.deco.android.core.ui.Tint
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.decoDark
 import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.ControlSize
 import cx.deco.android.core.ui.DecoDot
 import kotlinx.coroutines.launch
 
@@ -80,13 +79,14 @@ internal fun OrderChip(model: HomeModel) {
     val mine = order == HomeOrder.Mine
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.height(32.dp).clip(CircleShape)
+        // The same chip as Todas / Não lidas (ControlSize.chip, 12 at the sides, 4 inside), with a border.
+        Modifier.height(ControlSize.chip).clip(CircleShape)
             .border(1.dp, scheme.outline, CircleShape)
             .clickable { model.setOrder(if (mine) HomeOrder.Recent else HomeOrder.Mine) }
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = Spacing.lg)
             .testTag(A11y.Nav.ORDER),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         Icon(painterResource(R.drawable.ic_nav_drag), contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(IconSize.sm))
         Text(
@@ -425,7 +425,6 @@ internal fun MoveMenu(
 }
 
 /** "Configurações da pasta": its name and colour (web FolderSettings). */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FolderSettingsDialog(folder: Me.Folder, onDismiss: () -> Unit, onSave: (String, String?) -> Unit) {
     var name by remember { mutableStateOf(folder.name.orEmpty()) }
@@ -444,11 +443,7 @@ internal fun FolderSettingsDialog(folder: Me.Folder, onDismiss: () -> Unit, onSa
                     modifier = Modifier.fillMaxWidth().testTag(A11y.Nav.FOLDER_NAME),
                 )
                 Text(stringResource(R.string.nav_folder_color), style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val none = stringResource(R.string.nav_folder_no_color)
-                    Swatch(null, tint == null, none) { tint = null }
-                    Tint.entries.forEach { t -> Swatch(t, tint == t.id, t.id) { tint = t.id } }
-                }
+                TintPicker(tint, { tint = it })
             }
         },
         confirmButton = {
@@ -456,17 +451,4 @@ internal fun FolderSettingsDialog(folder: Me.Folder, onDismiss: () -> Unit, onSa
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.nav_cancel)) } },
     )
-}
-
-@Composable
-private fun Swatch(tint: Tint?, on: Boolean, label: String, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
-        Box(
-            Modifier.size(28.dp).clip(CircleShape)
-                .background(tint?.color ?: scheme.surfaceVariant)
-                .border(if (on) 3.dp else 1.dp, if (on) scheme.onSurface else scheme.outline, CircleShape)
-                .semantics { contentDescription = label },
-        )
-    }
 }

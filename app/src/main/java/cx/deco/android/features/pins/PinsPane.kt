@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import cx.deco.android.core.ui.RoomLayout
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -107,7 +108,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
     override fun Actions(room: RoomPaneScope) {
         var adding by rememberSaveable { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
-        IconButton(onClick = { adding = true }, modifier = Modifier.testTag(A11y.Files.PIN_LINK)) {
+        IconButton(onClick = { adding = true }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Files.PIN_LINK)) {
             Icon(painterResource(R.drawable.ic_files_add), contentDescription = stringResource(R.string.pins_add))
         }
         if (adding) {
