@@ -1,5 +1,7 @@
 # deco.chat Android
 
+[![deco.chat: sala do projeto](https://chat.decocms.com/badge.svg)](https://chat.decocms.com/b/a6879c369533)
+
 The native Android client for [deco.chat](https://chat.decocms.com): your rooms,
 your teammates and the agents in them, on the phone. The Kotlin sibling of
 [decocms/chat-ios](https://github.com/decocms/chat-ios).
