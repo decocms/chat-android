@@ -300,9 +300,14 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         Modifier.fillMaxSize().testTag(A11y.Room.TIMELINE),
                         state = listState,
                         reverseLayout = true,
-                        // room-shell.phone-layout: 24 under the last message (its seen faces hang in it).
+                        // room-shell.phone-layout: 24 under the last message, less what it hangs there (faces, its chips' touch).
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            bottom = if (working.isNotEmpty() || (items.firstOrNull() as? TimelineItem.Line)?.let { hangsFaces(it.message, footers[it.message.id]) } == true) 0.dp else RoomLayout.listEnd,
+                            bottom = if (working.isNotEmpty()) {
+                                0.dp
+                            } else {
+                                val last = items.firstOrNull() as? TimelineItem.Line
+                                (RoomLayout.listEnd - (last?.let { hangBelow(it.message, footers[it.message.id]) } ?: 0.dp)).coerceAtLeast(0.dp)
+                            },
                         ),
                     ) {
                         if (working.isNotEmpty()) {
@@ -325,11 +330,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         itemsIndexed(items, key = { _, it -> it.key }, contentType = { _, it -> it::class }) { index, item ->
                             // The list is reversed: the line drawn above this one is the next item.
                             val above = items.getOrNull(index + 1) as? TimelineItem.Line
-                            val afterFaces = above != null && hangsFaces(above.message, footers[above.message.id])
+                            val hung = above?.let { hangBelow(it.message, footers[it.message.id]) } ?: 0.dp
                             // The others slide to make room for a new one (no jump).
                             Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                             when (item) {
-                                is TimelineItem.Day -> DaySeparator(item.ts, now, afterFaces)
+                                is TimelineItem.Day -> DaySeparator(item.ts, now, hung)
                                 is TimelineItem.Line -> {
                                     val id = item.message.id
                                     val since = arrivedAfter
@@ -350,7 +355,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                             now = now,
                                             actions = rowActions,
                                             footer = footers[id],
-                                            afterFaces = afterFaces,
+                                            above = hung,
                                         )
                                     }
                                 }
@@ -399,19 +404,19 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         },
                         leading = { AttachButton(onPhotos = pickers.photos, onFiles = pickers.files, onPoll = { showPoll = true }) },
                         trailing = {
-                            IconButton(
+                            RoundControl(
                                 onClick = { emojiFor = null; showEmoji = true },
-                                modifier = Modifier.size(RoomLayout.fieldControl).semantics { contentDescription = emojiLabel }.testTag(A11y.Chat.EMOJI),
+                                label = emojiLabel,
+                                modifier = Modifier.testTag(A11y.Chat.EMOJI),
                             ) { Icon(painterResource(R.drawable.ic_chat_emoji), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                         },
                         dictate = {
                             val stopLabel = stringResource(R.string.chat_dictate_stop)
-                            IconButton(
+                            RoundControl(
                                 onClick = dictation::toggle,
-                                modifier = Modifier.size(RoomLayout.fieldControl)
-                                    .background(if (dictation.listening) MaterialTheme.colorScheme.error else Color.Transparent, CircleShape)
-                                    .semantics { contentDescription = if (dictation.listening) stopLabel else dictateLabel }
-                                    .testTag(A11y.Chat.DICTATE),
+                                label = if (dictation.listening) stopLabel else dictateLabel,
+                                modifier = Modifier.testTag(A11y.Chat.DICTATE),
+                                background = if (dictation.listening) MaterialTheme.colorScheme.error else Color.Transparent,
                             ) {
                                 if (dictation.listening) {
                                     Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(IconSize.sm), tint = Color.White)
@@ -507,7 +512,7 @@ private fun QuoteChips(quotes: List<AppQuote>, onRemove: (Int) -> Unit) {
                 onClick = {},
                 label = { Text(quote.label, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 trailingIcon = {
-                    IconButton(onClick = { onRemove(i) }, modifier = Modifier.size(24.dp).testTag(A11y.Chat.appQuoteRemove(i))) {
+                    IconButton(onClick = { onRemove(i) }, modifier = Modifier.size(cx.deco.android.core.ui.ControlSize.chip).testTag(A11y.Chat.appQuoteRemove(i))) {
                         Icon(painterResource(R.drawable.ic_chat_close), contentDescription = "$remove: ${quote.label}", modifier = Modifier.size(IconSize.sm))
                     }
                 },

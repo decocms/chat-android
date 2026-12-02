@@ -1,7 +1,6 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.ui.Spacing
-import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,12 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ripple
+import cx.deco.android.designsystem.DecoSheet
+import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.TouchSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -132,36 +132,44 @@ fun SeenFaces(state: RoomState, message: Message, footer: Footers.Footer, now: L
     val shown = faces.take(stack)
     val more = faces.size - shown.size
     val ring = MaterialTheme.colorScheme.background
-    Row(
-        Modifier.clip(RoundedCornerShape(Radius.sm))
-            .clickable(role = Role.Button) { open = true }
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+    // Drawn 20 tall; the finger gets up to 48 where there is room (the reaction bar is 48; the 24 gap the faces
+    // hang in alone is 24, and Compose extends that to 48).
+    Box(
+        Modifier.heightIn(min = TouchSize.min)
+            .clickable(role = Role.Button, interactionSource = null, indication = ripple(bounded = false, radius = TouchSize.min / 2)) { open = true }
             .semantics { contentDescription = label }
             .testTag(A11y.Chat.seen(message.id)),
-        verticalAlignment = Alignment.Bottom,
+        contentAlignment = Alignment.Center,
     ) {
-        shown.forEachIndexed { i, face ->
-            Box(Modifier.offset(x = (-4 * i).dp)) { SeenFace(state, face, FACE, ring) }
-        }
-        val pull = (-4 * shown.size).dp
-        if (more > 0) {
-            Box(
-                Modifier.offset(x = pull).size(FACE).border(2.dp, ring, CircleShape).padding(1.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("+$more", style = glyph(7.sp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Row(Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.Bottom) {
+            shown.forEachIndexed { i, face ->
+                Box(Modifier.offset(x = (-4 * i).dp)) { SeenFace(state, face, FACE, ring) }
             }
-        }
-        if (readers.isNotEmpty()) {
-            val after = if (more > 0) pull - 4.dp else pull
-            Box(
-                Modifier.offset(x = after).height(12.dp).defaultMinSize(minWidth = 12.dp)
-                    .border(2.dp, ring, CircleShape).padding(1.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (read > 0) "✓✓" else "✓", style = glyph(7.sp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = (-1).sp)
+            val pull = (-4 * shown.size).dp
+            if (more > 0) {
+                // "+N" in the type scale's smallest (labelSmall, 11; it was 7): a pill as tall as a face, as wide as its
+                // text, ringed off the face it overlaps.
+                DecoBadge(
+                    "+$more",
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.offset(x = pull),
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    size = FACE,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                    fontWeight = FontWeight.SemiBold,
+                    ring = ring,
+                )
+            }
+            if (readers.isNotEmpty()) {
+                val after = if (more > 0) pull - 4.dp else pull
+                Box(
+                    Modifier.offset(x = after).height(12.dp).defaultMinSize(minWidth = 12.dp)
+                        .border(2.dp, ring, CircleShape).padding(1.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (read > 0) "✓✓" else "✓", style = glyph(7.sp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = (-1).sp)
+                }
             }
         }
     }
@@ -191,7 +199,6 @@ private fun SeenFace(state: RoomState, face: Footers.Face, size: Dp, ring: Color
 }
 
 /** "Visto por": people, then agents, each with leu / leu em parte / recebeu, or terminou / parou (web popover). */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeenSheet(state: RoomState, footer: Footers.Footer, now: Long, onDismiss: () -> Unit) {
     val people = footer.readers.filter { it.receipt.person == true }
@@ -226,7 +233,7 @@ private fun SeenSheet(state: RoomState, footer: Footers.Footer, now: Long, onDis
     fun Label(text: String) =
         Text(text, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = muted)
 
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(A11y.Chat.SEEN_BY)) {
+    DecoSheet(onDismiss = onDismiss, modifier = Modifier.testTag(A11y.Chat.SEEN_BY)) {
         Column(Modifier.padding(horizontal = Spacing.screen).padding(bottom = 16.dp)) {
             Text(stringResource(R.string.chat_seen_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

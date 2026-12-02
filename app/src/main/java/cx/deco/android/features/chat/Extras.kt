@@ -3,6 +3,13 @@ package cx.deco.android.features.chat
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.ControlSize
+import cx.deco.android.core.ui.TouchSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -100,12 +107,13 @@ fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin
     val people = Mentions.people(state, token)
     val threads = Mentions.threads(state, token)
     if (people.isEmpty() && threads.isEmpty()) return
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // People and threads side by side, all one chip height (32), so a "# thread" is not shorter than a face.
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
         for (email in people) {
             Row(
-                Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                Modifier.height(ControlSize.chip).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable { model.setDraft(Mentions.insert(draft, Mentions.handle(state, email))) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(start = Spacing.xs, end = Spacing.md)
                     .testTag(A11y.Interactive.mention(email)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -115,14 +123,15 @@ fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin
             }
         }
         for (epic in threads) {
-            Text(
-                "# ${epic.title}",
-                Modifier.widthIn(max = 220.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+            Box(
+                Modifier.widthIn(max = 220.dp).height(ControlSize.chip).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable { model.setDraft(Mentions.insert(draft, "$origin/b/$roomId?t=${epic.id} ")) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = Spacing.md)
                     .testTag(A11y.Interactive.threadMention(epic.id)),
-                style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("# ${epic.title}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -133,12 +142,10 @@ fun AttachButton(onPhotos: () -> Unit, onFiles: () -> Unit, onPoll: () -> Unit) 
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.chat_attach)
     Box {
-        IconButton(
-            onClick = { open = true },
-            // Inside the field (room-shell.phone-layout): 32, round, a 16 icon, no fill of its own.
-            modifier = Modifier.size(cx.deco.android.core.ui.RoomLayout.fieldControl)
-                .semantics { contentDescription = label }.testTag(A11y.Chat.ATTACH),
-        ) { Icon(painterResource(R.drawable.ic_chat_add), null, Modifier.size(cx.deco.android.core.ui.IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // Inside the field (room-shell.phone-layout): 32, round, a 16 icon, no fill of its own; 48 tall to the finger.
+        RoundControl(onClick = { open = true }, label = label, modifier = Modifier.testTag(A11y.Chat.ATTACH)) {
+            Icon(painterResource(R.drawable.ic_chat_add), null, Modifier.size(cx.deco.android.core.ui.IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         DropdownMenu(open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.chat_attach_photos)) },
@@ -182,14 +189,21 @@ fun AttachmentCards(ui: ChatUi, onRemove: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         for (file in ui.attachments) {
             val remove = stringResource(R.string.chat_remove_file, file.name)
+            // A 32 pill (ControlSize.chip) drawn in a row 48 tall, so its × takes 40 × 48 to the finger.
+            val pill = MaterialTheme.colorScheme.surfaceVariant
             Row(
-                Modifier.background(MaterialTheme.colorScheme.surfaceVariant, CircleShape).padding(start = 10.dp, end = 2.dp).testTag(A11y.Chat.attachment(file.id)),
+                Modifier.height(TouchSize.min)
+                    .drawBehind {
+                        val h = ControlSize.chip.toPx()
+                        drawRoundRect(pill, topLeft = Offset(0f, (size.height - h) / 2), size = Size(size.width, h), cornerRadius = CornerRadius(h / 2))
+                    }
+                    .padding(start = Spacing.md + Spacing.xxs).testTag(A11y.Chat.attachment(file.id)),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 Icon(painterResource(if (file.type.startsWith("image/")) R.drawable.ic_chat_image else R.drawable.ic_chat_file), null, Modifier.size(IconSize.sm))
                 Text(file.name, Modifier.widthIn(max = 120.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { onRemove(file.id) }, modifier = Modifier.size(28.dp).semantics { contentDescription = remove }) {
+                RoundControl(onClick = { onRemove(file.id) }, label = remove, size = AvatarSize.sm, width = ControlSize.iconButton) {
                     Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(IconSize.sm))
                 }
             }

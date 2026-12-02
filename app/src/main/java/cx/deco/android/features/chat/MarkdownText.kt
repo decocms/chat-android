@@ -37,17 +37,29 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import cx.deco.android.R
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.designsystem.RoomColors
+import cx.deco.android.designsystem.decoDark
+import androidx.compose.runtime.ReadOnlyComposable
 
 /** The room's names for chips and mentions, and where a tapped link goes. */
 data class RichEnv(val roomId: String = "", val context: RichContext = RichContext(), val hosts: Set<String> = setOf("chat.decocms.com"), val onLink: (String) -> Unit = {})
 
 val LocalRichEnv = compositionLocalOf { RichEnv() }
 
+/**
+ * A link and your own mention in a message, from the web: `--vb-link` (#216BF2; on dark #739EFF, which reads on the
+ * dark page: the light blue is ~3.5:1 there) and `--vb-brand-purple-text` (#6A58D6; on dark #A595FF).
+ */
 object RichColors {
-    val link = Color(0xFF216BF2)
-    val mine = Color(0xFF6F5FE0)
+    fun link(dark: Boolean): Color = if (dark) Color(0xFF739EFF) else Color(0xFF216BF2)
+    fun mine(dark: Boolean): Color = RoomColors.brandPurpleText(dark)
+
+    /** [link] in the app's light or dark. */
+    val link: Color @Composable @ReadOnlyComposable get() = link(decoDark())
+    /** [mine] in the app's light or dark. */
+    val mine: Color @Composable @ReadOnlyComposable get() = mine(decoDark())
 }
 
 /** Localized chip labels (iOS `chipLabel`). */
@@ -68,7 +80,9 @@ fun inline(text: String): AnnotatedString {
     val spans = remember(text, env.context, env.hosts) { InlineMarkdown.parse(text, env.context, env.hosts) }
     val labels = spans.mapNotNull { it.chip }.distinct().associateWith { chipLabel(it) }
     val muted = MaterialTheme.colorScheme.surfaceVariant
-    return remember(spans, labels, muted, env.onLink) {
+    val link = RichColors.link
+    val mine = RichColors.mine
+    return remember(spans, labels, muted, link, mine, env.onLink) {
         buildAnnotatedString {
             for (span in spans) {
                 val style = SpanStyle(
@@ -77,13 +91,13 @@ fun inline(text: String): AnnotatedString {
                     fontFamily = if (span.code) FontFamily.Monospace else null,
                     background = if (span.code || span.chip != null) muted else Color.Unspecified,
                     textDecoration = if (span.strike) TextDecoration.LineThrough else null,
-                    color = if (span.mine) RichColors.mine else Color.Unspecified,
+                    color = if (span.mine) mine else Color.Unspecified,
                     fontSize = if (span.code) 0.92.em() else androidx.compose.ui.unit.TextUnit.Unspecified,
                 )
                 val url = span.link
                 val shown = span.chip?.let { " ${labels[it]} " } ?: span.text
                 if (url != null) {
-                    val linkStyle = if (span.chip != null) style else style.merge(SpanStyle(color = RichColors.link))
+                    val linkStyle = if (span.chip != null) style else style.merge(SpanStyle(color = link))
                     withLink(LinkAnnotation.Clickable(url, TextLinkStyles(linkStyle)) { env.onLink(url) }) { append(shown) }
                 } else {
                     withStyle(style) { append(shown) }
@@ -115,9 +129,14 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
                     Text(block.marker, style = body.copy(color = muted))
                     Text(inline(block.text), style = body)
                 }
+                // # in the type scale: titleLarge (20), ## titleMedium (17, the message's size), deeper the body, all bold.
                 is MarkdownBlock.Heading -> Text(
                     inline(block.text),
-                    style = body.copy(fontWeight = FontWeight.Bold, fontSize = if (block.level <= 1) 19.sp else if (block.level == 2) 17.sp else body.fontSize),
+                    style = when (block.level) {
+                        1 -> MaterialTheme.typography.titleLarge
+                        2 -> MaterialTheme.typography.titleMedium
+                        else -> body
+                    }.copy(color = color, fontWeight = FontWeight.Bold),
                 )
                 is MarkdownBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
                     Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
@@ -127,7 +146,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
                     Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.md))
                         .horizontalScroll(rememberScrollState()),
                 ) {
-                    Text(block.text, Modifier.padding(10.dp), style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = color))
+                    // Code at bodySmall (13/18), monospace.
+                    Text(block.text, Modifier.padding(Spacing.md + Spacing.xxs), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, color = color))
                 }
                 is MarkdownBlock.Table -> MarkdownTable(block, body)
             }
@@ -152,7 +172,8 @@ private fun MarkdownTable(table: MarkdownBlock.Table, body: TextStyle) {
                         Text(
                             inline(row.getOrElse(c) { "" }),
                             Modifier.width(widths[c]),
-                            style = body.copy(fontSize = 14.sp, fontWeight = if (r == 0) FontWeight.SemiBold else null),
+                            // A table at text-sm (labelLarge, 14/20), the header row semibold.
+                            style = MaterialTheme.typography.labelLarge.copy(color = body.color, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal),
                         )
                     }
                 }

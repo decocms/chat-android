@@ -8,6 +8,7 @@ import cx.deco.android.core.chat.RoomEvent
 import cx.deco.android.core.chat.RoomSnapshot
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.MAIN_THREAD
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -45,6 +46,17 @@ class TimelineTest {
         assertEquals(false, hangsFaces(m(1).copy(reactions = mapOf("👍" to listOf("gui@x"))), footer))
         assertEquals(false, hangsFaces(m(1), null))
         assertEquals(false, hangsFaces(m(1), Footers.Footer(emptyList(), emptyList(), emptyList())))
+    }
+
+    @Test fun whatAMessageHangsInTheGapUnderIt() {
+        // Seen faces alone fill the 24 under a message; reaction chips keep 12 of it for the finger (48 tall, 24 drawn).
+        val footer = Footers.Footer(emptyList(), listOf(Footers.Reader(Receipt("gui@x", read = 1, delivered = 1, person = true), read = true)), emptyList())
+        val reacted = m(1).copy(reactions = mapOf("👍" to listOf("gui@x")))
+        assertEquals(24.dp, hangBelow(m(1), footer))
+        assertEquals(12.dp, hangBelow(reacted, footer))
+        assertEquals(12.dp, hangBelow(reacted, null))
+        assertEquals(0.dp, hangBelow(m(1), null))
+        assertEquals(0.dp, hangBelow(m(1, tag = "call").copy(reactions = reacted.reactions), null))
     }
 
     @Test fun agentAndPersonDoNotGroup() {
