@@ -152,7 +152,7 @@ private fun LazyListScope.footer(text: Int) {
 }
 
 @Composable
-private fun LabeledRow(label: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
+internal fun LabeledRow(label: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
     Row(modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         trailing()
@@ -513,7 +513,7 @@ private fun LockToggle() {
     }
 }
 
-/** Conta: email, confirmação de leitura. */
+/** Conta: email, confirmação de leitura, sair de todos os aparelhos, excluir conta. */
 private fun LazyListScope.accountSection(me: Me, model: SettingsModel, onSignOut: () -> Unit) {
     header(R.string.settings_account)
     item(key = "email") {
@@ -528,6 +528,7 @@ private fun LazyListScope.accountSection(me: Me, model: SettingsModel, onSignOut
     }
     footer(R.string.read_receipts_footer)
     item(key = "signOutAll") { SignOutAllRow(model, onSignOut) }
+    item(key = "deleteAccount") { DeleteAccountRow(me.email) }
     item(key = "end") { HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline) }
 }
 

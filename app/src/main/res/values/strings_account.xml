@@ -119,4 +119,13 @@
     <string name="sign_out_all_hint">Sai em todos os navegadores e celulares onde você entrou</string>
     <string name="sign_out_all_confirm">Sair de todos os aparelhos?</string>
     <string name="sign_out_all_confirm_text">Todo navegador e celular vai pedir login de novo, este também. Seus agents conectados continuam.</string>
+    <string name="delete_account">Excluir conta</string>
+    <string name="delete_account_action">Excluir conta</string>
+    <string name="delete_account_hint">Pede à equipe da decocms que exclua sua conta e seus dados</string>
+    <string name="delete_account_title">Excluir sua conta?</string>
+    <string name="delete_account_text">A exclusão é feita a pedido, por e-mail para %1$s, a partir do endereço da sua conta. Confirmamos o pedido e excluímos em até 30 dias sua conta (nome, e-mail, foto), mensagens, arquivos, docs, tarefas, tokens de notificação e gravações e transcrições de chamadas.</string>
+    <string name="delete_account_kept">Backups e registros de segurança somem em até 90 dias; o que a lei exige guardar fica pelo prazo legal.</string>
+    <string name="delete_account_send">Enviar pedido por e-mail</string>
+    <string name="delete_account_details">Ver detalhes</string>
+    <string name="delete_account_mail_body">Quero excluir minha conta do deco.chat.\n\nE-mail da conta: %1$s</string>
 </resources>
