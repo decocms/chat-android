@@ -158,7 +158,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
     /**
      * "Sair de todos os aparelhos" (account.signout-all): ends every session of the person,
-     * this one too. A server that takes only the cookie answers 401 ([ApiException.status]).
+     * this one too, with this app's Bearer (decocms/chat#709). The server refuses another
+     * Origin; a native request sends none. 401 = this session had already ended.
      */
     suspend fun logoutAll() {
         send("POST", url("auth/logout-all"), json {})
