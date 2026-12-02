@@ -175,6 +175,8 @@ object BadgeSize {
     val xs = 16.dp
     /** A mark without a number (web `size-2.5`): only agents wrote. */
     val dot = 10.dp
+    /** Online or not, on a list face's corner or beside ✻ (core/ui Avatar's dot at 36). */
+    val presence = 8.dp
     /** The ring that lifts a badge off the face it sits on (web `ring-2`). */
     val ring = 2.dp
 }

@@ -271,6 +271,7 @@ object A11y {
     /** Agents na nuvem (chat-ios A11y.Sandboxes). */
     object Sandboxes {
         const val CREATE = "sandboxes.create"
+        const val NAME = "sandboxes.name"
         const val NOT_CONNECTED = "sandboxes.notConnected"
         const val EMPTY = "sandboxes.empty"
         const val LOG_VIEW = "sandboxes.logView"
@@ -335,6 +336,7 @@ object A11y {
         const val CLOSE_FULL = "apps.closeFull"
         const val CLOSE = "apps.close"
         const val CONNECT = "apps.connect"
+        const val EMPTY = "apps.empty"
         const val CONNECT_SAVE = "apps.connectSave"
         const val URL = "apps.url"
         const val CONFIRM_REMOVE = "apps.confirmRemove"
