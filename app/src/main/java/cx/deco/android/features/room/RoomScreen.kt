@@ -58,7 +58,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -123,6 +122,14 @@ fun RoomScreen(
     workspace: Boolean = false,
     /** navigation.deep-links: a new value = the room was asked for again while open (RoomNav reuses this screen). */
     asked: Long = 0,
+    /**
+     * navigation.rail: the room sits in the phone's shell beside the rail. Its main conversation has
+     * no ← (the rail's cube goes home), and an ask with no thread, message or pane (a rail tap) shows
+     * the main conversation with nothing over it.
+     */
+    inShell: Boolean = false,
+    /** navigation.rail: the thread on screen and whether a pane is open, so the shell knows when the rail steps aside. */
+    onFocus: ((thread: String, paneOpen: Boolean) -> Unit)? = null,
 ) {
     val container = LocalAppContainer.current
     val model = viewModel(key = "room/$roomId") {
@@ -132,17 +139,22 @@ fun RoomScreen(
         val rooms = container.rooms
         RoomModel(roomId, start, container.foreground, persist = { rooms.save(account, roomId, it) }) { scope ->
             container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState())
-        }
+        }.also { it.followed = asked }
     }
     val previous by model.previous.collectAsStateWithLifecycle()
     var showSwitcher by rememberSaveable { mutableStateOf(false) }
     // navigation.deep-links: a link or notification for this room while it is open reuses the screen;
     // it goes to the link's thread (the model started on the first route's, so only a later ask moves it).
-    var followed by rememberSaveable { mutableLongStateOf(asked) }
-    LaunchedEffect(model, asked) {
-        if (asked == followed) return@LaunchedEffect
-        followed = asked
-        model.open(threadId ?: MAIN_THREAD)
+    // Followed while composing, before the chat below reads the thread: in the shell the model may be older than
+    // this screen, and an effect would run after ChatPane's own (which would put the old thread back).
+    if (asked != model.followed) {
+        model.followed = asked
+        if (inShell && threadId == null && messageId == null && pane == null) {
+            model.closePane()
+            model.open(MAIN_THREAD, record = false)
+        } else {
+            model.open(threadId ?: MAIN_THREAD)
+        }
     }
     LaunchedEffect(model, pane, asked) { if (pane != null) model.openPane(pane) }
     var linkedFile by rememberSaveable(fileId, asked) { mutableStateOf(fileId) }
@@ -183,6 +195,7 @@ fun RoomScreen(
         }
     }
     val pane = RoomPanes.byId(paneId)?.takeIf { it in panes }
+    LaunchedEffect(thread, pane != null) { onFocus?.invoke(thread, pane != null) }
     var showThreads by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
@@ -226,7 +239,7 @@ fun RoomScreen(
                 topBar = {
                     RoomBar(
                         navigation = {
-                            BackButton(
+                            if (!(inShell && back == RoomShell.Back.LeaveRoom)) BackButton(
                                 waiting = if (back == RoomShell.Back.LeaveRoom) RoomShell.notices(me, roomId) else 0,
                                 description = when (back) {
                                     RoomShell.Back.ClosePane -> stringResource(R.string.room_back_to_chat)

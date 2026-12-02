@@ -50,6 +50,14 @@ import cx.deco.android.deco
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavDestination.Companion.hasRoute
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.combine
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import cx.deco.android.core.chat.Book
+import cx.deco.android.features.home.EditRoomSheet
+import cx.deco.android.features.home.NewMessageSheet
+import cx.deco.android.features.home.NewRoomSheet
+import cx.deco.android.features.home.ShellHomeTab
 import cx.deco.android.features.room.RoomScreen
 import cx.deco.android.designsystem.Motion
 import kotlinx.coroutines.Dispatchers
@@ -80,12 +88,14 @@ import kotlinx.serialization.Serializable
     /** inbox.workspace: opened from an Inbox item, so what it is about opens beside the thread. */
     val workspace: Boolean = false,
     /**
-     * navigation.deep-links: when this room was asked for again while open (RoomNav). The screen is
+     * navigation.deep-links: when this room was asked for again while open (ShellNav). The screen is
      * reused, not stacked, so a new value tells it to follow this route's thread, message and pane.
      */
     val asked: Long = 0,
 )
 @Serializable data object Settings
+/** navigation.rail: the full list of conversations (search, chips, ask-router, reorder), from the rail's search. */
+@Serializable data class Conversations(val search: Boolean = false)
 /** Salas arquivadas (home.archived). */
 @Serializable data object Archived
 /** Salas da empresa (home.company-rooms). */
@@ -120,6 +130,14 @@ fun DecoNavHost(
     val signedIn = state == AuthModel.State.SignedIn
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
+    // navigation.rail: the phone's shell (rail + Inbox + rooms) lives as long as the activity.
+    val shell = viewModel { ShellModel() }
+    LaunchedEffect(signedIn) { if (!signedIn) shell.reset() }
+    /** Every room opens in the shell, on Home: what was over it (Settings, a profile…) goes. */
+    val open: (Room, ShellNav.From) -> Unit = { target, from ->
+        if (nav.currentBackStackEntry?.destination?.hasRoute<Home>() != true) nav.popBackStack(Home, inclusive = false)
+        shell.open(target, from)
+    }
 
     LaunchedEffect(signedIn) {
         val target: Any = if (signedIn) Home else Login
@@ -129,9 +147,9 @@ fun DecoNavHost(
         }
     }
 
-    val openRoom: (String, String?) -> Unit = { roomId, threadId -> nav.openRoom(Room(roomId, threadId)) }
+    val openRoom: (String, String?) -> Unit = { roomId, threadId -> open(Room(roomId, threadId), ShellNav.From.Inside) }
     val openItem: (InboxItem) -> Unit = { item ->
-        nav.openRoom(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, Workspace.messageOf(item.ref), workspace = true))
+        open(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, Workspace.messageOf(item.ref), workspace = true), ShellNav.From.Inside)
     }
 
     // navigation.deep-links: a link opens its screen once you are signed in (signed out, it waits for the sign-in).
@@ -147,10 +165,12 @@ fun DecoNavHost(
         nav.currentBackStackEntryFlow.first { it.destination.route?.endsWith("Login") != true }
         onLinkTaken()
         when (target) {
-            is AppLink.Room -> nav.openRoom(Room(target.roomId, target.thread, target.message, target.pane, target.file), fromOutside = true)
+            is AppLink.Room -> open(Room(target.roomId, target.thread, target.message, target.pane, target.file), ShellNav.From.Outside)
             is AppLink.Home -> {
                 nav.popBackStack(Home, inclusive = false)
-                if (target.inbox) nav.navigate(Inbox)
+                // With nothing selected the shell shows the Inbox (or the tab Dex picked: HOME).
+                shell.home()
+                if (target.inbox && HOME != ShellHomeTab.Inbox) nav.navigate(Inbox)
             }
             AppLink.Archived -> nav.navigate(Archived) { popUpTo(Home) { inclusive = false } }
             AppLink.Settings -> nav.navigate(Settings) { popUpTo(Home) { inclusive = false } }
@@ -171,21 +191,20 @@ fun DecoNavHost(
         if (!signedIn) return@LaunchedEffect
         NotificationLinks.pending.filterNotNull().collect { link ->
             NotificationLinks.pending.value = null
-            nav.openRoom(Room(link.roomId, link.threadOrNull, link.messageId), fromOutside = true)
+            open(Room(link.roomId, link.threadOrNull, link.messageId), ShellNav.From.Outside)
         }
     }
     LaunchedEffect(nav) {
-        nav.currentBackStackEntryFlow.collect { entry ->
-            alerts.openRoom.value = if (entry.destination.hasRoute<Room>()) entry.toRoute<Room>().roomId else null
-        }
+        nav.currentBackStackEntryFlow.combine(shell.shell) { entry, s -> if (entry.destination.hasRoute<Home>()) s.room?.roomId else null }
+            .collect { alerts.openRoom.value = it }
     }
 
     // testTagsAsResourceId: UiAutomator and adb can address views by their A11y tag,
     // the way XCUITest and AXe use accessibilityIdentifier on iOS.
     // call.persist / call.ring: the "Na call" strip above every screen and the ring's card over them.
     val openCall: (String) -> Unit = { roomId ->
-        val here = runCatching { nav.currentBackStackEntry?.toRoute<Room>()?.roomId }.getOrNull()
-        if (here != roomId) nav.openRoom(Room(roomId))
+        val here = nav.currentBackStackEntry?.destination?.hasRoute<Home>() == true && shell.shell.value.room?.roomId == roomId
+        if (!here) open(Room(roomId), ShellNav.From.Inside)
     }
     cx.deco.android.features.call.CallChrome(onOpenRoom = openCall, enabled = signedIn) {
     // Screens push from the end and pop back to it (designsystem Motion), instead of the library's 700 ms fade.
@@ -200,6 +219,57 @@ fun DecoNavHost(
     ) {
         composable<Login> { LoginScreen(state = state, onSignIn = onSignIn) }
         composable<Home> {
+            val home = homeModel(container)
+            val ready = home.me.collectAsStateWithLifecycle().value.me
+            val onboarded by home.onboardingDone.collectAsStateWithLifecycle()
+            var sheet by remember { mutableStateOf<ShellSheet?>(null) }
+            val userCenter: @Composable () -> Unit = {
+                UserCenterBox(
+                    model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
+                    onOpen = { roomId, thread, messageId -> openRoom3(open, roomId, thread, messageId) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            val selected by shell.shell.collectAsStateWithLifecycle()
+            if (ready != null && ready.books.isEmpty() && !onboarded && selected.room == null) {
+                // onboarding.*: the first room is made on the full home, before there is a rail. A link to a room (an
+                // invite) still opens it in the shell, so its gate can ask to join.
+                HomeScreen(
+                    model = home,
+                    onOpenSettings = { nav.navigate(Settings) },
+                    onOpenArchived = { nav.navigate(Archived) },
+                    onOpenCompany = { nav.navigate(Company) },
+                    onSignOut = { scope.launch { auth.signOut() } },
+                    onOpenRoom = openRoom,
+                    onOpenItem = openItem,
+                    userCenter = userCenter,
+                )
+                return@composable
+            }
+            RailShell(
+                shellModel = shell,
+                homeModel = home,
+                room = { route, onFocus -> ShellRoom(container, nav, route, shell, open, onFocus) },
+                onOpenRoom = open,
+                onOpenItem = openItem,
+                onCompany = { nav.navigate(Company) },
+                onSearch = { nav.navigate(Conversations(search = true)) },
+                onNewRoom = { sheet = ShellSheet.NewRoom },
+                onNewMessage = { sheet = ShellSheet.NewMessage },
+                onEdit = { sheet = ShellSheet.Edit(it) },
+                onOpenSettings = { nav.navigate(Settings) },
+                onOpenArchived = { nav.navigate(Archived) },
+                onSignOut = { scope.launch { auth.signOut() } },
+                userCenter = userCenter,
+            )
+            when (val s = sheet) {
+                null -> Unit
+                ShellSheet.NewRoom -> NewRoomSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
+                ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
+                is ShellSheet.Edit -> EditRoomSheet(home, s.book, onDismiss = { sheet = null })
+            }
+        }
+        composable<Conversations> { entry ->
             HomeScreen(
                 model = homeModel(container),
                 onOpenSettings = { nav.navigate(Settings) },
@@ -208,53 +278,13 @@ fun DecoNavHost(
                 onSignOut = { scope.launch { auth.signOut() } },
                 onOpenRoom = openRoom,
                 onOpenItem = openItem,
-                userCenter = {
-                    UserCenterBox(
-                        model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
-                        onOpen = { roomId, thread, messageId -> nav.openRoom(Room(roomId, thread, messageId)) },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                },
+                onBack = { nav.popBackStack() },
+                focusSearch = entry.toRoute<Conversations>().search,
             )
         }
         composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom, onOpenItem = openItem) }
         composable<Archived> { ArchivedScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Company> { CompanyRoomsScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
-        composable<Room> { entry ->
-            val route = entry.toRoute<Room>()
-            // Where the chat sends you: another room (a link, with its message), a person's card (a face).
-            val chatNavigator = remember(nav) {
-                object : ChatNavigator {
-                    override fun openRoom(roomId: String, threadId: String?, messageId: Long?) = nav.openRoom(Room(roomId, threadId, messageId))
-                    override fun openProfile(who: String) = nav.navigate(Profile(who))
-                }
-            }
-            CompositionLocalProvider(LocalChatNavigator provides chatNavigator) {
-                // auth.access-request / invite-accept / room-missing: a room you are not in yet asks first.
-                RoomGate(
-                    model = viewModel {
-                        val known = container.me.state.value.me?.books?.any { it.id == route.roomId } == true
-                        RoomGateModel(container.api, route.roomId, known, onChanged = { container.me.load() })
-                    },
-                    onBack = { nav.popBackStack() },
-                    onOpenHome = { nav.popBackStack(Home, inclusive = false) },
-                ) {
-                    RoomScreen(
-                        roomId = route.roomId,
-                        threadId = route.threadId,
-                        messageId = route.messageId,
-                        pane = route.pane,
-                        fileId = route.fileId,
-                        workspace = route.workspace,
-                        asked = route.asked,
-                        onBack = { nav.popBackStack() },
-                        onOpenProfile = { who -> nav.navigate(Profile(who)) },
-                        onOpenRoom = openRoom,
-                        onOpenHome = { nav.popBackStack(Home, inclusive = false) },
-                    )
-                }
-            }
-        }
         composable<Settings> {
             SettingsScreen(
                 model = viewModel { SettingsModel(container.api, container.me) },
@@ -274,17 +304,61 @@ fun DecoNavHost(
     }
 }
 
+/** A sheet over the shell (the rail's +, a room's "Editar"). */
+private sealed interface ShellSheet {
+    data object NewRoom : ShellSheet
+    data object NewMessage : ShellSheet
+    data class Edit(val book: Book) : ShellSheet
+}
+
+private fun openRoom3(open: (Room, ShellNav.From) -> Unit, roomId: String, thread: String?, messageId: Long?) =
+    open(Room(roomId, thread, messageId), ShellNav.From.Inside)
+
 /**
- * navigation.deep-links: opens a room without stacking it twice (RoomNav). The room on top is
- * reused in place (launchSingleTop: same screen and ViewModels, the new route's thread and
- * message); from outside the app it opens over Home; from inside it is pushed.
+ * A room in the shell: the chat's links leave through the shell, a room you are not in yet asks
+ * first (RoomGate), and the room says where it is ([onFocus]) so the rail knows when to step aside.
  */
-private fun NavController.openRoom(target: Room, fromOutside: Boolean = false) {
-    val entry = currentBackStackEntry
-    val top = entry?.takeIf { it.destination.hasRoute<Room>() }?.let { runCatching { it.toRoute<Room>() }.getOrNull() }
-    when (RoomNav.decide(top, target.roomId, fromOutside)) {
-        RoomNav.Move.Reuse -> navigate(target.copy(asked = System.currentTimeMillis())) { launchSingleTop = true }
-        RoomNav.Move.PushOverHome -> navigate(target) { popUpTo(Home) { inclusive = false } }
-        RoomNav.Move.Push -> navigate(target)
+@Composable
+private fun ShellRoom(
+    container: AppContainer,
+    nav: NavController,
+    route: Room,
+    shell: ShellModel,
+    open: (Room, ShellNav.From) -> Unit,
+    onFocus: (thread: String, paneOpen: Boolean) -> Unit,
+) {
+    // Where the chat sends you: another room (a link, with its message), a person's card (a face).
+    val chatNavigator = remember(nav) {
+        object : ChatNavigator {
+            override fun openRoom(roomId: String, threadId: String?, messageId: Long?) = open(Room(roomId, threadId, messageId), ShellNav.From.Inside)
+            override fun openProfile(who: String) = nav.navigate(Profile(who))
+        }
+    }
+    CompositionLocalProvider(LocalChatNavigator provides chatNavigator) {
+        // auth.access-request / invite-accept / room-missing: a room you are not in yet asks first.
+        RoomGate(
+            model = viewModel {
+                val known = container.me.state.value.me?.books?.any { it.id == route.roomId } == true
+                RoomGateModel(container.api, route.roomId, known, onChanged = { container.me.load() })
+            },
+            onBack = { if (!shell.back()) shell.home() },
+            onOpenHome = { shell.home() },
+        ) {
+            RoomScreen(
+                roomId = route.roomId,
+                threadId = route.threadId,
+                messageId = route.messageId,
+                pane = route.pane,
+                fileId = route.fileId,
+                workspace = route.workspace,
+                asked = route.asked,
+                onBack = { if (!shell.back()) shell.home() },
+                onOpenProfile = { who -> nav.navigate(Profile(who)) },
+                onOpenRoom = { id, thread -> open(Room(id, thread), ShellNav.From.Inside) },
+                onOpenHome = { shell.home() },
+                inShell = true,
+                onFocus = onFocus,
+            )
+        }
     }
 }

@@ -1,0 +1,51 @@
+package cx.deco.android.navigation
+
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * navigation.rail: the shell's state for the app's life (the activity's ViewModel, so a rotation
+ * keeps it): the room in the main area, where Back goes, and each room's ViewModels ([stores]).
+ * Links and notifications reach it from DecoNavHost; the rail and the rooms from [RailShell].
+ */
+class ShellModel(private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
+    private val _shell = MutableStateFlow(Shell())
+    val shell: StateFlow<Shell> = _shell.asStateFlow()
+
+    private val _homeAsked = MutableStateFlow(0L)
+    /** A new value: the main area with nothing open goes back to its first tab (the cube, a `/?inbox` link). */
+    val homeAsked: StateFlow<Long> = _homeAsked.asStateFlow()
+
+    val stores = RoomStores()
+
+    private var last = 0L
+
+    /** The time of an ask, never the same twice (two asks in one millisecond must still both count). */
+    private fun tick(): Long = maxOf(clock(), last + 1).also { last = it }
+
+    fun open(target: Room, from: ShellNav.From) {
+        _shell.value = ShellNav.open(_shell.value, target, from, tick())
+    }
+
+    fun home() {
+        _shell.value = ShellNav.home()
+        _homeAsked.value = tick()
+    }
+
+    /** Back on a room's main conversation; false = nothing selected, the system handles it. */
+    fun back(): Boolean {
+        val next = ShellNav.back(_shell.value) ?: return false
+        _shell.value = next
+        return true
+    }
+
+    /** Signed out: nothing selected and every room closed. */
+    fun reset() {
+        _shell.value = Shell()
+        stores.clear()
+    }
+
+    override fun onCleared() = stores.clear()
+}

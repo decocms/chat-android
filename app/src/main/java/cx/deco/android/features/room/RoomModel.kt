@@ -118,6 +118,13 @@ class RoomModel(
         session.open(thread)
     }
 
+    /**
+     * navigation.deep-links: the last ask (a link, a notification, a rail tap) this room followed. Kept here, not in
+     * the screen, because in the phone's shell the model outlives the screen (RoomStores): a link to a room you left
+     * a minute ago must still move it to the link's thread.
+     */
+    var followed: Long = 0
+
     /** navigation.history: back to the thread before; false when there is none. */
     fun back(): Boolean {
         val thread = history.removeLastOrNull() ?: return false

@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ClipEntry
@@ -127,6 +128,10 @@ fun HomeScreen(
     userCenter: @Composable () -> Unit = {},
     /** inbox.workspace: the item's thread with what it is about; null = just the thread. */
     onOpenItem: ((InboxItem) -> Unit)? = null,
+    /** navigation.rail: opened from the rail's search ("Conversas" over the shell): ← back to it. */
+    onBack: (() -> Unit)? = null,
+    /** Opened to search: the field takes the keyboard. */
+    focusSearch: Boolean = false,
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -161,6 +166,8 @@ fun HomeScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             Header(
                 model,
+                onBack = onBack,
+                focusSearch = focusSearch,
                 onNewRoom = { sheet = HomeSheet.NewRoom },
                 onNewMessage = { sheet = HomeSheet.NewMessage },
                 onOpenGuide = { model.openGuide { id -> onOpenRoom(id, null) } },
@@ -196,6 +203,8 @@ fun HomeScreen(
 @Composable
 private fun Header(
     model: HomeModel,
+    onBack: (() -> Unit)?,
+    focusSearch: Boolean,
     onNewRoom: () -> Unit,
     onNewMessage: () -> Unit,
     onOpenGuide: () -> Unit,
@@ -218,6 +227,11 @@ private fun Header(
 
     Column(Modifier.padding(horizontal = Spacing.screen).padding(bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag(A11y.Room.BACK)) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
+                }
+            }
             Text(
                 stringResource(R.string.home_conversations),
                 fontSize = 28.sp,
@@ -295,7 +309,7 @@ private fun Header(
             }
         }
 
-        SearchPill(query, model::setQuery)
+        SearchPill(query, model::setQuery, focusSearch)
         Spacer(Modifier.height(10.dp))
 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -312,8 +326,10 @@ private fun Header(
 }
 
 @Composable
-private fun SearchPill(query: String, onChange: (String) -> Unit) {
+private fun SearchPill(query: String, onChange: (String) -> Unit, focus: Boolean = false) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(focus) { if (focus) runCatching { focuser.requestFocus() } }
     Row(
         Modifier.fillMaxWidth().height(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -328,7 +344,7 @@ private fun SearchPill(query: String, onChange: (String) -> Unit) {
                 singleLine = true,
                 textStyle = TextStyle(fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                modifier = Modifier.fillMaxWidth().testTag(A11y.Home.SEARCH),
+                modifier = Modifier.fillMaxWidth().focusRequester(focuser).testTag(A11y.Home.SEARCH),
             )
         }
         if (query.isNotEmpty()) {
