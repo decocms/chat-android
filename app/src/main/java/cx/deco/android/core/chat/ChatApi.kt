@@ -283,6 +283,34 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
             ),
         ).id
 
+    /**
+     * agents.add-wizard: an agent of yours on [machine] (a [kind] it has), on in [bookId]
+     * (`POST /api/books/:id/room-agents`, decocms/chat#717). A blank name lets the server pick
+     * (kind, kind-2, …). 409 = you already have that name, 400 = a bad name or kind.
+     */
+    suspend fun addRoomAgent(bookId: String, machine: String, kind: String, name: String?): RoomAgentAdded =
+        decode(
+            send(
+                "POST",
+                url("api/books", bookId, "room-agents"),
+                json {
+                    put("machine", machine)
+                    put("kind", kind)
+                    if (!name.isNullOrBlank()) put("name", name)
+                },
+            ),
+        )
+
+    /** Renames one of your agents ([RoomAgentRow.id]); its @ changes in every room. */
+    suspend fun renameRoomAgent(bookId: String, id: String, name: String) {
+        send("PATCH", url("api/books", bookId, "room-agents", id), json { put("name", name) })
+    }
+
+    /** Removes one of your agents; its runner closes it. */
+    suspend fun removeRoomAgent(bookId: String, id: String) {
+        send("DELETE", url("api/books", bookId, "room-agents", id), json {})
+    }
+
     suspend fun renamePersona(id: String, name: String) {
         send("PATCH", url("api/personas", id), json { put("name", name) })
     }
@@ -550,6 +578,10 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 }
 
 class ApiException(val status: Int, message: String) : IOException(message)
+
+/** `POST /api/books/:id/room-agents`'s answer: the agent's id and the name it got. */
+@Serializable
+data class RoomAgentAdded(val id: String? = null, val name: String? = null)
 
 /** An MCP connection in a room, as you see it (`GET /api/books/:id/connections`, shared/schemas.ts Connection). */
 @Serializable

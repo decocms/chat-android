@@ -2,8 +2,10 @@ package cx.deco.android.features.agents
 
 import cx.deco.android.core.chat.Ack
 import cx.deco.android.core.chat.AgentsRoom
+import cx.deco.android.core.chat.CallableAgent
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomAgent
+import cx.deco.android.core.chat.RoomAgentRow
 import cx.deco.android.core.chat.RoomMachine
 import cx.deco.android.core.chat.RoomPersona
 import cx.deco.android.core.chat.RoomState
@@ -116,6 +118,90 @@ class AgentsTest {
         assertEquals("p1", rows[0].persona)
         assertNull(rows[5].persona)
         assertEquals(listOf("ana@x"), Agents.others(room, me).map { it.email })
+    }
+
+    @Test fun roomAgentsAreYourRowsWithTheirOwnSwitch() {
+        val context = RoomAgent.Context(tokens = 10.0, window = 100.0)
+        val room = AgentsRoom(
+            agents = listOf(
+                RoomAgent(email = me, who = "Claude", agentId = "c1", agent = "a_1", listening = true, context = context),
+                RoomAgent(email = me, who = "Claude", agentId = "c9", repo = "site", seenAt = 3.0),
+                RoomAgent(email = "ana@x", who = "Codex"),
+            ),
+            mine = listOf(
+                RoomAgentRow(id = "a_1", name = "claude", kind = "claude", machine = "m1", machineName = "MacBook", managed = true, online = true, on = true, listening = true, process = "c1"),
+                RoomAgentRow(id = "a_2", name = "codex", kind = "codex", machine = "m1", machineName = "MacBook", managed = true, online = true, on = true),
+                RoomAgentRow(id = "a_3", name = "off", online = true, on = false),
+                RoomAgentRow(id = "a_4", name = "away", machineName = "Mini", online = false, on = true),
+            ),
+        )
+        val rows = Agents.mine(room, me)
+        // c1 runs a_1, so it is not a session of its own; c9 runs nothing and stays one.
+        assertEquals(listOf("a_1", "a_2", "a_3", "a_4", "c9"), rows.map { it.key })
+        assertEquals("Codex · MacBook", rows[1].detail)
+        assertEquals(context, rows[0].context)
+        assertEquals(
+            listOf(Agents.RowStatus.Listening, Agents.RowStatus.Opening, Agents.RowStatus.Off, Agents.RowStatus.Offline, Agents.RowStatus.Seen(3.0)),
+            rows.map { it.status },
+        )
+        assertEquals(Agents.Switch(agent = "a_2"), rows[1].switch)
+        assertTrue(rows[0].roomAgent && rows[0].persona == "a_1")
+        assertFalse(rows[4].roomAgent)
+        assertNull(rows[4].persona)
+        assertTrue(Agents.hasAgent(AgentsRoom(mine = listOf(RoomAgentRow(id = "a_1"))), me))
+        assertEquals(Agents.Status.Listening, Agents.summary(room.copy(claudeOn = true), state(emptyList()), now).status)
+    }
+
+    @Test fun wizardCardsReadyFirstThenOfflineAndEmpty() {
+        val cards = Agents.wizardCards(
+            listOf(
+                RoomMachine(id = "off", name = "Mini", online = false, seenAt = 1.0, kinds = mapOf("claude" to "2.0.9")),
+                RoomMachine(id = "empty", name = "Linux", online = true, kinds = emptyMap()),
+                RoomMachine(id = "sb_1", name = "dev", kind = "sandbox", online = true),
+                RoomMachine(id = "mac", name = "MacBook", online = true, kinds = mapOf("claude" to "2.1.334", "codex" to "0.171.0", "agy" to "1")),
+                RoomMachine(id = "old", name = "192.168.15.6", online = true),
+                RoomMachine(id = "half", name = "iMac", online = true, kinds = mapOf("codex" to "0.9")),
+            ),
+        )
+        assertEquals(listOf("mac", "old", "half", "off", "empty"), cards.map { it.machine.id })
+        assertEquals(
+            listOf(Agents.CardState.Ready, Agents.CardState.Ready, Agents.CardState.Ready, Agents.CardState.Offline, Agents.CardState.Empty),
+            cards.map { it.state },
+        )
+        // Only the kinds the runner opens, each with its version.
+        val mac = cards[0]
+        assertEquals(listOf(Agents.WizardAgent("claude", "2.1.334", true), Agents.WizardAgent("codex", "0.171.0", true)), mac.agents)
+        // An older app says nothing: Claude Code assumed (no version), Codex not installed.
+        val old = cards[1]
+        assertTrue(old.oldApp)
+        assertEquals(listOf(Agents.WizardAgent("claude", "", true), Agents.WizardAgent("codex", null, false)), old.agents)
+        assertEquals(Agents.WizardAgent("claude", null, false), cards[2].agents[0])
+        // Offline: what it had, none of it usable.
+        assertEquals(listOf("2.0.9", null), cards[3].agents.map { it.version })
+        assertTrue(cards[3].agents.none { it.ok })
+        assertFalse(cards[4].oldApp)
+        assertTrue(Agents.wizardCards(listOf(RoomMachine(id = "sb_1", kind = "sandbox"))).isEmpty())
+    }
+
+    @Test fun wizardNamesAndLabels() {
+        assertEquals("claude", Agents.freeName("claude", emptyList()))
+        assertEquals("claude-3", Agents.freeName("claude", listOf("claude", "claude-2", "codex")))
+        assertEquals("codex", Agents.freeName("codex", listOf("claude")))
+        val room = AgentsRoom(
+            mine = listOf(RoomAgentRow(id = "a_1", name = "claude")),
+            callable = listOf(
+                CallableAgent(id = "x", name = "claude-2", email = me),
+                CallableAgent(id = "y", name = "claude-3", email = "ana@x"),
+            ),
+        )
+        assertEquals(setOf("claude", "claude-2"), Agents.takenNames(room, me))
+        assertEquals("claude-3", Agents.freeName("claude", Agents.takenNames(room, me)))
+        assertEquals("Computador", Agents.machineLabel("192.168.15.6", "Computador"))
+        assertEquals("Computador", Agents.machineLabel("localhost", "Computador"))
+        assertEquals("MacBook do Dex", Agents.machineLabel("MacBook do Dex", "Computador"))
+        assertEquals(Agents.AddError.Taken, Agents.addError(409))
+        assertEquals(Agents.AddError.BadName, Agents.addError(400))
+        assertEquals(Agents.AddError.Failed, Agents.addError(500))
     }
 
     @Test fun computersAndTheirKinds() {

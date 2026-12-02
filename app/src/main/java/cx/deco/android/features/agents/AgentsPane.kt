@@ -94,8 +94,8 @@ internal fun copy(context: Context, text: String) {
 /**
  * ✻ Agents (agents.*): your agent's state here, Ligar / Desligar, your agents
  * with their delivery switch, rename and remove, other people's agents, the
- * context and limits of each, your queue, Adicionar agent (Computador, Nuvem,
- * Sessão) and the "Conecte seu agent" card. iOS: `AgentsPane`.
+ * context and limits of each, your queue, Adicionar agent (the two-step wizard,
+ * [AddAgentWizard]) and the "Conecte seu agent" card. iOS: `AgentsPane`.
  */
 object AgentsPane : RoomPane("agents", R.string.pane_agents, R.drawable.ic_room_sparkles) {
     @Composable
@@ -129,7 +129,7 @@ object AgentsPane : RoomPane("agents", R.string.pane_agents, R.drawable.ic_room_
             else -> AgentsList(agents, ui, state, room, model, onAdd = { adding = true }, modifier = modifier)
         }
         if (adding && agents != null) {
-            AddAgentDialog(agents, room, model, onDismiss = { adding = false })
+            AddAgentWizard(agents, room, model, onDismiss = { adding = false })
         }
     }
 }
@@ -370,7 +370,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
         Limits(row.context, Modifier.padding(top = 4.dp))
     }
     if (renaming && row.persona != null) {
-        RenameDialog(row.name, onDismiss = { renaming = false }, onSave = { name -> model.rename(row.persona, name) { renaming = false } })
+        RenameDialog(row.name, onDismiss = { renaming = false }, onSave = { name -> model.rename(row, name) { renaming = false } })
     }
     if (removing && row.persona != null) {
         AlertDialog(
@@ -378,7 +378,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
             title = { Text(stringResource(R.string.agents_remove_title, row.name)) },
             text = { Text(stringResource(R.string.agents_remove_body)) },
             confirmButton = {
-                TextButton(onClick = { removing = false; model.remove(row.persona) }) {
+                TextButton(onClick = { removing = false; model.remove(row) }) {
                     Text(stringResource(R.string.agents_remove), color = DecoColors.destructive)
                 }
             },
@@ -517,123 +517,4 @@ private fun PromptBox(prompt: String) {
             Text(prompt, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
         }
     }
-}
-
-/**
- * agents.where + agents.personas: Computador (a named agent on a computer
- * running the deco.chat app), Nuvem (a sandbox) or Sessão (paste the setup
- * into an agent already open). iOS: `AddAgentSheet`.
- */
-@Composable
-private fun AddAgentDialog(agents: AgentsRoom, room: RoomPaneScope, model: AgentsModel, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val ui by model.state.collectAsStateWithLifecycle()
-    val computers = Agents.computers(agents)
-    var place by rememberSaveable { mutableStateOf("computer") }
-    var machine by rememberSaveable { mutableStateOf(computers.firstOrNull { it.online }?.id ?: computers.firstOrNull()?.id) }
-    var kind by rememberSaveable { mutableStateOf("claude") }
-    var name by rememberSaveable { mutableStateOf("") }
-    val kinds = Agents.kinds(computers.firstOrNull { it.id == machine })
-    if (kind !in kinds) kind = kinds.first()
-    val prompt = Agents.prompt(room.api.origin.toString(), room.roomId)
-    val busy = AgentsModel.ADD in ui.busy
-    val validName = Agents.validName(name)
-    LaunchedEffect(Unit) { model.clearError() }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.agents_add)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val places = listOf(
-                    "computer" to R.string.agents_place_computer,
-                    "cloud" to R.string.agents_place_cloud,
-                    "session" to R.string.agents_place_session,
-                )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag(A11y.Agents.PLACE)) {
-                    places.forEachIndexed { i, (key, label) ->
-                        SegmentedButton(
-                            selected = place == key,
-                            onClick = { place = key },
-                            shape = SegmentedButtonDefaults.itemShape(i, places.size),
-                            modifier = Modifier.testTag(A11y.Agents.place(key)),
-                        ) { Text(stringResource(label), maxLines = 1) }
-                    }
-                }
-                when (place) {
-                    "computer" -> if (computers.isEmpty()) {
-                        Text(stringResource(R.string.agents_no_computer), style = MaterialTheme.typography.bodySmall)
-                        PromptBox(prompt)
-                    } else {
-                        Text(stringResource(R.string.agents_computer), style = MaterialTheme.typography.labelLarge)
-                        Column(Modifier.testTag(A11y.Agents.MACHINE)) {
-                            computers.forEach { m ->
-                                Row(
-                                    Modifier.fillMaxWidth().selectable(selected = machine == m.id, onClick = { machine = m.id }, role = Role.RadioButton),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    RadioButton(selected = machine == m.id, onClick = null)
-                                    Text(
-                                        m.name.ifBlank { stringResource(R.string.agents_computer) } +
-                                            if (m.online) "" else " · " + stringResource(R.string.agents_computer_offline),
-                                        modifier = Modifier.padding(start = 8.dp),
-                                    )
-                                }
-                            }
-                        }
-                        if (kinds.size > 1) {
-                            Text(stringResource(R.string.agents_kind), style = MaterialTheme.typography.labelLarge)
-                            Row(Modifier.testTag(A11y.Agents.KIND), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                kinds.forEach { k -> FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(Agents.kindName(k)) }) }
-                            }
-                        }
-                        NameField(name, validName, R.string.agents_name_hint) { name = it }
-                        Text(stringResource(R.string.agents_computer_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    "cloud" -> {
-                        NameField(name, validName, R.string.agents_cloud_name) { name = it }
-                        Text(stringResource(R.string.agents_cloud_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    else -> {
-                        PromptBox(prompt)
-                        Text(stringResource(R.string.agents_session_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                ui.error?.let { Text(failureText(it), color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-        confirmButton = {
-            when {
-                place == "session" || (place == "computer" && computers.isEmpty()) ->
-                    TextButton(onClick = { copy(context, prompt); onDismiss() }, modifier = Modifier.testTag(A11y.Agents.CREATE)) {
-                        Text(stringResource(R.string.agents_copy))
-                    }
-                else -> TextButton(
-                    onClick = {
-                        if (place == "computer") {
-                            machine?.let { m -> model.addOnComputer(m, kind, name) { onDismiss() } }
-                        } else {
-                            model.addInCloud(name) { onDismiss(); room.openPane(SandboxesPane.id) }
-                        }
-                    },
-                    enabled = !busy && validName && (place == "cloud" || machine != null),
-                    modifier = Modifier.testTag(A11y.Agents.CREATE),
-                ) { Text(stringResource(R.string.agents_create)) }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.agents_cancel)) } },
-    )
-}
-
-@Composable
-private fun NameField(value: String, valid: Boolean, hint: Int, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it.lowercase().replace(' ', '-')) },
-        label = { Text(stringResource(hint)) },
-        singleLine = true,
-        isError = !valid,
-        supportingText = if (valid) null else ({ Text(stringResource(R.string.agents_name_bad)) }),
-        modifier = Modifier.fillMaxWidth().testTag(A11y.Agents.NAME),
-    )
 }

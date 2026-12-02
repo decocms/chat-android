@@ -619,6 +619,8 @@ data class RoomAgent(
     val persona: String? = null,
     /** Only on your own agents: messages here are delivered to it. */
     val delivery: Boolean? = null,
+    /** Only on your own: the agent (`a_…`, [RoomAgentRow]) this connection runs here, when it runs one. */
+    val agent: String? = null,
 ) {
     @Serializable
     data class Context(
