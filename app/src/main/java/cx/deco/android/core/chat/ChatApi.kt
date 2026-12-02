@@ -452,6 +452,21 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         return redirect(target) != null
     }
 
+    /**
+     * navigation.guide: your "deco.chat docs" room. `GET /guide` makes it the first
+     * time, brings it up to this deploy's guide and redirects to `/b/<id>`; the
+     * redirect is read, not followed. iOS: `ChatAPI.guideRoom`.
+     */
+    suspend fun guideRoom(): String {
+        val location = redirect(url("guide"))?.toHttpUrlOrNull()
+        val segments = location?.pathSegments.orEmpty()
+        if (location == null || location.host != origin.host || segments.size != 2 || segments[0] != "b" || segments[1].isBlank()) {
+            // `/login?next=/guide`: the server didn't take the Bearer.
+            throw ApiException(if (location?.encodedPath == "/login") 401 else 502, "sem sala do guia")
+        }
+        return segments[1]
+    }
+
     private suspend fun redirect(url: HttpUrl): String? = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(url).get().header("accept", "text/html").build()
         http.newBuilder().followRedirects(false).followSslRedirects(false).build().newCall(request).execute().use { response ->

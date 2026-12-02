@@ -23,6 +23,7 @@ object A11y {
         const val EMPTY = "home.empty"
         const val SEARCH = "home.search"
         const val PLUS = "home.plus"
+        const val GUIDE = "home.guide"
         const val NEW_ROOM = "home.newRoom"
         const val NEW_ROOM_TEXT = "home.newRoomText"
         const val NEW_ROOM_CREATE = "home.newRoomCreate"
