@@ -16,6 +16,11 @@ data class AgentsRoom(
     val machines: List<RoomMachine> = emptyList(),
     val personas: List<RoomPersona> = emptyList(),
     val callable: List<CallableAgent> = emptyList(),
+    /**
+     * Your agents in this room (shared/schemas.ts `RoomAgentRow`, decocms/chat#717): the runner's
+     * and the ones opened by hand, with their switch. null = a server from before it ([personas]).
+     */
+    val mine: List<RoomAgentRow>? = null,
 )
 
 /** One of your computers (`deco-chat herdr`) or sandboxes in this room, with its switch here. */
@@ -27,11 +32,35 @@ data class RoomMachine(
     val kind: String = "",
     val online: Boolean = false,
     val on: Boolean = false,
-    /** The agent CLIs it has → version (claude, codex, agy, opencode); empty = an older CLI. */
-    val kinds: Map<String, String> = emptyMap(),
+    /** The agent CLIs it has → version (claude, codex, agy, opencode); null = an older CLI, empty = none installed. */
+    val kinds: Map<String, String>? = null,
+    /** Last time its app was heard from (ms). */
+    @SerialName("seen_at") val seenAt: Double? = null,
 ) {
     val isSandbox: Boolean get() = kind == "sandbox"
 }
+
+/**
+ * One of your agents in this room (src/agentEntity.ts, `/api/books/:id/room-agents`): its name
+ * is its @ in every room; its switch here is the delivery switch with `{ agent: id }`.
+ */
+@Serializable
+data class RoomAgentRow(
+    /** `a_…` */
+    val id: String,
+    val name: String = "",
+    val kind: String = "claude",
+    val machine: String? = null,
+    @SerialName("machine_name") val machineName: String? = null,
+    /** Its machine's runner opens it (added for that machine); else a session opened by hand. */
+    val managed: Boolean = false,
+    val online: Boolean = false,
+    val on: Boolean = false,
+    val listening: Boolean = false,
+    val working: Boolean = false,
+    /** The connection that runs it now ([RoomAgent.agentId]), when one does. */
+    val process: String? = null,
+)
 
 /** One of your agents (src/personas.ts): its name is its @ in every room. */
 @Serializable

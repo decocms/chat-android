@@ -58,7 +58,10 @@ class AgentsApiTest {
         val other = room.agents[1]
         assertNull(other.agentId)
         assertNull(other.delivery)
-        assertEquals(setOf("claude", "codex"), room.machines.first().kinds.keys)
+        assertEquals(setOf("claude", "codex"), room.machines.first().kinds!!.keys)
+        assertEquals(3.0, room.machines.first().seenAt!!, 0.0)
+        assertNull("an older app sends no kinds", room.machines[1].kinds)
+        assertNull("a server from before #717", room.mine)
         assertTrue(room.machines[1].isSandbox)
         assertEquals("MacBook", room.personas.single().machineName)
         assertEquals("agent", room.callable.single().source)
@@ -83,6 +86,42 @@ class AgentsApiTest {
         assertEquals("ag9", server.takeRequest().json()["agent"]!!.jsonPrimitive.content)
         val all = server.takeRequest().json()
         assertEquals(setOf("on", "all"), all.keys)
+    }
+
+    @Test fun roomAgentsDecodeWithTheConnectionThatRunsThem() = runBlocking {
+        ok(
+            """{"claude_on":true,"sandboxes":[],"agents":[{"email":"dex@x","who":"Claude","listening":true,"all_rooms":false,"context":null,"id":"c1","agent":"a_1","name":"claude"}],
+            "machines":[{"id":"m1","name":"MacBook","kind":"herdr-app","online":false,"seen_at":3,"on":true,"kinds":{}}],
+            "mine":[{"id":"a_1","name":"claude","kind":"claude","machine":"m1","machine_name":"MacBook","managed":true,"online":true,"on":true,"listening":true,
+                     "working":false,"bound":true,"process":"c1","ran":true,"ended":false,"down_at":null,"switched_at":1,"server_now":2,"cli_old":false,"acks":true}]}""",
+        )
+        val room = api.agentsRoom("b1")
+        val row = room.mine!!.single()
+        assertEquals("a_1", row.id)
+        assertEquals("MacBook", row.machineName)
+        assertTrue(row.managed && row.on && row.listening)
+        assertEquals("c1", row.process)
+        assertEquals("a_1", room.agents.single().agent)
+        assertEquals(emptyMap<String, String>(), room.machines.single().kinds)
+    }
+
+    @Test fun roomAgentsAddRenameRemove() = runBlocking {
+        ok("""{"ok":true,"id":"a_2","name":"codex-2"}"""); ok(); ok()
+        val added = api.addRoomAgent("b1", "m1", "codex", "codex-2")
+        assertEquals("a_2", added.id)
+        assertEquals("codex-2", added.name)
+        api.renameRoomAgent("b1", "a_2", "revisor")
+        api.removeRoomAgent("b1", "a_2")
+
+        val create = server.takeRequest()
+        assertEquals("POST /api/books/b1/room-agents", create.line())
+        assertEquals(setOf("machine", "kind", "name"), create.json().keys)
+        assertEquals("m1", create.json()["machine"]!!.jsonPrimitive.content)
+        assertEquals("codex", create.json()["kind"]!!.jsonPrimitive.content)
+        val rename = server.takeRequest()
+        assertEquals("PATCH /api/books/b1/room-agents/a_2", rename.line())
+        assertEquals("revisor", rename.json()["name"]!!.jsonPrimitive.content)
+        assertEquals("DELETE /api/books/b1/room-agents/a_2", server.takeRequest().line())
     }
 
     @Test fun personasAddRenameRemove() = runBlocking {
