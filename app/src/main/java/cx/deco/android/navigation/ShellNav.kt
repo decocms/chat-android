@@ -1,0 +1,71 @@
+package cx.deco.android.navigation
+
+import cx.deco.android.core.chat.MAIN_THREAD
+
+/**
+ * navigation.rail on the phone (Discord's servers rail): what the Home screen's shell shows.
+ * [room] = the room in the main area (null = nothing selected: the Inbox); [history] = the rooms a
+ * link inside the app came from, newest last, so Back returns there before the Inbox.
+ */
+data class Shell(val room: Room? = null, val history: List<Room> = emptyList())
+
+/**
+ * The shell's moves, pure so they are unit-tested (the composable is [RailShell]).
+ *
+ * - A rail tap shows that room's main conversation with the rail, replacing what was there.
+ * - A link or notification from outside the app does the same, and its thread opens full screen
+ *   over the room (the room keeps the thread; Back returns to the main conversation, with the rail).
+ * - A link inside the app (the chat, a pane) opens the room and keeps the one you were in: Back
+ *   on the main conversation returns to it.
+ * - The same room asked for again is never stacked: the room on screen follows the new route
+ *   (its thread, message and pane), as [RoomNav] did for the room screen.
+ */
+object ShellNav {
+    enum class From { Rail, Inside, Outside }
+
+    /** From this width the rail stays beside everything (tablets, unfolded foldables): rail + room + thread side by side. */
+    const val WIDE_DP = 840
+
+    private const val HISTORY = 20
+
+    /** [now] marks the ask ([Room.asked]): the room on screen follows a new value. */
+    fun open(shell: Shell, target: Room, from: From, now: Long): Shell {
+        val asked = target.copy(asked = now)
+        val current = shell.room
+        return when {
+            // The same room again: it follows the new ask. From the rail or outside the app, it's a fresh start (Back goes
+            // to the Inbox), as with any other room opened that way.
+            current != null && current.roomId == target.roomId -> if (from == From.Inside) shell.copy(room = asked) else Shell(asked)
+            from == From.Inside && current != null ->
+                Shell(asked, (shell.history.filter { it.roomId != target.roomId && it.roomId != current.roomId } + current).takeLast(HISTORY))
+            from == From.Inside -> Shell(asked, shell.history.filter { it.roomId != target.roomId })
+            else -> Shell(asked)
+        }
+    }
+
+    /** The cube: nothing selected, the Inbox. */
+    fun home(): Shell = Shell()
+
+    /**
+     * Back on the main conversation (the room screen handles its own panes and threads first):
+     * the room you came from, else the Inbox. Null = nothing to go back to (the app closes).
+     */
+    fun back(shell: Shell): Shell? = when {
+        shell.room == null -> null
+        shell.history.isNotEmpty() -> Shell(shell.history.last(), shell.history.dropLast(1))
+        else -> Shell()
+    }
+
+    /**
+     * Whether the room fills the screen: a thread is open, or a pane covers the chat. On a phone
+     * the rail steps aside then, for reading room (any pane, so the room's own layout never
+     * flips between a pane beside the chat and over it as the rail comes and goes).
+     */
+    fun focused(thread: String, paneOpen: Boolean): Boolean = thread != MAIN_THREAD || paneOpen
+
+    fun railVisible(widthDp: Int, room: Room?, focused: Boolean): Boolean =
+        widthDp >= WIDE_DP || room == null || !focused
+
+    /** The room id the rail marks as open (its pill), if any. */
+    fun selected(shell: Shell): String? = shell.room?.roomId
+}

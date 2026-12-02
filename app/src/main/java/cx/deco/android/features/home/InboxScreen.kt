@@ -106,7 +106,13 @@ fun InboxScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InboxList(model: HomeModel, modifier: Modifier = Modifier, onOpen: (InboxItem) -> Unit) {
+fun InboxList(
+    model: HomeModel,
+    modifier: Modifier = Modifier,
+    /** Rows above the filter (the rail's Inbox: requests, invites, "Seu agent"). */
+    header: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
+    onOpen: (InboxItem) -> Unit,
+) {
     val me by model.me.collectAsStateWithLifecycle()
     val inbox by model.inbox.collectAsStateWithLifecycle()
     val resolving by model.resolving.collectAsStateWithLifecycle()
@@ -129,6 +135,7 @@ fun InboxList(model: HomeModel, modifier: Modifier = Modifier, onOpen: (InboxIte
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(Modifier.fillMaxSize().testTag(A11y.Inbox.LIST)) {
+                header()
                 item(key = "filter") {
                     SingleChoiceSegmentedButtonRow(
                         Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Inbox.FILTER),

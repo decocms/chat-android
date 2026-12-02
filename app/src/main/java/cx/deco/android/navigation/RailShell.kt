@@ -1,0 +1,234 @@
+package cx.deco.android.navigation
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import cx.deco.android.R
+import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.Book
+import cx.deco.android.core.ui.RailLayout
+import cx.deco.android.designsystem.Motion
+import cx.deco.android.features.home.HomeModel
+import cx.deco.android.features.home.InboxItem
+import cx.deco.android.features.home.RailColumn
+import cx.deco.android.features.home.ShellHome
+import cx.deco.android.features.home.ShellHomeTab
+import kotlin.math.abs
+
+/**
+ * navigation.rail on the phone (Discord's layout; spec in thread a890039d): the rail beside the
+ * main area. Nothing selected: the Inbox ([HOME]). A room: its main conversation with the rail in
+ * sight; a thread or a pane fills the screen and the rail steps aside (Back brings it back, and a
+ * drag from the left edge shows it over the thread). Wide screens keep the rail beside everything.
+ *
+ * Each room keeps its ViewModels in [ShellModel.stores] and its saved UI state under its id, so
+ * coming back to a room on the rail finds its thread, scroll and pane as they were.
+ */
+@Composable
+fun RailShell(
+    shellModel: ShellModel,
+    homeModel: HomeModel,
+    room: @Composable (route: Room, onFocus: (thread: String, paneOpen: Boolean) -> Unit) -> Unit,
+    onOpenRoom: (Room, ShellNav.From) -> Unit,
+    onOpenItem: (InboxItem) -> Unit,
+    onCompany: () -> Unit,
+    onSearch: () -> Unit,
+    onNewRoom: () -> Unit,
+    onNewMessage: () -> Unit,
+    onEdit: (Book) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenArchived: () -> Unit,
+    onSignOut: () -> Unit,
+    userCenter: @Composable () -> Unit,
+) {
+    val shell by shellModel.shell.collectAsStateWithLifecycle()
+    val homeAsked by shellModel.homeAsked.collectAsStateWithLifecycle()
+    val holder = rememberSaveableStateHolder()
+    val current = shell.room
+    // The room on screen says where it is; a report from a room that is leaving doesn't count.
+    var focus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    val focused = focus?.takeIf { it.first == current?.roomId }?.second ?: false
+    var peek by rememberSaveable { mutableStateOf(false) }
+    val routes = remember { mutableMapOf<String, Room>() }
+    current?.let { routes[it.roomId] = it }
+
+    // A room past the last few used closes: its ViewModels, its saved UI state and its route all go.
+    SideEffect {
+        shellModel.stores.trim(setOfNotNull(current?.roomId)).forEach { id ->
+            holder.removeState(id)
+            routes.remove(id)
+        }
+    }
+    // Back on a room's main conversation: the room you came from, else the Inbox. The room's own
+    // Back (a pane, a thread) is composed later, so it goes first.
+    BackHandler(enabled = current != null) { shellModel.back() }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val railShown = ShellNav.railVisible(maxWidth.value.toInt(), current, focused)
+        LaunchedEffect(railShown) { if (railShown) peek = false }
+
+        val rail: @Composable (Modifier) -> Unit = { modifier ->
+            RailColumn(
+                model = homeModel,
+                selected = ShellNav.selected(shell),
+                onHome = { peek = false; shellModel.home() },
+                onOpenRoom = { id -> peek = false; onOpenRoom(Room(id), ShellNav.From.Rail) },
+                onCompany = onCompany,
+                onSearch = onSearch,
+                onNewRoom = onNewRoom,
+                onNewMessage = onNewMessage,
+                onEdit = onEdit,
+                onOpenSettings = onOpenSettings,
+                onOpenArchived = onOpenArchived,
+                onSignOut = onSignOut,
+                modifier = modifier,
+            )
+        }
+
+        Row(Modifier.fillMaxSize()) {
+            AnimatedVisibility(visible = railShown, enter = Motion.sideIn, exit = Motion.sideOut, label = "rail") {
+                rail(Modifier)
+            }
+            Box(
+                Modifier.weight(1f).fillMaxHeight()
+                    .edgePull(enabled = !railShown && !peek) { peek = true },
+            ) {
+                AnimatedContent(
+                    targetState = current?.roomId,
+                    transitionSpec = Motion.crossfade(),
+                    contentKey = { it },
+                    label = "shell",
+                ) { id ->
+                    if (id == null) {
+                        ShellHome(
+                            model = homeModel,
+                            start = HOME,
+                            ask = homeAsked,
+                            onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
+                            onOpenItem = onOpenItem,
+                            userCenter = userCenter,
+                        )
+                    } else {
+                        val route = shell.room?.takeIf { it.roomId == id } ?: routes[id] ?: Room(id)
+                        CompositionLocalProvider(LocalViewModelStoreOwner provides shellModel.stores.owner(id)) {
+                            holder.SaveableStateProvider(id) {
+                                Box(Modifier.fillMaxSize().testTag(A11y.Rail.ROOM)) {
+                                    room(route) { thread, paneOpen -> focus = id to ShellNav.focused(thread, paneOpen) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Discord: in a channel, a drag from the left edge shows the servers over it.
+        if (!railShown) {
+            AnimatedVisibility(visible = peek, enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast()), label = "scrim") {
+                val close = stringResource(R.string.rail_hide)
+                Box(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { peek = false }
+                        .semantics { contentDescription = close }
+                        .testTag(A11y.Rail.SCRIM),
+                )
+            }
+            AnimatedVisibility(
+                visible = peek,
+                enter = slideInHorizontally(Motion.enter()) { -it },
+                exit = slideOutHorizontally(Motion.exit()) { -it },
+                label = "peek",
+            ) {
+                rail(Modifier.background(MaterialTheme.colorScheme.background).testTag(A11y.Rail.PEEK))
+            }
+            BackHandler(enabled = peek) { peek = false }
+        }
+    }
+}
+
+/**
+ * The tab the main area opens on with nothing selected. Dex picks it in thread a890039d (Inbox,
+ * DMs, or a home of your own); changing it is this one line.
+ */
+val HOME = ShellHomeTab.Inbox
+
+/**
+ * A drag to the right that starts at the left edge (just past the system's own back-gesture zone)
+ * shows the rail. It only watches (the Initial pass) until the finger has clearly gone right, so
+ * taps and vertical scrolls underneath are untouched; screen readers get the same as an action.
+ */
+private fun Modifier.edgePull(enabled: Boolean, onPull: () -> Unit): Modifier = if (!enabled) this else composed {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val gestures = WindowInsets.systemGestures.getLeft(density, direction)
+    val edge = with(density) { RailLayout.edge.toPx() } + gestures
+    val pull = with(density) { RailLayout.edgePull.toPx() }
+    val show = stringResource(R.string.rail_show)
+    this
+        .semantics { customActions = listOf(CustomAccessibilityAction(show) { onPull(); true }) }
+        .pointerInput(edge, pull) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                if (down.position.x > edge) return@awaitEachGesture
+                var dx = 0f
+                var dy = 0f
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) break
+                    val d = change.positionChange()
+                    dx += d.x
+                    dy += d.y
+                    if (abs(dy) > viewConfiguration.touchSlop && abs(dy) > abs(dx)) break
+                    if (dx > pull && dx > abs(dy) * 2) {
+                        change.consume()
+                        onPull()
+                        break
+                    }
+                }
+            }
+        }
+        .testTag(A11y.Rail.EDGE)
+}
