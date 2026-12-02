@@ -100,7 +100,14 @@ class DeviceAlerts(
         val push = push ?: return
         try {
             when (state) {
-                AuthModel.State.SignedIn -> if (on) pushActive.value = push.register() else {
+                AuthModel.State.SignedIn -> if (on) {
+                    pushActive.value = push.register()
+                    if (pushActive.value && welcome) {
+                        welcome = false
+                        // The server's test push (web: turning Notificações on sends one), to this device only.
+                        prefs.pushToken?.let { token -> runCatching { api.pushTest(token) } }
+                    }
+                } else {
                     push.unregister()
                     pushActive.value = false
                 }
@@ -129,12 +136,17 @@ class DeviceAlerts(
      */
     fun pushed(message: PushMessage) {
         runBlocking { withTimeoutOrNull(3_000) { auth.state.first { it != AuthModel.State.Restoring } } }
-        if (!PushPolicy.shows(auth.state.value == AuthModel.State.SignedIn, prefs.notifications.value, AppForeground.visible.value)) return
+        val signedIn = auth.state.value == AuthModel.State.SignedIn
+        if (!PushPolicy.shows(signedIn, prefs.notifications.value, AppForeground.visible.value, message.isTest)) return
         SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
     }
 
-    /** Notifications turned on: start from what is there now. */
+    /** Set by [enabled]: the next FCM registration asks the server for the welcome push. */
+    @Volatile private var welcome = false
+
+    /** Notifications turned on: start from what is there now, and a test push shows it works. */
     fun enabled() {
+        welcome = true
         prefs.setNotifications(true)
         scope.launch { baseline() }
     }
@@ -173,7 +185,9 @@ class DeviceAlerts(
 
 /** Whether a push becomes a notification. Pure, for the tests. */
 object PushPolicy {
-    fun shows(signedIn: Boolean, notificationsOn: Boolean, visible: Boolean): Boolean = signedIn && notificationsOn && !visible
+    /** A room's push shows only with the app closed (on screen the chime already rang); the test push always shows. */
+    fun shows(signedIn: Boolean, notificationsOn: Boolean, visible: Boolean, test: Boolean = false): Boolean =
+        signedIn && notificationsOn && (test || !visible)
 }
 
 /** The 15-minute look while the app is closed (no push). Restores the session first if the process just started. */

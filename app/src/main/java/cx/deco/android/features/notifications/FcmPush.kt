@@ -22,6 +22,9 @@ import kotlin.coroutines.resumeWithException
  * and the tap opens the app.
  */
 data class PushMessage(val title: String, val body: String, val tag: String, val link: RoomLink?) {
+    /** The server's test push (welcome on turning Notificações on): no room, tag "test". */
+    val isTest: Boolean get() = link == null && tag == "test"
+
     companion object {
         private val URL = Regex("""^/b/([a-z0-9]+)(?:\?t=([^#&]+))?(?:#m(\d+))?""")
 
