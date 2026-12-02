@@ -23,5 +23,10 @@
 # webrtc-sdk AAR brings no consumer rules. Renaming or removing any of them crashes the
 # call at its first native callback.
 -keep class org.webrtc.** { *; }
+# The same AAR ships org.jni_zero, the JNI glue libjingle_peerconnection_so looks up in
+# JNI_OnLoad (org.jni_zero.JniZero). Without it the release build aborts the moment a
+# call loads the native library: "ClassNotFoundException: org.jni_zero.JniZero".
+-keep class org.jni_zero.** { *; }
+-dontwarn org.jni_zero.**
 -keepclasseswithmembernames class * { native <methods>; }
 -dontwarn org.webrtc.**
