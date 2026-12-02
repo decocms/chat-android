@@ -222,7 +222,7 @@ features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me al
                            SystemNotifications (channel, permission, post) + NotificationLinks (tap → Room
                            route via DecoNavHost), DeviceAlertRows (Configurações › Este aparelho),
                            FcmPush + DecoMessagingService (FCM, only with app/google-services.json)
-designsystem/              DecoTheme (web colours, every Material role mapped to them — no M3 purple — + DecoTypography,
+designsystem/              DecoTheme (web colours; the Material surface/container/secondary roles mapped to them, no M3 purple; DecoTypography,
                            the web phone's type scale; decoDark() = the app's light/dark, not the system's), DecoTopBar, Placeholder
                            Motion (the one motion scale: push/pop, sideIn/Out, reveal; use it, not ad-hoc tweens),
                            DecoSheet (a bottom sheet whose content calls close(then) so it slides away)

@@ -36,7 +36,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.isSystemInDarkTheme
+import cx.deco.android.designsystem.decoDark
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,7 +107,7 @@ object AppsPane : RoomPane("apps", R.string.pane_apps, R.drawable.ic_room_apps) 
         val open = ui.open
         if (open != null) {
             BackHandler { model.open(null) }
-            val dark = isSystemInDarkTheme()
+            val dark = decoDark()
             val context = LocalContext.current
             val host = remember(open) { model.host(open, room, dark, context) }
             var reload by rememberSaveable(open.key) { mutableIntStateOf(0) }

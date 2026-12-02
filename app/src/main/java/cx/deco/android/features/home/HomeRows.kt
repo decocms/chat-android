@@ -157,9 +157,10 @@ fun WaitBadge(count: Int, modifier: Modifier = Modifier, onFace: Boolean = false
     DecoBadge(
         count,
         DecoColors.destructive,
-        (if (onFace) modifier.offset(x = 6.dp, y = (-6).dp) else modifier).semantics { contentDescription = label },
+        if (onFace) modifier.offset(x = 6.dp, y = (-6).dp) else modifier,
         size = BadgeSize.sm,
         ring = if (onFace) MaterialTheme.colorScheme.background else null,
+        description = label,
     )
 }
 
@@ -187,10 +188,11 @@ private fun Marks(book: Book, mentions: Boolean) {
         DecoBadge(
             "@",
             color,
-            Modifier.testTag(A11y.Nav.mention(book.id)).semantics { contentDescription = label },
+            Modifier.testTag(A11y.Nav.mention(book.id)),
             contentColor = MaterialTheme.colorScheme.background,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
+            description = label,
         )
     }
     when (val unread = book.unread) {
@@ -200,14 +202,15 @@ private fun Marks(book: Book, mentions: Boolean) {
             DecoBadge(
                 unread.count,
                 color,
-                Modifier.testTag(A11y.Home.unread(book.id)).semantics { contentDescription = label },
+                Modifier.testTag(A11y.Home.unread(book.id)),
                 contentColor = MaterialTheme.colorScheme.background,
+                description = label,
             )
         }
         Book.Unread.Agent -> {
             val label = stringResource(R.string.nav_new_agent)
             // web `m-[5px] size-2.5`: the dot keeps the badge's 20 so rows line up.
-            DecoDot(color, Modifier.padding(5.dp).testTag(A11y.Home.unread(book.id)).semantics { contentDescription = label })
+            DecoDot(color, Modifier.padding(5.dp).testTag(A11y.Home.unread(book.id)), description = label)
         }
     }
 }

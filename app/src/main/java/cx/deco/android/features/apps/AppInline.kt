@@ -3,7 +3,7 @@ package cx.deco.android.features.apps
 import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import cx.deco.android.designsystem.decoDark
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,7 +58,7 @@ fun rememberRoomAppHost(source: AppSource): AppHost? {
     val api = LocalAppContainer.current.api
     val context = LocalContext.current
     val actions = LocalRoomActions.current
-    val dark = isSystemInDarkTheme()
+    val dark = decoDark()
     val scope = rememberCoroutineScope()
     val drafted = stringResource(R.string.chat_app_drafted)
     return remember(source, session) {

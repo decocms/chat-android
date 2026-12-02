@@ -13,6 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +32,7 @@ import androidx.compose.ui.unit.sp
  * makes a 1-digit badge taller than wide (the oval Dex saw).
  *
  * [ring]: a ring of [BadgeSize.ring] outside the badge, in the colour of what is behind it (a badge on a face).
+ * [description]: what a screen reader says instead of the bare text.
  */
 @Composable
 fun DecoBadge(
@@ -40,8 +44,11 @@ fun DecoBadge(
     fontSize: TextUnit = Badges.fontSize(size),
     fontWeight: FontWeight = Badges.fontWeight(size),
     ring: Color? = null,
+    description: String? = null,
 ) {
-    val ringed = if (ring != null) modifier.clip(CircleShape).background(ring).padding(BadgeSize.ring) else modifier
+    // With a description (TalkBack: "3 não lidas"), the badge is one node that says it, not "3" then the description.
+    val spoken = if (description != null) modifier.clearAndSetSemantics { contentDescription = description } else modifier
+    val ringed = if (ring != null) spoken.clip(CircleShape).background(ring).padding(BadgeSize.ring) else spoken
     Box(
         ringed
             .heightIn(min = size)
@@ -72,12 +79,14 @@ fun DecoBadge(
     contentColor: Color = Color.White,
     size: Dp = BadgeSize.md,
     ring: Color? = null,
-) = DecoBadge(Badges.count(count.toLong()), color, modifier, contentColor, size, ring = ring)
+    description: String? = null,
+) = DecoBadge(Badges.count(count.toLong()), color, modifier, contentColor, size, ring = ring, description = description)
 
 /** A mark without a number: news only agents wrote, unread elsewhere. */
 @Composable
-fun DecoDot(color: Color, modifier: Modifier = Modifier, size: Dp = BadgeSize.dot) {
-    Box(modifier.size(size).clip(CircleShape).background(color))
+fun DecoDot(color: Color, modifier: Modifier = Modifier, size: Dp = BadgeSize.dot, description: String? = null) {
+    val spoken = if (description != null) modifier.semantics { contentDescription = description } else modifier
+    Box(spoken.size(size).clip(CircleShape).background(color))
 }
 
 /** The pure rules behind [DecoBadge] (JVM-tested). */
