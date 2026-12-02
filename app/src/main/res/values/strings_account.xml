@@ -119,5 +119,4 @@
     <string name="sign_out_all_hint">Sai em todos os navegadores e celulares onde você entrou</string>
     <string name="sign_out_all_confirm">Sair de todos os aparelhos?</string>
     <string name="sign_out_all_confirm_text">Todo navegador e celular vai pedir login de novo, este também. Seus agents conectados continuam.</string>
-    <string name="sign_out_all_unsupported">Este servidor ainda não deixa o app sair de todos os aparelhos. Use a web: Configurações › Conta.</string>
 </resources>

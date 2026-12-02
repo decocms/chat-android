@@ -28,8 +28,6 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         data object NameTooLong : Notice
         data object BadImage : Notice
         data class Failed(val message: String) : Notice
-        /** account.signout-all: this server takes only the web's cookie on /auth/logout-all. */
-        data object SignOutAllUnsupported : Notice
     }
 
     data class State(
@@ -152,7 +150,9 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
 
     /**
      * account.signout-all: ends every session on the server (web cookies and the
-     * apps' tokens), then [signOutHere] clears this device. A refusal keeps you
+     * apps' tokens, decocms/chat#709 takes this app's Bearer), then [signOutHere]
+     * clears this device. A 401 means this device's session had already ended
+     * (signed out elsewhere): it signs out here too. Any other refusal keeps you
      * signed in here and says why.
      */
     fun signOutAll(signOutHere: () -> Unit) {
@@ -165,9 +165,11 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val unsupported = e is ApiException && (e.status == 401 || e.status == 403)
-                _state.update {
-                    it.copy(saving = false, notice = if (unsupported) Notice.SignOutAllUnsupported else Notice.Failed(e.message ?: e.toString()))
+                if (e is ApiException && e.status == 401) {
+                    _state.update { it.copy(saving = false) }
+                    signOutHere()
+                } else {
+                    _state.update { it.copy(saving = false, notice = Notice.Failed(e.message ?: e.toString())) }
                 }
             }
         }
