@@ -76,6 +76,7 @@ class HomeModelTest {
                     return when (path) {
                         "/api/me" -> MockResponse.Builder().body(meBody).build()
                         "/api/friends" -> MockResponse.Builder().body(connectBody).build()
+                        "/guide" -> MockResponse.Builder().code(302).addHeader("Location", "/b/g1").build()
                         else -> MockResponse.Builder().body("{}").build()
                     }
                 }
@@ -113,6 +114,15 @@ class HomeModelTest {
     }
 
     private fun posted(path: String) = synchronized(requests) { requests.filter { it.url.encodedPath == path } }
+
+    @Test fun theGuideOpensItsRoom() = runBlocking {
+        val (model, _) = model()
+        val opened = Collections.synchronizedList(mutableListOf<String>())
+        main.submit { model.openGuide { opened += it }; model.openGuide { opened += it } }.get()
+        until("guide opened") { opened.isNotEmpty() && !model.openingGuide.value }
+        assertEquals(listOf("g1"), opened)
+        assertEquals(1, posted("/guide").size)
+    }
 
     @Test fun markReadShowsAtOnceThenTellsTheServer() = runBlocking {
         val (model, repo) = model()

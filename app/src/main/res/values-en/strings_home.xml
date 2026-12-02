@@ -3,6 +3,7 @@
 <resources>
     <string name="home_conversations">Chats</string>
     <string name="home_new">New</string>
+    <string name="home_guide">deco.chat guide</string>
     <string name="home_new_room">New room</string>
     <string name="home_new_message">New message</string>
     <string name="home_account">Account</string>
