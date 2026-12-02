@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The person's session: sign in, keep the token fresh, sign out.
@@ -24,6 +25,9 @@ class AuthModel(
     private val store: TokenStore,
     private val scope: CoroutineScope,
     private val now: () -> Long = ChatOAuth::nowSeconds,
+    /** What the code exchange waits for (Android: [AndroidExchangeGate]). */
+    private val gate: ExchangeGate = ExchangeGate.Open,
+    private val exchangePolicy: ExchangePolicy = ExchangePolicy(),
 ) {
     sealed interface State {
         /** Before [restore] has read the store: show nothing rather than flash the login. */
@@ -145,7 +149,14 @@ class AuthModel(
             }
             browser.bringAppToFront()
             val code = ChatOAuth.authorizationCode(query, expectedState)
-            val issued = oauth.exchange(code, clientId, listener.redirectUri, pkce.verifier, now())
+            // The callback lands while the browser is still in front, and Android (15+) has
+            // cut a background app's network by then: an exchange sent now fails with
+            // "Can't reach deco.chat". Wait to be in front (bounded), then for the network,
+            // and retry while it comes back (ExchangeGate).
+            withTimeoutOrNull(exchangePolicy.foregroundWait) { gate.awaitForeground() }
+            val issued = withNetworkRetry(exchangePolicy, gate::awaitNetwork) {
+                oauth.exchange(code, clientId, listener.redirectUri, pkce.verifier, now())
+            }
             store.save(issued)
             session = issued
             completed = true
