@@ -83,7 +83,9 @@ class GalleryActivity : ComponentActivity() {
                         androidx.compose.runtime.CompositionLocalProvider(
                             // The audio card downloads through the app's api (only when tapped).
                             cx.deco.android.core.LocalAppContainer provides this@GalleryActivity.deco,
+                            // A sample: its audio card asks the server for a file that is not there and shows ▶ again.
                             cx.deco.android.features.chat.LocalRichEnv provides cx.deco.android.features.chat.RichEnv(
+                                roomId = "gallery",
                                 context = cx.deco.android.features.chat.richContext(remember { phoneRoom() }, "gallery"),
                             ),
                         ) { PhoneRoom() }

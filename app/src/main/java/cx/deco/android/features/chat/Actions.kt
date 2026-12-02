@@ -66,7 +66,8 @@ fun MessageActionsSheet(
     DecoSheet(onDismiss = onDismiss, modifier = Modifier.testTag(A11y.Chat.ACTIONS)) {
         Column(Modifier.padding(bottom = 16.dp)) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp),
+                // Seven 48s and this padding fit a 360 dp phone (7 × 48 + 2 × 12 = 360).
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {

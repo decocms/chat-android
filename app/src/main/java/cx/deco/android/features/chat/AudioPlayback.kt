@@ -126,16 +126,23 @@ class MediaPlayerAudio private constructor(private val media: MediaPlayer) : Aud
     override fun onEnd(block: () -> Unit) = media.setOnCompletionListener { block() }
 
     companion object {
-        /** Prepares [file] off the main thread; MediaPlayer then calls back on the main looper. */
-        suspend fun open(file: File): MediaPlayerAudio = withContext(Dispatchers.IO) {
+        /**
+         * Prepares [file] off the main thread (MediaPlayer, made here, calls back on the main looper). The player is
+         * released here unless it is handed back: a card that leaves while `prepare()` runs cancels this, and
+         * `withContext` then throws on its way back even though the player is ready.
+         */
+        suspend fun open(file: File): MediaPlayerAudio {
             val media = MediaPlayer()
+            var handed = false
             try {
-                media.setDataSource(file.absolutePath)
-                media.prepare()
-                MediaPlayerAudio(media)
-            } catch (e: Exception) {
-                media.release()
-                throw e
+                withContext(Dispatchers.IO) {
+                    media.setDataSource(file.absolutePath)
+                    media.prepare()
+                }
+                handed = true
+                return MediaPlayerAudio(media)
+            } finally {
+                if (!handed) media.release()
             }
         }
     }
