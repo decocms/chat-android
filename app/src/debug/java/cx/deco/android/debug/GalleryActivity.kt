@@ -1,5 +1,7 @@
 package cx.deco.android.debug
 
+import cx.deco.android.deco
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -51,7 +53,8 @@ import cx.deco.android.features.chat.DaySeparator
 import cx.deco.android.features.chat.Timeline
 import cx.deco.android.features.chat.TimelineItem
 import cx.deco.android.features.chat.WorkingCard
-import cx.deco.android.features.chat.hangsFaces
+import cx.deco.android.features.chat.hangBelow
+import cx.deco.android.features.chat.RoundControl
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.JsonObject
@@ -77,7 +80,13 @@ class GalleryActivity : ComponentActivity() {
                 ) {
                     if (intent.getBooleanExtra("room", false)) {
                         // room-shell.phone-layout: a room's timeline, its working card and its composer.
-                        PhoneRoom()
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            // The audio card downloads through the app's api (only when tapped).
+                            cx.deco.android.core.LocalAppContainer provides this@GalleryActivity.deco,
+                            cx.deco.android.features.chat.LocalRichEnv provides cx.deco.android.features.chat.RichEnv(
+                                context = cx.deco.android.features.chat.richContext(remember { phoneRoom() }, "gallery"),
+                            ),
+                        ) { PhoneRoom() }
                         return@Column
                     }
                     Text("Gallery · home rows", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
@@ -178,9 +187,9 @@ private class GalleryRoom(state: RoomState) : ChatRoom {
 
 private fun phoneRoom(): RoomState {
     fun m(id: Long, author: String, text: String, ago: Double, kind: String? = null, name: String? = null, via: String? = null,
-          replyTo: Long? = null, reactions: Map<String, List<String>> = emptyMap(), files: List<Message.File> = emptyList()) =
+          replyTo: Long? = null, reactions: Map<String, List<String>> = emptyMap(), files: List<Message.File> = emptyList(), tag: String? = null) =
         Message(id = id, author = author, ts = NOW - ago * MIN, text = text, kind = kind, agentName = name, via = via,
-            replyTo = replyTo, reactions = reactions, files = files)
+            replyTo = replyTo, reactions = reactions, files = files, tag = tag)
     return RoomState().apply(
         RoomEvent.State(
             RoomSnapshot(
@@ -196,6 +205,11 @@ private fun phoneRoom(): RoomState {
                     m(6, "gui@deco.cx", "Fechado, eu escrevo o teste.", 8.0, replyTo = 5),
                     m(7, "rui@deco.cx", "Relatório da semana", 6.0, files = listOf(Message.File("f1", "relatorio-semana.pdf", "application/pdf"))),
                     m(8, "ana@deco.cx", "🎉", 5.0),
+                    // The chat's papercuts in one place: a call line, a link and your mention, an audio file.
+                    m(9, "gui@deco.cx", "📞 Call de 12 min.", 4.0, tag = "call"),
+                    m(10, "rui@deco.cx", "Spec em https://chat.decocms.com/docs e @dex dá uma olhada no `código`", 3.0,
+                        reactions = mapOf("👀" to listOf("ana@deco.cx"), "✅" to listOf("gui@deco.cx", "dex@deco.cx"))),
+                    m(11, "ana@deco.cx", "Áudio do call", 2.0, files = listOf(Message.File("f2", "nota.m4a", "audio/mp4"))),
                 ),
                 epics = listOf(
                     Epic(
@@ -206,10 +220,10 @@ private fun phoneRoom(): RoomState {
                 counts = mapOf("e1" to 3),
                 acks = listOf(Ack(8, "ana@deco.cx", "claude-code", "doing", NOW - 1 * MIN, name = "claude")),
                 receipts = listOf(
-                    Receipt("ana@deco.cx", read = 8, delivered = 8, person = true),
-                    Receipt("rui@deco.cx", read = 6, delivered = 8, person = true),
-                    Receipt("gui@deco.cx", read = 6, delivered = 8, person = true),
-                    Receipt("dex@deco.cx", read = 8, delivered = 8, person = true),
+                    Receipt("ana@deco.cx", read = 11, delivered = 11, person = true),
+                    Receipt("rui@deco.cx", read = 11, delivered = 11, person = true),
+                    Receipt("gui@deco.cx", read = 11, delivered = 11, person = true),
+                    Receipt("dex@deco.cx", read = 11, delivered = 11, person = true),
                 ),
             ),
         ),
@@ -228,13 +242,13 @@ private fun PhoneRoom() {
     val items = remember { Timeline.build(state.messages(MAIN_THREAD), state.me) }
     var above: TimelineItem.Line? = null
     for (item in items) {
-        val afterFaces = above?.let { hangsFaces(it.message, footers[it.message.id]) } == true
+        val hung = above?.let { hangBelow(it.message, footers[it.message.id]) } ?: 0.dp
         when (item) {
-            is TimelineItem.Day -> DaySeparator(item.ts, NOW, afterFaces)
+            is TimelineItem.Day -> DaySeparator(item.ts, NOW, hung)
             is TimelineItem.Line -> MessageRow(
                 state = state, message = item.message, grouped = item.grouped, runs = item.runs, focused = false,
                 selecting = false, selected = false, now = NOW, actions = actions, footer = footers[item.message.id],
-                afterFaces = afterFaces,
+                above = hung,
             )
         }
         above = item as? TimelineItem.Line
@@ -246,10 +260,14 @@ private fun PhoneRoom() {
         slots = ComposerSlots(
             leading = { AttachButton(onPhotos = {}, onFiles = {}, onPoll = {}) },
             trailing = {
-                Icon(painterResource(R.drawable.ic_chat_emoji), null, Modifier.padding(8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                RoundControl(onClick = {}, label = "emoji") {
+                    Icon(painterResource(R.drawable.ic_chat_emoji), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             },
             dictate = {
-                Icon(painterResource(R.drawable.ic_chat_mic), null, Modifier.padding(8.dp).size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                RoundControl(onClick = {}, label = "mic") {
+                    Icon(painterResource(R.drawable.ic_chat_mic), null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             },
         ),
     )
