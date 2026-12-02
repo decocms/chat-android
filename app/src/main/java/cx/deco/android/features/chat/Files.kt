@@ -5,7 +5,6 @@ import cx.deco.android.core.ui.IconSize
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.media.MediaPlayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.TouchSize
 import cx.deco.android.designsystem.RoomColors
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,8 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,7 +60,7 @@ import cx.deco.android.core.ui.ChatImages
 import cx.deco.android.core.ui.LocalChatOrigin
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -113,7 +114,7 @@ fun FileChip(file: Message.File, actions: RowActions) {
  * icon on a 40 tile (corner 10), the name (15) over its kind (14, gray).
  */
 @Composable
-private fun FileCard(file: Message.File, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun FileCard(file: Message.File, detail: String? = null, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
     val shape = RoundedCornerShape(RoomLayout.fileCorner)
     Row(
@@ -136,7 +137,7 @@ private fun FileCard(file: Message.File, trailing: (@Composable () -> Unit)? = n
             Column(Modifier.weight(1f)) {
                 Text(file.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    kindOf(file),
+                    detail ?: kindOf(file),
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -152,45 +153,47 @@ private fun kindOf(file: Message.File): String =
     file.name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 5 }?.uppercase()
         ?: file.type.substringAfter('/').uppercase()
 
-/** An audio file plays right there (chat.attachments). */
+/**
+ * An audio file plays right there (chat.attachments; web `<audio controls>`, iOS's ▶): ▶ or a tap on the card plays
+ * it, ❚❚ pauses; while it plays the gray line shows where it is ("0:12 / 1:05"). [AudioPlayback] holds the rules.
+ */
 @Composable
 private fun AudioChip(file: Message.File, room: String) {
     val context = LocalContext.current
     val api = LocalAppContainer.current.api
     val scope = rememberCoroutineScope()
-    var player by remember { mutableStateOf<MediaPlayer?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    DisposableEffect(file.id) { onDispose { player?.release(); player = null } }
-    val label = stringResource(if (playing) R.string.chat_audio_pause else R.string.chat_audio_play)
-    FileCard(file, trailing = {
-        if (loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        } else {
-            IconButton(onClick = {}, modifier = Modifier.size(28.dp).semantics { contentDescription = label }) {
-                Icon(painterResource(if (playing) R.drawable.ic_chat_pause else R.drawable.ic_chat_play), null)
-            }
-        }
-    }) {
-        val current = player
-        when {
-            current != null && playing -> { current.pause(); playing = false }
-            current != null -> { current.start(); playing = true }
-            else -> scope.launch {
-                loading = true
-                runCatching {
-                    val local = FileDownload.local(context, api, room, file.id, file.name)
-                    MediaPlayer().apply {
-                        setDataSource(local.absolutePath)
-                        setOnCompletionListener { playing = false }
-                        prepare()
-                        start()
-                    }
-                }.onSuccess { player = it; playing = true }
-                loading = false
-            }
-        }
+    val playback = remember(file.id) {
+        AudioPlayback(scope) { MediaPlayerAudio.open(FileDownload.local(context, api, room, file.id, file.name)) }
     }
+    DisposableEffect(playback) { onDispose { playback.release() } }
+    val phase = playback.phase
+    var position by remember(file.id) { mutableIntStateOf(0) }
+    LaunchedEffect(playback, phase) {
+        // Where it is, four times a second while it plays (and once when it stops).
+        do {
+            position = playback.position
+            if (phase == AudioPlayback.Phase.Playing) delay(250)
+        } while (phase == AudioPlayback.Phase.Playing)
+    }
+    val playing = phase == AudioPlayback.Phase.Playing
+    val label = stringResource(if (playing) R.string.chat_audio_pause else R.string.chat_audio_play)
+    val duration = playback.duration
+    val progress = if (phase == AudioPlayback.Phase.Playing || phase == AudioPlayback.Phase.Paused) {
+        if (duration > 0) "${AudioPlayback.clock(position)} / ${AudioPlayback.clock(duration)}" else AudioPlayback.clock(position)
+    } else {
+        null
+    }
+    FileCard(file, detail = progress, trailing = {
+        Box(Modifier.size(TouchSize.min), contentAlignment = Alignment.Center) {
+            if (phase == AudioPlayback.Phase.Loading) {
+                CircularProgressIndicator(Modifier.size(IconSize.md), strokeWidth = 2.dp)
+            } else {
+                IconButton(onClick = playback::toggle, modifier = Modifier.semantics { contentDescription = label }.testTag(A11y.Chat.audio(file.id))) {
+                    Icon(painterResource(if (playing) R.drawable.ic_chat_pause else R.drawable.ic_chat_play), null)
+                }
+            }
+        }
+    }, onClick = playback::toggle)
 }
 
 /** A room file's URL on the origin (Coil carries the Bearer). */
