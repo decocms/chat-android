@@ -1,6 +1,10 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.RoomLayout
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.SideEffect
 import cx.deco.android.core.ui.Radius
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -170,6 +174,13 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val items = remember(messages, state.me) { Timeline.build(messages, state.me, zone).asReversed() }
     val of = stringResource(R.string.chat_agent_of)
     val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
+    val working = remember(state, thread, now) { Footers.working(state, thread, now) }
+    // chat.messages motion (web #754): only a message that arrives while the room is on screen grows in; nothing
+    // animates when the room opens or older pages load. [arrivedAfter]: the newest id when this thread drew.
+    var arrivedAfter by remember(thread) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(thread, state.loaded) { if (state.loaded && arrivedAfter == null) arrivedAfter = messages.lastOrNull()?.id ?: 0L }
+    val arrived = remember(thread) { HashSet<Long>() }
+    val reduced = cx.deco.android.designsystem.rememberReducedMotion()
     val footers = remember(state, thread, now) { Footers.of(state, thread, now) }
 
     val currentItems by rememberUpdatedState(items)
@@ -289,8 +300,14 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         Modifier.fillMaxSize().testTag(A11y.Room.TIMELINE),
                         state = listState,
                         reverseLayout = true,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 8.dp),
+                        // room-shell.phone-layout: 24 under the last message (its seen faces hang in it).
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                            bottom = if (working.isNotEmpty() || (items.firstOrNull() as? TimelineItem.Line)?.let { hangsFaces(it.message, footers[it.message.id]) } == true) 0.dp else RoomLayout.listEnd,
+                        ),
                     ) {
+                        if (working.isNotEmpty()) {
+                            item(key = "working") { WorkingCard(working, workers) }
+                        }
                         state.epic(thread)?.prod?.let { prod ->
                             item(key = "prod") { ProductionBanner(prod, state.epic(thread)!!, messages, state.me) }
                         }
@@ -305,21 +322,39 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                 )
                             }
                         }
-                        items(items, key = { it.key }, contentType = { it::class }) { item ->
+                        itemsIndexed(items, key = { _, it -> it.key }, contentType = { _, it -> it::class }) { index, item ->
+                            // The list is reversed: the line drawn above this one is the next item.
+                            val above = items.getOrNull(index + 1) as? TimelineItem.Line
+                            val afterFaces = above != null && hangsFaces(above.message, footers[above.message.id])
+                            // The others slide to make room for a new one (no jump).
+                            Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                             when (item) {
-                                is TimelineItem.Day -> DaySeparator(item.ts, now)
-                                is TimelineItem.Line -> MessageRow(
-                                    state = state,
-                                    message = item.message,
-                                    grouped = item.grouped,
-                                    runs = item.runs,
-                                    focused = lit == item.message.id,
-                                    selecting = ui.selecting,
-                                    selected = item.message.id in ui.selected,
-                                    now = now,
-                                    actions = rowActions,
-                                    footer = footers[item.message.id],
-                                )
+                                is TimelineItem.Day -> DaySeparator(item.ts, now, afterFaces)
+                                is TimelineItem.Line -> {
+                                    val id = item.message.id
+                                    val since = arrivedAfter
+                                    val fresh = remember(id) {
+                                        since != null && id > since && id !in arrived &&
+                                            System.currentTimeMillis() - item.message.ts < ARRIVING_MS
+                                    }
+                                    if (since != null && id > since) SideEffect { arrived += id }
+                                    Arriving(fresh, reduced) {
+                                        MessageRow(
+                                            state = state,
+                                            message = item.message,
+                                            grouped = item.grouped,
+                                            runs = item.runs,
+                                            focused = lit == id,
+                                            selecting = ui.selecting,
+                                            selected = id in ui.selected,
+                                            now = now,
+                                            actions = rowActions,
+                                            footer = footers[id],
+                                            afterFaces = afterFaces,
+                                        )
+                                    }
+                                }
+                            }
                             }
                         }
                         if (state.hasOlder(thread)) {
@@ -347,7 +382,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 val emojiLabel = stringResource(R.string.chat_emoji)
                 val dictateLabel = stringResource(R.string.chat_dictate)
                 Composer(
-                    model, ui, state, thread, workers, composerFocus,
+                    model, ui, state, thread, composerFocus,
+                    listening = dictation.listening,
                     slots = ComposerSlots(
                         above = {
                             if (dictation.listening) Listening(onDiscard = dictation::discard)
@@ -365,19 +401,22 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         trailing = {
                             IconButton(
                                 onClick = { emojiFor = null; showEmoji = true },
-                                modifier = Modifier.size(36.dp).semantics { contentDescription = emojiLabel }.testTag(A11y.Chat.EMOJI),
-                            ) { Icon(painterResource(R.drawable.ic_chat_emoji), null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                modifier = Modifier.size(RoomLayout.fieldControl).semantics { contentDescription = emojiLabel }.testTag(A11y.Chat.EMOJI),
+                            ) { Icon(painterResource(R.drawable.ic_chat_emoji), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        },
+                        dictate = {
                             val stopLabel = stringResource(R.string.chat_dictate_stop)
                             IconButton(
                                 onClick = dictation::toggle,
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(RoomLayout.fieldControl)
+                                    .background(if (dictation.listening) MaterialTheme.colorScheme.error else Color.Transparent, CircleShape)
                                     .semantics { contentDescription = if (dictation.listening) stopLabel else dictateLabel }
                                     .testTag(A11y.Chat.DICTATE),
                             ) {
                                 if (dictation.listening) {
-                                    Icon(painterResource(R.drawable.ic_chat_stop), null, tint = MaterialTheme.colorScheme.error)
+                                    Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(IconSize.sm), tint = Color.White)
                                 } else {
-                                    Icon(painterResource(R.drawable.ic_chat_mic), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Icon(painterResource(R.drawable.ic_chat_mic), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         },
@@ -566,13 +605,15 @@ private fun ProductionBanner(prod: Epic.Production, epic: Epic, messages: List<M
 private fun Skeleton() {
     val description = stringResource(R.string.chat_loading)
     val muted = MaterialTheme.colorScheme.surfaceVariant
+    // The messages' shape (room-shell.phone-layout), so nothing moves when the room arrives.
     Column(
-        Modifier.fillMaxSize().padding(16.dp).semantics { contentDescription = description }.testTag(A11y.Chat.SKELETON),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        Modifier.fillMaxSize().padding(horizontal = RoomLayout.messageInset, vertical = RoomLayout.groupTop)
+            .semantics { contentDescription = description }.testTag(A11y.Chat.SKELETON),
+        verticalArrangement = Arrangement.spacedBy(RoomLayout.groupTop),
     ) {
         listOf(220, 160, 260, 120, 200, 240).forEachIndexed { i, width ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(32.dp).background(muted, CircleShape))
+            Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
+                Box(Modifier.size(AvatarSize.message).background(muted, CircleShape))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(Radius.xs)))
                     Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
@@ -581,5 +622,22 @@ private fun Skeleton() {
             }
         }
         Spacer(Modifier.weight(1f))
+    }
+}
+
+/** How fresh a message must be to grow in: the room's own resume burst (older messages) stays still. */
+private const val ARRIVING_MS = 20_000L
+
+/** chat.messages (web #754): a new message grows from no height, fades and scales in; the others slide. */
+@Composable
+private fun Arriving(fresh: Boolean, reduced: Boolean, content: @Composable () -> Unit) {
+    if (!fresh) {
+        content()
+        return
+    }
+    val visible = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    LaunchedEffect(Unit) { visible.targetState = true }
+    androidx.compose.animation.AnimatedVisibility(visibleState = visible, enter = cx.deco.android.designsystem.Motion.arrive(reduced)) {
+        content()
     }
 }

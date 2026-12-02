@@ -128,5 +128,10 @@ class MarkdownTest {
         assertFalse(MarkdownBlock.isJumbo("🎉🎉🎉🎉"))
         assertFalse(MarkdownBlock.isJumbo("ok 🎉"))
         assertFalse(MarkdownBlock.isJumbo(""))
+        // room-shell.phone-layout: one emoji is drawn at 31, two or three at 24.
+        assertEquals(1, MarkdownBlock.jumboCount("🎉"))
+        assertEquals(1, MarkdownBlock.jumboCount("👨‍👩‍👧"))
+        assertEquals(3, MarkdownBlock.jumboCount("👍🏽 ❤️ 🇧🇷"))
+        assertEquals(0, MarkdownBlock.jumboCount("🎉🎉🎉🎉"))
     }
 }

@@ -65,6 +65,11 @@ object Motion {
     /** The same surface going away. */
     const val EXIT = 250
 
+    /** A new message coming into the chat (web #754): the same as a notice arriving in the user center. */
+    const val ARRIVE = 360
+    /** What is left of a motion with "reduce motion" on: a short fade (web `motion-reduce`). */
+    const val REDUCED = 140
+
     /** `--vb-ease-out-cubic`: most things. */
     val EaseOut: Easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
     /** `--ease-drawer` (vaul, iOS sheets): fast start, long settle. */
@@ -99,6 +104,28 @@ object Motion {
     /** A small thing that pops in (a card, a chip): the web's `starting:scale-95 starting:opacity-0`. */
     val popUp: EnterTransition = scaleIn(fast(), initialScale = 0.95f) + fadeIn(fast())
     val popAway: ExitTransition = scaleOut(fast(), targetScale = 0.95f) + fadeOut(fast())
+
+    /**
+     * chat.messages (web #754, #760): a new message grows from no height, fading in and scaling from 96%, in 360 ms;
+     * the ones above slide. With reduced motion only a 140 ms fade.
+     */
+    fun arrive(reduced: Boolean): EnterTransition =
+        if (reduced) {
+            fadeIn(tween(REDUCED))
+        } else {
+            expandVertically(tween(ARRIVE, easing = EaseOut), expandFrom = Alignment.Top) +
+                fadeIn(tween(ARRIVE, easing = EaseOut)) +
+                scaleIn(tween(ARRIVE, easing = EaseOut), initialScale = 0.96f)
+        }
+
+    /** chat.reactions (web #760): a new chip pops 0 → 115% → 100%; its number rolls. */
+    const val POP = 320
+    val popScale: FiniteAnimationSpec<Float> = androidx.compose.animation.core.keyframes {
+        durationMillis = POP
+        0f at 0 using EaseOut
+        1.15f at POP * 6 / 10 using EaseOut
+        1f at POP
+    }
 
     /** One content for another in the same place (the thread on screen): a quick cross-fade. */
     fun <S> crossfade(): AnimatedContentTransitionScope<S>.() -> ContentTransform = {

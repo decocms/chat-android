@@ -1,6 +1,19 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.designsystem.RoomColors
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -67,13 +80,21 @@ fun noticeText(notice: ChatNotice): String = when (notice) {
 /** Slots the later parts of the composer fill (suggestions, attachments, extra buttons). */
 class ComposerSlots(
     val above: @Composable () -> Unit = {},
+    /** Inside the field, at its start: "+". */
     val leading: @Composable () -> Unit = {},
+    /** Inside the field, before the last button: emoji. */
     val trailing: @Composable () -> Unit = {},
+    /** The mic: the last button while there is nothing to send (send takes its place once there is). */
+    val dictate: (@Composable () -> Unit)? = null,
 )
 
 /**
- * The composer (composer.send, composer.limits, chat.reply, chat.edit,
- * chat.thinking, chat.thread-end). iOS: `RoomView.composerBody`.
+ * The composer (composer.send, composer.limits, chat.reply, chat.edit, chat.thread-end), shaped as the web's on a
+ * phone (room-shell.phone-layout, `composer/shape.ts`): a strip of 12 at the sides, 4 above and 12 below on the
+ * page's colour, holding one field with corner 24 on `muted`, no border (a 1 outline inside while focused). Its row
+ * is at least 56 (6 at the sides, 12 above and below): "+", the text (17/24, grows to 160), emoji, and the mic, which
+ * becomes send (black, white arrow) once there is something to send. Replying or editing is a strip on the
+ * field's top. iOS: `RoomView.composerBody`. Who is working is a card at the chat's end (ChatPane).
  */
 @Composable
 fun Composer(
@@ -81,39 +102,49 @@ fun Composer(
     ui: ChatUi,
     state: RoomState,
     thread: String,
-    workers: List<String>,
     focus: FocusRequester,
     slots: ComposerSlots = ComposerSlots(),
+    listening: Boolean = false,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.labelMedium
     val epic: Epic? = state.epic(thread)
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (workers.isNotEmpty()) {
-                // chat.thinking: who is on it right now.
-                Row(Modifier.testTag(A11y.Interactive.WORKERS), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
-                    Text(
-                        if (workers.size == 1) stringResource(R.string.chat_working_one, workers[0]) else stringResource(R.string.chat_working_many, workers.joinToString(", ")),
-                        style = small, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
+    val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
+    var focused by remember { mutableStateOf(false) }
+    val field = RoundedCornerShape(RoomLayout.fieldCorner)
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+            .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        slots.above()
+        if (ui.madeThread != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.chat_thread_made), style = small, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { model.undoThread() }, modifier = Modifier.testTag(A11y.Chat.UNDO_THREAD)) { Text(stringResource(R.string.chat_undo)) }
             }
-            slots.above()
-            if (ui.madeThread != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.chat_thread_made), style = small, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { model.undoThread() }, modifier = Modifier.testTag(A11y.Chat.UNDO_THREAD)) { Text(stringResource(R.string.chat_undo)) }
-                }
+        }
+        if (epic != null && epic.isDone) {
+            // chat.thread-end: writing here reopens it.
+            Text("✓ " + stringResource(R.string.chat_thread_end), Modifier.testTag(A11y.Chat.THREAD_END), style = small, color = muted)
+        }
+        if (ui.unconfirmed != null) {
+            // system.unconfirmed: it may or may not have landed; the person checks.
+            Row(Modifier.testTag(A11y.Chat.UNCONFIRMED), verticalAlignment = Alignment.CenterVertically) {
+                Text("⚠ " + stringResource(R.string.chat_unconfirmed), style = small, color = Color(0xFFC56E00), modifier = Modifier.weight(1f))
+                TextButton(onClick = { model.dismissUnconfirmed() }, modifier = Modifier.testTag(A11y.Chat.CHECKED)) { Text(stringResource(R.string.chat_checked)) }
+                TextButton(onClick = { model.resend() }, modifier = Modifier.testTag(A11y.Chat.RESEND)) { Text(stringResource(R.string.chat_resend)) }
             }
-            if (epic != null && epic.isDone) {
-                // chat.thread-end: writing here reopens it.
-                Text("✓ " + stringResource(R.string.chat_thread_end), Modifier.testTag(A11y.Chat.THREAD_END), style = small, color = muted)
-            }
+        }
+        ui.sendError?.let {
+            Text(noticeText(it), Modifier.testTag(A11y.Chat.SEND_ERROR), style = small, color = MaterialTheme.colorScheme.error)
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(field).background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, if (focused) RoomColors.input(dark) else Color.Transparent, field),
+        ) {
             ui.editing?.let { id ->
                 Bar(
-                    accent = RichColors.link,
                     title = stringResource(R.string.chat_editing),
                     text = stripMarkdownForPreview(state.message(id)?.text.orEmpty()),
                     close = stringResource(R.string.chat_cancel_edit),
@@ -123,71 +154,63 @@ fun Composer(
             ui.replyingTo?.let { id ->
                 val original = state.message(id)
                 Bar(
-                    accent = DecoColors.brandGreen,
                     title = stringResource(R.string.chat_replying_to, original?.let { authorName(state, it) } ?: ""),
                     text = stripMarkdownForPreview(original?.text.orEmpty()),
                     close = stringResource(R.string.chat_cancel_reply),
                     tag = A11y.Chat.REPLY_BAR,
                 ) { model.reply(null) }
             }
-            if (ui.unconfirmed != null) {
-                // system.unconfirmed: it may or may not have landed; the person checks.
-                Row(Modifier.testTag(A11y.Chat.UNCONFIRMED), verticalAlignment = Alignment.CenterVertically) {
-                    Text("⚠ " + stringResource(R.string.chat_unconfirmed), style = small, color = Color(0xFFC56E00), modifier = Modifier.weight(1f))
-                    TextButton(onClick = { model.dismissUnconfirmed() }, modifier = Modifier.testTag(A11y.Chat.CHECKED)) { Text(stringResource(R.string.chat_checked)) }
-                    TextButton(onClick = { model.resend() }, modifier = Modifier.testTag(A11y.Chat.RESEND)) { Text(stringResource(R.string.chat_resend)) }
-                }
-            }
-            ui.sendError?.let {
-                Text(noticeText(it), Modifier.testTag(A11y.Chat.SEND_ERROR), style = small, color = MaterialTheme.colorScheme.error)
-            }
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = RoomLayout.fieldRow)
+                    .padding(horizontal = RoomLayout.fieldRowSide, vertical = RoomLayout.fieldRowVertical),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            ) {
                 slots.leading()
-                Row(
-                    Modifier.weight(1f)
-                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
-                        .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val draft = ui.draft(thread)
-                    Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                        if (draft.isEmpty()) {
-                            Text(
-                                epic?.let { stringResource(R.string.chat_write_in, it.title) } ?: stringResource(R.string.chat_placeholder),
-                                style = MaterialTheme.typography.bodyLarge, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        BasicTextField(
-                            value = draft,
-                            onValueChange = { model.setDraft(it, thread) },
-                            modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(A11y.Room.COMPOSER),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                            maxLines = 6,
-                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                val draft = ui.draft(thread)
+                // The text: 17/24 with 6 / 4 around it, so one line is as tall as a 32 control.
+                Box(Modifier.weight(1f).heightIn(min = RoomLayout.fieldControl).padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
+                    if (draft.isEmpty()) {
+                        Text(
+                            epic?.let { stringResource(R.string.chat_write_in, it.title) } ?: stringResource(R.string.chat_placeholder),
+                            style = MaterialTheme.typography.bodyLarge, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    slots.trailing()
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { model.setDraft(it, thread) },
+                        modifier = Modifier.fillMaxWidth().heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
+                            .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(A11y.Room.COMPOSER),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
                 }
+                slots.trailing()
                 val can = model.canSend
                 val editing = ui.editing != null
-                val label = stringResource(if (editing) R.string.chat_save_edit else R.string.chat_send)
-                IconButton(
-                    onClick = { model.send() },
-                    enabled = can,
-                    modifier = Modifier.size(40.dp)
-                        .background(if (can) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                        .semantics { contentDescription = label }
-                        .testTag(A11y.Room.SEND),
-                ) {
-                    if (ui.sending) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            painterResource(if (editing) R.drawable.ic_chat_check else R.drawable.ic_chat_send), null,
-                            tint = if (can) MaterialTheme.colorScheme.onPrimary else muted,
-                        )
+                val dictate = slots.dictate
+                if (dictate != null && (listening || (!can && !editing && !ui.sending))) {
+                    dictate()
+                } else {
+                    val label = stringResource(if (editing) R.string.chat_save_edit else R.string.chat_send)
+                    Box(
+                        Modifier.size(RoomLayout.fieldControl).clip(CircleShape)
+                            .background(if (can) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable(enabled = can, role = Role.Button, onClickLabel = label) { model.send() }
+                            .semantics { contentDescription = label }
+                            .testTag(A11y.Room.SEND),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (ui.sending) {
+                            CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
+                        } else {
+                            Icon(
+                                painterResource(if (editing) R.drawable.ic_chat_check else R.drawable.ic_chat_send), null,
+                                Modifier.size(IconSize.sm),
+                                tint = if (can) MaterialTheme.colorScheme.onPrimary else muted,
+                            )
+                        }
                     }
                 }
             }
@@ -195,16 +218,23 @@ fun Composer(
     }
 }
 
+/** Replying to / editing: a strip on the field's top, the name in bold (12), a line of the text, × of 24. */
 @Composable
-private fun Bar(accent: Color, title: String, text: String, close: String, tag: String, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(tag), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(accent))
+private fun Bar(title: String, text: String, close: String, tag: String, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = Spacing.lg + Spacing.xs, end = Spacing.md, top = Spacing.md).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = onClose, modifier = Modifier.size(32.dp).semantics { contentDescription = close }) {
-            Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(IconSize.md), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            Modifier.size(AvatarSize.sm).clip(CircleShape).clickable(role = Role.Button, onClick = onClose).semantics { contentDescription = close },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_chat_close), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

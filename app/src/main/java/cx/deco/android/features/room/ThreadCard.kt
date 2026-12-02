@@ -13,6 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,10 +100,15 @@ data class ThreadCardInfo(val epic: Epic, val replies: Int, val lastTs: Double?,
  * { ThreadCard(it, onOpen = { session.open(it.epic.id) }) }`. iOS: MessageRow's thread card.
  */
 @Composable
-fun ThreadCard(info: ThreadCardInfo, onOpen: () -> Unit, modifier: Modifier = Modifier, onFile: ((ThreadFile) -> Unit)? = null) {
-    val epic = info.epic
+fun ThreadCard(
+    info: ThreadCardInfo,
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    onFile: ((ThreadFile) -> Unit)? = null,
+    face: (@Composable () -> Unit)? = null,
+) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Card(info, onOpen)
+        Card(info, onOpen, face)
         // The thread's files as thumbnails (images) or chips; a tap opens the file.
         if (info.files.isNotEmpty()) ThreadFiles(info.files, onFile)
     }
@@ -149,31 +160,54 @@ private fun ThreadFiles(files: List<ThreadFile>, onFile: ((ThreadFile) -> Unit)?
     }
 }
 
+/**
+ * room-shell.phone-layout: the whole width, corner 14, 12 inside, on the card's colour with a light shadow; the
+ * owner's face (32), the title 14 (500) over "✓ concluído · 2/5 tarefas · 3 respostas · há 5 min" (12, gray), → 16.
+ */
 @Composable
-private fun Card(info: ThreadCardInfo, onOpen: () -> Unit) {
+private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable () -> Unit)?) {
     val epic = info.epic
-    Column(
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
         Modifier
-            .widthIn(max = 420.dp)
-            .clip(Radius.controlShape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape)
+            .fillMaxWidth()
+            .shadow(1.dp, Radius.cardShape)
+            .clip(Radius.cardShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape)
             .clickable(onClick = onOpen)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(Spacing.lg)
             .testTag(A11y.Room.threadCard(epic.id)),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(epic.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (face != null) {
+            face()
+        } else {
+            Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
         }
-        val parts = buildList {
-            if (epic.tasks.isNotEmpty()) add(stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size))
-            add(pluralStringResource(R.plurals.thread_card_replies, info.replies, info.replies))
-            info.lastTs?.let { add(RelativeTime.relative(it)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            Text(epic.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val done = stringResource(R.string.thread_card_done)
+            val parts = buildList {
+                if (epic.tasks.isNotEmpty()) add(stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size))
+                add(pluralStringResource(R.plurals.thread_card_replies, info.replies, info.replies))
+                info.lastTs?.let { add(RelativeTime.relative(it)) }
+            }
+            Text(
+                buildAnnotatedString {
+                    if (epic.isDone) {
+                        withStyle(SpanStyle(color = ONLINE)) { append(done) }
+                        append(" · ")
+                    }
+                    append(parts.joinToString(" · "))
+                },
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (epic.isDone) Text(stringResource(R.string.thread_card_done), style = MaterialTheme.typography.bodySmall, color = ONLINE)
-        }
+        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
     }
 }

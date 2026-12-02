@@ -2,6 +2,22 @@ package cx.deco.android.features.room
 
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.Spacing
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import cx.deco.android.designsystem.DecoSheet
@@ -36,7 +52,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -198,8 +213,8 @@ fun RoomScreen(
         CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions) {
             Scaffold(
                 topBar = {
-                    TopAppBar(
-                        navigationIcon = {
+                    RoomBar(
+                        navigation = {
                             BackButton(
                                 waiting = if (back == RoomShell.Back.LeaveRoom) RoomShell.notices(me, roomId) else 0,
                                 description = when (back) {
@@ -216,9 +231,10 @@ fun RoomScreen(
                         },
                         title = {
                             if (layout.compact && pane != null) {
-                                PaneTitle(stringResource(pane.title), roomTitle)
+                                PaneTitle(stringResource(pane.title), roomTitle, Modifier.weight(1f))
                             } else {
                                 RoomTitle(
+                                    modifier = Modifier.weight(1f),
                                     roomId = roomId,
                                     book = book,
                                     me = me?.email,
@@ -372,19 +388,53 @@ private fun PaneBody(pane: RoomPane, scope: RoomPaneScope) {
     }
 }
 
-/** ← with the count of what waits on you in your other rooms (room-shell.phone-header). */
+/**
+ * The room's top bar as the web's RoomHeader on a phone (room-shell.phone-layout): 16 at the sides, 12 below (and
+ * at least 12 above, under the status bar), a hairline under it; ←, the title, then the round 40 buttons.
+ */
+@Composable
+private fun RoomBar(
+    navigation: @Composable () -> Unit,
+    title: @Composable RowScope.() -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .padding(top = maxOf(inset, Spacing.lg)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.xl, bottom = Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            navigation()
+            title()
+            actions()
+        }
+        HorizontalDivider(thickness = Dp.Hairline, color = MaterialTheme.colorScheme.outline)
+    }
+}
+
+/** ← (40, round, arrow 20) with the count of what waits on you in your other rooms (room-shell.phone-header). */
 @Composable
 private fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag(A11y.Room.BACK)) {
+    IconButton(onClick = onClick, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Room.BACK)) {
         BadgedBox(badge = { if (waiting > 0) Badge { Text(if (waiting > 99) "99+" else "$waiting") } }) {
-            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = description)
+            Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = description, modifier = Modifier.size(IconSize.md))
         }
     }
 }
 
-/** The one-line header: icon, title ▾ and who is here (room-shell.phone-header). */
+/**
+ * The one-line header: icon, title ▾ and who is here (room-shell.phone-header). room-shell.phone-layout: the room's
+ * icon 36 (corner 11; a DM, the person's round face), also in a thread; the title 15/20 (500) with ▾ 16 over a
+ * 12/16 gray line.
+ */
 @Composable
 private fun RoomTitle(
+    modifier: Modifier,
     roomId: String,
     book: Book?,
     me: String?,
@@ -399,15 +449,16 @@ private fun RoomTitle(
     val title = epic?.title ?: roomTitle
     val open = stringResource(R.string.room_open_threads)
     Row(
-        Modifier
+        modifier
+            .clip(Radius.controlShape)
             .then(if (drawer) Modifier.clickable(onClickLabel = open, onClick = onClick) else Modifier)
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
             .testTag(A11y.Room.TITLE),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         val peer = book?.takeIf { it.isDM }?.let { it.peer(me.orEmpty()) ?: me }
         when {
-            epic != null -> Unit
             // dms.conversation: a DM shows the other person's face (online dot when they are here).
             peer != null -> Avatar(
                 peer, roomTitle,
@@ -416,13 +467,13 @@ private fun RoomTitle(
                 photoVersion = book?.peerAvatar,
                 online = (peer != me && peer in state.online).takeIf { it },
             )
-            else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar)
+            else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
         }
         Column(Modifier.weight(1f, fill = false)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(title, style = barTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (drawer) {
-                    Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(IconSize.md), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             SubtitleText(subtitle)
@@ -448,7 +499,7 @@ private fun SubtitleText(subtitle: RoomShell.Subtitle) {
     val offline = subtitle == RoomShell.Subtitle.Reconnecting
     Text(
         text,
-        style = MaterialTheme.typography.labelSmall,
+        style = barSubtitle(),
         color = if (offline) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -458,12 +509,20 @@ private fun SubtitleText(subtitle: RoomShell.Subtitle) {
 
 /** A phone's header while a pane is open: its name, the room below (room-shell.phone-sheet). */
 @Composable
-private fun PaneTitle(title: String, room: String) {
-    Column(Modifier.testTag(A11y.Room.TITLE)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-        Text(room, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun PaneTitle(title: String, room: String, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = Spacing.sm).testTag(A11y.Room.TITLE)) {
+        Text(title, style = barTitle(), maxLines = 1)
+        Text(room, style = barSubtitle(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
+
+/** The top bar's title: 15/20, weight 500 (the web's `text-base leading-5 font-semibold`, 500 there). */
+@Composable
+private fun barTitle() = MaterialTheme.typography.titleSmall.copy(lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+
+/** Under it: 12/16, gray. */
+@Composable
+private fun barSubtitle() = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal)
 
 /**
  * room-shell.top-bar: the [PaneSlot.Bar] panes as buttons (icons on a phone,
@@ -490,22 +549,23 @@ private fun BarButtons(
         val tint = pane.barTint(state) ?: if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
         val name = pane.barLabel(state, isDm)
         if (labels || badge != null) {
-            TextButton(onClick = { onPane(pane.id) }, modifier = Modifier.testTag(A11y.Pane.open(pane.id))) {
+            TextButton(onClick = { onPane(pane.id) }, modifier = Modifier.height(RoomLayout.barControl).testTag(A11y.Pane.open(pane.id))) {
                 Icon(painterResource(pane.icon), contentDescription = if (labels) null else name, tint = tint, modifier = Modifier.size(IconSize.md))
                 val text = listOfNotNull(name.takeIf { labels }, badge).joinToString(" ")
                 Text(" $text", color = tint, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
             }
         } else {
-            IconButton(onClick = { onPane(pane.id) }, modifier = Modifier.testTag(A11y.Pane.open(pane.id))) {
-                Icon(painterResource(pane.icon), contentDescription = name, tint = tint)
+            // room-shell.phone-layout: 40, round, a 20 icon.
+            IconButton(onClick = { onPane(pane.id) }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.open(pane.id))) {
+                Icon(painterResource(pane.icon), contentDescription = name, tint = tint, modifier = Modifier.size(IconSize.md))
             }
         }
     }
     var menu by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { menu = true }, modifier = Modifier.testTag(A11y.Pane.MORE)) {
+        IconButton(onClick = { menu = true }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.MORE)) {
             BadgedBox(badge = { if (unreadElsewhere && threadsItem) Badge(Modifier.size(8.dp)) }) {
-                Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.room_more))
+                Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.room_more), modifier = Modifier.size(IconSize.md))
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

@@ -3,6 +3,7 @@ package cx.deco.android.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import cx.deco.android.core.chat.Book
+import cx.deco.android.designsystem.AgentColors
+import cx.deco.android.designsystem.AgentKind
 import cx.deco.android.designsystem.DecoColors
 
 /**
@@ -78,10 +81,11 @@ fun Avatar(
 fun RoomIcon(room: Book, modifier: Modifier = Modifier, size: Dp = 40.dp) =
     RoomIcon(roomId = room.id, title = room.title, icon = room.icon, tint = room.tint, modifier = modifier, size = size)
 
+/** [corner]: the square's corner; a quarter of [size] unless a place asks for its own (the room's top bar: 11). */
 @Composable
-fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, corner: Dp = size / 4) {
     val color = Tint.color(tint) ?: avatarColor(roomId)
-    val shape = RoundedCornerShape(size / 4)
+    val shape = RoundedCornerShape(corner)
     Box(
         modifier.size(size).clip(shape).background(color.copy(alpha = if (tint != null) 0.2f else 0.15f)),
         contentAlignment = Alignment.Center,
@@ -91,6 +95,32 @@ fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifi
         if (icon != null && origin != null) {
             AsyncImage(model = ChatImages.roomIcon(origin, roomId, icon), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
         }
+    }
+}
+
+/**
+ * An agent's face over its message (web Message.svelte, room-shell.phone-layout): a 40 square with corner 14 in the
+ * colour of its model, ✻ on it, and the face of the person it speaks for ([email]) on the corner, 6 outside.
+ * [via]: the agent's model ("claude-code", "codex"…), for the colour.
+ */
+@Composable
+fun AgentFace(email: String, name: String, via: String?, modifier: Modifier = Modifier, photoVersion: Double? = null) {
+    val kind = AgentKind.of(via)
+    val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
+    Box(modifier.size(AvatarSize.message)) {
+        Box(
+            Modifier.size(AvatarSize.message).clip(RoundedCornerShape(RoomLayout.agentCorner)).background(AgentColors.tile(kind, dark)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("✻", color = AgentColors.onTile(kind, dark), fontWeight = FontWeight.Bold, style = glyph(20.sp))
+        }
+        Avatar(
+            email, name,
+            Modifier.align(Alignment.BottomEnd).offset(RoomLayout.agentPersonOut, RoomLayout.agentPersonOut)
+                .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+            size = RoomLayout.agentPerson,
+            photoVersion = photoVersion,
+        )
     }
 }
 

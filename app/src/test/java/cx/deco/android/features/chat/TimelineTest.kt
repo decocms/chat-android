@@ -32,6 +32,21 @@ class TimelineTest {
         assertEquals(false, lines(items)[1].grouped)
     }
 
+    @Test fun aPollOrAnotherKindStartsItsOwnGroup() {
+        // room-shell.phone-layout: same author, same kind, < 5 min, not a reply nor a poll.
+        val poll = Message(id = 2, author = "ana@x", ts = day + 2 * min, text = "?", poll = "p1")
+        val items = Timeline.build(listOf(m(1), poll, m(3), m(4, kind = "transcript"), m(5, kind = "transcript")), null, ZoneOffset.UTC)
+        assertEquals(listOf(false, false, false, false, true), lines(items).map { it.grouped })
+    }
+
+    @Test fun seenFacesHangUnderAMessageOnlyWithoutReactions() {
+        val footer = Footers.Footer(emptyList(), listOf(Footers.Reader(Receipt("gui@x", read = 1, delivered = 1, person = true), read = true)), emptyList())
+        assertEquals(true, hangsFaces(m(1), footer))
+        assertEquals(false, hangsFaces(m(1).copy(reactions = mapOf("👍" to listOf("gui@x"))), footer))
+        assertEquals(false, hangsFaces(m(1), null))
+        assertEquals(false, hangsFaces(m(1), Footers.Footer(emptyList(), emptyList(), emptyList())))
+    }
+
     @Test fun agentAndPersonDoNotGroup() {
         val items = Timeline.build(listOf(m(1), m(2, kind = "agent")), null, ZoneOffset.UTC)
         assertEquals(listOf(false, false), lines(items).map { it.grouped })
