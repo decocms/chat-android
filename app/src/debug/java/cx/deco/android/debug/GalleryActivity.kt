@@ -69,6 +69,8 @@ class GalleryActivity : ComponentActivity() {
         val forceDark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
         setContent {
             DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) {
+                // The app's screens sit in a Scaffold/Surface that sets the text colour; the gallery has none.
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                 Column(
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
                         .verticalScroll(rememberScrollState()),
@@ -84,6 +86,7 @@ class GalleryActivity : ComponentActivity() {
                     Text("Gallery · chat.receipts", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
                     Receipts()
+                }
                 }
             }
         }
@@ -128,8 +131,17 @@ private fun sampleRoom(): RoomState {
 
 @Composable
 private fun HomeRows() {
-    val me = Me(email = "dex@deco.cx", name = "Dex")
+    // Badges: a wait (red, on the face) and "@" on Design; 2 digits on Vendas; 99+ on Suporte (core/ui DecoBadge).
+    val me = Me(
+        email = "dex@deco.cx",
+        name = "Dex",
+        waits = listOf(Me.Wait(bookId = "r3", ref = "m12"), Me.Wait(bookId = "r4", ref = "t3")) +
+            List(12) { Me.Wait(bookId = "r5", ref = "t$it") },
+    )
     val books = listOf(
+        Book("r3", "Design", updatedAt = NOW - 2 * MIN, lastHumanId = 13, readId = 12, lastByName = "Rui", lastText = "@Dex olha o protótipo", tint = "pink"),
+        Book("r4", "Vendas", updatedAt = NOW - 8 * MIN, lastHumanId = 40, readId = 28, lastByName = "Bia", lastText = "Fechamos o mês", tint = "green"),
+        Book("r5", "Suporte", updatedAt = NOW - 20 * MIN, lastHumanId = 400, readId = 1, lastByName = "Caio", lastText = "Fila zerada?", tint = "orange"),
         Book("r1", "Produto", updatedAt = NOW - 3 * MIN, lastHumanId = 9, readId = 5, lastByName = "Ana", lastText = "Subi a nova versão do onboarding", tint = "purple"),
         Book("r2", "Infra", updatedAt = NOW - 90 * MIN, lastAgentId = 4, readId = 3, lastByName = "claude", lastText = "Deploy feito ✅", lastAgent = true),
         Book("d1", "", dm = true, peerName = "Gui", members = "dex@deco.cx,gui@deco.cx", updatedAt = NOW - 26 * 60 * MIN, lastByName = "Gui", lastText = "Fechado, eu escrevo o teste."),
