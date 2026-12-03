@@ -56,6 +56,9 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Lets setup-gradle save and restore the configuration cache (encrypted at rest).
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
       - name: Version
         id: version
