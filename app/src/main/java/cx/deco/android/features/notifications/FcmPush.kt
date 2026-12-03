@@ -50,6 +50,8 @@ data class PushMessage(
     /** Short plain text for text-to-speech; null from an older server. */
     val speech: String? = null,
     val dm: Boolean = false,
+    /** `silent: "1"`: update the conversation without sound or heads-up (the server's coalesced or repeated pushes). */
+    val silent: Boolean = false,
     /**
      * The server sent the structured fields. Such a server also reads one thread
      * (`POST /api/books/:id/read` with `{thread, upTo}`), so "Marcar como lida" in
@@ -127,6 +129,7 @@ data class PushMessage(
                 ts = data["ts"]?.toLongOrNull()?.takeIf { it > 0 },
                 speech = data["speech"]?.takeIf { it.isNotBlank() },
                 dm = dm,
+                silent = data["silent"].let { it == "1" || it.equals("true", ignoreCase = true) },
                 structured = structured,
             )
         }
@@ -148,8 +151,9 @@ data class PushMessage(
                     body == "📞" || CALLS.any { head.endsWith(it) } -> named(Kind.Call, head)
                     // "⏸ Seu agent espera você no terminal" / "pede permissão": an alert, not a message.
                     head.startsWith("⏸") -> named(Kind.AgentWait, head)
-                    // "❓ Seu agent pergunta": your agent's question.
-                    head.startsWith("❓") -> named(Kind.Ask, head.removePrefix("❓").trim(), agent = true)
+                    // "❓ Seu agent pergunta": your agent's question (often buttons to choose). The new server
+                    // sends it as agent_wait too: plain, no voice reply from the car (Play rule MF-5).
+                    head.startsWith("❓") -> named(Kind.AgentWait, head.removePrefix("❓").trim(), agent = true)
                     else -> ASKS.firstOrNull { head.endsWith(it) }
                         ?.let { named(Kind.Ask, head.removeSuffix(it)) }
                         ?: named(Kind.Message, head)

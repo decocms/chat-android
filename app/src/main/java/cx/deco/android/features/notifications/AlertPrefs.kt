@@ -48,10 +48,18 @@ class AlertPrefs(private val store: Prefs.Store) {
         get() = store.string(PUSH_TOKEN)
         set(value) = store.putString(PUSH_TOKEN, value)
 
+    /**
+     * Which signed-in account this is, as a number that changes on every sign-out. A car reply
+     * queued under one account carries it, and its worker stays quiet (no post, no draft, no
+     * "Não enviado") when the account changed meanwhile (the session has no account id of its own).
+     */
+    val accountEpoch: Long get() = store.string(EPOCH)?.toLongOrNull() ?: 0
+
     /** Signed out: forget what was seen and this device's push registration (the switches stay: they are the device's). */
     fun clearPerson() {
         seen = null
         pushToken = null
+        store.putString(EPOCH, (accountEpoch + 1).toString())
     }
 
     companion object {
@@ -61,6 +69,7 @@ class AlertPrefs(private val store: Prefs.Store) {
         const val PROMPTED = "alerts.prompted"
         const val SEEN = "alerts.seen"
         const val PUSH_TOKEN = "alerts.pushToken"
+        const val EPOCH = "alerts.accountEpoch"
         private const val ON = "1"
         private const val OFF = "0"
     }

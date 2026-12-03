@@ -180,8 +180,18 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
      * This device's FCM token for native push (`POST /api/push/fcm/subscribe`). A server
      * without FCM support answers 404 ([ApiException.status]): the app keeps its local look.
      */
+    /**
+     * Registers this device's FCM token, with what this app can draw ([PUSH_CAPS], decocms/chat#901):
+     * `conversation` = it builds a car conversation per thread (so the server may push agent replies),
+     * `silent` = it honours `silent: "1"` (update the conversation without alerting). Sent on every
+     * subscribe and token refresh.
+     */
     suspend fun pushSubscribe(token: String) {
-        send("POST", url("api/push/fcm/subscribe"), json { put("token", token); put("platform", "android") })
+        send("POST", url("api/push/fcm/subscribe"), json {
+            put("token", token)
+            put("platform", "android")
+            putJsonArray("caps") { PUSH_CAPS.forEach { add(JsonPrimitive(it)) } }
+        })
     }
 
     /**
@@ -598,6 +608,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 }
 
 class ApiException(val status: Int, message: String) : IOException(message)
+
+/** What this app's push handling supports, told to the server on subscribe (ChatApi.pushSubscribe). */
+val PUSH_CAPS = listOf("conversation", "silent")
 
 /** `POST /api/books/:id/room-agents`'s answer: the agent's id and the name it got. */
 @Serializable

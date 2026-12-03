@@ -34,10 +34,13 @@ object ConversationNotifications {
 
     /**
      * Posts [conversation] whole. [alert] = a new message arrived (sound, heads-up, the car
-     * announces it); a repost after your reply or a failed send only updates it in place.
+     * announces it); a repost after your reply, a failed send, a redelivered or `silent` push
+     * only updates it in place. [structured] = the push that built it came from a server with
+     * per-thread read; the actions carry it, so "Marcar como lida" never guesses from the store.
+     * Call it inside the store's `then` (ConversationStore), so posts keep the store's order.
      */
     @SuppressLint("MissingPermission") // allowed() checks it.
-    fun post(context: Context, conversation: Conversation, alert: Boolean) {
+    fun post(context: Context, conversation: Conversation, alert: Boolean, structured: Boolean) {
         if (conversation.messages.isEmpty() || !allowed(context)) return
         SystemNotifications.createChannel(context)
         val key = conversation.key
@@ -64,8 +67,8 @@ object ConversationNotifications {
             .setAutoCancel(true)
             .setOnlyAlertOnce(!alert)
             .setContentIntent(open(context, key, conversation.lastId))
-            .addAction(replyAction(context, key))
-            .addInvisibleAction(readAction(context, key))
+            .addAction(replyAction(context, key, structured))
+            .addInvisibleAction(readAction(context, key, structured, conversation.lastId))
         if (shortcut != null) builder.setShortcutId(shortcut).setLocusId(LocusIdCompat(shortcut))
         runCatching { NotificationManagerCompat.from(context).notify(key.tag, ID, builder.build()) }
     }
@@ -122,8 +125,8 @@ object ConversationNotifications {
      * mutable PendingIntent (the system writes the text into it) to an explicit, unexported
      * receiver: Android 14 refuses a mutable implicit one.
      */
-    private fun replyAction(context: Context, key: ConversationKey): NotificationCompat.Action {
-        val intent = CarActionReceiver.intent(context, CarActionReceiver.ACTION_REPLY, key)
+    private fun replyAction(context: Context, key: ConversationKey, structured: Boolean): NotificationCompat.Action {
+        val intent = CarActionReceiver.intent(context, CarActionReceiver.ACTION_REPLY, key, structured)
         val pending = PendingIntent.getBroadcast(
             context, key.requestCode("reply"), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
@@ -136,10 +139,10 @@ object ConversationNotifications {
             .build()
     }
 
-    /** Mark as read: invisible on the phone (the car shows it), immutable. */
-    private fun readAction(context: Context, key: ConversationKey): NotificationCompat.Action {
+    /** Mark as read: invisible on the phone (the car shows it), immutable; up to the newest message shown. */
+    private fun readAction(context: Context, key: ConversationKey, structured: Boolean, upTo: Long?): NotificationCompat.Action {
         val pending = PendingIntent.getBroadcast(
-            context, key.requestCode("read"), CarActionReceiver.intent(context, CarActionReceiver.ACTION_READ, key),
+            context, key.requestCode("read"), CarActionReceiver.intent(context, CarActionReceiver.ACTION_READ, key, structured, upTo),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Action.Builder(R.drawable.ic_check, context.getString(R.string.car_mark_read), pending)
@@ -158,10 +161,15 @@ object ConversationNotifications {
 object ConversationShortcuts {
     /** Publishes (or refreshes) [conversation]'s room shortcut; its id, or null when it could not. */
     fun push(context: Context, conversation: Conversation): String? {
-        val room = conversation.room
         val label = conversation.roomTitle?.takeIf { it.isNotBlank() } ?: conversation.peer ?: return null
         val persons = conversation.messages.filterNot { it.self }.distinctBy { it.author }.takeLast(MAX_PERSONS)
             .map { Person.Builder().setName(it.name).setKey(it.author).setBot(it.bot).build() }
+        return push(context, conversation.room, label, persons)
+    }
+
+    /** A room opened on screen (DeviceAlerts): its shortcut is fresh and ranks first among conversations. */
+    fun push(context: Context, room: String, label: String, persons: List<Person> = emptyList()): String? {
+        if (label.isBlank()) return null
         val intent = Intent(Intent.ACTION_VIEW, NotificationLinks.uri(RoomLink(room)).toUri(), context, MainActivity::class.java)
         val info = ShortcutInfoCompat.Builder(context, room)
             .setShortLabel(label.take(MAX_LABEL))
@@ -174,6 +182,19 @@ object ConversationShortcuts {
             .setPersons(persons.toTypedArray())
             .build()
         return runCatching { ShortcutManagerCompat.pushDynamicShortcut(context, info) }.map { room }.getOrNull()
+    }
+
+    /** Rooms you left (or that went away): their shortcuts go, long-lived ones included. */
+    fun keepOnly(context: Context, rooms: Set<String>) {
+        runCatching {
+            val gone = ShortcutManagerCompat.getShortcuts(
+                context, ShortcutManagerCompat.FLAG_MATCH_DYNAMIC or ShortcutManagerCompat.FLAG_MATCH_CACHED,
+            ).map { it.id }.filterNot { it in rooms }.distinct()
+            if (gone.isNotEmpty()) {
+                ShortcutManagerCompat.removeDynamicShortcuts(context, gone)
+                ShortcutManagerCompat.removeLongLivedShortcuts(context, gone)
+            }
+        }
     }
 
     /** Signed out: no room of the person stays among the device's conversations. */

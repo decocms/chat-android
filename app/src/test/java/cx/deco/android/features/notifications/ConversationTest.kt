@@ -69,7 +69,9 @@ class ConversationTest {
         assertEquals(PushMessage.Legacy(PushMessage.Kind.Message, "Ana", null, agent = false, dm = true), legacy("Ana"))
         assertEquals(PushMessage.Legacy(PushMessage.Kind.Ask, "Ana", "Produto", agent = false, dm = false), legacy("Ana espera sua resposta · Produto"))
         assertEquals(PushMessage.Kind.Ask, legacy("Ana is waiting for your answer · Produto").kind)
-        assertEquals(PushMessage.Legacy(PushMessage.Kind.Ask, "Seu agent pergunta", "Produto", agent = true, dm = false), legacy("❓ Seu agent pergunta · Produto"))
+        // Your agent's question (often buttons): plain like the new server's agent_wait, no voice reply (MF-5).
+        assertEquals(PushMessage.Legacy(PushMessage.Kind.AgentWait, "Seu agent pergunta", "Produto", agent = true, dm = false), legacy("❓ Seu agent pergunta · Produto"))
+        assertFalse(PushMessage.parse(mapOf("title" to "❓ Seu agent pergunta · Produto", "body" to "A ou B?", "book" to "r1"))!!.conversation)
         assertEquals(PushMessage.Kind.AgentWait, legacy("⏸ Seu agent pede permissão · Produto").kind)
         assertEquals(PushMessage.Kind.Call, legacy("Ana iniciou uma call · Produto", body = "📞").kind)
         assertEquals(PushMessage.Kind.Call, legacy("Ana está ligando para você", body = "📞").kind)
@@ -128,13 +130,13 @@ class ConversationTest {
     @Test fun storeKeepsTheUnreadMessagesOfEachThread() {
         var t = 0L
         val store = ConversationStore(now = { ++t })
-        val c = store.add(PushMessage.parse(newPayload)!!)!!
+        val c = store.add(PushMessage.parse(newPayload)!!)!!.conversation
         assertEquals(1, c.messages.size)
         assertEquals("Ana", c.messages.single().name)
         assertTrue(c.messages.single().bot)
         assertEquals(9L, c.lastId)
         // FCM delivered it again: once.
-        assertEquals(1, store.add(PushMessage.parse(newPayload)!!)!!.messages.size)
+        assertEquals(1, store.add(PushMessage.parse(newPayload)!!)!!.conversation.messages.size)
         // Another thread is another conversation.
         store.add(PushMessage.parse(newPayload + ("thread" to "main") + ("msg" to "10"))!!)
         assertEquals(2, store.list().size)
@@ -152,6 +154,7 @@ class ConversationTest {
         store.add(PushMessage.parse(newPayload)!!)
         store.addSelf(key, "já vou", "c1")
         val c = store.addSelf(key, "já vou", "c1")!!
+        assertEquals(c, store.get(key))
         assertEquals(2, c.messages.size)
         assertTrue(c.messages.last().self)
         assertEquals(9L, c.lastId)
@@ -164,7 +167,6 @@ class ConversationTest {
         val again = ConversationStore(disk)
         val key = ConversationKey("r1", "e1")
         assertEquals("Ana", again.get(key)!!.messages.single().name)
-        assertTrue(again.get(key)!!.structured)
         // Read: gone, and it says what it was.
         assertEquals(9L, again.remove(key)!!.lastId)
         assertNull(ConversationStore(disk).get(key))
@@ -183,19 +185,92 @@ class ConversationTest {
         assertTrue(store.get(ConversationKey("r1", "e${ConversationStore.MAX_CONVERSATIONS + 5}")) != null)
     }
 
-    /** Per-thread read only from a server that sends structured pushes; else the room's read only for main. */
+    /**
+     * From the push that built the notification: a structured server reads one thread, main included;
+     * an older one reads the room only for main, and a thread stays local.
+     */
     @Test fun markReadFallsBack() {
         val main = ConversationKey("r1")
         val thread = ConversationKey("r1", "e1")
-        assertEquals(ReadPolicy.Thread, ReadPolicy.of(thread, Conversation("r1", "e1", structured = true)))
-        assertEquals(ReadPolicy.Thread, ReadPolicy.of(main, Conversation("r1", structured = true)))
-        assertEquals(ReadPolicy.Room, ReadPolicy.of(main, Conversation("r1")))
-        assertEquals(ReadPolicy.Room, ReadPolicy.of(main, null))
-        assertEquals(ReadPolicy.Local, ReadPolicy.of(thread, Conversation("r1", "e1")))
-        assertEquals(ReadPolicy.Local, ReadPolicy.of(thread, null))
+        assertEquals(ReadPolicy.Thread, ReadPolicy.of(thread, structured = true))
+        assertEquals(ReadPolicy.Thread, ReadPolicy.of(main, structured = true))
+        assertEquals(ReadPolicy.Room, ReadPolicy.of(main, structured = false))
+        assertEquals(ReadPolicy.Local, ReadPolicy.of(thread, structured = false))
     }
 
-    @Test fun replyRetriesAreBounded() {
+    @Test fun silentAndRedeliveredPushesDontAlert() {
+        assertTrue(PushMessage.parse(newPayload + ("silent" to "1"))!!.silent)
+        assertFalse(PushMessage.parse(newPayload)!!.silent)
+        assertFalse(PushMessage.parse(newPayload + ("silent" to "0"))!!.silent)
+        assertTrue(PushPolicy.alerts(fresh = true, silent = false))
+        assertFalse(PushPolicy.alerts(fresh = true, silent = true))
+        assertFalse(PushPolicy.alerts(fresh = false, silent = false))
+        val store = ConversationStore()
+        val push = PushMessage.parse(newPayload)!!
+        assertTrue(store.add(push)!!.fresh)
+        // FCM delivered the same message again: an update, not a new alert.
+        assertFalse(store.add(push)!!.fresh)
+    }
+
+    /** `then` runs under the store's lock: a slow repost after your reply can't land after a newer message's post. */
+    @Test fun postsFollowTheStoresOrder() {
+        val store = ConversationStore()
+        val key = ConversationKey("r1", "e1")
+        store.add(PushMessage.parse(newPayload)!!)
+        val posted = java.util.Collections.synchronizedList(mutableListOf<Conversation?>())
+        val slowStarted = java.util.concurrent.CountDownLatch(1)
+        val reply = Thread {
+            store.addSelf(key, "já vou", "c1") {
+                slowStarted.countDown()
+                Thread.sleep(200)
+                posted += it
+            }
+        }
+        reply.start()
+        slowStarted.await()
+        store.add(PushMessage.parse(newPayload + ("msg" to "10") + ("ts" to "1764800009999"))!!) { posted += it.conversation }
+        reply.join()
+        val last = posted.last()!!
+        assertEquals(10L, last.lastId)
+        assertTrue(last.messages.any { it.self })
+    }
+
+    /** Read meanwhile: your reply's repost finds nothing and must not bring the notification back. */
+    @Test fun aReplyAfterTheReadDoesNotComeBack() {
+        val store = ConversationStore()
+        val key = ConversationKey("r1", "e1")
+        store.add(PushMessage.parse(newPayload)!!)
+        var cancelled = false
+        store.remove(key) { cancelled = it != null }
+        assertTrue(cancelled)
+        var seen: Conversation? = Conversation("x")
+        assertNull(store.addSelf(key, "já vou", "c1") { seen = it })
+        assertNull(seen)
+        assertNull(store.get(key))
+    }
+
+    @Test fun openingTheRoomClearsAllItsThreads() {
+        val store = ConversationStore()
+        store.add(PushMessage.parse(newPayload)!!)
+        store.add(PushMessage.parse(newPayload + ("thread" to "main"))!!)
+        store.add(PushMessage.parse(newPayload + ("book" to "r2") + ("url" to "/b/r2"))!!)
+        var gone = emptyList<Conversation>()
+        store.removeRoom("r1") { gone = it }
+        assertEquals(setOf("r1:e1", "r1:main"), gone.map { it.key.id }.toSet())
+        assertEquals(listOf("r2:e1"), store.list().map { it.key.id })
+    }
+
+    /** A reply queued before a sign-out stays quiet after it. */
+    @Test fun replyBelongsToTheAccountThatQueuedIt() {
+        assertTrue(ReplyRetry.sameAccount(queued = 3, now = 3, signedIn = true))
+        assertFalse(ReplyRetry.sameAccount(queued = 3, now = 4, signedIn = true))
+        assertFalse(ReplyRetry.sameAccount(queued = 3, now = 3, signedIn = false))
+    }
+
+    @Test fun replyRetriesAreBoundedAndSpanMinutes() {
+        // 30 s, 1, 2, 4 min between the attempts: several minutes, not ~70 s.
+        val waits = (0 until ReplyRetry.MAX_ATTEMPTS - 1).sumOf { ReplyRetry.BACKOFF_SECONDS shl it }
+        assertTrue(waits >= 180)
         assertTrue(ReplyRetry.again(IOException("offline"), 0))
         assertTrue(ReplyRetry.again(ApiException(503, "down"), ReplyRetry.MAX_ATTEMPTS - 2))
         assertFalse(ReplyRetry.again(IOException("offline"), ReplyRetry.MAX_ATTEMPTS - 1))

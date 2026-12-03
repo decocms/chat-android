@@ -192,6 +192,15 @@ class ChatApiTest {
         assertEquals("{}", server.takeRequest().body!!.utf8())
     }
 
+    /** decocms/chat#901: every subscribe tells the server what this app draws. */
+    @Test fun subscribeSendsCaps() = runBlocking {
+        ok()
+        api.pushSubscribe("tok")
+        val body = ChatJson.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals("tok", body["token"]!!.jsonPrimitive.content)
+        assertEquals("[\"conversation\",\"silent\"]", body["caps"].toString())
+    }
+
     @Test fun aReminderIsAMarkdownFileAndTheServerJudgesItsSchedule() = runBlocking {
         ok("""{"id":"f1","name":"reminders/bom dia.md","reminder":{"ok":false,"error":"diga quando"}}""")
         ok("""{"id":"f2","name":"reminders/x.md","reminder":{"ok":true,"every":"todo dia"}}""")

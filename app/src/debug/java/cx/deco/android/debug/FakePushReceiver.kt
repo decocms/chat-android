@@ -6,6 +6,7 @@ import android.content.Intent
 import cx.deco.android.deco
 import cx.deco.android.features.notifications.ConversationNotifications
 import cx.deco.android.features.notifications.PushMessage
+import cx.deco.android.features.notifications.PushPolicy
 import cx.deco.android.features.notifications.SystemNotifications
 
 /**
@@ -32,8 +33,13 @@ class FakePushReceiver : BroadcastReceiver() {
             app.alerts.pushed(push)
             return
         }
-        val conversation = if (push.conversation) app.conversations.add(push) else null
-        if (conversation != null) ConversationNotifications.post(context, conversation, alert = true)
-        else SystemNotifications.post(context, push.title, push.body, push.tag, push.link)
+        val added = if (push.conversation) {
+            app.conversations.add(push) { (conversation, fresh) ->
+                ConversationNotifications.post(context, conversation, PushPolicy.alerts(fresh, push.silent), push.structured)
+            }
+        } else {
+            null
+        }
+        if (added == null) SystemNotifications.post(context, push.title, push.body, push.tag, push.link)
     }
 }

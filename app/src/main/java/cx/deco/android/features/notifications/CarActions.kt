@@ -47,21 +47,24 @@ import java.util.concurrent.TimeUnit
 class CarActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val key = ConversationKey.parse(intent.getStringExtra(EXTRA_KEY)) ?: return
-        val store = context.deco.conversations
+        val structured = intent.getBooleanExtra(EXTRA_STRUCTURED, false)
+        val app = context.deco
+        val store = app.conversations
         when (intent.action) {
             ACTION_REPLY -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(EXTRA_TEXT)?.toString()?.trim()
                 if (text.isNullOrEmpty()) {
                     // Nothing said: put the notification back as it was (no spinner left behind).
-                    store.get(key)?.let { ConversationNotifications.post(context, it, alert = false) }
+                    store.get(key) { it?.let { c -> ConversationNotifications.post(context, c, alert = false, structured = structured) } }
                     return
                 }
-                CarReplyWorker.enqueue(context, key, text, UUID.randomUUID().toString())
+                CarReplyWorker.enqueue(context, key, text, UUID.randomUUID().toString(), structured, app.alerts.prefs.accountEpoch)
             }
             ACTION_READ -> {
-                val gone = store.remove(key)
-                ConversationNotifications.cancel(context, key)
-                CarReadWorker.enqueue(context, key, ReadPolicy.of(key, gone), gone?.lastId)
+                val upTo = intent.getLongExtra(EXTRA_UP_TO, -1).takeIf { it > 0 }
+                // Gone from the store and the tray together: nothing posts it back afterwards.
+                val gone = store.remove(key) { ConversationNotifications.cancel(context, key) }
+                CarReadWorker.enqueue(context, key, ReadPolicy.of(key, structured), maxOf(upTo ?: 0, gone?.lastId ?: 0).takeIf { it > 0 })
             }
         }
     }
@@ -70,21 +73,27 @@ class CarActionReceiver : BroadcastReceiver() {
         const val ACTION_REPLY = "cx.deco.android.car.REPLY"
         const val ACTION_READ = "cx.deco.android.car.READ"
         const val EXTRA_KEY = "conversation"
+        /** The push that built the notification came from a server with per-thread read. */
+        const val EXTRA_STRUCTURED = "structured"
+        /** The newest message id the notification showed. */
+        const val EXTRA_UP_TO = "up_to"
         /** The RemoteInput's result key. */
         const val EXTRA_TEXT = "text"
 
         /** The data URI makes each conversation's PendingIntent distinct even if two requestCodes collide. */
-        fun intent(context: Context, action: String, key: ConversationKey): Intent =
+        fun intent(context: Context, action: String, key: ConversationKey, structured: Boolean, upTo: Long? = null): Intent =
             Intent(context, CarActionReceiver::class.java)
                 .setAction(action)
                 .setData("cx.deco.android://car/${URLEncoder.encode(key.id, "UTF-8")}".toUri())
                 .putExtra(EXTRA_KEY, key.id)
+                .putExtra(EXTRA_STRUCTURED, structured)
+                .apply { if (upTo != null) putExtra(EXTRA_UP_TO, upTo) }
     }
 }
 
 /** How "Marcar como lida" reaches the server. Pure, for the tests. */
 enum class ReadPolicy {
-    /** `POST /api/books/:id/read {thread, upTo}`: this thread alone (a server that sends structured pushes). */
+    /** `POST /api/books/:id/read {thread, upTo}`: this thread alone, main included (a server that sends structured pushes). */
     Thread,
     /** The whole room's read (today's endpoint): only for the main thread, as the room's own conversation. */
     Room,
@@ -92,8 +101,9 @@ enum class ReadPolicy {
     Local;
 
     companion object {
-        fun of(key: ConversationKey, conversation: Conversation?): ReadPolicy = when {
-            conversation?.structured == true -> Thread
+        /** [structured] comes from the push that built the notification (its PendingIntent), never from the store. */
+        fun of(key: ConversationKey, structured: Boolean): ReadPolicy = when {
+            structured -> Thread
             key.isMain -> Room
             else -> Local
         }
@@ -102,8 +112,11 @@ enum class ReadPolicy {
 
 /** Whether a failed car reply is tried again. Pure, for the tests. */
 object ReplyRetry {
-    /** Attempts in all (the first + retries, WorkManager backoff from 10 s). */
-    const val MAX_ATTEMPTS = 4
+    /** Attempts in all (the first + retries). */
+    const val MAX_ATTEMPTS = 5
+
+    /** WorkManager's exponential backoff from this: retries after 30 s, 1, 2 and 4 min (~7.5 min in all). */
+    const val BACKOFF_SECONDS = 30L
 
     /** [attempt] = WorkManager's runAttemptCount (0 on the first run). */
     fun again(error: Throwable, attempt: Int): Boolean = attempt + 1 < MAX_ATTEMPTS && transient(error)
@@ -116,40 +129,46 @@ object ReplyRetry {
         is IOException -> true
         else -> false
     }
+
+    /** The reply belongs to the account that queued it: after a sign-out (another epoch) it is dropped silently. */
+    fun sameAccount(queued: Long, now: Long, signedIn: Boolean): Boolean = signedIn && queued == now
 }
 
 /**
  * Sends the car's voice reply: `POST /api/books/:id/post` with a client_id (a retry never
  * posts twice) and `via: "car"` (the agent knows it was dictated, maybe rephrased by the
  * assistant), then reposts the conversation with your message in it, which also ends the
- * reply spinner. A failure shows "Não enviado — toque para abrir" and tries again a few
- * times; the last failure leaves the text as the thread's draft.
+ * reply spinner. A failure shows "Não enviado — toque para abrir" and tries again for a few
+ * minutes; the last failure leaves the text as the thread's draft. Nothing at all happens
+ * once the account that queued it signed out (its work is cancelled then, too).
  */
 class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val key = ConversationKey(inputData.getString(ROOM) ?: return Result.failure(), inputData.getString(THREAD) ?: return Result.failure())
         val text = inputData.getString(TEXT)?.takeIf { it.isNotBlank() } ?: return Result.failure()
         val clientId = inputData.getString(CLIENT_ID) ?: return Result.failure()
+        val structured = inputData.getBoolean(STRUCTURED, false)
+        val epoch = inputData.getLong(EPOCH, -1)
         val app = applicationContext.deco
         // A cold process: the session is still being read from the store (DecoApplication.onCreate).
         withTimeoutOrNull(10_000) { app.auth.state.first { it != AuthModel.State.Restoring } }
+        fun mine() = ReplyRetry.sameAccount(epoch, app.alerts.prefs.accountEpoch, app.auth.state.value == AuthModel.State.SignedIn)
+        if (!mine()) return Result.failure()
         return try {
-            if (app.auth.state.value != AuthModel.State.SignedIn) throw AuthException.SignedOut()
             app.api.post(key.room, text, key.thread, clientId = clientId, via = VIA)
             ConversationNotifications.cancelUnsent(applicationContext, key)
-            // Your message joins the conversation it answers; a conversation already read stays gone.
-            if (app.conversations.get(key) != null) {
-                app.conversations.addSelf(key, text, clientId)?.let { ConversationNotifications.post(applicationContext, it, alert = false) }
-            } else {
-                ConversationNotifications.cancel(applicationContext, key)
+            // Your message joins the conversation it answers, posted under the store's lock; one read meanwhile stays gone.
+            app.conversations.addSelf(key, text, clientId) { conversation ->
+                if (conversation != null) ConversationNotifications.post(applicationContext, conversation, alert = false, structured = structured)
+                else ConversationNotifications.cancel(applicationContext, key)
             }
             Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val conversation = app.conversations.get(key)
+            if (!mine()) return Result.failure()
             // Back as it was, without the spinner; the notice says what happened.
-            conversation?.let { ConversationNotifications.post(applicationContext, it, alert = false) }
+            val conversation = app.conversations.get(key) { it?.let { c -> ConversationNotifications.post(applicationContext, c, alert = false, structured = structured) } }
             ConversationNotifications.postUnsent(applicationContext, key, text, conversation?.title)
             if (ReplyRetry.again(e, runAttemptCount)) {
                 Result.retry()
@@ -186,24 +205,40 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     companion object {
         const val VIA = "car"
+        /** Every car reply and read; cancelled together on sign-out. */
+        const val TAG = "car-action"
         private const val ROOM = "room"
         private const val THREAD = "thread"
         private const val TEXT = "text"
         private const val CLIENT_ID = "client_id"
+        private const val STRUCTURED = "structured"
+        private const val EPOCH = "epoch"
         private const val SENDING_CHANNEL = "car-sending"
         private const val SENDING_ID = 3
 
         /**
-         * Expedited (the car waits for it), and no network constraint: offline, the first try
-         * fails at once and says "Não enviado" instead of leaving the reply spinning.
+         * Expedited (the car waits for it), once there is a network; retries back off over a few
+         * minutes ([ReplyRetry]). [epoch] = the account that queued it (AlertPrefs.accountEpoch).
          */
-        fun enqueue(context: Context, key: ConversationKey, text: String, clientId: String) {
+        fun enqueue(context: Context, key: ConversationKey, text: String, clientId: String, structured: Boolean, epoch: Long) {
             val request = OneTimeWorkRequestBuilder<CarReplyWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
-                .setInputData(workDataOf(ROOM to key.room, THREAD to key.thread, TEXT to text, CLIENT_ID to clientId))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, ReplyRetry.BACKOFF_SECONDS, TimeUnit.SECONDS)
+                .addTag(TAG)
+                .setInputData(
+                    workDataOf(
+                        ROOM to key.room, THREAD to key.thread, TEXT to text, CLIENT_ID to clientId,
+                        STRUCTURED to structured, EPOCH to epoch,
+                    ),
+                )
                 .build()
             runCatching { WorkManager.getInstance(context).enqueueUniqueWork("car-reply-$clientId", ExistingWorkPolicy.KEEP, request) }
+        }
+
+        /** Signed out: no queued reply or read of that account runs any more. */
+        fun cancelAll(context: Context) {
+            runCatching { WorkManager.getInstance(context).cancelAllWorkByTag(TAG) }
         }
     }
 }
@@ -242,7 +277,8 @@ class CarReadWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (policy == ReadPolicy.Local) return
             val request = OneTimeWorkRequestBuilder<CarReadWorker>()
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, ReplyRetry.BACKOFF_SECONDS, TimeUnit.SECONDS)
+                .addTag(CarReplyWorker.TAG)
                 .setInputData(workDataOf(ROOM to key.room, THREAD to key.thread, POLICY to policy.name, UP_TO to (upTo ?: -1L)))
                 .build()
             runCatching { WorkManager.getInstance(context).enqueueUniqueWork("car-read-${key.id}", ExistingWorkPolicy.REPLACE, request) }

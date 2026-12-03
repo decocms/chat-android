@@ -86,8 +86,6 @@ data class Conversation(
     val roomTitle: String? = null,
     val threadTitle: String? = null,
     val dm: Boolean = false,
-    /** The server sent structured pushes for it: "Marcar como lida" can read this thread alone. */
-    val structured: Boolean = false,
     val messages: List<ConversationMessage> = emptyList(),
     val updated: Long = 0,
 ) {
@@ -120,11 +118,19 @@ data class Conversation(
  * and a MessagingStyle notification has to be posted whole every time). At most
  * [MAX_MESSAGES] per conversation and [MAX_CONVERSATIONS] conversations, the oldest go
  * first. Cleared when the conversation is read (the car or the phone's "Marcar como lida"),
- * when its thread opens on screen, and on sign-out. Without [files] (tests) it lives in memory.
+ * when its room or thread opens on screen, and on sign-out. Without [files] (tests) it lives in memory.
+ *
+ * Each change takes a `then` that runs inside the store's lock with the result: callers post or
+ * cancel the notification there, so posts happen in the order of the changes (a slow repost
+ * after your reply can't hide a newer message, and nothing posts a conversation back after
+ * it was read).
  */
 class ConversationStore(private val files: LocalCache? = null, private val now: () -> Long = System::currentTimeMillis) {
     private val lock = Any()
     private var loaded: MutableMap<String, Conversation>? = null
+
+    /** What [add] did: [fresh] = a new message (alert); false = FCM delivered one already shown (update quietly). */
+    data class Added(val conversation: Conversation, val fresh: Boolean)
 
     private fun all(): MutableMap<String, Conversation> = loaded ?: run {
         val bytes = files?.read(FILE)?.takeIf { it.isNotEmpty() }
@@ -132,12 +138,15 @@ class ConversationStore(private val files: LocalCache? = null, private val now: 
         read.orEmpty().associateByTo(LinkedHashMap()) { it.key.id }.also { loaded = it }
     }
 
-    fun get(key: ConversationKey): Conversation? = synchronized(lock) { all()[key.id] }
+    /** The conversation as it is now; [then] sees the same value, under the lock. */
+    fun get(key: ConversationKey, then: (Conversation?) -> Unit = {}): Conversation? = synchronized(lock) {
+        all()[key.id].also(then)
+    }
 
     fun list(): List<Conversation> = synchronized(lock) { all().values.toList() }
 
     /** A push for this conversation: its message joins the unread ones (once, by message id). */
-    fun add(push: PushMessage): Conversation? {
+    fun add(push: PushMessage, then: (Added) -> Unit = {}): Added? {
         val key = push.key ?: return null
         val name = push.authorName?.takeIf { it.isNotBlank() } ?: push.author ?: push.title
         val message = ConversationMessage(
@@ -148,32 +157,50 @@ class ConversationStore(private val files: LocalCache? = null, private val now: 
             text = push.text,
             ts = push.ts ?: now(),
         )
-        return update(key) { before ->
-            val base = before ?: Conversation(key.room, key.thread)
+        return synchronized(lock) {
+            val base = all()[key.id] ?: Conversation(key.room, key.thread)
             val known = message.id != null && base.messages.any { it.id == message.id }
-            base.copy(
-                roomTitle = push.roomTitle ?: base.roomTitle,
-                threadTitle = push.threadTitle ?: base.threadTitle,
-                dm = push.dm,
-                structured = base.structured || push.structured,
-                messages = if (known) base.messages else base.messages + message,
+            val next = save(
+                base.copy(
+                    roomTitle = push.roomTitle ?: base.roomTitle,
+                    threadTitle = push.threadTitle ?: base.threadTitle,
+                    dm = push.dm,
+                    messages = if (known) base.messages else base.messages + message,
+                ),
             )
+            Added(next, fresh = !known).also(then)
         }
     }
 
-    /** Your reply from the car went out: it shows under the messages it answers. */
-    fun addSelf(key: ConversationKey, text: String, clientId: String): Conversation? = update(key) { before ->
-        val base = before ?: Conversation(key.room, key.thread)
-        if (base.messages.any { it.clientId == clientId }) base
-        else base.copy(messages = base.messages + ConversationMessage(author = SELF, name = SELF, text = text, ts = now(), self = true, clientId = clientId))
+    /**
+     * Your reply from the car went out: it shows under the messages it answers. Only in a
+     * conversation still there; one read meanwhile stays gone ([then] gets null).
+     */
+    fun addSelf(key: ConversationKey, text: String, clientId: String, then: (Conversation?) -> Unit = {}): Conversation? = synchronized(lock) {
+        val base = all()[key.id]
+        val next = when {
+            base == null -> null
+            base.messages.any { it.clientId == clientId } -> base
+            else -> save(base.copy(messages = base.messages + ConversationMessage(author = SELF, name = SELF, text = text, ts = now(), self = true, clientId = clientId)))
+        }
+        next.also(then)
     }
 
-    /** Read or opened: forget it, and say what it was (for the read's thread and upTo). */
-    fun remove(key: ConversationKey): Conversation? = synchronized(lock) {
+    /** Read or its thread opened: forget it, and say what it was. */
+    fun remove(key: ConversationKey, then: (Conversation?) -> Unit = {}): Conversation? = synchronized(lock) {
         val all = all()
-        val gone = all.remove(key.id) ?: return null
-        persist(all)
-        gone
+        val gone = all.remove(key.id)
+        if (gone != null) persist(all)
+        gone.also(then)
+    }
+
+    /** The room opened on screen: all its threads were seen. */
+    fun removeRoom(room: String, then: (List<Conversation>) -> Unit = {}): List<Conversation> = synchronized(lock) {
+        val all = all()
+        val gone = all.values.filter { it.room == room }
+        gone.forEach { all.remove(it.key.id) }
+        if (gone.isNotEmpty()) persist(all)
+        gone.also(then)
     }
 
     /** Signed out. */
@@ -183,14 +210,15 @@ class ConversationStore(private val files: LocalCache? = null, private val now: 
         Unit
     }
 
-    private fun update(key: ConversationKey, change: (Conversation?) -> Conversation): Conversation = synchronized(lock) {
+    /** Caller holds the lock. */
+    private fun save(conversation: Conversation): Conversation {
         val all = all()
-        val next = change(all[key.id]).let { it.copy(messages = it.messages.sortedBy { m -> m.ts }.takeLast(MAX_MESSAGES), updated = now()) }
-        all.remove(key.id)
-        all[key.id] = next
+        val next = conversation.copy(messages = conversation.messages.sortedBy { it.ts }.takeLast(MAX_MESSAGES), updated = now())
+        all.remove(next.key.id)
+        all[next.key.id] = next
         while (all.size > MAX_CONVERSATIONS) all.remove(all.values.minBy { it.updated }.key.id)
         persist(all)
-        next
+        return next
     }
 
     /** Written at once, in the caller's thread: a push or a receiver may be the process's last act. */
