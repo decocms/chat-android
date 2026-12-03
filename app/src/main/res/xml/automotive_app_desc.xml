@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- car.notifications: Android Auto shows the app's MessagingStyle conversations (read aloud, voice reply,
+     mark as read). Notifications only: no car app template (that is Stage 2, labs). -->
+<automotiveApp>
+    <uses name="notification" />
+</automotiveApp>

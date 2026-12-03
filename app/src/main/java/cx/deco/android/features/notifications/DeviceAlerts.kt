@@ -49,9 +49,14 @@ class DeviceAlerts(
     private val scope: CoroutineScope,
     /** FCM, when the build has a Firebase config (null in tests). */
     private val push: FcmPush? = null,
+    /** car.notifications: each conversation's unread messages (in memory in tests). */
+    val conversations: ConversationStore = ConversationStore(),
 ) {
     /** The room on screen (DecoNavHost sets it from the back stack): its alerts don't ring. */
     val openRoom = MutableStateFlow<String?>(null)
+
+    /** The thread on screen in [openRoom] (room, thread), from the room screen's focus. */
+    val openThread = MutableStateFlow<Pair<String, String>?>(null)
 
     /** True when this device gets real push (FCM registered): the 15-minute look is not needed then. */
     val pushActive = MutableStateFlow(false)
@@ -67,6 +72,16 @@ class DeviceAlerts(
         }
         // Opening a room clears its notification.
         scope.launch { openRoom.filterNotNull().collect { runCatching { SystemNotifications.cancel(context, it) } } }
+        // Opening a thread on screen: its conversation was seen (car.notifications).
+        scope.launch {
+            combine(openRoom, openThread, AppForeground.visible) { room, thread, visible ->
+                thread?.takeIf { visible && it.first == room }?.let { ConversationKey(it.first, it.second) }
+            }.distinctUntilChanged().filterNotNull().collect { key -> // back on the same thread later clears it again
+                conversations.remove(key)
+                ConversationNotifications.cancel(context, key)
+                ConversationNotifications.cancelUnsent(context, key)
+            }
+        }
         // Leaving the app: what is there now was seen, so the background look announces only what comes after.
         scope.launch {
             AppForeground.visible.drop(1).distinctUntilChanged().collect { visible ->
@@ -88,7 +103,9 @@ class DeviceAlerts(
                         AuthModel.State.SignedOut -> {
                             unschedule()
                             prefs.clearPerson()
+                            conversations.clear()
                             runCatching { SystemNotifications.cancelAll(context) }
+                            ConversationShortcuts.removeAll(context)
                         }
                         else -> Unit
                     }
@@ -138,7 +155,10 @@ class DeviceAlerts(
         runBlocking { withTimeoutOrNull(3_000) { auth.state.first { it != AuthModel.State.Restoring } } }
         val signedIn = auth.state.value == AuthModel.State.SignedIn
         if (!PushPolicy.shows(signedIn, prefs.notifications.value, AppForeground.visible.value, message.isTest)) return
-        SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
+        // A message, mention or ask: its thread's conversation (Android Auto reads it); anything else plain (Play rule MF-5).
+        val conversation = if (message.conversation) conversations.add(message) else null
+        if (conversation != null) ConversationNotifications.post(context, conversation, alert = true)
+        else SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
     }
 
     /** Set by [enabled]: the next FCM registration asks the server for the welcome push. */

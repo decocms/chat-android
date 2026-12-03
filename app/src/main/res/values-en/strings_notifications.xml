@@ -17,4 +17,12 @@
     <string name="alerts_review">Your review is requested</string>
     <string name="alerts_someone">Someone</string>
     <string name="alerts_in_room">%1$s · %2$s</string>
+    <!-- car.notifications (Android Auto): the conversation's reply and read actions, your name in it, a reply that failed. -->
+    <string name="car_you">You</string>
+    <string name="car_reply">Reply</string>
+    <string name="car_reply_label">Your reply</string>
+    <string name="car_mark_read">Mark as read</string>
+    <string name="car_unsent">Not sent — tap to open</string>
+    <string name="car_sending">Sending your reply…</string>
+    <string name="car_sending_channel">Background sends</string>
 </resources>

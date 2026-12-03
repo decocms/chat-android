@@ -327,6 +327,7 @@ private fun ShellRoom(
     open: (Room, ShellNav.From) -> Unit,
     onFocus: (thread: String, paneOpen: Boolean) -> Unit,
 ) {
+    val alerts = LocalContext.current.deco.alerts
     // Where the chat sends you: another room (a link, with its message), a person's card (a face).
     val chatNavigator = remember(nav) {
         object : ChatNavigator {
@@ -357,7 +358,11 @@ private fun ShellRoom(
                 onOpenRoom = { id, thread -> open(Room(id, thread), ShellNav.From.Inside) },
                 onOpenHome = { shell.home() },
                 inShell = true,
-                onFocus = onFocus,
+                onFocus = { thread, paneOpen ->
+                    onFocus(thread, paneOpen)
+                    // car.notifications: the thread on screen loses its conversation notification.
+                    alerts.openThread.value = route.roomId to thread
+                },
             )
         }
     }

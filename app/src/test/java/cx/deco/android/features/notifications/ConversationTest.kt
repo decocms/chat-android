@@ -1,0 +1,215 @@
+package cx.deco.android.features.notifications
+
+import cx.deco.android.core.LocalCache
+import cx.deco.android.core.chat.ApiException
+import cx.deco.android.core.chat.AuthException
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+/** car.notifications: the payloads, the conversation's key, what the car reads, the store. */
+class ConversationTest {
+    private val newPayload = mapOf(
+        "title" to "Ana · Produto", "body" to "pode **olhar** o `deploy`?", "url" to "/b/r1?t=e1#m9", "tag" to "vb-r1",
+        "book" to "r1", "thread" to "e1", "msg" to "9",
+        "room_title" to "Produto", "thread_title" to "Deploy", "author" to "ana@deco.cx", "author_name" to "Ana",
+        "author_kind" to "agent", "ts" to "1764800000000", "kind" to "mention", "speech" to "Pode olhar o deploy?", "dm" to "0",
+    )
+
+    @Test fun parsesTheNewPayload() {
+        val push = PushMessage.parse(newPayload)!!
+        assertTrue(push.structured)
+        assertEquals(PushMessage.Kind.Mention, push.kind)
+        assertEquals("Produto", push.roomTitle)
+        assertEquals("Deploy", push.threadTitle)
+        assertEquals("ana@deco.cx", push.author)
+        assertEquals("Ana", push.authorName)
+        assertTrue(push.agent)
+        assertEquals(1764800000000, push.ts)
+        assertFalse(push.dm)
+        assertEquals("Pode olhar o deploy?", push.text)
+        assertEquals(ConversationKey("r1", "e1"), push.key)
+        assertTrue(push.conversation)
+    }
+
+    @Test fun newKindsDecideTheCar() {
+        fun kind(k: String) = PushMessage.parse(newPayload + ("kind" to k))!!
+        assertTrue(kind("message").conversation)
+        assertTrue(kind("ask").conversation)
+        assertFalse(kind("agent_wait").conversation)
+        assertFalse(kind("call").conversation)
+        assertFalse(kind("test").conversation)
+        assertFalse(kind("digest").conversation)
+        assertEquals(PushMessage.Kind.Other, kind("digest").kind)
+        assertTrue(PushMessage.parse(newPayload + ("dm" to "1"))!!.dm)
+        assertFalse(PushMessage.parse(newPayload + ("author_kind" to "human"))!!.agent)
+    }
+
+    /** Today's server (decocms/chat src/fcm.ts before the car PR): who and where come from the title. */
+    @Test fun parsesTheOldPayload() {
+        val push = PushMessage.parse(mapOf("title" to "Ana · Produto", "body" to "pode **olhar**?", "url" to "/b/r1#m9", "tag" to "vb-r1", "book" to "r1", "thread" to "main", "msg" to "9"))!!
+        assertFalse(push.structured)
+        assertEquals(PushMessage.Kind.Message, push.kind)
+        assertEquals("Ana", push.authorName)
+        assertEquals("Produto", push.roomTitle)
+        assertFalse(push.dm)
+        assertFalse(push.agent)
+        assertNull(push.ts)
+        assertEquals("pode olhar?", push.text)
+        assertTrue(push.conversation)
+        assertEquals(ConversationKey("r1", "main"), push.key)
+    }
+
+    @Test fun oldTitlesTellTheKind() {
+        fun legacy(title: String, body: String = "oi", tag: String = "vb-r1") = PushMessage.Legacy.of(title, body, tag)
+        assertEquals(PushMessage.Legacy(PushMessage.Kind.Message, "Ana", null, agent = false, dm = true), legacy("Ana"))
+        assertEquals(PushMessage.Legacy(PushMessage.Kind.Ask, "Ana", "Produto", agent = false, dm = false), legacy("Ana espera sua resposta · Produto"))
+        assertEquals(PushMessage.Kind.Ask, legacy("Ana is waiting for your answer · Produto").kind)
+        assertEquals(PushMessage.Legacy(PushMessage.Kind.Ask, "Seu agent pergunta", "Produto", agent = true, dm = false), legacy("❓ Seu agent pergunta · Produto"))
+        assertEquals(PushMessage.Kind.AgentWait, legacy("⏸ Seu agent pede permissão · Produto").kind)
+        assertEquals(PushMessage.Kind.Call, legacy("Ana iniciou uma call · Produto", body = "📞").kind)
+        assertEquals(PushMessage.Kind.Call, legacy("Ana está ligando para você", body = "📞").kind)
+        assertEquals(PushMessage.Kind.Test, legacy("Notificações ligadas", tag = "test").kind)
+        // A room title with the separator in it stays whole.
+        assertEquals("A · B", legacy("Ana · A · B").room)
+        // Old payload: a call or an agent's wait is no conversation.
+        assertFalse(PushMessage.parse(mapOf("title" to "Ana iniciou uma call · Produto", "body" to "📞", "book" to "r1"))!!.conversation)
+        assertFalse(PushMessage.parse(mapOf("title" to "Notificações ligadas", "url" to "/", "tag" to "test"))!!.conversation)
+    }
+
+    @Test fun speechFallsBackToThePlainBody() {
+        assertEquals("curto", Speech.of("curto", "**longo**"))
+        assertEquals("longo", Speech.of(null, "**longo**"))
+        assertEquals("longo", Speech.of("  ", "**longo**"))
+        assertEquals("Título veja o site e … fim", Speech.plain("# Título\nveja [o site](https://x.y)\n\ne ```kotlin\nval x = 1\n``` fim"))
+        assertEquals("um dois", Speech.plain("- um\n- dois"))
+        assertEquals("snake_case fica", Speech.plain("`snake_case` fica"))
+    }
+
+    @Test fun theKeyIsRoomAndThread() {
+        val key = ConversationKey("r1", "e1")
+        assertEquals("r1:e1", key.id)
+        assertEquals("conv:r1:e1", key.tag)
+        assertEquals(key, ConversationKey.parse(key.id))
+        assertEquals(ConversationKey("r1", "e:1"), ConversationKey.parse("r1:e:1"))
+        assertNull(ConversationKey.parse("r1"))
+        assertNull(ConversationKey.parse(":e1"))
+        assertTrue(ConversationKey("r1").isMain)
+        assertNotEquals(ConversationKey("r1", "main"), ConversationKey("r1", "e1"))
+    }
+
+    /** The same conversation always gets the same requestCode (String.hashCode is specified); its actions differ. */
+    @Test fun requestCodesAreStable() {
+        val key = ConversationKey("r1", "e1")
+        assertEquals("r1:e1/reply".hashCode(), key.requestCode("reply"))
+        assertEquals(ConversationKey("r1", "e1").requestCode("reply"), key.requestCode("reply"))
+        assertNotEquals(key.requestCode("reply"), key.requestCode("read"))
+        assertNotEquals(key.requestCode("reply"), ConversationKey("r1", "main").requestCode("reply"))
+        assertNotEquals(key.requestCode("reply"), ConversationKey("r2", "e1").requestCode("reply"))
+    }
+
+    @Test fun titleIsRoomAndThread() {
+        val room = Conversation("r1", "e1", roomTitle = "Produto", threadTitle = "Deploy")
+        assertEquals("Produto · Deploy", room.title)
+        assertTrue(room.group)
+        assertEquals("Produto", room.copy(thread = "main").title)
+        val ana = ConversationMessage(author = "a", name = "Ana", text = "oi", ts = 1)
+        val dm = Conversation("d1", "main", dm = true, messages = listOf(ana))
+        assertNull(dm.title)
+        assertFalse(dm.group)
+        assertEquals("Ana · Deploy", dm.copy(thread = "e1", threadTitle = "Deploy").title)
+        assertTrue(dm.copy(thread = "e1").group)
+    }
+
+    @Test fun storeKeepsTheUnreadMessagesOfEachThread() {
+        var t = 0L
+        val store = ConversationStore(now = { ++t })
+        val c = store.add(PushMessage.parse(newPayload)!!)!!
+        assertEquals(1, c.messages.size)
+        assertEquals("Ana", c.messages.single().name)
+        assertTrue(c.messages.single().bot)
+        assertEquals(9L, c.lastId)
+        // FCM delivered it again: once.
+        assertEquals(1, store.add(PushMessage.parse(newPayload)!!)!!.messages.size)
+        // Another thread is another conversation.
+        store.add(PushMessage.parse(newPayload + ("thread" to "main") + ("msg" to "10"))!!)
+        assertEquals(2, store.list().size)
+        // At most MAX_MESSAGES, the oldest go.
+        for (i in 11..30) store.add(PushMessage.parse(newPayload + ("msg" to "$i") + ("ts" to "${1764800000000 + i}"))!!)
+        val kept = store.get(ConversationKey("r1", "e1"))!!
+        assertEquals(ConversationStore.MAX_MESSAGES, kept.messages.size)
+        assertEquals(30L, kept.lastId)
+        assertEquals(21L, kept.messages.first().id)
+    }
+
+    @Test fun yourReplyJoinsOnce() {
+        val store = ConversationStore()
+        val key = ConversationKey("r1", "e1")
+        store.add(PushMessage.parse(newPayload)!!)
+        store.addSelf(key, "já vou", "c1")
+        val c = store.addSelf(key, "já vou", "c1")!!
+        assertEquals(2, c.messages.size)
+        assertTrue(c.messages.last().self)
+        assertEquals(9L, c.lastId)
+    }
+
+    @Test fun storeOutlivesTheProcessAndForgets() {
+        val disk = MemoryCache()
+        ConversationStore(disk).add(PushMessage.parse(newPayload)!!)
+        // A new process reads it back.
+        val again = ConversationStore(disk)
+        val key = ConversationKey("r1", "e1")
+        assertEquals("Ana", again.get(key)!!.messages.single().name)
+        assertTrue(again.get(key)!!.structured)
+        // Read: gone, and it says what it was.
+        assertEquals(9L, again.remove(key)!!.lastId)
+        assertNull(ConversationStore(disk).get(key))
+        // Sign-out: all gone.
+        again.add(PushMessage.parse(newPayload)!!)
+        again.clear()
+        assertTrue(ConversationStore(disk).list().isEmpty())
+    }
+
+    @Test fun storeKeepsTheNewestConversations() {
+        var t = 0L
+        val store = ConversationStore(now = { ++t })
+        for (i in 1..ConversationStore.MAX_CONVERSATIONS + 5) store.add(PushMessage.parse(newPayload + ("thread" to "e$i"))!!)
+        assertEquals(ConversationStore.MAX_CONVERSATIONS, store.list().size)
+        assertNull(store.get(ConversationKey("r1", "e1")))
+        assertTrue(store.get(ConversationKey("r1", "e${ConversationStore.MAX_CONVERSATIONS + 5}")) != null)
+    }
+
+    /** Per-thread read only from a server that sends structured pushes; else the room's read only for main. */
+    @Test fun markReadFallsBack() {
+        val main = ConversationKey("r1")
+        val thread = ConversationKey("r1", "e1")
+        assertEquals(ReadPolicy.Thread, ReadPolicy.of(thread, Conversation("r1", "e1", structured = true)))
+        assertEquals(ReadPolicy.Thread, ReadPolicy.of(main, Conversation("r1", structured = true)))
+        assertEquals(ReadPolicy.Room, ReadPolicy.of(main, Conversation("r1")))
+        assertEquals(ReadPolicy.Room, ReadPolicy.of(main, null))
+        assertEquals(ReadPolicy.Local, ReadPolicy.of(thread, Conversation("r1", "e1")))
+        assertEquals(ReadPolicy.Local, ReadPolicy.of(thread, null))
+    }
+
+    @Test fun replyRetriesAreBounded() {
+        assertTrue(ReplyRetry.again(IOException("offline"), 0))
+        assertTrue(ReplyRetry.again(ApiException(503, "down"), ReplyRetry.MAX_ATTEMPTS - 2))
+        assertFalse(ReplyRetry.again(IOException("offline"), ReplyRetry.MAX_ATTEMPTS - 1))
+        assertFalse(ReplyRetry.again(ApiException(403, "no"), 0))
+        assertTrue(ReplyRetry.again(ApiException(429, "slow"), 0))
+        assertFalse(ReplyRetry.again(AuthException.SignedOut(), 0))
+        assertFalse(ReplyRetry.again(IllegalStateException(), 0))
+    }
+
+    private class MemoryCache : LocalCache {
+        val files = mutableMapOf<String, ByteArray>()
+        override fun read(name: String) = files[name]
+        override fun write(name: String, bytes: ByteArray) { files[name] = bytes }
+        override fun clear() = files.clear()
+        override fun delete(name: String) { files.remove(name) }
+    }
+}

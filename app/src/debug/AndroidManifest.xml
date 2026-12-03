@@ -14,5 +14,11 @@
             android:name=".debug.CrashTestReceiver"
             android:exported="true"
             tools:ignore="ExportedReceiver" />
+        <!-- Debug builds only: a fake FCM push, to see the conversation notifications without the server
+             (adb shell am broadcast -n cx.deco.android/.debug.FakePushReceiver; usage in the class). -->
+        <receiver
+            android:name=".debug.FakePushReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
     </application>
 </manifest>
