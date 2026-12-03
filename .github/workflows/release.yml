@@ -1,10 +1,13 @@
 name: Release
 
-# Every merge to main: a signed, R8-shrunk release APK (+ AAB for Play) that passed a
-# smoke test on an emulator, published as a GitHub prerelease android-<versionName>-<run>
-# and as the rolling "android-latest" release, whose asset URL never changes:
+# Every merge to main: a signed, R8-shrunk release APK (+ AAB for Play), published as a
+# GitHub prerelease android-<versionName>-<run> and as the rolling "android-latest" release,
+# whose asset URL never changes:
 #   https://github.com/decocms/chat-android/releases/download/android-latest/deco-chat-android.apk
-# A PR that touches the build, R8 rules or this workflow runs the same build + smoke, without publishing.
+# A PR that touches the build, R8 rules or this workflow runs the same build plus a smoke test
+# on an emulator (scripts/smoke-release.sh), without publishing. The smoke runs on PRs only:
+# it is off the merge → Play path (~6 min with the disk cleanup it needs). The signature and
+# R8 JNI checks still run on every build.
 # Then, on pushes to main only, the "play" job puts that AAB on Google Play's testing tracks
 # (see its comment). Production is promote.yml, by hand.
 on:
@@ -106,11 +109,15 @@ jobs:
       - name: Check R8 kept the JNI classes
         run: scripts/check-r8-jni.sh app/build/outputs/apk/release/app-release.apk
 
+      # Smoke test: pull requests only (the steps below up to "Smoke artifacts"), so a merge
+      # goes to Play without waiting ~6 min for an emulator. The PR that changed the build,
+      # R8 rules or this workflow already ran it on the same build.
       # The runner's disk (~14 GB free) holds the Gradle caches, the build (WebRTC's native
       # libraries made it bigger) and then the emulator's userdata partition, which wants
       # ~7 GB: "Not enough space to create userdata partition". Toolchains this job never
       # uses go first, and the AVD's data partition is kept small (the smoke needs little).
       - name: Free disk space
+        if: github.event_name == 'pull_request'
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /usr/local/share/boost \
@@ -123,12 +130,14 @@ jobs:
           df -h /
 
       - name: Enable KVM
+        if: github.event_name == 'pull_request'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Smoke test on an emulator
+        if: github.event_name == 'pull_request'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -140,7 +149,7 @@ jobs:
           script: scripts/smoke-release.sh app/build/outputs/apk/release/app-release.apk
 
       - name: Smoke artifacts
-        if: always()
+        if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: smoke
@@ -194,8 +203,8 @@ jobs:
 
   # Google Play: the AAB (+ mapping.txt as the deobfuscation file), uploaded once, and its
   # versionCode put on every track of PLAY_TRACKS in the same edit: a merge goes to internal
-  # testing and closed testing (alpha) together. After the smoke test passed and the GitHub
-  # release is out. A separate job, so a Play failure never touches the GitHub release; it only
+  # testing and closed testing (alpha) together. After the GitHub release is out (no smoke
+  # test on this path: it runs on the PRs that change the build). A separate job, so a Play failure never touches the GitHub release; it only
   # turns this job red. Production never happens here: promote.yml, by hand (README › Releasing).
   # Skipped (with a notice) until Play is set up:
   #   - secret PLAY_SERVICE_ACCOUNT_JSON: the JSON key of

@@ -48,12 +48,14 @@ another server, e.g. a local `bun run dev` seen from the emulator:
 ## Releasing
 
 **Merge → internal + closed testing.** Every merge to `main` builds a signed release APK +
-AAB, smoke-tests it on an emulator and publishes it as a GitHub prerelease
+AAB and publishes it as a GitHub prerelease
 `android-0.1.<versionCode>-<run>`, plus the rolling
 [`android-latest`](https://github.com/decocms/chat-android/releases/tag/android-latest)
 (`.github/workflows/release.yml`; versionCode = commit count of `main`). Then its `play` job
 uploads the AAB once (with `mapping.txt` for deobfuscation) and puts that versionCode on
-Play's **internal** and **closed testing (alpha)** tracks in one edit.
+Play's **internal** and **closed testing (alpha)** tracks in one edit. The emulator smoke test
+(`scripts/smoke-release.sh`) is not on this path: it runs on pull requests that touch the build,
+R8 rules or `release.yml`, so a merge reaches Play without waiting for an emulator.
 
 **Production, by hand** (`.github/workflows/promote.yml`). It never builds or uploads: it
 puts a versionCode Play already has on a track. From a terminal (or Actions › Promote):

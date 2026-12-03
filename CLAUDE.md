@@ -46,7 +46,7 @@ Across repos:
 In this repo:
 
 - Tier: surface. Merge your own PR when it is green.
-- Green: `CI` (`assembleDebug`, unit tests, lint) and, when the build changes, `Release` (signed build and smoke test on
+- Green: `CI` (`assembleDebug`, unit tests, lint) and, when the build changes, `Release` (signed build and, on the PR, smoke test on
   an emulator). Every merge to `main` publishes `android-latest` ("Releasing").
 - Flags: none yet. For a per-person flag, read the server's `flags` from `/api/me` (decocms/chat `src/flags.ts`;
   adding a flag there is a core change).
@@ -105,8 +105,9 @@ flaky CI. ViewModel/scope work that outlives the test fails that test, by name.
 
 ## Releasing
 
-Every merge to main runs `.github/workflows/release.yml`: signed release APK + AAB,
-smoke-tested on an emulator (`scripts/smoke-release.sh`), published as prerelease
+Every merge to main runs `.github/workflows/release.yml`: signed release APK + AAB
+(signature and R8 JNI checks; the emulator smoke test, `scripts/smoke-release.sh`, runs only
+on PRs that touch the build, R8 rules or `release.yml`), published as prerelease
 `android-<versionName>-<run>` and as the rolling `android-latest`:
 https://github.com/decocms/chat-android/releases/download/android-latest/deco-chat-android.apk
 (private repo: GitHub login needed). Release `versionCode` = commit count of HEAD;
