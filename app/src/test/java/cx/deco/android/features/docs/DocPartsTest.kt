@@ -129,5 +129,8 @@ class DocPartsTest {
         val days = DocRules.byDay(listOf(Decision(1, ts = now - 2 * day), Decision(2, ts = now - 1000.0), Decision(3, ts = now - day)), now, zone, Locale.forLanguageTag("pt-BR"))
         assertEquals(listOf("Hoje", "Ontem"), days.take(2).map { it.first })
         assertEquals(listOf(2L, 3L, 1L), days.flatMap { it.second }.map { it.id })
+        // The same decision twice, on two days: one row in the whole list (each is a LazyColumn key).
+        val twice = DocRules.byDay(listOf(Decision(1, ts = now - 1000.0), Decision(1, ts = now - day)), now, zone, Locale.forLanguageTag("pt-BR"))
+        assertEquals(listOf(1L), twice.flatMap { it.second }.map { it.id })
     }
 }

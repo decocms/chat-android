@@ -97,7 +97,7 @@ object DocRules {
         zone: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault(),
     ): List<Pair<String, List<Decision>>> =
-        decisions.sortedByDescending { it.ts }
+        decisions.distinctBy { it.id }.sortedByDescending { it.ts }
             .groupBy { RelativeTime.day(it.ts, now, zone, locale) }
             .toList()
 }

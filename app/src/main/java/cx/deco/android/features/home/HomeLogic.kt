@@ -100,7 +100,11 @@ fun inboxItems(me: Me?, inbox: Inbox?, hidden: Set<String> = emptySet()): List<I
     val all = if (inbox == null) {
         me?.waits.orEmpty().map(InboxItem::Wait)
     } else {
-        inbox.waits.map(InboxItem::Wait) + inbox.mentions.map(InboxItem::Mention) + inbox.tasks.map(InboxItem::Task)
+        // A task in review comes twice: as a wait (ref t<task id>) and as a task, with the same id. The task
+        // row is the one with Approver/Rejeitar; two rows with one key also crashed the inbox's LazyColumn.
+        val tasks = inbox.tasks.map(InboxItem::Task)
+        val taskIds = tasks.mapTo(HashSet()) { it.id }
+        inbox.waits.map(InboxItem::Wait).filter { it.id !in taskIds } + inbox.mentions.map(InboxItem::Mention) + tasks
     }
     return all.filter { it.id !in hidden }.sortedByDescending { it.ts }
 }

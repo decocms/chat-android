@@ -100,12 +100,14 @@ object People {
     data class Groups(val online: List<String>, val offline: List<String>, val invited: List<String>)
 
     fun groups(state: RoomState): Groups {
-        val joined = state.members.filter { !isInvited(state, it) }
+        // Distinct: a header counts its list and every row is a LazyColumn key.
+        val members = state.members.distinct()
+        val joined = members.filter { !isInvited(state, it) }
         val online = joined.filter { it == state.me || it in state.online }
         return Groups(
             online = online,
             offline = joined.filter { it !in online },
-            invited = state.members.filter { isInvited(state, it) } + state.invited.filter { it !in state.members },
+            invited = (members.filter { isInvited(state, it) } + state.invited.filter { it !in state.members }).distinct(),
         )
     }
 
@@ -268,9 +270,10 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
                     }
                 }
             }
-            if (state.requests.isNotEmpty()) {
-                item(key = "requests") { Header(stringResource(R.string.people_requests, state.requests.size)) }
-                uniqueItems(state.requests, key = { "req:${it.email}" }) { request ->
+            val requests = state.requests.distinctBy { it.email }
+            if (requests.isNotEmpty()) {
+                item(key = "requests") { Header(stringResource(R.string.people_requests, requests.size)) }
+                uniqueItems(requests, key = { "req:${it.email}" }) { request ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Avatar(request.email, request.name ?: request.email, size = AvatarSize.list, photoVersion = state.avatars[request.email])
                         Column(Modifier.weight(1f)) {

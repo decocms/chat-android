@@ -28,6 +28,12 @@ class PeopleTest {
         assertFalse(People.declined(state, "new@x"))
     }
 
+    @Test fun aMemberListedTwiceIsOneRowAndCountsOnce() {
+        val g = People.groups(state.copy(members = state.members + listOf("bob@x", "old@x"), invited = state.invited + "new@x"))
+        assertEquals(listOf("bob@x"), g.offline)
+        assertEquals(listOf("old@x", "new@x", "no@x"), g.invited)
+    }
+
     @Test fun anyoneButTheOwnerAndYouCanBeRemoved() {
         assertTrue(People.canRemove(state, "bob@x", owner = "ana@x"))
         assertFalse(People.canRemove(state, "ana@x", owner = "ana@x"))
