@@ -1,5 +1,6 @@
 package cx.deco.android.features.pins
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -90,7 +90,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
             EmptyState(stringResource(R.string.pins_empty), modifier)
         } else {
             LazyColumn(modifier, contentPadding = PaddingValues(vertical = Spacing.md)) {
-                items(state.pins, key = { it.id }) { pin ->
+                uniqueItems(state.pins, key = { it.id }) { pin ->
                     val target = PinTarget.resolve(pin, state.files)
                     PinRow(
                         pin = pin,

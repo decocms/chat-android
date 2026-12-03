@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,7 +73,7 @@ fun RoomSwitcher(current: String?, onDismiss: () -> Unit, onHome: () -> Unit, on
                     if (waits > 0) Text("✋ $waits", color = DecoColors.destructive, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
-            items(rooms, key = { it.id }) { book -> Entry(book.id, current, open) { RoomRow(book, me, online, now) } }
+            uniqueItems(rooms, key = { it.id }) { book -> Entry(book.id, current, open) { RoomRow(book, me, online, now) } }
             if (dms.isNotEmpty()) {
                 item(key = "dms") {
                     Text(
@@ -83,7 +83,7 @@ fun RoomSwitcher(current: String?, onDismiss: () -> Unit, onHome: () -> Unit, on
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                     )
                 }
-                items(dms, key = { it.id }) { book -> Entry(book.id, current, open) { RoomRow(book, me, online, now) } }
+                uniqueItems(dms, key = { it.id }) { book -> Entry(book.id, current, open) { RoomRow(book, me, online, now) } }
             }
         }
     }

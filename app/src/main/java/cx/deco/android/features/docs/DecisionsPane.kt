@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,7 +67,7 @@ object DecisionsPane : RoomPane("decisions", R.string.pane_decisions, R.drawable
                         modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xl, bottom = Spacing.xs),
                     )
                 }
-                items(rows, key = { "d:${it.id}" }) { d ->
+                uniqueItems(rows, key = { "d:${it.id}" }) { d ->
                     DecisionRow(d, state, onOpen = {
                         val msg = d.msg ?: return@DecisionRow
                         room.openThread(state.message(msg)?.thread ?: MAIN_THREAD, msg)

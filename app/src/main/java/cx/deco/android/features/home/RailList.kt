@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -161,15 +161,15 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
 
     LazyColumn(Modifier.fillMaxSize().testTag(A11y.Nav.RAIL), state = list) {
         item(key = "userCenter") { userCenter() }
-        items(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
+        uniqueItems(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
             RequestRow(
                 request,
                 onAccept = { scope.launch { model.accept(request.email)?.let { onOpenRoom(it, null) } } },
                 onDecline = { model.decline(request.email) },
             )
         }
-        items(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
-        items(rows, key = { it.key }) { row ->
+        uniqueItems(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
+        uniqueItems(rows, key = { it.key }) { row ->
             val id = when (row) {
                 is RailRow.Folder -> row.entry.id
                 is RailRow.Room -> row.book.id
@@ -238,7 +238,7 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
         }
         if (dms.isNotEmpty()) {
             item(key = "h:dms") { SectionHeader(stringResource(R.string.nav_dms)) }
-            items(dms, key = { "dm:" + it.id }) { book ->
+            uniqueItems(dms, key = { "dm:" + it.id }) { book ->
                 Box {
                     RoomRow(
                         book, me, online, now,
@@ -257,7 +257,7 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
                 }
             }
         }
-        items(me?.sent.orEmpty(), key = { "sent:" + it.email }) { SentRow(it) }
+        uniqueItems(me?.sent.orEmpty(), key = { "sent:" + it.email }) { SentRow(it) }
     }
 
     confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }

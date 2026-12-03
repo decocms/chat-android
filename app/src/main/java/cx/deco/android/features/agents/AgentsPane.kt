@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.ControlSize
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -199,14 +199,14 @@ private fun AgentsList(
 
         if (mine.isNotEmpty()) {
             header(R.string.agents_mine)
-            items(mine, key = { "mine/${it.key}" }) { row ->
+            uniqueItems(mine, key = { "mine/${it.key}" }) { row ->
                 MineRow(row, busy = row.key in ui.busy, model = model)
             }
         }
 
         if (others.isNotEmpty()) {
             header(R.string.agents_others)
-            items(others, key = { "other/${it.id}" }) { agent -> OtherRow(agent, state) }
+            uniqueItems(others, key = { "other/${it.id}" }) { agent -> OtherRow(agent, state) }
         }
 
         // agents.queue
@@ -221,7 +221,7 @@ private fun AgentsList(
                 )
             }
         }
-        items(queue, key = { "queue/${it.message.id}" }) { item ->
+        uniqueItems(queue, key = { "queue/${it.message.id}" }) { item ->
             Column(
                 Modifier.fillMaxWidth()
                     .clickable { room.openThread(item.message.thread, item.message.id) }

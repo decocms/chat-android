@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -186,14 +186,14 @@ fun RailColumn(
             Modifier.weight(1f).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            items(dms, key = { "dm:" + it.book.id }) { dm ->
+            uniqueItems(dms, key = { "dm:" + it.book.id }) { dm ->
                 Box {
                     DmTile(dm, me, onClick = { onOpenRoom(dm.book.id) }, onLongClick = { menuFor = dm.book.id })
                     Menus(dm.book)
                 }
             }
             if (dms.isNotEmpty()) item(key = "dms-end") { Separator() }
-            items(tiles, key = { it.entry.id }) { tile ->
+            uniqueItems(tiles, key = { it.entry.id }) { tile ->
                 when (val entry = tile.entry) {
                     is Rail.Entry.Room -> Run(tile) { Room(entry.book) }
                     is Rail.Entry.Folder -> {

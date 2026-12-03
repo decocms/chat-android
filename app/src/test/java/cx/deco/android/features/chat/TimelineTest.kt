@@ -33,6 +33,22 @@ class TimelineTest {
         assertEquals(false, lines(items)[1].grouped)
     }
 
+    @Test fun timesOutOfOrderAcrossMidnightKeepEveryKeyUnique() {
+        // The Als room (Crashlytics, 0.1.212): in id order the times went 18/11 · 19/11 · 18/11 · 19/11, so
+        // "day-2026-11-19" came twice and LazyColumn threw "Key ... was already used" when the room opened.
+        val night = 1_763_510_400_000.0 // 2025-11-19T00:00Z
+        val items = Timeline.build(
+            listOf(m(1, ts = night - 5 * min), m(2, ts = night + 5 * min), m(3, ts = night - 2 * min), m(4, ts = night + 9 * min)),
+            null,
+            ZoneOffset.UTC,
+        )
+        val keys = items.map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+        // Each run of a date still gets its separator, and never two in a row.
+        assertEquals(listOf("day", "line", "day", "line", "day", "line", "day", "line"), items.map { if (it is TimelineItem.Day) "day" else "line" })
+        assertEquals(2, items.filterIsInstance<TimelineItem.Day>().count { it.date.toString() == "2025-11-19" })
+    }
+
     @Test fun aPollOrAnotherKindStartsItsOwnGroup() {
         // room-shell.phone-layout: same author, same kind, < 5 min, not a reply nor a poll.
         val poll = Message(id = 2, author = "ana@x", ts = day + 2 * min, text = "?", poll = "p1")

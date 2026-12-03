@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -424,15 +424,15 @@ private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, on
         LazyColumn(Modifier.fillMaxSize().testTag(A11y.Home.LIST)) {
             item(key = "userCenter") { userCenter() }
             // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
-            items(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
+            uniqueItems(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
                 RequestRow(
                     request,
                     onAccept = { scope.launch { model.accept(request.email)?.let { onOpenRoom(it, null) } } },
                     onDecline = { model.decline(request.email) },
                 )
             }
-            items(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
-            items(shown, key = { it.id }) { book ->
+            uniqueItems(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
+            uniqueItems(shown, key = { it.id }) { book ->
                 val swipe = rememberSwipeToDismissBoxState()
                 val unread = book.unread != Book.Unread.None
                 SwipeToDismissBox(
@@ -465,15 +465,15 @@ private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, on
                     }
                 }
             }
-            items(me?.sent.orEmpty(), key = { "sent:" + it.email }) { SentRow(it) }
+            uniqueItems(me?.sent.orEmpty(), key = { "sent:" + it.email }) { SentRow(it) }
             search?.let { result ->
                 if (result.epics.isNotEmpty()) {
                     item(key = "h:threads") { SectionHeader(stringResource(R.string.home_threads)) }
-                    items(result.epics, key = { "t:" + it.id }) { SearchThreadRow(it) { onOpenRoom(it.roomId, it.id) } }
+                    uniqueItems(result.epics, key = { "t:" + it.id }) { SearchThreadRow(it) { onOpenRoom(it.roomId, it.id) } }
                 }
                 if (result.messages.isNotEmpty()) {
                     item(key = "h:messages") { SectionHeader(stringResource(R.string.home_messages)) }
-                    items(result.messages, key = { "m:" + it.id }) { hit ->
+                    uniqueItems(result.messages, key = { "m:" + it.id }) { hit ->
                         SearchMessageRow(hit) { onOpenRoom(hit.roomId, hit.thread.takeIf { it != MAIN_THREAD }) }
                     }
                 }

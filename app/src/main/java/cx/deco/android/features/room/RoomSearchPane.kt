@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -169,7 +169,7 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
                     )
                 }
             }
-            items(search.hits, key = { "hit:${it.id}" }) { hit ->
+            uniqueItems(search.hits, key = { "hit:${it.id}" }) { hit ->
                 Column(
                     Modifier.fillMaxWidth().clickable { room.openThread(hit.thread, hit.id) }
                         .padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),

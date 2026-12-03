@@ -1,5 +1,6 @@
 package cx.deco.android.features.files
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
@@ -252,7 +253,7 @@ private fun FilesList(
                 Column(Modifier.testTag(A11y.Files.THREAD_FILES)) {
                     SectionTitle(stringResource(R.string.files_in_thread))
                     LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                        items(threadFiles, key = { it.id }) { tf ->
+                        uniqueItems(threadFiles, key = { it.id }) { tf ->
                             AssistChip(
                                 onClick = {
                                     model.open(files.firstOrNull { it.id == tf.id } ?: Attachment(tf.id, tf.name, tf.type))
@@ -276,7 +277,7 @@ private fun FilesList(
                 Text(listing.dir, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs))
             }
         }
-        items(listing.folders, key = { "dir:${it.first}" }) { (folder, count) ->
+        uniqueItems(listing.folders, key = { "dir:${it.first}" }) { (folder, count) ->
             Row(
                 Modifier.fillMaxWidth().clickable { model.folder(if (listing.dir.isEmpty()) folder else "${listing.dir}/$folder") }
                     .padding(horizontal = Spacing.screen, vertical = Spacing.lg).testTag(A11y.Files.folder(folder)),
@@ -291,7 +292,7 @@ private fun FilesList(
         if (listing.rows.isEmpty() && listing.folders.isEmpty()) {
             item(key = "empty") { EmptyState(stringResource(R.string.files_empty), Modifier.padding(top = Spacing.huge)) }
         }
-        items(listing.rows, key = { it.file.id }) { row -> FileRow(room, row, name, model) }
+        uniqueItems(listing.rows, key = { it.file.id }) { row -> FileRow(room, row, name, model) }
     }
 }
 

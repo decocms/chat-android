@@ -44,6 +44,14 @@ class HomeLogicTest {
         assertEquals(listOf("new", "dm1"), shownRooms(rooms, HomeFilter.Unread, "", ::title).map { it.id })
     }
 
+    @Test fun aTaskInReviewIsOneInboxRowTheTaskNotItsWait() {
+        // The server lists it as a wait (ref t<task id>) and as a task: same id, one row, the one that approves.
+        val task = Inbox.Task(bookId = "new", epicId = "e1", taskId = "1", title = "Revisar")
+        val all = inboxItems(me, Inbox(waits = me.waits, tasks = listOf(task)))
+        assertEquals(all.size, all.map { it.id }.toSet().size)
+        assertTrue(all.single { it.id == "new:t1" } is InboxItem.Task)
+    }
+
     @Test fun inboxIsMeWaitsUntilTheInboxAnswersThenAllKindsNewestFirst() {
         assertEquals(listOf("new:t1", "new:m5"), inboxItems(me, null).map { it.id })
         val inbox = Inbox(

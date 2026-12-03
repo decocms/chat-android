@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.ControlSize
 import androidx.compose.foundation.layout.height
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -227,7 +227,7 @@ fun ThreadsList(
                 )
             }
         }
-        items(rows, key = { it.first.id }) { (epic, depth) ->
+        uniqueItems(rows, key = { it.first.id }) { (epic, depth) ->
             val dragging = epic.id == dragId
             EpicRow(
                 modifier = if (dragging) {
@@ -276,7 +276,7 @@ fun ThreadsList(
         }
         if (state.pins.isNotEmpty()) {
             item(key = "pins") { SectionTitle(stringResource(R.string.pins_title)) }
-            items(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, state.files, openPin) }
+            uniqueItems(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, state.files, openPin) }
         }
         if (!sidebar) item(key = "end") { Spacer(Modifier.size(24.dp)) }
     }
