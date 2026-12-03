@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -380,17 +379,21 @@ private fun TileMarks(waits: Int, call: Boolean, busy: Boolean) {
                 )
             }
         }
-        if (busy) {
-            Box(
-                Modifier.align(Alignment.BottomStart).offset(x = (-4).dp, y = 4.dp).size(IconSize.md).clip(CircleShape)
-                    .background(DecoColors.brandGreen).border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { Text("✻", color = DecoColors.Dark.brandGreenText, style = glyph(10.sp), fontWeight = FontWeight.Bold) }
-        }
+        if (busy) BusyBadge(Modifier.align(Alignment.BottomStart))
     }
 }
 
-/** The cube (web RailCube): the Inbox, with what waits on you; a ring turns while an agent works. */
+/** ✻ on a tile's bottom-left corner: an agent is at work. Still, not spinning; the background-coloured ring keeps it apart from a green tile. */
+@Composable
+private fun BusyBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier.offset(x = (-4).dp, y = 4.dp).size(IconSize.md).clip(CircleShape)
+            .background(DecoColors.brandGreen).border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { Text("✻", color = DecoColors.Dark.brandGreenText, style = glyph(10.sp), fontWeight = FontWeight.Bold) }
+}
+
+/** The cube (web RailCube): the Inbox, with what waits on you; the rooms' ✻ on its corner while an agent works. */
 @Composable
 private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -> Unit) {
     val inbox = stringResource(R.string.rail_inbox)
@@ -400,13 +403,6 @@ private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -
         stringResource(R.string.rail_agents_working).takeIf { working },
     ).joinToString(" · ")
     TileRow(if (current) Rail.Pill.Selected else Rail.Pill.Idle) {
-        if (working) {
-            CircularProgressIndicator(
-                Modifier.size(RailLayout.tile + Spacing.md).testTag(A11y.Rail.WORKING),
-                strokeWidth = 2.dp,
-                color = DecoColors.Light.brandGreenText.takeIf { !isSystemInDarkTheme() } ?: DecoColors.Dark.brandGreenText,
-            )
-        }
         Box(
             Modifier
                 .size(RailLayout.tile)
@@ -423,9 +419,10 @@ private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -
         ) {
             Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(RailLayout.tile * 1.5f))
         }
-        if (waiting > 0) {
+        if (waiting > 0 || working) {
             Box(Modifier.size(RailLayout.tile)) {
-                WaitBadge(waiting, Modifier.align(Alignment.BottomEnd).offset(y = Spacing.lg).testTag(A11y.Rail.INBOX_COUNT), onFace = true)
+                if (waiting > 0) WaitBadge(waiting, Modifier.align(Alignment.BottomEnd).offset(y = Spacing.lg).testTag(A11y.Rail.INBOX_COUNT), onFace = true)
+                if (working) BusyBadge(Modifier.align(Alignment.BottomStart).testTag(A11y.Rail.WORKING))
             }
         }
     }
