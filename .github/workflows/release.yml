@@ -18,6 +18,9 @@ on:
       - gradle/**
       - .github/workflows/release.yml
       - scripts/smoke-release.sh
+      - scripts/check-r8-jni.sh
+      # The call (WebRTC, ML Kit blur) is where native code meets R8: build it shrunk too.
+      - app/src/main/java/cx/deco/android/features/call/**
   # A manual run builds and publishes the GitHub release as on a merge, without Play (same
   # versionCode as the last main build). To move a build on Play: promote.yml.
   workflow_dispatch:
@@ -97,6 +100,11 @@ jobs:
           echo "signed by $cert"
           if [ "$cert" = "$UPLOAD_CERT_SHA256" ]; then echo "upload=true" >> "$GITHUB_OUTPUT"; else echo "upload=false" >> "$GITHUB_OUTPUT"; fi
           rm -f "$RUNNER_TEMP/upload.jks"
+
+      # What the native libraries look up by name over JNI must survive R8: without it the
+      # build launches and passes the smoke test, then aborts on the first call or blur.
+      - name: Check R8 kept the JNI classes
+        run: scripts/check-r8-jni.sh app/build/outputs/apk/release/app-release.apk
 
       # The runner's disk (~14 GB free) holds the Gradle caches, the build (WebRTC's native
       # libraries made it bigger) and then the emulator's userdata partition, which wants

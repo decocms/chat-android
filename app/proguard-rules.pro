@@ -28,5 +28,18 @@
 # call loads the native library: "ClassNotFoundException: org.jni_zero.JniZero".
 -keep class org.jni_zero.** { *; }
 -dontwarn org.jni_zero.**
--keepclasseswithmembernames class * { native <methods>; }
 -dontwarn org.webrtc.**
+
+# Native code binds its Java side by name (RegisterNatives, FindClass, GetMethodID). A native
+# method no Java code calls is still needed: -keepclasseswithmembernames only stopped renaming,
+# so R8 removed such methods and RegisterNatives aborted the process. Keep them, and the classes
+# in their signatures.
+-keepclasseswithmembers,includedescriptorclasses class * { native <methods>; }
+
+# Background blur (features/call BlurProcessor, ML Kit selfie segmentation): libxeno_native
+# (MediaPipe) registers natives on com.google.android.gms.internal.mlkit_vision_mediapipe.zzhr
+# and looks up classes across both packages by name. ML Kit's consumer rules don't cover R8's
+# full mode: turning the camera on with blur aborted the release build with
+# "register_natives.cc: Failed during native method registration".
+-keep class com.google.android.gms.internal.mlkit_vision_mediapipe.** { *; }
+-keep class com.google.mlkit.vision.mediapipe.** { *; }

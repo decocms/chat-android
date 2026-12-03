@@ -67,7 +67,8 @@ end=$((SECONDS+40)); opened=""
 while [ $SECONDS -lt $end ]; do
   crashed && fail "crashed after tapping Entrar"
   top=$(adb shell dumpsys activity activities | grep -m1 -E "mResumedActivity|topResumedActivity" || true)
-  if ! echo "$top" | grep -q "$APP/.MainActivity"; then opened="$top"; break; fi
+  # Nothing resumed (mid-transition, or adb hiccuped): look again, it is not "opened".
+  if [ -n "$top" ] && ! echo "$top" | grep -q "$APP/.MainActivity"; then opened="$top"; break; fi
   if wait_tag auth.error 1; then fail "sign-in error: $(grep -o 'resource-id="auth.error"[^>]*' "$OUT/window.xml" | head -1)"; fi
   sleep 1
 done
