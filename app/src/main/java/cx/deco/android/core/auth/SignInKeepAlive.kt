@@ -27,8 +27,9 @@ import cx.deco.android.R
  *
  * A short foreground service (`shortService`, no Play declaration) holds the process out of
  * the cached state, so it is neither frozen nor cut off, until the sign-in ends: the callback,
- * then the code exchange. Android ends a short service after about 3 minutes ([onTimeout]);
- * a sign-in that takes longer is back to the old behaviour. It is started from
+ * then the code exchange. Android 14+ ends a short service after about 3 minutes ([onTimeout]),
+ * and a sign-in that takes longer is back to the old behaviour; below 14 the service has no
+ * type and no cap. It is started from
  * [AuthModel.Browser.open], while the app is still in front, as Android requires.
  */
 class SignInKeepAlive : Service() {

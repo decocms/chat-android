@@ -317,7 +317,8 @@ Sign-in traps found on Android (besides the iOS ones):
   A frozen 127.0.0.1 listener never answers, and the page after "Permitir" loads until
   "127.0.0.1 took too long to respond". `core/auth/SignInKeepAlive` (a `shortService`
   foreground service, started in `Browser.open`, stopped in `Browser.finished`) keeps
-  the process out of the cached state for the sign-in; Android caps it at ~3 min.
+  the process out of the cached state for the sign-in; Android 14+ caps a short
+  service at ~3 min (below 14 it is an untyped foreground service, no cap).
 - The server ignores the port of a loopback redirect when matching, so the client
   id is cached per origin; a sign-in that does not complete forgets it.
 - Closing the tab is detected in `MainActivity.onResume` (listener still waiting
