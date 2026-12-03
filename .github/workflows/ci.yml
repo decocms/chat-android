@@ -23,6 +23,9 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Lets setup-gradle save and restore the configuration cache (encrypted at rest).
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
       # Push (FCM) and crash reports (Crashlytics): the Firebase config of project deco-chat-android,
       # from the repo secret GOOGLE_SERVICES_JSON (base64). With it, a release build also uploads its
       # R8 mapping.txt to Crashlytics (deobfuscated stacks; the config's API key is the only credential).

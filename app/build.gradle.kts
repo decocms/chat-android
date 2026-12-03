@@ -121,6 +121,8 @@ android {
     }
 
     lint {
+        // No lint-vital pass on release builds: ci.yml already runs lintDebug on every PR.
+        checkReleaseBuilds = false
         warningsAsErrors = false
         abortOnError = true
     }
