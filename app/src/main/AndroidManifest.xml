@@ -77,6 +77,16 @@
         <meta-data
             android:name="firebase_messaging_auto_init_enabled"
             android:value="false" />
+        <!-- Crash reports (Crashlytics, + native crashes): crash logs and device info only, in a
+             build with app/google-services.json. On in release builds, off in debug ones
+             (crashReports in app/build.gradle.kts). No Firebase Analytics: none is compiled in,
+             and this keeps it off should a library ever bring it. -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="${crashReports}" />
+        <meta-data
+            android:name="firebase_analytics_collection_deactivated"
+            android:value="true" />
         <!-- The ongoing call (features/call CallService): alive in the background, typed by what it uses. -->
         <service
             android:name=".features.call.CallService"

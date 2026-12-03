@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application>
         <!-- Debug builds only: the UI kit drawn with sample data, for visual QA without an account
              (adb shell am start -n cx.deco.android/.debug.GalleryActivity). -->
@@ -7,5 +8,11 @@
             android:name=".debug.GalleryActivity"
             android:exported="true"
             android:label="Gallery" />
+        <!-- Debug builds only: a test crash that turns crash reports on, to check Crashlytics
+             (adb shell am broadcast -n cx.deco.android/.debug.CrashTestReceiver; usage in the class). -->
+        <receiver
+            android:name=".debug.CrashTestReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver" />
     </application>
 </manifest>

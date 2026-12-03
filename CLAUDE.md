@@ -130,6 +130,31 @@ versionCode, `to`, `rollout`, `action` promote/halt/resume/complete, `release_no
 production release without the go from Dex in the room; `dry_run=true` is always fine.
 The first AAB of the app must be uploaded by hand in Play Console (API limitation).
 
+### Crash reports (Crashlytics)
+
+Firebase Crashlytics, project `deco-chat-android`, app `1:94808009056:android:c379911b83c0e698511605`:
+Kotlin crashes, ANRs and native crashes (`firebase-crashlytics-ndk`: WebRTC, ML Kit). Crash logs and
+device info only; no Firebase Analytics (none compiled in, and the manifest deactivates it). Like FCM,
+it is on only in a build with `app/google-services.json`. On in release builds (Play, `android-latest`);
+off in debug builds, so an agent's emulator crash does not land among the testers'.
+
+- **Deobfuscation:** the Crashlytics Gradle plugin uploads each release build's R8 `mapping.txt`
+  (task `uploadCrashlyticsMappingFileRelease`, part of `assembleRelease`), authenticated by the API key
+  in `google-services.json`: no service account, nothing to set up in CI. By hand, for a build already out (its `mapping.txt` is on its GitHub release; the id
+  is the `com.google.firebase.crashlytics.mapping_file_id` string in its APK):
+  `npx firebase-tools@latest crashlytics:mappingfile:upload mapping.txt --app <app id> --resource-file <values xml with that id>`.
+  Native frames are not symbolicated (WebRTC and ML Kit ship stripped `.so` files): they show the
+  library and offset.
+- **Reading crashes (agents):** the read commands sit behind a firebase-tools (15.x) experiment:
+  `FIREBASE_CLI_EXPERIMENTS=crashlyticscli npx -y firebase-tools@latest crashlytics:reports:get topIssues --app <app id> --project deco-chat-android`,
+  then `crashlytics:issues:get <issueId>`, `crashlytics:events:list` / `crashlytics:events:get <event>`
+  (same env var and flags; the 10.x CLI on this laptop has none of them). Same data over REST:
+  `https://firebasecrashlytics.googleapis.com/v1alpha/projects/94808009056/apps/<app id>/reports/topIssues`
+  and `/events?filter.issue.id=<id>`, with the Firebase CLI's OAuth token.
+- **Test crash (debug builds only):** `adb -s emulator-XXXX shell am broadcast -n cx.deco.android/.debug.CrashTestReceiver`
+  (add `--es kind native` for a SIGABRT). It turns this install's reports on and crashes; open the app
+  again and the report is sent. It shows in Crashlytics under versionCode 1 (`…-debug`) within minutes.
+
 ## Writing
 
 - User-visible text in Portuguese first (`res/values`) and English (`res/values-en`).

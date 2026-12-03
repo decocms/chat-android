@@ -18,6 +18,7 @@ coil = "3.6.3"
 work = "2.12.0"
 firebaseBom = "35.2.0"
 googleServices = "4.6.0"
+crashlytics = "3.0.8"
 # WebRTC for calls (features/call): the org.webrtc build kept by webrtc-sdk (LiveKit), M150.
 webrtc = "150.7871.08"
 # Background blur for the call camera: ML Kit selfie segmentation (on device, bundled model).
@@ -50,6 +51,9 @@ coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" 
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+# Crash reports (+ native crashes: WebRTC, ML Kit). No firebase-analytics: nothing here pulls it in.
+firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
+firebase-crashlytics-ndk = { module = "com.google.firebase:firebase-crashlytics-ndk" }
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 webrtc = { module = "io.github.webrtc-sdk:android", version.ref = "webrtc" }
 mlkit-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkitSelfie" }
@@ -59,3 +63,4 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "crashlytics" }

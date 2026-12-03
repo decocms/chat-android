@@ -69,8 +69,10 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
           echo "DECO_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
 
-      # Push (FCM): the Firebase config of project deco-chat-android, from the repo secret
-      # GOOGLE_SERVICES_JSON (base64). Without it (a fork) the app builds without FCM.
+      # Push (FCM) and crash reports (Crashlytics): the Firebase config of project deco-chat-android,
+      # from the repo secret GOOGLE_SERVICES_JSON (base64). With it, a release build also uploads its
+      # R8 mapping.txt to Crashlytics (deobfuscated stacks; the config's API key is the only credential).
+      # Without it (a fork) the app builds without FCM and Crashlytics.
       - name: Firebase config
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
