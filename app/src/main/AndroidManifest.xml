@@ -82,6 +82,13 @@
             android:name=".features.call.CallService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera|mediaProjection" />
+        <!-- The sign-in (core/auth SignInKeepAlive): keeps the app from being frozen while the
+             browser is in front, so the 127.0.0.1 callback gets an answer. shortService: no
+             permission or Play declaration beyond FOREGROUND_SERVICE; Android ends it after ~3 min. -->
+        <service
+            android:name=".core.auth.SignInKeepAlive"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
         <!-- Recusar on a DM's call notification (features/call RingNotification). -->
         <receiver
             android:name=".features.call.RingDeclineReceiver"

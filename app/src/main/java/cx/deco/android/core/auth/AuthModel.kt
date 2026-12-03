@@ -41,8 +41,12 @@ class AuthModel(
 
     /** What the sign-in needs from the platform: open the page, bring the app back. */
     interface Browser {
+        /** Opens the sign-in page; Android also keeps the app awake from here ([SignInKeepAlive]). */
         fun open(url: String)
         fun bringAppToFront()
+
+        /** The sign-in is over, however it ended: the app need not stay awake for it any more. */
+        fun finished() {}
     }
 
     private val _state = MutableStateFlow<State>(State.Restoring)
@@ -169,6 +173,7 @@ class AuthModel(
         } catch (e: Exception) {
             _state.value = State.Failed(e, pageFailed = !opened)
         } finally {
+            runCatching { browser.finished() }
             listener.close()
             this.listener = null
             // A cached client the server no longer knows shows as an error page in the

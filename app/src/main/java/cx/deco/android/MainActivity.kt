@@ -25,6 +25,7 @@ import cx.deco.android.features.notifications.NotificationLinks
 import cx.deco.android.features.account.LockScreen
 import cx.deco.android.core.ui.LocalChatOrigin
 import cx.deco.android.core.auth.AuthModel
+import cx.deco.android.core.auth.SignInKeepAlive
 import cx.deco.android.designsystem.DecoTheme
 import cx.deco.android.navigation.DecoNavHost
 import cx.deco.android.features.notifications.AskNotificationsOnce
@@ -124,6 +125,9 @@ class MainActivity : ComponentActivity() {
     private val browser = object : AuthModel.Browser {
         override fun open(url: String) {
             val uri = url.toUri()
+            // While the page is open the app sits behind the browser: unless it stays awake, Android
+            // freezes it after ~1 min and the 127.0.0.1 callback never gets an answer (SignInKeepAlive).
+            SignInKeepAlive.start(applicationContext)
             try {
                 CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this@MainActivity, uri)
             } catch (_: ActivityNotFoundException) {
@@ -142,6 +146,10 @@ class MainActivity : ComponentActivity() {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
             }
+        }
+
+        override fun finished() {
+            SignInKeepAlive.stop(applicationContext)
         }
     }
 }

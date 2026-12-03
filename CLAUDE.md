@@ -312,6 +312,13 @@ Sign-in traps found on Android (besides the iOS ones):
   the network to be unblocked, then retries network errors with backoff
   (`core/auth/ExchangeGate.kt`, `AndroidExchangeGate`). Sent at once, it failed with
   "Can't reach deco.chat" ~20 ms before the firewall let the app through.
+- Android freezes an app that waits behind the browser: about 60 s as the previous app,
+  then cached, then frozen ~10 s later (`dumpsys activity processes`: `isFrozen=true`).
+  A frozen 127.0.0.1 listener never answers, and the page after "Permitir" loads until
+  "127.0.0.1 took too long to respond". `core/auth/SignInKeepAlive` (a `shortService`
+  foreground service, started in `Browser.open`, stopped in `Browser.finished`) keeps
+  the process out of the cached state for the sign-in; Android 14+ caps a short
+  service at ~3 min (below 14 it is an untyped foreground service, no cap).
 - The server ignores the port of a loopback redirect when matching, so the client
   id is cached per origin; a sign-in that does not complete forgets it.
 - Closing the tab is detected in `MainActivity.onResume` (listener still waiting
