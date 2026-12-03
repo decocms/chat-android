@@ -19,6 +19,8 @@ on:
       - .github/workflows/release.yml
       - scripts/smoke-release.sh
       - scripts/check-r8-jni.sh
+      # The call (WebRTC, ML Kit blur) is where native code meets R8: build it shrunk too.
+      - app/src/main/java/cx/deco/android/features/call/**
   # A manual run builds and publishes the GitHub release as on a merge, without Play (same
   # versionCode as the last main build). To move a build on Play: promote.yml.
   workflow_dispatch:
