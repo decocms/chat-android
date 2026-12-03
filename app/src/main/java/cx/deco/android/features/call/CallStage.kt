@@ -1,6 +1,9 @@
 package cx.deco.android.features.call
 
+import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.TouchSize
+import cx.deco.android.core.ui.ControlSize
 import cx.deco.android.core.ui.IconSize
 import android.Manifest
 import android.app.Activity
@@ -174,14 +177,14 @@ fun CallStage(
 
     Column(modifier.background(StageColors.background).testTag(A11y.Call.STAGE)) {
         TopRow(view, room, people.size, screen != null, fullscreen, onFullscreen)
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Spacing.md)) {
             val focused = people.firstOrNull { it.email == focus }
             when {
                 screen != null -> {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth().clip(Radius.cardShape).background(Color.Black)) {
                             VideoView(screen.second, Modifier.fillMaxSize(), fit = true, mirror = false)
-                            Label(stringResource(R.string.call_screen_of, if (screen.first == me) you else room.state.displayName(screen.first)), Modifier.align(Alignment.BottomStart).padding(8.dp))
+                            Label(stringResource(R.string.call_screen_of, if (screen.first == me) you else room.state.displayName(screen.first)), Modifier.align(Alignment.BottomStart).padding(Spacing.md))
                         }
                         Strip(people.map(tile), onTap = { m ->
                             // A tap on someone who shares shows their screen; on anyone else, nothing changes.
@@ -267,7 +270,7 @@ private data class TileModel(
 
 @Composable
 private fun TopRow(view: CallView, room: StageRoom, count: Int, screen: Boolean, fullscreen: Boolean, onFullscreen: ((Boolean) -> Unit)?) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (count <= 1) stringResource(R.string.call_alone) else pluralStringResource(R.plurals.call_people, count, count),
             color = StageColors.muted,
@@ -275,23 +278,24 @@ private fun TopRow(view: CallView, room: StageRoom, count: Int, screen: Boolean,
             modifier = Modifier.testTag(A11y.Call.PEOPLE),
         )
         if (CallPlan.recording(view.peers)) {
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(Spacing.md))
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(StageColors.danger.copy(alpha = 0.2f)).padding(horizontal = 8.dp, vertical = 2.dp).testTag(A11y.Call.RECORDING),
+                Modifier.clip(Radius.pill).background(StageColors.danger.copy(alpha = 0.2f)).padding(horizontal = Spacing.md, vertical = Spacing.xxs).testTag(A11y.Call.RECORDING),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_call_record), contentDescription = null, tint = StageColors.danger, modifier = Modifier.size(10.dp))
-                Spacer(Modifier.width(4.dp))
+                Icon(painterResource(R.drawable.ic_call_record), contentDescription = null, tint = StageColors.danger, modifier = Modifier.size(IconSize.xs))
+                Spacer(Modifier.width(Spacing.xs))
                 Text(stringResource(R.string.call_recording), color = StageColors.text, style = MaterialTheme.typography.labelSmall)
             }
         }
         Spacer(Modifier.weight(1f))
         if (onFullscreen != null && (screen || fullscreen)) {
-            IconButton(onClick = { onFullscreen(!fullscreen) }, modifier = Modifier.size(36.dp).testTag(A11y.Call.FULLSCREEN)) {
+            IconButton(onClick = { onFullscreen(!fullscreen) }, modifier = Modifier.size(ControlSize.iconButton).testTag(A11y.Call.FULLSCREEN)) {
                 Icon(
                     painterResource(if (fullscreen) R.drawable.ic_call_fullscreen_exit else R.drawable.ic_call_fullscreen),
                     contentDescription = stringResource(if (fullscreen) R.string.call_fullscreen_exit else R.string.call_fullscreen),
                     tint = StageColors.text,
+                    modifier = Modifier.size(IconSize.md),
                 )
             }
         }
@@ -305,13 +309,13 @@ private fun Grid(tiles: List<TileModel>, onTap: (TileModel) -> Unit, onLong: (Ti
         val density = LocalDensity.current
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
-        val gap = with(density) { 8.dp.toPx() }
+        val gap = with(density) { Spacing.md.toPx() }
         val grid = CallPlan.grid(tiles.size, w, h, gap)
         val tileW = minOf((w - gap * (grid.columns - 1)) / grid.columns, (h - gap * (grid.rows - 1)) / grid.rows * 16f / 9f)
         val width: Dp = with(density) { tileW.coerceAtLeast(1f).toDp() }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally) {
             tiles.chunked(grid.columns).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     row.forEach { t -> Tile(t, Modifier.width(width).aspectRatio(16f / 9f), onTap = { onTap(t) }, onLong = { onLong(t) }) }
                 }
             }
@@ -323,7 +327,7 @@ private fun Grid(tiles: List<TileModel>, onTap: (TileModel) -> Unit, onLong: (Ti
 @Composable
 private fun Strip(tiles: List<TileModel>, onTap: (TileModel) -> Unit, onLong: (TileModel) -> Unit) {
     if (tiles.isEmpty()) return
-    LazyRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(Modifier.fillMaxWidth().padding(top = Spacing.md), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
         items(tiles, key = { it.peer.email }) { t ->
             Tile(t, Modifier.width(128.dp).aspectRatio(16f / 9f), small = true, onTap = { onTap(t) }, onLong = { onLong(t) })
         }
@@ -333,7 +337,8 @@ private fun Strip(tiles: List<TileModel>, onTap: (TileModel) -> Unit, onLong: (T
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Tile(t: TileModel, modifier: Modifier, small: Boolean = false, onTap: () -> Unit, onLong: () -> Unit) {
-    val shape = RoundedCornerShape(if (small) 8.dp else 12.dp)
+    // web CallStage: a tile is `rounded-xl` (Radius.card); a small one in the strip, Radius.md.
+    val shape = RoundedCornerShape(if (small) Radius.md else Radius.card)
     Box(
         modifier
             .clip(shape)
@@ -349,11 +354,11 @@ private fun Tile(t: TileModel, modifier: Modifier, small: Boolean = false, onTap
                 Avatar(t.peer.email, t.name, size = minOf(maxHeight * 0.5f, 96.dp), photoVersion = t.avatar)
             }
         }
-        Row(Modifier.align(Alignment.BottomStart).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.BottomStart).padding(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.clip(RoundedCornerShape(Radius.sm)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                Modifier.clip(RoundedCornerShape(Radius.sm)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 if (t.muted) Icon(painterResource(R.drawable.ic_call_mic_off), contentDescription = stringResource(R.string.call_unmute), tint = StageColors.danger, modifier = Modifier.size(IconSize.sm))
                 if (t.sharing) Icon(painterResource(R.drawable.ic_call_screen), contentDescription = stringResource(R.string.call_share), tint = StageColors.text, modifier = Modifier.size(IconSize.sm))
@@ -370,7 +375,7 @@ private fun Label(text: String, modifier: Modifier) {
         text,
         color = StageColors.text,
         style = MaterialTheme.typography.labelSmall,
-        modifier = modifier.clip(RoundedCornerShape(Radius.sm)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = modifier.clip(RoundedCornerShape(Radius.sm)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = Spacing.sm, vertical = Spacing.xxs),
     )
 }
 
@@ -385,8 +390,8 @@ private fun Controls(
     onHangUp: () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        Modifier.fillMaxWidth().padding(vertical = Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val inCall = view.phase == CallView.Phase.In
@@ -423,7 +428,7 @@ private fun Round(icon: Int, label: String, tag: String, background: Color = Sta
     FilledIconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(48.dp).testTag(tag),
+        modifier = Modifier.size(TouchSize.min).testTag(tag),
         colors = IconButtonDefaults.filledIconButtonColors(
             containerColor = background,
             contentColor = StageColors.text,
@@ -456,7 +461,7 @@ private fun Notices(view: CallView, session: CallSession, room: StageRoom, me: S
 @Composable
 private fun Note(text: String, modifier: Modifier = Modifier, onDismiss: (() -> Unit)?) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(Radius.controlShape).background(StageColors.surface).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xs).clip(Radius.controlShape).background(StageColors.surface).padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text, color = StageColors.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -473,10 +478,10 @@ private fun MeetCard(view: CallView, session: CallSession, room: StageRoom, me: 
     var invalid by remember { mutableStateOf(false) }
     val lead = stringResource(R.string.call_meet_message)
     Card(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).testTag(A11y.Call.LIMIT),
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xs).testTag(A11y.Call.LIMIT),
         colors = CardDefaults.cardColors(containerColor = StageColors.surface, contentColor = StageColors.text),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text(stringResource(R.string.call_limit_title), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
             Text(stringResource(R.string.call_limit_body), style = MaterialTheme.typography.bodySmall, color = StageColors.muted)
             OutlinedButton(onClick = { runCatching { uri.openUri("https://meet.new") } }, modifier = Modifier.testTag(A11y.Call.MEET_OPEN)) {
@@ -528,7 +533,7 @@ private fun Recording(view: CallView, session: CallSession, room: StageRoom, me:
             consent != null && consent.no.isNotEmpty() -> Note(stringResource(R.string.call_consent_refused), onDismiss = null)
             consent != null && me in consent.yes -> Note(stringResource(R.string.call_consent_waiting), onDismiss = null)
             else -> Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(Radius.controlShape).background(StageColors.surface).padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xs).clip(Radius.controlShape).background(StageColors.surface).padding(horizontal = Spacing.lg, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.call_consent_ask), color = StageColors.text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -555,7 +560,7 @@ private fun Recording(view: CallView, session: CallSession, room: StageRoom, me:
 private fun PersonMenu(email: String, name: String, session: CallSession, view: CallView) {
     var volume by remember(email) { mutableFloatStateOf(session.volume(email).toFloat()) }
     val silenced = email in view.silenced
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.xxl, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         Text(name, style = MaterialTheme.typography.titleMedium)
         Text("${stringResource(R.string.call_volume_for_me)}: ${(volume * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
         Slider(
@@ -566,10 +571,10 @@ private fun PersonMenu(email: String, name: String, session: CallSession, view: 
         )
         OutlinedButton(onClick = { session.toggleSilence(email) }, modifier = Modifier.testTag(A11y.Call.SILENCE)) {
             Icon(painterResource(R.drawable.ic_call_volume_off), contentDescription = null, modifier = Modifier.size(IconSize.md))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.md))
             Text(stringResource(if (silenced) R.string.call_hear_again else R.string.call_silence_for_me))
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(Spacing.xl))
     }
 }
 
@@ -578,7 +583,7 @@ private fun PersonMenu(email: String, name: String, session: CallSession, view: 
 private fun MoreOptions(hub: CallHub, session: CallSession, view: CallView, room: StageRoom) {
     val audio by hub.audio.state.collectAsStateWithLifecycle()
     var noise by remember { mutableStateOf(session.noise) }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xxl, vertical = Spacing.md)) {
         Section(stringResource(R.string.call_devices_output))
         audio.outputs.forEach { kind ->
             Choice(audioName(kind), selected = kind == audio.output, tag = A11y.Call.output(kind.name)) { hub.audio.chooseOutput(kind) }
@@ -587,9 +592,9 @@ private fun MoreOptions(hub: CallHub, session: CallSession, view: CallView, room
         audio.inputs.forEach { kind ->
             Choice(audioName(kind), selected = kind == audio.input, tag = A11y.Call.input(kind.name)) { hub.audio.chooseInput(kind) }
         }
-        Text(stringResource(R.string.call_mic_level), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
-        LinearProgressIndicator(progress = { view.level / 100f }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag(A11y.Call.MIC_LEVEL))
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Text(stringResource(R.string.call_mic_level), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = Spacing.md))
+        LinearProgressIndicator(progress = { view.level / 100f }, modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm).testTag(A11y.Call.MIC_LEVEL))
+        HorizontalDivider(Modifier.padding(vertical = Spacing.md))
         Section(stringResource(R.string.call_audio_treatment))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -600,28 +605,28 @@ private fun MoreOptions(hub: CallHub, session: CallSession, view: CallView, room
         }
         if (room.state.callRecorded && !room.isDm) {
             var transcript by remember { mutableStateOf(!room.state.transcriptOff) }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Spacing.md)) {
                 Text(stringResource(R.string.call_transcript), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(checked = transcript, onCheckedChange = { transcript = it; session.transcript(it) })
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(Spacing.xxxl))
     }
 }
 
 @Composable
 private fun Section(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+    Text(text, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = Spacing.md, bottom = Spacing.xs))
 }
 
 @Composable
 private fun Choice(text: String, selected: Boolean, tag: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(vertical = 2.dp).testTag(tag),
+        Modifier.fillMaxWidth().selectable(selected = selected, onClick = onClick, role = Role.RadioButton).padding(vertical = Spacing.xxs).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.md))
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
@@ -645,12 +650,12 @@ private fun CameraDialog(hub: CallHub, session: CallSession, view: CallView, onC
     var mirror by remember { mutableStateOf(hub.prefs.mirror) }
     Dialog(onDismissRequest = onCancel) {
         Card(Modifier.fillMaxWidth().testTag(A11y.Call.CAMERA_DIALOG)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(stringResource(R.string.call_camera_title), style = MaterialTheme.typography.titleMedium)
                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Radius.controlShape).background(Color.Black)) {
                     view.preview?.let { VideoView(it, Modifier.fillMaxSize(), mirror = mirror && view.front) }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     listOf(true to R.string.call_camera_front, false to R.string.call_camera_back).forEach { (front, label) ->
                         val chosen = view.front == front
                         if (chosen) Button(onClick = {}) { Text(stringResource(label)) }
@@ -659,7 +664,7 @@ private fun CameraDialog(hub: CallHub, session: CallSession, view: CallView, onC
                 }
                 var blur by remember { mutableStateOf(session.blur) }
                 Text(stringResource(R.string.call_blur), style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     listOf(Blur.None to R.string.call_blur_none, Blur.Light to R.string.call_blur_light, Blur.Strong to R.string.call_blur_strong).forEach { (level, label) ->
                         val pick = { blur = level; session.setBlur(level) }
                         if (blur == level) Button(onClick = pick, modifier = Modifier.testTag(A11y.Call.blur(level.name))) { Text(stringResource(label)) }
@@ -671,7 +676,7 @@ private fun CameraDialog(hub: CallHub, session: CallSession, view: CallView, onC
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(checked = mirror, onCheckedChange = null)
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(Spacing.md))
                     Text(stringResource(R.string.call_camera_mirror), style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

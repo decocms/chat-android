@@ -1,6 +1,13 @@
 package cx.deco.android.features.room
 
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.ControlSize
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.BadgeSize
+import cx.deco.android.core.ui.DecoDot
+import cx.deco.android.core.ui.DecoTextField
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.offset
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -228,13 +234,13 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
 
         LazyColumn(modifier.fillMaxWidth()) {
             item(key = "invite") {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
+                Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    // The field and "Convidar" side by side: both ControlSize.field tall, both Radius.control.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        DecoTextField(
                             value = email,
                             onValueChange = { email = it; refusal = null },
-                            placeholder = { Text(stringResource(R.string.people_invite_hint)) },
-                            singleLine = true,
+                            placeholder = stringResource(R.string.people_invite_hint),
                             isError = refusal != null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(onSend = { invite(email) }),
@@ -243,7 +249,8 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
                         Button(
                             onClick = { invite(email) },
                             enabled = email.contains('@') && People.normalize(email) !in people.busy,
-                            modifier = Modifier.testTag(A11y.Pane.INVITE),
+                            shape = Radius.controlShape,
+                            modifier = Modifier.height(ControlSize.field).testTag(A11y.Pane.INVITE),
                         ) { Text(stringResource(R.string.people_invite)) }
                     }
                     refusal?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -264,7 +271,7 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
             if (state.requests.isNotEmpty()) {
                 item(key = "requests") { Header(stringResource(R.string.people_requests, state.requests.size)) }
                 items(state.requests, key = { "req:${it.email}" }) { request ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Avatar(request.email, request.name ?: request.email, size = AvatarSize.list, photoVersion = state.avatars[request.email])
                         Column(Modifier.weight(1f)) {
                             Text(request.name ?: request.email, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -364,7 +371,7 @@ private fun Header(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xl, bottom = Spacing.sm),
     )
 }
 
@@ -382,7 +389,7 @@ private fun Member(
     val name = state.displayName(email)
     val self = email == state.me
     var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Pane.person(email))) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm).testTag(A11y.Pane.person(email))) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Avatar(email, name, size = AvatarSize.list, photoVersion = state.avatars[email], online = online)
             val open = stringResource(R.string.people_open_dm, name)
@@ -414,7 +421,7 @@ private fun Member(
             }
         }
         // room-sidebar.agent-presence: their agents under them.
-        agents.filter { it.email == email }.forEach { AgentLine(it, Modifier.padding(start = 42.dp, top = 4.dp)) }
+        agents.filter { it.email == email }.forEach { AgentLine(it, Modifier.padding(start = 42.dp, top = Spacing.xs)) }
     }
 }
 
@@ -434,12 +441,15 @@ private fun AgentLine(agent: RoomAgent, modifier: Modifier = Modifier) {
             .clickable(onClickLabel = stringResource(R.string.agent_details)) { open = !open }
             .testTag(A11y.Pane.agent(agent.id)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Box {
                 Text("✻", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(6.dp).clip(CircleShape)
-                        .background(if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant),
+                // The same presence mark as a person's face (core/ui Avatar): green or gray, ringed in the background.
+                DecoDot(
+                    if (agent.listening) ONLINE else MaterialTheme.colorScheme.outline,
+                    Modifier.align(Alignment.BottomEnd).offset(x = BadgeSize.ring, y = BadgeSize.ring)
+                        .border(BadgeSize.ring, MaterialTheme.colorScheme.background, CircleShape),
+                    size = BadgeSize.presence,
                 )
             }
             Column(Modifier.weight(1f)) {
@@ -471,7 +481,7 @@ private fun AgentLine(agent: RoomAgent, modifier: Modifier = Modifier) {
                 progress = { (percent / 100f).coerceIn(0f, 1f) },
                 color = toneColor(percent.toDouble()),
                 drawStopIndicator = {},
-                modifier = Modifier.padding(start = 20.dp, top = 2.dp).fillMaxWidth().height(3.dp).testTag(A11y.Pane.agentBar(agent.id)),
+                modifier = Modifier.padding(start = Spacing.xxl, top = Spacing.xxs).fillMaxWidth().height(3.dp).testTag(A11y.Pane.agentBar(agent.id)),
             )
         }
         if (open) {
@@ -480,10 +490,10 @@ private fun AgentLine(agent: RoomAgent, modifier: Modifier = Modifier) {
                     stringResource(R.string.agent_no_context),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 20.dp, top = 4.dp),
+                    modifier = Modifier.padding(start = Spacing.xxl, top = Spacing.xs),
                 )
             } else {
-                Limits(agent.context, Modifier.padding(start = 20.dp, top = 4.dp, bottom = 4.dp))
+                Limits(agent.context, Modifier.padding(start = Spacing.xxl, top = Spacing.xs, bottom = Spacing.xs))
             }
         }
     }
@@ -509,7 +519,7 @@ private fun Guest(
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 6.dp).testTag(A11y.Pane.guest(email)),
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm).testTag(A11y.Pane.guest(email)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {

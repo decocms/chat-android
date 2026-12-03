@@ -1,6 +1,15 @@
 package cx.deco.android.features.agents
 
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.ControlSize
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.DecoTextField
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,7 +35,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -106,7 +114,7 @@ object SandboxesPane : RoomPane("sandboxes", R.string.pane_sandboxes, R.drawable
 @Composable
 private fun SandboxList(list: SandboxList, ui: SandboxesModel.State, model: SandboxesModel, onTerminal: (SandboxCard) -> Unit, modifier: Modifier) {
     var name by rememberSaveable { mutableStateOf("") }
-    LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier, contentPadding = androidx.compose.foundation.layout.PaddingValues(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         item(key = "about") {
             Text(stringResource(R.string.sandboxes_description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -123,6 +131,7 @@ private fun SandboxList(list: SandboxList, ui: SandboxesModel.State, model: Sand
             item(key = "empty") {
                 Text(
                     stringResource(R.string.sandboxes_empty),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag(A11y.Sandboxes.EMPTY),
                 )
@@ -134,21 +143,29 @@ private fun SandboxList(list: SandboxList, ui: SandboxesModel.State, model: Sand
 
         // sandboxes.create
         item(key = "create") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 HorizontalDivider()
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.sandboxes_name)) },
-                    singleLine = true,
-                    enabled = Sandboxes.canCreate(list),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(
-                    onClick = { model.create(name) { name = "" } },
-                    enabled = Sandboxes.canCreate(list) && SandboxesModel.CREATE !in ui.busy,
-                    modifier = Modifier.testTag(A11y.Sandboxes.CREATE),
-                ) { Text("+ " + stringResource(R.string.sandboxes_create)) }
+                // The name and "Criar sandbox" on one line, one height (ControlSize.field), as Pessoas' invite.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    DecoTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        placeholder = stringResource(R.string.sandboxes_name),
+                        enabled = Sandboxes.canCreate(list),
+                        modifier = Modifier.weight(1f).testTag(A11y.Sandboxes.NAME),
+                    )
+                    Button(
+                        onClick = { model.create(name) { name = "" } },
+                        enabled = Sandboxes.canCreate(list) && SandboxesModel.CREATE !in ui.busy,
+                        shape = Radius.controlShape,
+                        contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.xl),
+                        modifier = Modifier.height(ControlSize.field).testTag(A11y.Sandboxes.CREATE),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_files_add), contentDescription = null, modifier = Modifier.size(IconSize.sm))
+                        Spacer(Modifier.width(Spacing.xs))
+                        Text(stringResource(R.string.sandboxes_create))
+                    }
+                }
                 Text(
                     stringResource(if (!list.connected) R.string.sandboxes_key_required else R.string.sandboxes_limit) + "\n" +
                         stringResource(R.string.sandboxes_cost_help),
@@ -168,7 +185,7 @@ private fun SandboxList(list: SandboxList, ui: SandboxesModel.State, model: Sand
                 Text(failureText(failure), color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall)
             }
         }
-        item(key = "end") { Spacer(Modifier.height(16.dp)) }
+        item(key = "end") { Spacer(Modifier.height(Spacing.xl)) }
     }
 }
 
@@ -177,7 +194,7 @@ private fun SandboxList(list: SandboxList, ui: SandboxesModel.State, model: Sand
 private fun SandboxCardView(card: SandboxCard, busy: Boolean, model: SandboxesModel, onTerminal: () -> Unit) {
     var removing by remember { mutableStateOf(false) }
     OutlinedCard(Modifier.fillMaxWidth().testTag(A11y.Sandboxes.card(card.id))) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Text(
                 card.title ?: card.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.sandboxes_unnamed),
                 style = MaterialTheme.typography.titleSmall,
@@ -206,7 +223,7 @@ private fun SandboxCardView(card: SandboxCard, busy: Boolean, model: SandboxesMo
                 )
             }
             card.error?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = DecoColors.destructive) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 if (!card.isStudio) {
                     TextButton(onClick = { model.power(card) }, enabled = !busy, modifier = Modifier.testTag(A11y.Sandboxes.power(card.id))) {
                         Text(stringResource(if (card.running) R.string.sandboxes_pause else R.string.sandboxes_start))
@@ -265,7 +282,7 @@ private fun StudioSection(list: SandboxList, ui: SandboxesModel.State, model: Sa
     var project by rememberSaveable { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     LaunchedEffect(org) { org?.let(model::loadProjects) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         HorizontalDivider()
         Text(stringResource(R.string.sandboxes_studio), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.sandboxes_studio_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -310,7 +327,7 @@ private fun ChoiceRow(label: String, selected: Boolean, modifier: Modifier = Mod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
-        Text(label, modifier = Modifier.padding(start = 8.dp))
+        Text(label, modifier = Modifier.padding(start = Spacing.md))
     }
 }
 
@@ -319,9 +336,9 @@ private fun ChoiceRow(label: String, selected: Boolean, modifier: Modifier = Mod
 @Composable
 private fun LogSheet(log: String, onDismiss: () -> Unit) {
     DecoSheet(onDismiss = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(bottom = 24.dp).testTag(A11y.Sandboxes.LOG_VIEW)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(bottom = Spacing.xxxl).testTag(A11y.Sandboxes.LOG_VIEW)) {
             Text(stringResource(R.string.sandboxes_log_title), style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Spacing.md))
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     log.ifBlank { stringResource(R.string.sandboxes_logs_empty) },

@@ -1,6 +1,9 @@
 package cx.deco.android.features.room
 
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.ControlSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
@@ -170,8 +173,13 @@ fun ThreadsList(
             )
         }
         item(key = "tabs") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f).testTag(A11y.Room.THREAD_TABS)) {
+            // Minhas / Abertas / Concluídas and "Reordenar" beside them: one height (ControlSize.button), one outline.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                SingleChoiceSegmentedButtonRow(Modifier.weight(1f).height(ControlSize.button).testTag(A11y.Room.THREAD_TABS)) {
                     RoomShell.Tab.entries.forEachIndexed { i, t ->
                         val count = RoomShell.threads(state.epics, t, state.me).size
                         SegmentedButton(
@@ -179,15 +187,25 @@ fun ThreadsList(
                             onClick = { model.selectTab(t); reordering = false },
                             shape = SegmentedButtonDefaults.itemShape(i, RoomShell.Tab.entries.size),
                             icon = {},
-                            modifier = Modifier.testTag(A11y.Room.tab(t.key)),
+                            modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.tab(t.key)),
                         ) {
                             Text("${stringResource(tabLabel(t))} $count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
                 if (tab == RoomShell.Tab.Open && rows.size > 1) {
-                    TextButton(onClick = { reordering = !reordering; expanded = expanded || !reordering }, modifier = Modifier.testTag(A11y.Room.REORDER)) {
-                        Text(stringResource(if (reordering) R.string.threads_reorder_done else R.string.threads_reorder))
+                    OutlinedButton(
+                        onClick = { reordering = !reordering; expanded = expanded || !reordering },
+                        modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.REORDER),
+                        contentPadding = PaddingValues(horizontal = Spacing.lg),
+                        border = SegmentedButtonDefaults.borderStroke(SegmentedButtonDefaults.colors().inactiveBorderColor),
+                    ) {
+                        Text(
+                            stringResource(if (reordering) R.string.threads_reorder_done else R.string.threads_reorder),
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
@@ -204,7 +222,7 @@ fun ThreadsList(
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg),
                 )
             }
         }
@@ -236,7 +254,7 @@ fun ThreadsList(
         }
         if (hidden > 0 || (expanded && rows.size > 10)) {
             item(key = "more") {
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = 8.dp).testTag(A11y.Room.MORE_THREADS)) {
+                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Room.MORE_THREADS)) {
                     Text(if (hidden > 0) stringResource(R.string.threads_more, hidden) else stringResource(R.string.threads_less))
                 }
             }
@@ -291,7 +309,7 @@ private fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xl, bottom = Spacing.xs),
     )
 }
 
@@ -378,7 +396,7 @@ private fun EpicRow(
                                     onDrag = { change, amount -> change.consume(); drag.by(amount.y) },
                                 )
                             }
-                            .padding(6.dp)
+                            .padding(Spacing.sm)
                             .testTag(A11y.Room.threadDrag(epic.id)),
                     )
                 }
@@ -430,17 +448,17 @@ private fun ThreadRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = Spacing.md)
             .clip(Radius.controlShape)
             .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = 8.dp + (depth * 18).dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+            .padding(start = Spacing.md + (depth * 18).dp, end = Spacing.md, top = Spacing.md, bottom = Spacing.md)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.width(24.dp), contentAlignment = Alignment.Center) { leading() }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -449,7 +467,7 @@ private fun ThreadRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     if (progress != null) {
                         LinearProgressIndicator(progress = { progress }, modifier = Modifier.width(44.dp), color = Color(0xFF009A41), drawStopIndicator = {})
                     }
@@ -489,17 +507,17 @@ private fun PinLine(pin: Pin, files: List<cx.deco.android.core.chat.Attachment>,
 /** "O @vibe sugere uma thread": the title, why, the tasks; ask your agent or dismiss. */
 @Composable
 private fun SuggestionPreview(suggestion: Suggestion, onAccept: () -> Unit, onDismiss: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(Spacing.xxxl), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(stringResource(R.string.suggestion_heading), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(suggestion.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         suggestion.why?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         suggestion.tasks.forEach { task ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_room_circle), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(task)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(top = Spacing.md), horizontalArrangement = Arrangement.SpaceBetween) {
             OutlinedButton(onClick = onDismiss, modifier = Modifier.testTag(A11y.Room.SUGGESTION_DISMISS)) { Text(stringResource(R.string.suggestion_dismiss)) }
             Button(onClick = onAccept, modifier = Modifier.testTag(A11y.Room.SUGGESTION_ACCEPT)) { Text(stringResource(R.string.suggestion_accept)) }
         }

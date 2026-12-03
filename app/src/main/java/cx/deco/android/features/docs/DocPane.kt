@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
+import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.DocVersion
 import cx.deco.android.core.chat.MAIN_THREAD
@@ -101,7 +102,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp).testTag(A11y.Doc.LIVE_STATUS),
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs).testTag(A11y.Doc.LIVE_STATUS),
                 )
                 LiveDocEditor(
                     roomId = room.roomId,
@@ -113,7 +114,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                     onStatus = model::liveStatus,
                     onSynced = model::liveSynced,
                     onDenied = model::liveDenied,
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = Spacing.lg),
                 )
             }
             return
@@ -124,13 +125,20 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                 onValueChange = model::setDraft,
                 placeholder = { Text(stringResource(R.string.doc_editor_hint)) },
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                modifier = modifier.padding(8.dp).testTag(A11y.Doc.EDITOR),
+                modifier = modifier.padding(Spacing.md).testTag(A11y.Doc.EDITOR),
             )
             return
         }
 
-        Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (key == "" && thread != MAIN_THREAD) {
+        val doc = state.docs[key]
+        val roomDocLabel = key == "" && thread != MAIN_THREAD
+        // Nothing to read, nothing open beside it: the shared empty state, in the middle of the pane (as Tarefas,
+        // Fixados, Decisões), not a line at the top of a scroll.
+        val empty = doc != null && doc.isBlank() && state.epic(key) == null && ui.unsaved == null && ui.opened == null && !roomDocLabel
+        if (empty) {
+            EmptyState(stringResource(R.string.doc_empty), modifier, tag = A11y.Doc.EMPTY)
+        } else Column(modifier.verticalScroll(rememberScrollState()).padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+            if (roomDocLabel) {
                 Text(stringResource(R.string.doc_room), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             ui.unsaved?.let { text -> Unsaved(text, onUse = { model.useUnsaved(key, room::notify) }, onDiscard = model::discardUnsaved) }
@@ -142,9 +150,8 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                 }, onClose = model::closeVersion)
                 Text(stringResource(R.string.doc_current_live), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            val doc = state.docs[key]
             when {
-                doc == null -> LoadingState(Modifier.fillMaxWidth().padding(top = 40.dp))
+                doc == null -> LoadingState(Modifier.fillMaxWidth().padding(top = Spacing.huge))
                 doc.isBlank() && state.epic(key) == null -> EmptyState(stringResource(R.string.doc_empty), Modifier.fillMaxWidth().testTag(A11y.Doc.EMPTY))
                 else -> DocBody(doc, key, state, room, model)
             }
@@ -160,14 +167,14 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
             Dialog(onDismissRequest = { model.setFull(false) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(state.epic(key)?.title ?: state.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                            Text(state.epic(key)?.title ?: state.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(start = Spacing.md))
                             TextButton(onClick = { model.setFull(false) }, modifier = Modifier.testTag(A11y.Doc.EXIT_FULL)) {
                                 Text(stringResource(R.string.doc_exit_full))
                             }
                         }
                         HorizontalDivider()
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.xxl)) {
                             DocBody(state.docs[key].orEmpty(), key, state, room, model)
                         }
                     }
@@ -184,23 +191,23 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
         val thread by room.session.thread.collectAsStateWithLifecycle()
         val key = DocRules.docKey(thread, ui.roomDoc)
         if (ui.editing && ui.live) {
-            TextButton(onClick = model::finishLive, modifier = Modifier.testTag(A11y.Doc.DONE)) {
-                Text(stringResource(R.string.doc_done), fontWeight = FontWeight.Bold)
-            }
+            PaneAction.Text(stringResource(R.string.doc_done), onClick = model::finishLive, strong = true, modifier = Modifier.testTag(A11y.Doc.DONE))
             return
         }
         if (ui.editing) {
-            TextButton(onClick = model::cancelEdit, modifier = Modifier.testTag(A11y.Doc.CANCEL)) { Text(stringResource(R.string.doc_cancel)) }
-            TextButton(onClick = { model.done(key, room::notify) }, enabled = !ui.saving, modifier = Modifier.testTag(A11y.Doc.DONE)) {
-                Text(stringResource(R.string.doc_done), fontWeight = FontWeight.Bold)
-            }
+            PaneAction.Text(stringResource(R.string.doc_cancel), onClick = model::cancelEdit, modifier = Modifier.testTag(A11y.Doc.CANCEL))
+            PaneAction.Text(
+                stringResource(R.string.doc_done),
+                onClick = { model.done(key, room::notify) },
+                enabled = !ui.saving,
+                strong = true,
+                modifier = Modifier.testTag(A11y.Doc.DONE),
+            )
             return
         }
         var menu by remember { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { menu = true }, modifier = Modifier.testTag(A11y.Doc.MENU)) {
-                Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.doc_menu))
-            }
+            PaneAction.Icon(R.drawable.ic_room_more, stringResource(R.string.doc_menu), onClick = { menu = true }, modifier = Modifier.testTag(A11y.Doc.MENU))
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.doc_edit)) },
@@ -237,13 +244,13 @@ private fun Unsaved(text: String, onUse: () -> Unit, onDiscard: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.error, Radius.controlShape)
-            .padding(12.dp)
+            .padding(Spacing.lg)
             .testTag(A11y.Doc.UNSAVED),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         Text(stringResource(R.string.doc_unsaved_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         Text(text, style = MaterialTheme.typography.bodySmall, maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             TextButton(onClick = onUse, modifier = Modifier.testTag(A11y.Doc.UNSAVED_USE)) { Text(stringResource(R.string.doc_unsaved_use)) }
             TextButton(
                 onClick = { cx.deco.android.features.chat.copy(context, text) },
@@ -263,7 +270,7 @@ private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneS
     val parts = remember(text, epic != null) { DocParts.parse(text, liveTasks = epic != null) }
     val send: (List<Command>) -> Unit = { model.send(it, room::notify) }
     DocRich(state, room) {
-        Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TEXT), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TEXT), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             // A thread whose doc lost its section still shows its tasks.
             if (epic != null && !DocParts.hasTasksSection(text)) TaskList(epic, state, send)
             for (part in parts) {
@@ -289,8 +296,8 @@ private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneS
 private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestore: (String) -> Unit, onClose: () -> Unit) {
     val version = state.docVersion?.takeIf { it.id == id }
     Column(
-        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape).padding(12.dp).testTag(A11y.Doc.OLD_VERSION),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape).padding(Spacing.lg).testTag(A11y.Doc.OLD_VERSION),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         if (version == null) {
             CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
@@ -302,7 +309,7 @@ private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestor
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         DocRich(state, room) { DocMarkdownText(version.text) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
             TextButton(onClick = { onRestore(version.text) }, modifier = Modifier.testTag(A11y.Doc.RESTORE)) { Text(stringResource(R.string.doc_restore)) }
             TextButton(onClick = onClose, modifier = Modifier.testTag(A11y.Doc.CURRENT)) { Text(stringResource(R.string.doc_back_current)) }
         }
@@ -311,17 +318,17 @@ private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestor
 
 @Composable
 private fun VersionsList(versions: List<DocVersion>?, state: RoomState, onCurrent: () -> Unit, onOpen: (DocVersion) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-        Text(stringResource(R.string.doc_versions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 8.dp))
+    Column(Modifier.fillMaxWidth().padding(bottom = Spacing.xxxl)) {
+        Text(stringResource(R.string.doc_versions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md))
         Text(
             stringResource(R.string.doc_current_live),
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onCurrent).padding(horizontal = Spacing.screen, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onCurrent).padding(horizontal = Spacing.screen, vertical = Spacing.lg),
         )
         HorizontalDivider()
         when {
-            versions == null -> LoadingState(Modifier.fillMaxWidth().padding(24.dp))
-            versions.isEmpty() -> Text(stringResource(R.string.doc_versions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            versions == null -> LoadingState(Modifier.fillMaxWidth().padding(Spacing.xxxl))
+            versions.isEmpty() -> Text(stringResource(R.string.doc_versions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Spacing.xl))
             else -> LazyColumn {
                 items(versions, key = { it.id }) { v ->
                     Column(Modifier.fillMaxWidth().clickable { onOpen(v) }.padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Doc.version(v.id))) {

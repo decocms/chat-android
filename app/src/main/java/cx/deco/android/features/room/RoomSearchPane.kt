@@ -132,14 +132,14 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { model.search(reset = true) }),
-                    modifier = Modifier.fillMaxWidth().padding(16.dp).testTag(A11y.Pane.SEARCH_FIELD),
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.xl).testTag(A11y.Pane.SEARCH_FIELD),
                 )
             }
             if (state.members.size > 1) {
                 item(key = "people") {
                     Column(Modifier.padding(horizontal = Spacing.screen)) {
                         Text(stringResource(R.string.search_filter_person), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                             state.members.forEach { email ->
                                 FilterChip(
                                     selected = search.from == email,
@@ -158,14 +158,14 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
                 }
             }
             search.error?.let { error ->
-                item(key = "error") { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
+                item(key = "error") { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) }
             }
             if (search.searched && search.hits.isEmpty() && !search.loading) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.search_empty),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp).testTag(A11y.Pane.SEARCH_EMPTY),
+                        modifier = Modifier.padding(Spacing.xl).testTag(A11y.Pane.SEARCH_EMPTY),
                     )
                 }
             }
@@ -173,7 +173,7 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
                 Column(
                     Modifier.fillMaxWidth().clickable { room.openThread(hit.thread, hit.id) }
                         .padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
                 ) {
                     Text(
                         listOf(state.displayName(hit.author), hit.topic ?: stringResource(R.string.search_main), RelativeTime.listTime(hit.ts)).joinToString(" · "),
@@ -187,13 +187,13 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
             }
             if (search.loading) {
                 item(key = "loading") {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(Spacing.xl), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator()
                     }
                 }
             } else if (search.more) {
                 item(key = "more") {
-                    TextButton(onClick = model::more, modifier = Modifier.padding(horizontal = 8.dp).testTag(A11y.Pane.SEARCH_MORE)) {
+                    TextButton(onClick = model::more, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Pane.SEARCH_MORE)) {
                         Text(stringResource(R.string.search_more))
                     }
                 }

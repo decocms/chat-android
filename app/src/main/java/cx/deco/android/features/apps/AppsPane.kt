@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import cx.deco.android.core.ui.RoomLayout
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -66,6 +65,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.R
+import cx.deco.android.core.ui.EmptyState
+import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.ChatApi
@@ -138,9 +139,7 @@ object AppsPane : RoomPane("apps", R.string.pane_apps, R.drawable.ic_room_apps) 
     @Composable
     override fun Actions(room: RoomPaneScope) {
         val model = appsModel(room)
-        IconButton(onClick = { model.showConnect(true) }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Apps.CONNECT)) {
-            Icon(painterResource(R.drawable.ic_files_add), contentDescription = stringResource(R.string.apps_connect))
-        }
+        PaneAction.Icon(R.drawable.ic_files_add, stringResource(R.string.apps_connect), onClick = { model.showConnect(true) }, modifier = Modifier.testTag(A11y.Apps.CONNECT))
     }
 
     @Composable
@@ -284,7 +283,12 @@ class AppsPaneModel(
 
 @Composable
 private fun AppsList(roomApps: List<Pair<String, Attachment>>, ui: AppsPaneModel.Ui, model: AppsPaneModel, modifier: Modifier) {
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
+    // No room app and no connection: the shared empty state in the middle of the pane (as Fixados, Decisões).
+    if (!ui.loading && ui.error == null && roomApps.isEmpty() && ui.connections.isEmpty()) {
+        EmptyState(stringResource(R.string.apps_empty_hint), modifier, title = stringResource(R.string.apps_room_empty), tag = A11y.Apps.EMPTY)
+        return
+    }
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = Spacing.xxxl)) {
         if (ui.loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         item(key = "room") { Section(stringResource(R.string.apps_this_room)) }
         if (roomApps.isEmpty()) {
@@ -293,11 +297,8 @@ private fun AppsList(roomApps: List<Pair<String, Attachment>>, ui: AppsPaneModel
         items(roomApps, key = { "room:${it.first}" }) { (name, file) ->
             AppLine(name, null, A11y.Apps.room(name)) { model.open(AppSource.Room(name, file.id)) }
         }
-        ui.error?.let { item(key = "error") { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) } }
+        ui.error?.let { item(key = "error") { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) } }
         items(ui.connections, key = { "c:${it.id}" }) { c -> ConnectionCard(c, model) }
-        if (!ui.loading && roomApps.isEmpty() && ui.connections.isEmpty()) {
-            item(key = "hint") { Muted(stringResource(R.string.apps_empty_hint)) }
-        }
     }
 }
 
@@ -305,14 +306,14 @@ private fun AppsList(roomApps: List<Pair<String, Attachment>>, ui: AppsPaneModel
 private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
     var tools by rememberSaveable(c.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
-        HorizontalDivider(Modifier.padding(top = 8.dp))
+        HorizontalDivider(Modifier.padding(top = Spacing.md))
         Section("${c.title} · ${stringResource(if (c.scope == "room") R.string.apps_scope_room_short else R.string.apps_scope_me_short)}")
         if (!c.signedIn) {
             OutlinedButton(onClick = { model.signIn(c) }, modifier = Modifier.padding(horizontal = Spacing.screen).testTag(A11y.Apps.signin(c.id))) {
                 Text(stringResource(R.string.apps_signin, c.host))
             }
         } else {
-            Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = Spacing.xl, end = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(R.string.apps_signed_in, c.host),
                     style = MaterialTheme.typography.labelMedium,
@@ -323,13 +324,13 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
             }
         }
         c.apps.forEach { a -> AppLine(a.title ?: a.tool, a.description, A11y.Apps.app(c.id, a.tool)) { model.open(AppSource.Connection(c.id, a.tool, a.title ?: a.tool)) } }
-        TextButton(onClick = { tools = !tools }, modifier = Modifier.padding(horizontal = 8.dp).testTag(A11y.Apps.tools(c.id))) {
+        TextButton(onClick = { tools = !tools }, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Apps.tools(c.id))) {
             Text(androidx.compose.ui.res.pluralStringResource(R.plurals.apps_tools, c.tools.size, c.tools.size))
             Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(IconSize.md))
         }
         if (tools) {
             c.tools.forEach { t ->
-                Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                Column(Modifier.padding(horizontal = Spacing.xxxl, vertical = Spacing.xs)) {
                     Text(t.name, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
                     t.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -338,7 +339,7 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
             }
         }
         if (c.mine) {
-            TextButton(onClick = { model.confirmRemove(c) }, modifier = Modifier.padding(horizontal = 8.dp).testTag(A11y.Apps.remove(c.id))) {
+            TextButton(onClick = { model.confirmRemove(c) }, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Apps.remove(c.id))) {
                 Text(stringResource(R.string.apps_remove), color = MaterialTheme.colorScheme.error)
             }
         }
@@ -364,12 +365,12 @@ private fun AppLine(title: String, description: String?, tag: String, onClick: (
 
 @Composable
 private fun Section(text: String) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+    Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.lg, bottom = Spacing.xs))
 }
 
 @Composable
 private fun Muted(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 6.dp))
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm))
 }
 
 /** apps.connect: the MCP server's URL, a name, and Quem pode usar. */
@@ -384,7 +385,7 @@ private fun ConnectDialog(model: AppsPaneModel) {
         onDismissRequest = { model.showConnect(false) },
         title = { Text(stringResource(R.string.apps_connect)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 OutlinedTextField(
                     value = url, onValueChange = { url = it }, singleLine = true,
                     label = { Text(stringResource(R.string.apps_server_url)) },
@@ -393,14 +394,14 @@ private fun ConnectDialog(model: AppsPaneModel) {
                     modifier = Modifier.testTag(A11y.Apps.URL),
                 )
                 OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, label = { Text(stringResource(R.string.pins_name_label)) })
-                Text(stringResource(R.string.apps_who), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                Text(stringResource(R.string.apps_who), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = Spacing.xs))
                 listOf("me" to R.string.apps_scope_me, "room" to R.string.apps_scope_room).forEach { (value, label) ->
                     Row(
                         Modifier.fillMaxWidth().selectable(selected = scope == value, onClick = { scope = value }, role = Role.RadioButton),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = scope == value, onClick = null)
-                        Text(stringResource(label), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp))
+                        Text(stringResource(label), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = Spacing.md))
                     }
                 }
                 ui.connectError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -428,7 +429,7 @@ private fun SigninWeb(signin: AppsPaneModel.Signin, onFinish: (String) -> Unit, 
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = onCancel) {
                         Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.files_close))
                     }

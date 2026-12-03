@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +46,7 @@ import cx.deco.android.features.room.RoomPaneScope
  * by day; who, "via agent", the hour; a tap goes to the message; "Apagar
  * registro" after a confirmation. iOS: `DecisionsPane`; web: `DecisionsPanel.svelte`.
  */
-object DecisionsPane : RoomPane("decisions", R.string.pane_decisions, R.drawable.ic_room_check_circle) {
+object DecisionsPane : RoomPane("decisions", R.string.pane_decisions, R.drawable.ic_room_decisions) {
     @Composable
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
         val model = viewModel(key = "docs/${room.roomId}") { DocsModel(room.session, room.api, room.roomId) }
@@ -63,7 +64,7 @@ object DecisionsPane : RoomPane("decisions", R.string.pane_decisions, R.drawable
                         day,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
+                        modifier = Modifier.padding(start = Spacing.xl, top = Spacing.xl, bottom = Spacing.xs),
                     )
                 }
                 items(rows, key = { "d:${it.id}" }) { d ->
@@ -107,11 +108,11 @@ private fun DecisionRow(d: Decision, state: RoomState, onOpen: () -> Unit, onDel
         RelativeTime.clock(d.ts),
     ).joinToString(" · ")
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = d.msg != null, onClick = onOpen).padding(start = 16.dp, top = 6.dp, bottom = 6.dp)
+        Modifier.fillMaxWidth().clickable(enabled = d.msg != null, onClick = onOpen).padding(start = Spacing.xl, top = Spacing.sm, bottom = Spacing.sm)
             .testTag(A11y.Pane.decision(d.id)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             Text(d.text)
             Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

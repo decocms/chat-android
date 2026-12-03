@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import cx.deco.android.core.ui.RoomLayout
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -59,6 +59,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import cx.deco.android.R
+import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.Attachment
@@ -128,9 +129,13 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
         val model = filesModel(room)
         val ui by model.ui.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> model.upload(uris) }
-        IconButton(onClick = { pick.launch(arrayOf("*/*")) }, enabled = ui.uploading == 0, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Files.UPLOAD)) {
-            Icon(painterResource(R.drawable.ic_files_upload), contentDescription = stringResource(R.string.files_upload))
-        }
+        PaneAction.Icon(
+            R.drawable.ic_files_upload,
+            stringResource(R.string.files_upload),
+            onClick = { pick.launch(arrayOf("*/*")) },
+            enabled = ui.uploading == 0,
+            modifier = Modifier.testTag(A11y.Files.UPLOAD),
+        )
     }
 
     @Composable
@@ -220,12 +225,17 @@ private fun FilesList(
     name: (String) -> String,
     modifier: Modifier,
 ) {
+    // No file in the room yet: the shared empty state in the middle of the pane (the tabs would only say "Todos").
+    if (files.isEmpty() && threadFiles.isEmpty() && ui.uploading == 0) {
+        EmptyState(stringResource(R.string.files_empty), modifier)
+        return
+    }
     val listing = remember(files, ui.tab, ui.dir) { FilesModel.listing(files, ui.tab, ui.dir) }
     if (listing.dir.isNotEmpty()) BackHandler { model.up() }
-    LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(modifier, contentPadding = PaddingValues(bottom = Spacing.xxxl)) {
         if (ui.uploading > 0) item(key = "uploading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         item(key = "tabs") {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.md), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 items(FilesModel.kinds.filter { it == "all" || (listing.counts[it] ?: 0) > 0 }) { kind ->
                     FilterChip(
                         selected = listing.kind == kind,
@@ -241,35 +251,35 @@ private fun FilesList(
             item(key = "thread") {
                 Column(Modifier.testTag(A11y.Files.THREAD_FILES)) {
                     SectionTitle(stringResource(R.string.files_in_thread))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyRow(contentPadding = PaddingValues(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                         items(threadFiles, key = { it.id }) { tf ->
                             AssistChip(
                                 onClick = {
                                     model.open(files.firstOrNull { it.id == tf.id } ?: Attachment(tf.id, tf.name, tf.type))
                                 },
                                 label = { Text(if (tf.n > 1) "${FilesModel.baseName(tf.name)} · ${tf.n}×" else FilesModel.baseName(tf.name), maxLines = 1) },
-                                leadingIcon = { Icon(painterResource(kindIcon(FilesModel.kind(tf.type, tf.name))), contentDescription = null, modifier = Modifier.size(IconSize.md)) },
+                                leadingIcon = { Icon(painterResource(kindIcon(FilesModel.kind(tf.type, tf.name))), contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
                                 modifier = Modifier.testTag(A11y.Files.threadFile(tf.id)),
                             )
                         }
                     }
-                    HorizontalDivider(Modifier.padding(top = 8.dp))
+                    HorizontalDivider(Modifier.padding(top = Spacing.md))
                 }
             }
         }
         if (listing.dir.isNotEmpty()) {
             item(key = "up") {
-                TextButton(onClick = { model.up() }, modifier = Modifier.padding(horizontal = 4.dp).testTag(A11y.Files.UP)) {
+                TextButton(onClick = { model.up() }, modifier = Modifier.padding(horizontal = Spacing.xs).testTag(A11y.Files.UP)) {
                     Icon(painterResource(R.drawable.ic_files_chevron_left), contentDescription = null, modifier = Modifier.size(IconSize.md))
                     Text(stringResource(if (listing.dir.contains('/')) R.string.files_back else R.string.files_all_folders))
                 }
-                Text(listing.dir, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = 4.dp))
+                Text(listing.dir, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.xs))
             }
         }
         items(listing.folders, key = { "dir:${it.first}" }) { (folder, count) ->
             Row(
                 Modifier.fillMaxWidth().clickable { model.folder(if (listing.dir.isEmpty()) folder else "${listing.dir}/$folder") }
-                    .padding(horizontal = Spacing.screen, vertical = 12.dp).testTag(A11y.Files.folder(folder)),
+                    .padding(horizontal = Spacing.screen, vertical = Spacing.lg).testTag(A11y.Files.folder(folder)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -279,7 +289,7 @@ private fun FilesList(
             }
         }
         if (listing.rows.isEmpty() && listing.folders.isEmpty()) {
-            item(key = "empty") { EmptyState(stringResource(R.string.files_empty), Modifier.padding(top = 32.dp)) }
+            item(key = "empty") { EmptyState(stringResource(R.string.files_empty), Modifier.padding(top = Spacing.huge)) }
         }
         items(listing.rows, key = { it.file.id }) { row -> FileRow(room, row, name, model) }
     }
@@ -292,7 +302,7 @@ private fun FileRow(room: String, row: FilesModel.Row, name: (String) -> String,
     Row(
         Modifier.fillMaxWidth().clickable { model.open(file) }.padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Files.file(file.id)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
         val kind = FilesModel.kind(file)
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
@@ -346,7 +356,7 @@ private fun FileReader(
 ) {
     var current by remember(file) { mutableStateOf(file) }
     Column(modifier.testTag(A11y.Files.TEXT)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.testTag(A11y.Files.UP)) {
                 Icon(painterResource(R.drawable.ic_files_chevron_left), contentDescription = stringResource(R.string.files_back))
             }
@@ -365,7 +375,7 @@ private fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 6.dp),
+        modifier = Modifier.padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.xs, bottom = Spacing.sm),
     )
 }
 
