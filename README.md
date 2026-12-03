@@ -45,26 +45,55 @@ another server, e.g. a local `bun run dev` seen from the emulator:
 ./gradlew assembleDebug -PdecoChatOrigin=http://10.0.2.2:8787
 ```
 
-## Release
+## Releasing
 
-Every merge to `main` builds a signed release APK + AAB, smoke-tests it on an emulator
-and publishes it as a GitHub prerelease, plus the rolling
+**Merge → internal + closed testing.** Every merge to `main` builds a signed release APK +
+AAB, smoke-tests it on an emulator and publishes it as a GitHub prerelease
+`android-0.1.<versionCode>-<run>`, plus the rolling
 [`android-latest`](https://github.com/decocms/chat-android/releases/tag/android-latest)
-(`.github/workflows/release.yml`; versionCode = commit count of `main`).
+(`.github/workflows/release.yml`; versionCode = commit count of `main`). Then its `play` job
+uploads the AAB once (with `mapping.txt` for deobfuscation) and puts that versionCode on
+Play's **internal** and **closed testing (alpha)** tracks in one edit.
 
-Google Play (internal testing) is wired but off until Play is set up. The `play` job
-uploads the AAB + `mapping.txt` when both exist:
+**Production, by hand** (`.github/workflows/promote.yml`). It never builds or uploads: it
+puts a versionCode Play already has on a track. From a terminal (or Actions › Promote):
 
-| Setting (repo › Settings › Secrets and variables › Actions) | Value |
+```bash
+# What main has, to 10% of production users (empty rollout = 0.1 on production)
+gh workflow run promote.yml -f from=main -f to=production -f rollout=0.1
+# A specific build: a release tag or a versionCode
+gh workflow run promote.yml -f from=android-0.1.197-49 -f to=production -f rollout=0.1
+# Check first: builds the edit, runs Play's validation, deletes it
+gh workflow run promote.yml -f from=main -f to=production -f dry_run=true
+gh run watch "$(gh run list -w promote.yml -L1 --json databaseId -q '.[0].databaseId')"
+```
+
+A staged rollout, afterwards:
+
+| | |
 |---|---|
-| secret `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of `play-publisher@deco-chat-android.iam.gserviceaccount.com` (set) |
-| variable `PLAY_TRACK` | `internal` (empty = skip) |
-| variable `PLAY_RELEASE_STATUS` | `draft` (default, while the app is a draft) → `completed` after the first review |
+| raise it | `gh workflow run promote.yml -f from=<same build> -f to=production -f rollout=0.5` |
+| halt it | `gh workflow run promote.yml -f to=production -f action=halt` |
+| resume it | `gh workflow run promote.yml -f to=production -f action=resume` (optional `-f rollout=…`) |
+| complete it (100%) | `gh workflow run promote.yml -f to=production -f action=complete` |
 
-The service account needs release permissions for the app in Play Console › Users and
-permissions, and the first AAB has to be uploaded by hand (the API cannot create an app's
-first release). To send an already published build to Play: Actions › Release › Run
-workflow, `play_from` = a release tag such as `android-latest`.
+- `rollout` 1.0 = completed; below = staged (`inProgress`). Play refuses a staged rollout for
+  a track's first release: the first production release is `rollout=1.0`.
+- `release_notes`: empty = the PR titles merged since the previous production release
+  (pt-BR and en-US, 500 characters each); or `-f release_notes="pt-BR: … en-US: …"`.
+- The run's summary says what changed (track before / after). The script is
+  `scripts/play.mjs` (Node, stdlib only; `node --test scripts/*.test.mjs`); it also runs
+  locally with `PLAY_SERVICE_ACCOUNT_FILE=<key.json> node scripts/play.mjs tracks`.
+- A Play track needs countries/regions before its first release; production's are set once
+  in Play Console › Production › Countries/regions (the API cannot set them).
+
+Settings (repo › Settings › Secrets and variables › Actions):
+
+| | |
+|---|---|
+| secret `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of `play-publisher@deco-chat-android.iam.gserviceaccount.com` (set; release permissions granted in Play Console › Users and permissions) |
+| variable `PLAY_TRACKS` | `internal,alpha`: the tracks every merge goes to (empty = `PLAY_TRACK`, a single track; both empty = no Play upload) |
+| variable `PLAY_RELEASE_STATUS` | `completed` (`draft` only while the app had never passed review) |
 
 ## Stack
 

@@ -1,0 +1,80 @@
+name: Promote
+
+# Google Play by hand: put a build that is already in Play on a track (production, usually),
+# or change a staged rollout. Never builds or uploads: a merge to main already put the build on
+# internal + closed testing (release.yml). scripts/play.mjs does the work; README › Releasing.
+#
+#   gh workflow run promote.yml -f from=main -f to=production -f rollout=0.1
+#   gh workflow run promote.yml -f to=production -f action=halt
+#   gh workflow run promote.yml -f from=main -f to=production -f dry_run=true
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: >-
+          The build: main (the newest main build in Play), a release tag (android-0.1.197-49)
+          or a versionCode (197). halt/resume/complete act on the track's staged release.
+        required: false
+        default: main
+      to:
+        description: The Play track
+        type: choice
+        options: [production, alpha, beta, internal]
+        default: production
+      rollout:
+        description: >-
+          Fraction of users, e.g. 0.1, 0.5, 1.0 (1.0 = completed, below = staged rollout).
+          Empty = 0.1 on production (1.0 for its first release, which cannot be staged), 1.0 elsewhere.
+        required: false
+        default: ""
+      action:
+        description: >-
+          promote (put the build on the track, or raise its rollout) | halt | resume | complete
+          (a staged rollout on the track)
+        type: choice
+        options: [promote, halt, resume, complete]
+        default: promote
+      release_notes:
+        description: >-
+          Empty = from the PR titles merged since the previous production release.
+          One text for both languages, or "pt-BR: ... en-US: ..." (500 characters each).
+        required: false
+        default: ""
+      dry_run:
+        description: Build the edit and validate it, then delete it (nothing reaches Play)
+        type: boolean
+        default: false
+
+# One Play edit at a time (shared with release.yml's play job): committing an edit
+# invalidates any other open one.
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # release notes: the PRs merged between two releases
+      - name: Play
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          ROLLOUT: ${{ inputs.rollout }}
+          ACTION: ${{ inputs.action }}
+          NOTES: ${{ inputs.release_notes }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "::error::No PLAY_SERVICE_ACCOUNT_JSON secret."; exit 1; fi
+          args=(promote --from "${FROM:-main}" --to "$TO" --action "$ACTION")
+          [ -n "$ROLLOUT" ] && args+=(--rollout "$ROLLOUT")
+          [ -n "$NOTES" ] && args+=(--notes "$NOTES")
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          node scripts/play.mjs "${args[@]}"
