@@ -99,6 +99,16 @@
             android:name=".core.auth.SignInKeepAlive"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+        <!-- car.notifications: Android Auto shows the app's message notifications (MessagingStyle,
+             voice reply, mark as read). Notifications only, no car app template. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <!-- The conversation notification's voice reply and mark-as-read (features/notifications CarActions):
+             reached only through this app's explicit PendingIntents. -->
+        <receiver
+            android:name=".features.notifications.CarActionReceiver"
+            android:exported="false" />
         <!-- Recusar on a DM's call notification (features/call RingNotification). -->
         <receiver
             android:name=".features.call.RingDeclineReceiver"

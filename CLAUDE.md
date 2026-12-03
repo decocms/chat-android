@@ -249,7 +249,12 @@ features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me al
                            (the web's two-note tone), Notices (what's new → notifications, pure),
                            SystemNotifications (channel, permission, post) + NotificationLinks (tap → Room
                            route via DecoNavHost), DeviceAlertRows (Configurações › Este aparelho),
-                           FcmPush + DecoMessagingService (FCM, only with app/google-services.json)
+                           FcmPush + DecoMessagingService (FCM, only with app/google-services.json);
+                           Android Auto (car.notifications): a message/mention/ask push is a MessagingStyle
+                           conversation per room:thread (Conversations: key, Speech, ConversationStore on disk;
+                           ConversationNotifications + a long-lived shortcut per room), voice reply and mark-as-read
+                           through CarActionReceiver → CarReplyWorker/CarReadWorker (work with the app lock on);
+                           debug: `adb shell am broadcast -n cx.deco.android/.debug.FakePushReceiver --es title …`
 designsystem/              DecoTheme (web colours; the Material surface/container/secondary roles mapped to them, no M3 purple; DecoTypography,
                            the web phone's type scale; decoDark() = the app's light/dark, not the system's), DecoTopBar, Placeholder
                            Motion (the one motion scale: push/pop, sideIn/Out, reveal; use it, not ad-hoc tweens),

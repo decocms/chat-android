@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -49,9 +50,14 @@ class DeviceAlerts(
     private val scope: CoroutineScope,
     /** FCM, when the build has a Firebase config (null in tests). */
     private val push: FcmPush? = null,
+    /** car.notifications: each conversation's unread messages (in memory in tests). */
+    val conversations: ConversationStore = ConversationStore(),
 ) {
     /** The room on screen (DecoNavHost sets it from the back stack): its alerts don't ring. */
     val openRoom = MutableStateFlow<String?>(null)
+
+    /** The thread on screen in [openRoom] (room, thread), from the room screen's focus. */
+    val openThread = MutableStateFlow<Pair<String, String>?>(null)
 
     /** True when this device gets real push (FCM registered): the 15-minute look is not needed then. */
     val pushActive = MutableStateFlow(false)
@@ -65,8 +71,32 @@ class DeviceAlerts(
                 if (AlertPolicy.rings(book, openRoom.value, prefs.sound.value, AppForeground.visible.value)) chime.play()
             }
         }
-        // Opening a room clears its notification.
-        scope.launch { openRoom.filterNotNull().collect { runCatching { SystemNotifications.cancel(context, it) } } }
+        // Opening a room clears its notifications: the plain one and every thread's conversation
+        // (car.notifications), and refreshes the room's conversation shortcut (it ranks first).
+        scope.launch {
+            openRoom.filterNotNull().collect { room ->
+                runCatching { SystemNotifications.cancel(context, room) }
+                conversations.removeRoom(room) { gone -> gone.forEach { cancelConversation(it.key) } }
+                me.state.value.me?.books?.firstOrNull { it.id == room }?.let { book ->
+                    val label = if (book.isDM) book.peerName ?: book.title else book.title
+                    ConversationShortcuts.push(context, room, label)
+                }
+            }
+        }
+        // A thread focused on screen (another thread of the open room, later): its conversation was seen.
+        scope.launch {
+            combine(openRoom, openThread, AppForeground.visible) { room, thread, visible ->
+                thread?.takeIf { visible && it.first == room }?.let { ConversationKey(it.first, it.second) }
+            }.distinctUntilChanged().filterNotNull().collect { key -> // back on the same thread later clears it again
+                conversations.remove(key) { cancelConversation(key) }
+            }
+        }
+        // A room you left (or that went away) loses its conversation shortcut.
+        scope.launch {
+            me.state.map { state -> state.me?.books?.mapTo(HashSet()) { it.id } }.filterNotNull().distinctUntilChanged().collect { rooms ->
+                ConversationShortcuts.keepOnly(context, rooms)
+            }
+        }
         // Leaving the app: what is there now was seen, so the background look announces only what comes after.
         scope.launch {
             AppForeground.visible.drop(1).distinctUntilChanged().collect { visible ->
@@ -87,8 +117,12 @@ class DeviceAlerts(
                         AuthModel.State.SignedIn -> if (on && !push) schedule() else unschedule()
                         AuthModel.State.SignedOut -> {
                             unschedule()
+                            // A new account epoch first: a car reply still running sees it and stays quiet.
                             prefs.clearPerson()
+                            CarReplyWorker.cancelAll(context)
+                            conversations.clear()
                             runCatching { SystemNotifications.cancelAll(context) }
+                            ConversationShortcuts.removeAll(context)
                         }
                         else -> Unit
                     }
@@ -138,7 +172,20 @@ class DeviceAlerts(
         runBlocking { withTimeoutOrNull(3_000) { auth.state.first { it != AuthModel.State.Restoring } } }
         val signedIn = auth.state.value == AuthModel.State.SignedIn
         if (!PushPolicy.shows(signedIn, prefs.notifications.value, AppForeground.visible.value, message.isTest)) return
-        SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
+        // A message, mention or ask: its thread's conversation (Android Auto reads it); anything else plain (Play rule MF-5).
+        val added = if (message.conversation) {
+            conversations.add(message) { (conversation, fresh) ->
+                ConversationNotifications.post(context, conversation, PushPolicy.alerts(fresh, message.silent), message.structured)
+            }
+        } else {
+            null
+        }
+        if (added == null) SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
+    }
+
+    private fun cancelConversation(key: ConversationKey) {
+        ConversationNotifications.cancel(context, key)
+        ConversationNotifications.cancelUnsent(context, key)
     }
 
     /** Set by [enabled]: the next FCM registration asks the server for the welcome push. */
@@ -188,6 +235,12 @@ object PushPolicy {
     /** A room's push shows only with the app closed (on screen the chime already rang); the test push always shows. */
     fun shows(signedIn: Boolean, notificationsOn: Boolean, visible: Boolean, test: Boolean = false): Boolean =
         signedIn && notificationsOn && (test || !visible)
+
+    /**
+     * A conversation's update sounds (and the car announces it) only for a new message the server
+     * did not mark `silent`; FCM redelivering one already shown updates it quietly.
+     */
+    fun alerts(fresh: Boolean, silent: Boolean): Boolean = fresh && !silent
 }
 
 /** The 15-minute look while the app is closed (no push). Restores the session first if the process just started. */

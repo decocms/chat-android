@@ -175,6 +175,32 @@ class ChatApiTest {
         assertTrue(body.contains("\"files\":[\"f1\"]"))
     }
 
+    /** car.notifications: a voice reply says it came from the car; the room's read stays an empty body. */
+    @Test fun carReplyAndPerThreadRead() = runBlocking {
+        ok("""{"ok":true}"""); ok(); ok()
+        api.post("b1", "já vou", "e1", clientId = "c1", via = "car")
+        api.markRead("b1", thread = "e1", upTo = 42)
+        api.markRead("b1")
+        val post = ChatJson.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals("car", post["via"]!!.jsonPrimitive.content)
+        assertEquals("c1", post["client_id"]!!.jsonPrimitive.content)
+        val read = server.takeRequest()
+        assertEquals("/api/books/b1/read", read.url.encodedPath)
+        val body = ChatJson.parseToJsonElement(read.body!!.utf8()).jsonObject
+        assertEquals("e1", body["thread"]!!.jsonPrimitive.content)
+        assertEquals("42", body["upTo"]!!.jsonPrimitive.content)
+        assertEquals("{}", server.takeRequest().body!!.utf8())
+    }
+
+    /** decocms/chat#901: every subscribe tells the server what this app draws. */
+    @Test fun subscribeSendsCaps() = runBlocking {
+        ok()
+        api.pushSubscribe("tok")
+        val body = ChatJson.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals("tok", body["token"]!!.jsonPrimitive.content)
+        assertEquals("[\"conversation\",\"silent\"]", body["caps"].toString())
+    }
+
     @Test fun aReminderIsAMarkdownFileAndTheServerJudgesItsSchedule() = runBlocking {
         ok("""{"id":"f1","name":"reminders/bom dia.md","reminder":{"ok":false,"error":"diga quando"}}""")
         ok("""{"id":"f2","name":"reminders/x.md","reminder":{"ok":true,"every":"todo dia"}}""")

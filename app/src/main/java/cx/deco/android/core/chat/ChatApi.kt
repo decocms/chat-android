@@ -115,8 +115,16 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/rail/folders", id), json { put("name", name); put("tint", tint) })
     }
 
-    suspend fun markRead(bookId: String) {
-        send("POST", url("api/books", bookId, "read"), json {})
+    /**
+     * Marks the room read. With [thread], only that thread up to message [upTo] (decocms/chat
+     * after the car PR; an older server reads the whole room whatever the body says, so
+     * callers send [thread] only to a server that sent structured pushes).
+     */
+    suspend fun markRead(bookId: String, thread: String? = null, upTo: Long? = null) {
+        send("POST", url("api/books", bookId, "read"), json {
+            if (thread != null) put("thread", thread)
+            if (thread != null && upTo != null) put("upTo", upTo)
+        })
     }
 
     suspend fun setArchived(bookId: String, archived: Boolean) {
@@ -143,6 +151,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         clientId: String = UUID.randomUUID().toString(),
         routed: Boolean = false,
         files: List<String> = emptyList(),
+        /** Where it was written: "car" for a voice reply from Android Auto (the agent knows it was dictated). */
+        via: String? = null,
     ) {
         val result = decode<PostResult>(
             send("POST", url("api/books", bookId, "post"), json {
@@ -151,6 +161,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 put("client_id", clientId)
                 if (routed) put("routed", true)
                 if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
+                if (via != null) put("via", via)
             }),
         )
         if (!result.ok) throw ApiException(400, result.error ?: "recusado")
@@ -169,8 +180,18 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
      * This device's FCM token for native push (`POST /api/push/fcm/subscribe`). A server
      * without FCM support answers 404 ([ApiException.status]): the app keeps its local look.
      */
+    /**
+     * Registers this device's FCM token, with what this app can draw ([PUSH_CAPS], decocms/chat#901):
+     * `conversation` = it builds a car conversation per thread (so the server may push agent replies),
+     * `silent` = it honours `silent: "1"` (update the conversation without alerting). Sent on every
+     * subscribe and token refresh.
+     */
     suspend fun pushSubscribe(token: String) {
-        send("POST", url("api/push/fcm/subscribe"), json { put("token", token); put("platform", "android") })
+        send("POST", url("api/push/fcm/subscribe"), json {
+            put("token", token)
+            put("platform", "android")
+            putJsonArray("caps") { PUSH_CAPS.forEach { add(JsonPrimitive(it)) } }
+        })
     }
 
     /**
@@ -587,6 +608,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 }
 
 class ApiException(val status: Int, message: String) : IOException(message)
+
+/** What this app's push handling supports, told to the server on subscribe (ChatApi.pushSubscribe). */
+val PUSH_CAPS = listOf("conversation", "silent")
 
 /** `POST /api/books/:id/room-agents`'s answer: the agent's id and the name it got. */
 @Serializable

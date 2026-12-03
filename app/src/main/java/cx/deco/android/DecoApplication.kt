@@ -23,6 +23,7 @@ import cx.deco.android.core.chat.ChatRealtime
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.ui.chatImageLoader
 import cx.deco.android.features.notifications.AlertPrefs
+import cx.deco.android.features.notifications.ConversationStore
 import cx.deco.android.features.notifications.DeviceAlerts
 import cx.deco.android.features.notifications.FcmPush
 import kotlinx.coroutines.CoroutineScope
@@ -63,8 +64,11 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     /** The chime, local notifications and push (features/notifications). */
     val alerts by lazy {
         val prefs = AlertPrefs(Prefs.store(this))
-        DeviceAlerts(this, prefs, auth, api, me, appScope, FcmPush(this, api, prefs))
+        DeviceAlerts(this, prefs, auth, api, me, appScope, FcmPush(this, api, prefs), conversations)
     }
+
+    /** car.notifications: each conversation's unread messages, in the files dir (outlives the process); cleared on sign-out. */
+    val conversations by lazy { ConversationStore(FileCache(File(filesDir, "conversations"))) }
 
     /**
      * Visible and online: sockets stop while there is no network and reconnect
