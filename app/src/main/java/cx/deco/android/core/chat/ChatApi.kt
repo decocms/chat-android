@@ -210,6 +210,20 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** "O que é e com quem?": titles the room, posts the text, invites who it names. */
     suspend fun startRoom(text: String): StartedRoom = decode(send("POST", url("api/books/start"), json { put("text", text) }))
 
+    /**
+     * The newest [limit] messages of a room's [thread] (`GET /api/books/:id/messages`, a stateless page by
+     * message id): what Android Auto's conversation list reads (features/car) without opening the room's socket.
+     */
+    suspend fun messages(bookId: String, thread: String = MAIN_THREAD, limit: Int = 20): MessagesPage =
+        decode(
+            get(
+                url("api/books", bookId, "messages").newBuilder()
+                    .addQueryParameter("thread", thread)
+                    .addQueryParameter("limit", limit.coerceIn(1, 100).toString())
+                    .build(),
+            ),
+        )
+
     /** "O que vamos resolver?": where this text should go. */
     suspend fun route(text: String): RouteSuggestion = decode(send("POST", url("api/route"), json { put("text", text) }))
 

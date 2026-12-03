@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  codeFromRelease, fitNotes, generateNotes, latestMainCode, noteLine, parseArgs, parseFrom, parseNotes,
+  carAppOn, carAppRefusal, codeFromRelease, fitNotes, generateNotes, latestMainCode, noteLine, parseArgs, parseFrom, parseNotes,
   parseRollout, plannedRelease, prTitlesFromLog, tagForCode, trackReleases, NOTES_LIMIT,
 } from "./play.mjs";
 
@@ -122,4 +122,23 @@ test("a staged release keeps the track's completed one; a completed release repl
   // The same build, completed before, now staged: it is not kept twice.
   assert.deepEqual(trackReleases({ releases: [{ versionCodes: ["200"], status: "completed" }] }, staged), [staged]);
   assert.deepEqual(trackReleases(undefined, staged), [staged]);
+});
+
+test("car app: decoCarApp=true builds stay off beta and production", () => {
+  assert.equal(carAppOn("org.gradle.caching=true\ndecoCarApp=true\n"), true);
+  assert.equal(carAppOn("decoCarApp = true"), true);
+  assert.equal(carAppOn("decoCarApp=false"), false);
+  assert.equal(carAppOn("# decoCarApp=true"), false);
+  assert.equal(carAppOn(""), false);
+  const on = "decoCarApp=true";
+  assert.equal(carAppRefusal("internal", on), null);
+  assert.equal(carAppRefusal("alpha", on), null);
+  assert.match(carAppRefusal("production", on, "versionCode 300"), /versionCode 300 .*decoCarApp=true/);
+  assert.match(carAppRefusal("beta", on), /rejected/);
+  // A build from before the flag (no line) or with it off may go anywhere.
+  assert.equal(carAppRefusal("production", "org.gradle.caching=true"), null);
+  assert.equal(carAppRefusal("production", "decoCarApp=false"), null);
+  // Unknown commit: refused where it matters, fine on testing tracks.
+  assert.match(carAppRefusal("production", null), /cannot tell/);
+  assert.equal(carAppRefusal("alpha", null), null);
 });

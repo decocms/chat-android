@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_sign_in">Sign in to deco.chat on your phone to see your conversations here.</string>
+    <string name="car_load_failed">Couldn\'t load your conversations.</string>
+    <string name="car_retry">Try again</string>
+    <string name="car_empty">No recent conversations.</string>
+    <string name="car_new_prompt">New prompt…</string>
+    <string name="car_new_prompt_hint">Say what you need. I\'ll take it to the right room.</string>
+    <string name="car_routing">Sending to the right room…</string>
+    <string name="car_locked">The app is locked: reply to a conversation on the list.</string>
+    <string name="car_thread">Thread</string>
+    <string name="car_file">File</string>
+    <string name="car_agent">agent</string>
+</resources>

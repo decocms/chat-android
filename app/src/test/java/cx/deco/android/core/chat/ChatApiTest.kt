@@ -212,4 +212,18 @@ class ChatApiTest {
         assertTrue(first.headers["content-type"]!!.startsWith("text/markdown"))
         assertEquals("poste o status", first.body!!.utf8())
     }
+
+    @Test fun messagesReadsOneThreadPage() = runBlocking {
+        ok("""{"thread":"e1","messages":[{"id":4,"thread":"e1","author":"a@x","ts":5,"text":"oi","kind":"agent","agent_name":"claude"}],"acks":[],"more":true}""")
+        val page = api.messages("b1", "e1", limit = 500)
+        val request = server.takeRequest()
+        assertEquals("GET /api/books/b1/messages", "${request.method} ${request.url.encodedPath}")
+        assertEquals("e1", request.url.queryParameter("thread"))
+        // The server caps a page at 100.
+        assertEquals("100", request.url.queryParameter("limit"))
+        assertEquals("e1", page.thread)
+        assertTrue(page.more)
+        assertTrue(page.messages.single().isAgent)
+        assertEquals("claude", page.messages.single().agentName)
+    }
 }

@@ -221,6 +221,35 @@ export function trackReleases(track, release) {
   return [...kept.map((r) => structuredClone(r)), release];
 }
 
+// ---------- Android Auto templated messaging (car.app) ----------
+// Templated messaging is beta: Play takes a build that declares it on internal and closed testing (alpha)
+// only, and rejects the whole submission on open testing (beta) or production. A build has it when
+// gradle.properties says decoCarApp=true at its commit (app/build.gradle.kts merges src/car then).
+
+/** Tracks a car-app build must never reach. */
+export const CAR_APP_BLOCKED = ["beta", "production"];
+
+/** decoCarApp=true in a gradle.properties text (missing or anything else = off). */
+export function carAppOn(properties) {
+  return /^\s*decoCarApp\s*=\s*true\s*$/m.test(String(properties || ""));
+}
+
+/**
+ * Why a build cannot go to `track`, or null when it may. `properties` = its commit's gradle.properties
+ * (null when the commit is unknown: refused on a blocked track, since nobody can say it is clean).
+ */
+export function carAppRefusal(track, properties, what = "this build") {
+  if (!CAR_APP_BLOCKED.includes(track)) return null;
+  if (properties == null) {
+    return `cannot tell whether ${what} carries the Android Auto car app (no release tag or commit for it): refusing ${track}. `
+      + "Promote a build whose GitHub release tag is in this repo.";
+  }
+  if (!carAppOn(properties)) return null;
+  return `${what} carries the Android Auto templated messaging app (decoCarApp=true), which Play accepts only on `
+    + `internal and closed testing: ${track} would be rejected. Merge decoCarApp=false in gradle.properties, `
+    + `then promote that build (README › Android Auto).`;
+}
+
 export function describeRelease(r) {
   const pct = r.userFraction != null ? ` ${+(r.userFraction * 100).toFixed(2)}%` : "";
   return `${(r.versionCodes || []).join(",") || "-"} ${r.status}${pct}${r.name ? ` "${r.name}"` : ""}`;
@@ -415,6 +444,13 @@ async function cmdPublish(play, a) {
       await play.uploadMapping(code, readFileSync(a.mapping));
       console.log(`mapping.txt attached to ${code}`);
     }
+    // The car app (decoCarApp) never goes to beta/production, even if PLAY_TRACKS says so.
+    let props = null;
+    try { props = readFileSync("gradle.properties", "utf8"); } catch {}
+    for (const t of tracks) {
+      const why = carAppRefusal(t, props, `versionCode ${code}`);
+      if (why) throw new Error(why);
+    }
     const release = { name: a.name || String(code), versionCodes: [String(code)], status };
     for (const t of tracks) await play.setTrack(t, [release]);
     await play.finish(dryRun);
@@ -492,6 +528,13 @@ async function cmdPromote(play, a) {
     if (action === "promote" || fromGiven) ({ code, tag, how } = await resolveFrom(a.from, tracks, bundles));
     if (code != null && !bundles.includes(code)) {
       throw new Error(`versionCode ${code} is not among the app's bundles in Play (highest: ${Math.max(...bundles)}); promote never uploads`);
+    }
+    if (action === "promote") {
+      // A build with the Android Auto car app (labs) stays on internal/alpha: Play rejects it elsewhere.
+      const sha = commitOf(tag);
+      const props = sha ? run("git", ["show", `${sha}:gradle.properties`]) ?? "" : null;
+      const why = carAppRefusal(to, props, `versionCode ${code}${tag ? ` (${tag})` : ""}`);
+      if (why) throw new Error(why);
     }
     // A track with no completed/staged release yet takes no staged rollout.
     const first = !(target.releases || []).some((r) => ["completed", "inProgress", "halted"].includes(r.status));

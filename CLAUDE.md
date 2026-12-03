@@ -48,7 +48,8 @@ In this repo:
 - Tier: surface. Merge your own PR when it is green.
 - Green: `CI` (`assembleDebug`, unit tests, lint) and, when the build changes, `Release` (signed build and, on the PR, smoke test on
   an emulator). Every merge to `main` publishes `android-latest` ("Releasing").
-- Flags: none yet. For a per-person flag, read the server's `flags` from `/api/me` (decocms/chat `src/flags.ts`;
+- Flags: the build flag `decoCarApp` (gradle.properties) turns on Android Auto's car app (labs; README › Android
+  Auto); while it is on, production promotion is refused. For a per-person flag, read the server's `flags` from `/api/me` (decocms/chat `src/flags.ts`;
   adding a flag there is a core change).
 - Gaps: no UI or instrumented tests in CI (only unit tests and the release smoke test); no cubic; the repo is private
   on the free plan, so `main` can have no branch protection.
@@ -255,6 +256,13 @@ features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me al
                            ConversationNotifications + a long-lived shortcut per room), voice reply and mark-as-read
                            through CarActionReceiver → CarReplyWorker/CarReadWorker (work with the app lock on);
                            debug: `adb shell am broadcast -n cx.deco.android/.debug.FakePushReceiver --es title …`
+features/car/              Android Auto's templated messaging app (car.app, labs): DecoCarAppService (host allowlist
+                           in release, any host in debug) + CarHomeScreen (ListTemplate of ConversationItem: rooms'
+                           main threads and threads with news, 5 messages each, "Novo prompt…" first), pure mapping in
+                           CarConversations (+ PromptRoute: /api/route, else the newest room), CarPromptWorker,
+                           CarRefresh (push → reload, throttled). Replies/reads reuse CarActions. Manifest and the
+                           `template` automotive_app_desc live in src/car, merged only with `decoCarApp=true`
+                           (gradle.properties); play.mjs refuses such a build on beta/production (README › Android Auto)
 designsystem/              DecoTheme (web colours; the Material surface/container/secondary roles mapped to them, no M3 purple; DecoTypography,
                            the web phone's type scale; decoDark() = the app's light/dark, not the system's), DecoTopBar, Placeholder
                            Motion (the one motion scale: push/pop, sideIn/Out, reveal; use it, not ad-hoc tweens),
