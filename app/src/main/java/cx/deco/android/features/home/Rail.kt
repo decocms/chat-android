@@ -212,7 +212,7 @@ object Rail {
         .sortedByDescending { it.updatedAt }
         .map { FreshDm(it, maxOf(1L, (it.unread as? Book.Unread.Human)?.count ?: 1L)) }
 
-    /** The cube turns while an agent works in any of your rooms (web: some `busy_until` ahead of now). */
+    /** The cube wears ✻ while an agent works in any of your rooms (web: some `busy_until` ahead of now). */
     fun working(me: Me?, nowMs: Long): Boolean = me?.books.orEmpty().any { (it.busyUntil ?: 0.0) > nowMs }
 
     /** When [working] next changes on its own: the earliest `busy_until` still ahead; null = never. */

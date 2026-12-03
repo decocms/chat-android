@@ -110,7 +110,7 @@ class RailTest {
         assertEquals(listOf("bia"), Rail.freshDms(me, current = "ana").map { it.book.id })
     }
 
-    @Test fun theCubeTurnsWhileAnAgentWorksAndKnowsWhenToStop() {
+    @Test fun theCubeWearsTheBadgeWhileAnAgentWorksAndKnowsWhenToStop() {
         val me = Me(email = "dex@x", books = listOf(Book(id = "a", busyUntil = 2_000.0), Book(id = "b", busyUntil = 5_000.0), Book(id = "c")))
         assertTrue(Rail.working(me, 1_000))
         assertEquals(2_000L, Rail.nextBusyEnd(me, 1_000))
