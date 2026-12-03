@@ -3,7 +3,6 @@ package cx.deco.android.features.home
 import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -393,7 +392,11 @@ private fun BusyBadge(modifier: Modifier = Modifier) {
     ) { Text("✻", color = DecoColors.Dark.brandGreenText, style = glyph(10.sp), fontWeight = FontWeight.Bold) }
 }
 
-/** The cube (web RailCube): the Inbox, with what waits on you; the rooms' ✻ on its corner while an agent works. */
+/**
+ * The cube (web RailCube): the Inbox, with what waits on you. The agent's 3D cube ([RailCubeMark]) turns slowly while
+ * an agent works in one of your rooms; where it cannot turn (before Android 13, reduced motion) it stays still and
+ * wears the rooms' ✻ instead.
+ */
 @Composable
 private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -> Unit) {
     val inbox = stringResource(R.string.rail_inbox)
@@ -402,12 +405,20 @@ private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -
         pluralStringResource(R.plurals.home_waits_cd, waiting, waiting).takeIf { waiting > 0 },
         stringResource(R.string.rail_agents_working).takeIf { working },
     ).joinToString(" · ")
+    val indicator = RailCube.indicator(working, canTurn = rememberCubeCanTurn())
     TileRow(if (current) Rail.Pill.Selected else Rail.Pill.Idle) {
+        // The web draws the cube on a canvas a third larger than the tile (the shader leaves room around it).
+        Box(Modifier.size(RailLayout.tile), contentAlignment = Alignment.Center) {
+            RailCubeMark(
+                turning = indicator == RailCube.Indicator.Turning,
+                modifier = Modifier.requiredSize(RailLayout.tile * RailCube.CANVAS_PER_TILE)
+                    .then(if (indicator == RailCube.Indicator.Turning) Modifier.testTag(A11y.Rail.WORKING) else Modifier),
+            )
+        }
         Box(
             Modifier
                 .size(RailLayout.tile)
                 .clip(RoundedCornerShape(if (current) RailLayout.tile / 3 else RailLayout.tile / 2))
-                .background(DecoColors.brandGreen)
                 .combinedClickableCompat(onClick)
                 .semantics {
                     contentDescription = label
@@ -415,14 +426,11 @@ private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -
                     selected = current
                 }
                 .testTag(A11y.Rail.INBOX),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(RailLayout.tile * 1.5f))
-        }
-        if (waiting > 0 || working) {
+        )
+        if (waiting > 0 || indicator == RailCube.Indicator.Badge) {
             Box(Modifier.size(RailLayout.tile)) {
                 if (waiting > 0) WaitBadge(waiting, Modifier.align(Alignment.BottomEnd).offset(y = Spacing.lg).testTag(A11y.Rail.INBOX_COUNT), onFace = true)
-                if (working) BusyBadge(Modifier.align(Alignment.BottomStart).testTag(A11y.Rail.WORKING))
+                if (indicator == RailCube.Indicator.Badge) BusyBadge(Modifier.align(Alignment.BottomStart).testTag(A11y.Rail.WORKING))
             }
         }
     }
