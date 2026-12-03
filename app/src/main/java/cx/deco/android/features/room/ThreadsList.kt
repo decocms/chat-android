@@ -83,6 +83,7 @@ import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
 import cx.deco.android.core.ui.DecoDot
 import cx.deco.android.features.home.unreadColor
+import cx.deco.android.designsystem.DecoColors
 
 /**
  * The room's threads (room-sidebar.*): the room itself on top, the tabs
@@ -469,7 +470,7 @@ private fun ThreadRow(
             if (subtitle != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     if (progress != null) {
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.width(44.dp), color = Color(0xFF009A41), drawStopIndicator = {})
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.width(44.dp), color = DecoColors.success, drawStopIndicator = {})
                     }
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }

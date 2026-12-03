@@ -134,7 +134,7 @@ fun Composer(
         if (ui.unconfirmed != null) {
             // system.unconfirmed: it may or may not have landed; the person checks.
             Row(Modifier.testTag(A11y.Chat.UNCONFIRMED), verticalAlignment = Alignment.CenterVertically) {
-                Text("⚠ " + stringResource(R.string.chat_unconfirmed), style = small, color = Color(0xFFC56E00), modifier = Modifier.weight(1f))
+                Text("⚠ " + stringResource(R.string.chat_unconfirmed), style = small, color = DecoColors.warning, modifier = Modifier.weight(1f))
                 TextButton(onClick = { model.dismissUnconfirmed() }, modifier = Modifier.testTag(A11y.Chat.CHECKED)) { Text(stringResource(R.string.chat_checked)) }
                 TextButton(onClick = { model.resend() }, modifier = Modifier.testTag(A11y.Chat.RESEND)) { Text(stringResource(R.string.chat_resend)) }
             }

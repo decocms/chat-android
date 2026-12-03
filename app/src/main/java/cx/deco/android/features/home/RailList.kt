@@ -5,7 +5,6 @@ import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -30,7 +29,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -57,7 +55,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
@@ -77,25 +74,14 @@ import kotlinx.coroutines.launch
 internal fun OrderChip(model: HomeModel) {
     val order by model.order.collectAsStateWithLifecycle()
     val mine = order == HomeOrder.Mine
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        // The same chip as Todas / Não lidas (ControlSize.chip, 12 at the sides, 4 inside), with a border.
-        Modifier.height(ControlSize.chip).clip(CircleShape)
-            .border(1.dp, scheme.outline, CircleShape)
-            .clickable { model.setOrder(if (mine) HomeOrder.Recent else HomeOrder.Mine) }
-            .padding(horizontal = Spacing.lg)
-            .testTag(A11y.Nav.ORDER),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-    ) {
-        Icon(painterResource(R.drawable.ic_nav_drag), contentDescription = null, tint = scheme.onSurfaceVariant, modifier = Modifier.size(IconSize.sm))
-        Text(
-            stringResource(if (mine) R.string.nav_order_mine else R.string.nav_order_recent),
-            color = scheme.onSurfaceVariant,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
+    // The same chip as Todas / Não lidas, with an outline.
+    HomeChip(
+        stringResource(if (mine) R.string.nav_order_mine else R.string.nav_order_recent),
+        onClick = { model.setOrder(if (mine) HomeOrder.Recent else HomeOrder.Mine) },
+        modifier = Modifier.testTag(A11y.Nav.ORDER),
+        outlined = true,
+        icon = R.drawable.ic_nav_drag,
+    )
 }
 
 /** One line of the rail as drawn: a folder's header, or a room (alone or inside an open folder). */

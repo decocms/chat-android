@@ -73,11 +73,13 @@ import androidx.compose.ui.layout.ContentScale
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import cx.deco.android.designsystem.DecoColors
 
 /** The chat's model, for the interactive pieces deep in a row. */
 val LocalChatModel = staticCompositionLocalOf<ChatModel?> { null }
 
-private val chartPalette = listOf(Color(0xFF216BF2), Color(0xFF6F5FE0), Color(0xFF009A41), Color(0xFFC56E00), Color(0xFFDF2225), Color(0xFF0B8A8A), Color(0xFFB0398C))
+/** The chart's series colours: the avatar palette (link, purple, success, warning, destructive, teal, pink). */
+private val chartPalette = DecoColors.avatarPalette
 
 /** Above a message's text: its poll and its card. */
 @Composable

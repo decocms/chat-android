@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -189,7 +188,7 @@ private fun Limits(profile: Profile) {
             LinearProgressIndicator(
                 progress = { (limit.p / 100).toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(5.dp),
-                color = if (limit.p >= 80) Warning else MaterialTheme.colorScheme.primary,
+                color = if (limit.p >= 80) DecoColors.warning else MaterialTheme.colorScheme.primary,
             )
             Text(
                 stringResource(R.string.profile_resets, dateTime(limit.r * 1000)),
@@ -213,7 +212,6 @@ private fun Limits(profile: Profile) {
 
 private fun limitLabel(kind: String): Int = if (kind == "five_hour") R.string.profile_five_hour else R.string.profile_seven_day
 
-private val Warning = Color(0xFFC56E00)
 
 @Composable
 internal fun isPortuguese(): Boolean = LocalConfiguration.current.locales[0].language != "en"

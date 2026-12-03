@@ -92,6 +92,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import cx.deco.android.designsystem.DecoColors
 
 /**
  * The conversation inside a room: the message list (timeline) and the
@@ -591,7 +592,7 @@ private fun ProductionBanner(prod: Epic.Production, epic: Epic, messages: List<M
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         when {
-            prod.stage == "verified" -> Text(stringResource(R.string.chat_prod_verified), fontWeight = FontWeight.SemiBold, color = Color(0xFF009A41))
+            prod.stage == "verified" -> Text(stringResource(R.string.chat_prod_verified), fontWeight = FontWeight.SemiBold, color = DecoColors.success)
             changedSince -> {
                 Text(stringResource(R.string.chat_prod_changed), fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.chat_prod_changed_note), style = MaterialTheme.typography.labelMedium)

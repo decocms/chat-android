@@ -42,6 +42,7 @@ import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.RoomColors
 import cx.deco.android.designsystem.decoDark
 import androidx.compose.runtime.ReadOnlyComposable
+import cx.deco.android.designsystem.DecoColors
 
 /** The room's names for chips and mentions, and where a tapped link goes. */
 data class RichEnv(val roomId: String = "", val context: RichContext = RichContext(), val hosts: Set<String> = setOf("chat.decocms.com"), val onLink: (String) -> Unit = {})
@@ -53,7 +54,7 @@ val LocalRichEnv = compositionLocalOf { RichEnv() }
  * dark page: the light blue is ~3.5:1 there) and `--vb-brand-purple-text` (#6A58D6; on dark #A595FF).
  */
 object RichColors {
-    fun link(dark: Boolean): Color = if (dark) Color(0xFF739EFF) else Color(0xFF216BF2)
+    fun link(dark: Boolean): Color = if (dark) DecoColors.linkDark else DecoColors.link
     fun mine(dark: Boolean): Color = RoomColors.brandPurpleText(dark)
 
     /** [link] in the app's light or dark. */

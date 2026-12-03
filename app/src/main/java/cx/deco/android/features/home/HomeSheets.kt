@@ -378,12 +378,13 @@ internal fun TintPicker(selected: String?, onPick: (String?) -> Unit, modifier: 
 private fun Swatch(color: Color?, selected: Boolean, label: String, onClick: () -> Unit) {
     val ring = MaterialTheme.colorScheme.onSurface
     Box(
+        // The whole 40 circle takes the tap (and shows the ripple), not only the colour inside the ring.
         Modifier.minimumInteractiveComponentSize().size(ControlSize.iconButton).clip(CircleShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = label }
             .border(if (selected) 2.5.dp else 0.dp, if (selected) ring else Color.Transparent, CircleShape)
             .padding(Spacing.xs).clip(CircleShape)
-            .background(color ?: MaterialTheme.colorScheme.surfaceVariant)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = label },
+            .background(color ?: MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
     ) {
         if (color == null) Text("⊘", color = MaterialTheme.colorScheme.onSurfaceVariant)

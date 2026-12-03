@@ -318,6 +318,6 @@ fun SearchMessageRow(hit: SearchResult.Hit, onOpen: () -> Unit) {
 }
 
 /** The swipe-to-read colour (iOS 0x216BF2). */
-val MARK_READ = Color(0xFF216BF2)
+val MARK_READ = DecoColors.link
 
 internal val SMALL = PaddingValues(horizontal = 12.dp, vertical = 4.dp)

@@ -42,4 +42,16 @@ class ThemeTest {
         assertTrue(decoColorScheme(true).surfaceContainerLow == DecoColors.Dark.card)
         assertTrue(decoColorScheme(true).surfaceContainer == DecoColors.Dark.popover)
     }
+
+    @Test fun `status and link colours are one token each, shared by the palettes and the link`() {
+        // The web's green, amber and blue (dark link lighter): one place, not a literal per screen.
+        assertTrue(DecoColors.success == Color(0xFF009A41))
+        assertTrue(DecoColors.warning == Color(0xFFC56E00))
+        assertTrue(DecoColors.link == Color(0xFF216BF2))
+        assertTrue(DecoColors.linkDark == Color(0xFF739EFF))
+        listOf(DecoColors.link, DecoColors.success, DecoColors.warning, DecoColors.destructive)
+            .forEach { assertTrue("avatar palette has $it", it in DecoColors.avatarPalette) }
+        assertTrue(cx.deco.android.features.chat.RichColors.link(false) == DecoColors.link)
+        assertTrue(cx.deco.android.features.chat.RichColors.link(true) == DecoColors.linkDark)
+    }
 }

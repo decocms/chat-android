@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.designsystem.DecoColors
 
 /** The four statuses a thread shows (room-sidebar.status). iOS: `StatusPill`. */
 object ThreadStatus {
@@ -59,9 +60,9 @@ object ThreadStatus {
 
     @Composable
     fun color(status: String): Color = when (status) {
-        "doing" -> Color(0xFF216BF2)
-        "review" -> Color(0xFFC56E00)
-        "done" -> Color(0xFF009A41)
+        "doing" -> DecoColors.link
+        "review" -> DecoColors.warning
+        "done" -> DecoColors.success
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 }
