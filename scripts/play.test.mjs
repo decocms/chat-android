@@ -1,9 +1,9 @@
-// node --test scripts/   (CI runs it; no network, no credentials)
+// node --test scripts/*.test.mjs   (CI runs it; no network, no credentials)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   codeFromRelease, fitNotes, generateNotes, latestMainCode, noteLine, parseArgs, parseFrom, parseNotes,
-  parseRollout, plannedRelease, prTitlesFromLog, tagForCode, NOTES_LIMIT,
+  parseRollout, plannedRelease, prTitlesFromLog, tagForCode, trackReleases, NOTES_LIMIT,
 } from "./play.mjs";
 
 test("args", () => {
@@ -105,4 +105,21 @@ test("halt, resume, complete change the staged release only", () => {
   assert.deepEqual(plannedRelease({ action: "resume", track: halted, rollout: 1 }), { versionCodes: ["200"], status: "completed" });
   assert.throws(() => plannedRelease({ action: "complete", track: { releases: [] } }), /no inProgress\/halted/);
   assert.throws(() => plannedRelease({ action: "nope", track }), /unknown action/);
+});
+
+test("a staged release keeps the track's completed one; a completed release replaces it", () => {
+  const track = { releases: [
+    { versionCodes: ["190"], status: "completed", name: "old" },
+    { versionCodes: ["195"], status: "halted", userFraction: 0.2 },
+    { status: "draft", name: "draft" },
+  ] };
+  const staged = { versionCodes: ["200"], status: "inProgress", userFraction: 0.1 };
+  assert.deepEqual(trackReleases(track, staged), [track.releases[0], staged]);
+  const halted = { versionCodes: ["200"], status: "halted", userFraction: 0.1 };
+  assert.deepEqual(trackReleases(track, halted), [track.releases[0], halted]);
+  const done = { versionCodes: ["200"], status: "completed" };
+  assert.deepEqual(trackReleases(track, done), [done]);
+  // The same build, completed before, now staged: it is not kept twice.
+  assert.deepEqual(trackReleases({ releases: [{ versionCodes: ["200"], status: "completed" }] }, staged), [staged]);
+  assert.deepEqual(trackReleases(undefined, staged), [staged]);
 });

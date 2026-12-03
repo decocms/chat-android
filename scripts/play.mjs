@@ -174,10 +174,7 @@ export function prTitlesFromLog(log) {
   return titles;
 }
 
-/**
- * The release to send for an action on a track. Play keeps the track's other releases (the
- * completed one under a staged rollout) when only the changed release is sent.
- */
+/** The release an action makes on a track (trackReleases adds what the track keeps). */
 export function plannedRelease({ action, track, code, rollout, name, notes }) {
   const releases = track?.releases || [];
   const has = (r, c) => (r.versionCodes || []).map(Number).includes(c);
@@ -209,6 +206,21 @@ export function plannedRelease({ action, track, code, rollout, name, notes }) {
   throw new Error(`unknown action '${action}' (promote | halt | resume | complete)`);
 }
 
+/**
+ * The releases to send for a track whose `release` changes. A staged (or halted) release keeps
+ * the track's completed release beside it, for the users outside the rollout; a completed one
+ * replaces it (a track holds one completed release). Drafts and older staged releases go.
+ */
+export function trackReleases(track, release) {
+  const codes = new Set((release.versionCodes || []).map(String));
+  const staged = ["inProgress", "halted"].includes(release.status);
+  const kept = staged
+    ? (track?.releases || []).filter((r) => r.status === "completed"
+      && !(r.versionCodes || []).some((c) => codes.has(String(c))))
+    : [];
+  return [...kept.map((r) => structuredClone(r)), release];
+}
+
 export function describeRelease(r) {
   const pct = r.userFraction != null ? ` ${+(r.userFraction * 100).toFixed(2)}%` : "";
   return `${(r.versionCodes || []).join(",") || "-"} ${r.status}${pct}${r.name ? ` "${r.name}"` : ""}`;
@@ -232,7 +244,18 @@ function serviceAccount() {
 
 const b64u = (b) => Buffer.from(b).toString("base64url");
 
+/** A key made seconds ago is refused ("Invalid JWT Signature") until Google has it everywhere. */
 async function accessToken() {
+  for (let attempt = 1; ; attempt++) {
+    try { return await tokenOnce(); }
+    catch (e) {
+      if (attempt >= 4 || !/invalid_grant/.test(e.message)) throw e;
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+}
+
+async function tokenOnce() {
   const key = serviceAccount();
   const now = Math.floor(Date.now() / 1000);
   const head = b64u(JSON.stringify({ alg: "RS256", typ: "JWT", kid: key.private_key_id }));
@@ -507,13 +530,14 @@ async function cmdPromote(play, a) {
         const kept = Object.fromEntries(Object.entries(notes).filter(([l]) => langs.includes(l)));
         const dropped = Object.keys(notes).filter((l) => !langs.includes(l));
         if (dropped.length) console.log(`release notes: no store listing in ${dropped.join(", ")}, left out`);
-        if (Object.keys(kept).length) notes = kept;
+        notes = Object.keys(kept).length ? kept : null;
       }
     }
 
     const release = plannedRelease({ action, track: target, code, rollout, name, notes });
     console.log(`${action} on ${to}: ${describeRelease(release)}${how ? ` (from ${how})` : ""}`);
-    await play.setTrack(to, [release]);
+    const releases = trackReleases(target, release);
+    await play.setTrack(to, releases);
     await play.finish(dryRun);
 
     const verb = { promote: "promoted to", halt: "halted on", resume: "resumed on", complete: "completed on" }[action];
@@ -522,7 +546,7 @@ async function cmdPromote(play, a) {
       "",
       `| | ${to} |`, "|---|---|",
       `| before | ${describeTrack(target)} |`,
-      `| ${dryRun ? "would send" : "sent"} | ${describeRelease(release)} |`,
+      `| ${dryRun ? "would be" : "now"} | ${releases.map(describeRelease).join("; ")} |`,
       "",
       how ? `\nFrom ${how}${tag ? `: \`${tag}\`` : ""}.` : "",
       notes ? `\nRelease notes (${notesHow}):\n\n${notesMd(notes)}` : "",
