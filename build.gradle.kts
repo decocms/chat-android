@@ -6,4 +6,6 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
     // Applied by :app only when app/google-services.json exists (FCM push).
     alias(libs.plugins.google.services) apply false
+    // Crashlytics: same condition (its build id + R8 mapping upload need the Firebase app).
+    alias(libs.plugins.crashlytics) apply false
 }

@@ -23,11 +23,18 @@ val commitCount = providers.exec {
 val appVersionCode = setting("versionCode", "DECO_VERSION_CODE")?.toInt() ?: commitCount.get()
 val appVersionName = setting("versionName", "DECO_VERSION_NAME") ?: "0.1.$appVersionCode"
 
-// Push (FCM) turns on only with a Firebase config: drop the project's google-services.json
-// here (app/). Without it the build is the same and the app uses its local notifications
-// (features/notifications). The Firebase SDK is always compiled, so CI checks that code too.
+// Push (FCM) and crash reports (Crashlytics) turn on only with a Firebase config: drop the
+// project's google-services.json here (app/). Without it the build is the same, the app uses its
+// local notifications (features/notifications) and reports no crashes. The Firebase SDK is always
+// compiled, so CI checks that code too.
+// Crashlytics' plugin stamps each build with an id, and in a release build (R8) uploads its
+// mapping.txt to Firebase (authenticated by the config's API key, no service account), so a
+// tester's crash shows a deobfuscated stack.
 val fcmConfig = file("google-services.json").exists()
-if (fcmConfig) apply(plugin = libs.plugins.google.services.get().pluginId)
+if (fcmConfig) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+    apply(plugin = libs.plugins.crashlytics.get().pluginId)
+}
 
 android {
     // Mirrors the iOS bundle id cx.deco.ios.
@@ -70,8 +77,12 @@ android {
     buildTypes {
         debug {
             versionNameSuffix = "-debug"
+            // Crash reports: off in debug builds (an agent's crash on an emulator is not a tester's),
+            // except after the debug-only test crash turns them on (debug/CrashTestReceiver).
+            manifestPlaceholders["crashReports"] = "false"
         }
         release {
+            manifestPlaceholders["crashReports"] = "true"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -143,6 +154,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
+    implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.webrtc)
     implementation(libs.mlkit.selfie)
 
