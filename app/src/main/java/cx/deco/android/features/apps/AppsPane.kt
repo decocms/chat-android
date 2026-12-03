@@ -1,5 +1,6 @@
 package cx.deco.android.features.apps
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -294,11 +294,11 @@ private fun AppsList(roomApps: List<Pair<String, Attachment>>, ui: AppsPaneModel
         if (roomApps.isEmpty()) {
             item(key = "room-empty") { Muted(stringResource(R.string.apps_room_empty)) }
         }
-        items(roomApps, key = { "room:${it.first}" }) { (name, file) ->
+        uniqueItems(roomApps, key = { "room:${it.first}" }) { (name, file) ->
             AppLine(name, null, A11y.Apps.room(name)) { model.open(AppSource.Room(name, file.id)) }
         }
         ui.error?.let { item(key = "error") { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) } }
-        items(ui.connections, key = { "c:${it.id}" }) { c -> ConnectionCard(c, model) }
+        uniqueItems(ui.connections, key = { "c:${it.id}" }) { c -> ConnectionCard(c, model) }
     }
 }
 

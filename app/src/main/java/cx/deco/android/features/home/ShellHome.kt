@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -84,14 +84,14 @@ fun ShellHome(
 
     // Requests and invites come first wherever you land (dms.requests, auth.invite-accept).
     val waitingOnYou: LazyListScope.() -> Unit = {
-        items(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
+        uniqueItems(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
             RequestRow(
                 request,
                 onAccept = { scope.launch { model.accept(request.email)?.let { onOpenRoom(it, null) } } },
                 onDecline = { model.decline(request.email) },
             )
         }
-        items(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
+        uniqueItems(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
     }
 
     Scaffold(
@@ -165,7 +165,7 @@ private fun DmList(model: HomeModel, dms: List<Book>, header: LazyListScope.() -
                     )
                 }
             }
-            items(dms, key = { "dm:" + it.id }) { book ->
+            uniqueItems(dms, key = { "dm:" + it.id }) { book ->
                 Box {
                     RoomRow(
                         book, me, online, now,

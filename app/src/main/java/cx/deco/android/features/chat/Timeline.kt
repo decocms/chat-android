@@ -15,9 +15,13 @@ import java.time.ZoneId
 sealed interface TimelineItem {
     val key: String
 
-    /** [ts]: the first message of the day, for its label. */
-    data class Day(val date: LocalDate, val ts: Double) : TimelineItem {
-        override val key get() = "day-$date"
+    /**
+     * [ts]: the first message of the day, for its label. [first]: that message's id. The same date can
+     * come back further down: messages are in id order, and their times are not always in order (a room
+     * with 18/11 · 19/11 · 18/11 · 19/11), so the key carries the message under it, not only the date.
+     */
+    data class Day(val date: LocalDate, val ts: Double, val first: Long) : TimelineItem {
+        override val key get() = "day-$date-$first"
     }
 
     /** [grouped]: same author as the line above within 5 min (no face, no name). [runs]: reminder runs folded into it. */
@@ -42,7 +46,7 @@ object Timeline {
                 while (i + runs < shown.size && shown[i + runs].tag == "reminder" && head(shown[i + runs]) == head(message)) runs++
             }
             val day = date(message, zone)
-            if (previous == null || date(previous, zone) != day) out += TimelineItem.Day(day, message.ts)
+            if (previous == null || date(previous, zone) != day) out += TimelineItem.Day(day, message.ts, message.id)
             // The web's `continues` (room-shell.phone-layout): same author, same kind, under 5 min, not a reply
             // nor a poll; a new day breaks the run.
             val grouped = previous != null && date(previous, zone) == day && message.replyTo == null &&

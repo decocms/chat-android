@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -69,7 +69,7 @@ object RemindersPane : RoomPane("reminders", R.string.pane_reminders, R.drawable
             EmptyState(stringResource(R.string.reminders_empty), modifier)
         } else {
             LazyColumn(modifier) {
-                items(state.reminders, key = { it.id }) { r ->
+                uniqueItems(state.reminders, key = { it.id }) { r ->
                     ReminderRow(
                         r,
                         state,

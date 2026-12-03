@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.ControlSize
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -137,7 +137,7 @@ private fun SandboxList(list: SandboxList, ui: SandboxesModel.State, model: Sand
                 )
             }
         }
-        items(list.sandboxes, key = { it.id }) { card ->
+        uniqueItems(list.sandboxes, key = { it.id }) { card ->
             SandboxCardView(card, busy = card.id in ui.busy, model = model, onTerminal = { onTerminal(card) })
         }
 

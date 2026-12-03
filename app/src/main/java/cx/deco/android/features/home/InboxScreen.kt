@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.IconSize
 import androidx.compose.ui.unit.sp
 import cx.deco.android.core.ui.Spacing
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -160,7 +160,7 @@ fun InboxList(
                         )
                     }
                 }
-                items(items, key = { it.id }) { item ->
+                uniqueItems(items, key = { it.id }) { item ->
                     val swipe = rememberSwipeToDismissBoxState()
                     SwipeToDismissBox(
                         state = swipe,

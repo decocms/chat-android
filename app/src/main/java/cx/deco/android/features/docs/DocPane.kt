@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.border
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -330,7 +330,7 @@ private fun VersionsList(versions: List<DocVersion>?, state: RoomState, onCurren
             versions == null -> LoadingState(Modifier.fillMaxWidth().padding(Spacing.xxxl))
             versions.isEmpty() -> Text(stringResource(R.string.doc_versions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Spacing.xl))
             else -> LazyColumn {
-                items(versions, key = { it.id }) { v ->
+                uniqueItems(versions, key = { it.id }) { v ->
                     Column(Modifier.fillMaxWidth().clickable { onOpen(v) }.padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Doc.version(v.id))) {
                         Text(when_(v.ts))
                         Text(

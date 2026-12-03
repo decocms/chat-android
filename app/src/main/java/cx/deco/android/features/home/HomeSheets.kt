@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.AvatarSize
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -212,7 +212,7 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
                     }
                 }
                 item(key = "people") { SectionHeader(stringResource(R.string.home_people_from_rooms)) }
-                items(people, key = { it.email }) { person ->
+                uniqueItems(people, key = { it.email }) { person ->
                     Row(
                         Modifier.fillMaxWidth().clickable { write(person.email) }.padding(horizontal = Spacing.screen, vertical = 8.dp)
                             .testTag(A11y.Home.person(person.email)),

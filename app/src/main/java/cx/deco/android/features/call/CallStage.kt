@@ -1,5 +1,6 @@
 package cx.deco.android.features.call
 
+import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.TouchSize
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -328,7 +328,7 @@ private fun Grid(tiles: List<TileModel>, onTap: (TileModel) -> Unit, onLong: (Ti
 private fun Strip(tiles: List<TileModel>, onTap: (TileModel) -> Unit, onLong: (TileModel) -> Unit) {
     if (tiles.isEmpty()) return
     LazyRow(Modifier.fillMaxWidth().padding(top = Spacing.md), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        items(tiles, key = { it.peer.email }) { t ->
+        uniqueItems(tiles, key = { it.peer.email }) { t ->
             Tile(t, Modifier.width(128.dp).aspectRatio(16f / 9f), small = true, onTap = { onTap(t) }, onLong = { onLong(t) })
         }
     }
