@@ -143,9 +143,10 @@ off in debug builds, so an agent's emulator crash does not land among the tester
   `npx firebase-tools@latest crashlytics:mappingfile:upload mapping.txt --app <app id> --resource-file <values xml with that id>`.
   Native frames are not symbolicated (WebRTC and ML Kit ship stripped `.so` files): they show the
   library and offset.
-- **Reading crashes (agents):** `npx firebase-tools@latest crashlytics:reports:get topIssues --app <app id>`,
-  `crashlytics:issues:get <issueId>`, `crashlytics:events:list --app <app id>` (the 10.x CLI on this
-  laptop lacks them). Same data over REST:
+- **Reading crashes (agents):** the read commands sit behind a firebase-tools (15.x) experiment:
+  `FIREBASE_CLI_EXPERIMENTS=crashlyticscli npx -y firebase-tools@latest crashlytics:reports:get topIssues --app <app id> --project deco-chat-android`,
+  then `crashlytics:issues:get <issueId>`, `crashlytics:events:list` / `crashlytics:events:get <event>`
+  (same env var and flags; the 10.x CLI on this laptop has none of them). Same data over REST:
   `https://firebasecrashlytics.googleapis.com/v1alpha/projects/94808009056/apps/<app id>/reports/topIssues`
   and `/events?filter.issue.id=<id>`, with the Firebase CLI's OAuth token.
 - **Test crash (debug builds only):** `adb -s emulator-XXXX shell am broadcast -n cx.deco.android/.debug.CrashTestReceiver`
