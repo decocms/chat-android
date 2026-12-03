@@ -154,7 +154,7 @@ fun avatarColor(key: String): Color {
 }
 
 /** The dot for "online" (dms.list). */
-val ONLINE = Color(0xFF009A41)
+val ONLINE = DecoColors.success
 
 /**
  * One letter or glyph centred in a small shape: the line is exactly the font size, trimmed, so a 16 dp face

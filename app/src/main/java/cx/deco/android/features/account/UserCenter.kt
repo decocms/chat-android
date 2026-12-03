@@ -64,7 +64,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.put
 import java.util.UUID
 
-private val Green = Color(0xFF009A41)
 
 /**
  * The user center on the phone (user-center.box, user-center.agent-ask):
@@ -168,7 +167,7 @@ fun UserCenterBox(model: UserCenterModel, onOpen: (roomId: String, thread: Strin
                     modifier = Modifier.weight(1f),
                 )
                 when (state.agentConnected) {
-                    true -> Text(stringResource(R.string.agent_connected), style = MaterialTheme.typography.labelSmall, color = Green)
+                    true -> Text(stringResource(R.string.agent_connected), style = MaterialTheme.typography.labelSmall, color = DecoColors.success)
                     false -> Text(stringResource(R.string.agent_not_connected), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     null -> Unit
                 }
@@ -191,7 +190,7 @@ private fun AskRow(ask: Me.Wait, state: UserCenterModel.State, model: UserCenter
                     Button(
                         onClick = { model.approve(ask) },
                         enabled = state.busy == null,
-                        colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = DecoColors.success, contentColor = Color.White),
                         modifier = Modifier.testTag(A11y.Home.askApprove(ask.id)),
                     ) { Text(if (state.busy == ask.id) stringResource(R.string.ask_approving) else approve) }
                     OutlinedButton(onClick = open, modifier = Modifier.testTag(A11y.Home.askDetails(ask.id))) { Text(stringResource(R.string.ask_details)) }

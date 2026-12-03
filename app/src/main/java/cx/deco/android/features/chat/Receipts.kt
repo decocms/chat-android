@@ -56,6 +56,7 @@ import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.core.ui.glyph
+import cx.deco.android.designsystem.DecoColors
 
 /**
  * chat.acks: the lines under a message while an agent is on it (blocked, doing, waiting). Agents that finished
@@ -75,7 +76,7 @@ fun AckLines(state: RoomState, footer: Footers.Footer, now: Long) {
             when (status.kind) {
                 Footers.Kind.Blocked -> Text(
                     stringResource(R.string.chat_ack_blocked, who) + (ack.note?.let { ": $it" } ?: "") + " · $ago",
-                    style = style, color = WARNING,
+                    style = style, color = DecoColors.warning,
                 )
                 Footers.Kind.Doing -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     CircularProgressIndicator(Modifier.size(10.dp), strokeWidth = 1.5.dp)
@@ -179,7 +180,6 @@ fun SeenFaces(state: RoomState, message: Message, footer: Footers.Footer, now: L
 private val FACE = 16.dp
 
 /** The web's `--vb-warning` ("espera você no terminal"). */
-private val WARNING = Color(0xFFC56E00)
 
 /** A person's face, or an agent's ✻ with its person in the corner (as the messages draw them). */
 @Composable

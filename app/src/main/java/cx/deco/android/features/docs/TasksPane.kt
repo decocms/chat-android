@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -47,8 +46,8 @@ import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.EmptyState
 import cx.deco.android.features.room.RoomPane
 import cx.deco.android.features.room.RoomPaneScope
+import cx.deco.android.designsystem.DecoColors
 
-private val DoneGreen = Color(0xFF009A41)
 
 /**
  * Tarefas (tasks.*): the open thread's tasks with owner, due and a done box;
@@ -94,7 +93,7 @@ fun TaskList(epic: Epic, state: RoomState, send: (List<Command>) -> Unit, modifi
         if (epic.tasks.isNotEmpty()) {
             LinearProgressIndicator(
                 progress = { epic.tasksDone.toFloat() / epic.tasks.size },
-                color = DoneGreen,
+                color = DecoColors.success,
                 drawStopIndicator = {},
                 modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
             )
@@ -140,7 +139,7 @@ private fun TaskRow(task: Epic.Task, state: RoomState, onToggle: () -> Unit, onE
         Checkbox(
             checked = task.done,
             onCheckedChange = { onToggle() },
-            colors = CheckboxDefaults.colors(checkedColor = DoneGreen),
+            colors = CheckboxDefaults.colors(checkedColor = DecoColors.success),
             modifier = Modifier.semantics { contentDescription = doneLabel }.testTag(A11y.Tasks.toggle(task.id)),
         )
         Column(

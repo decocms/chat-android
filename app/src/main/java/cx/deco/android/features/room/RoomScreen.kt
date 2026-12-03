@@ -364,7 +364,7 @@ fun RoomScreen(
                                     Text(stringResource(beside.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                     beside.Actions(scope)
                                     IconButton(onClick = model::closePane, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.CLOSE)) {
-                                        Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.room_close_pane))
+                                        Icon(painterResource(R.drawable.ic_room_close), contentDescription = stringResource(R.string.room_close_pane), modifier = Modifier.size(IconSize.md))
                                     }
                                 }
                                 HorizontalDivider()

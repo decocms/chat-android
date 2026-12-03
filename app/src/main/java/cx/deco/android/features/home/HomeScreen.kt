@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -358,21 +359,40 @@ private fun SearchPill(query: String, onChange: (String) -> Unit, focus: Boolean
 }
 
 @Composable
-private fun Chip(label: String, count: Int?, on: Boolean, filter: HomeFilter, select: (HomeFilter) -> Unit) {
+private fun Chip(label: String, count: Int?, on: Boolean, filter: HomeFilter, select: (HomeFilter) -> Unit) =
+    HomeChip(label, onClick = { select(filter) }, modifier = Modifier.testTag(A11y.Home.chip(filter.key)), selected = on, count = count)
+
+/**
+ * The one chip of Home's bar (Todas / Não lidas / Esperando, and the order chip with its outline): [ControlSize.chip]
+ * tall, 12 at the sides, 4 inside, `labelLarge`.
+ */
+@Composable
+internal fun HomeChip(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean = false,
+    outlined: Boolean = false,
+    count: Int? = null,
+    @androidx.annotation.DrawableRes icon: Int? = null,
+) {
     val scheme = MaterialTheme.colorScheme
+    val color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant
     Row(
-        Modifier.height(ControlSize.chip).clip(CircleShape)
-            .background(if (on) scheme.primary else scheme.surfaceVariant)
-            .clickable { select(filter) }
+        modifier.height(ControlSize.chip).clip(CircleShape)
+            .then(
+                if (outlined) Modifier.border(1.dp, scheme.outline, CircleShape)
+                else Modifier.background(if (selected) scheme.primary else scheme.surfaceVariant),
+            )
+            .clickable(onClick = onClick)
             .padding(horizontal = Spacing.lg)
-            .testTag(A11y.Home.chip(filter.key))
-            .semantics { if (on) selected = true },
+            .semantics { if (selected) this.selected = true },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        val color = if (on) scheme.onPrimary else scheme.onSurfaceVariant
-        Text(label, color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        if (count != null) Text(count.toString(), color = color, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(IconSize.sm))
+        Text(label, color = color, style = MaterialTheme.typography.labelLarge)
+        if (count != null) Text(count.toString(), color = color, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -564,9 +584,12 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The field is 44 (ControlSize.field) and so is the send button beside it; it grows with a longer ask.
             Box(
-                Modifier.weight(1f).clip(CircleShape).background(scheme.surface).border(1.dp, scheme.outline, CircleShape)
-                    .padding(horizontal = Spacing.screen, vertical = 11.dp),
+                Modifier.weight(1f).heightIn(min = ControlSize.field).clip(CircleShape).background(scheme.surface)
+                    .border(1.dp, scheme.outline, CircleShape)
+                    .padding(horizontal = Spacing.screen, vertical = Spacing.md),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 // One style for the hint and the text, so typing doesn't change the size.
                 val style = fieldText(16.sp)
@@ -580,9 +603,11 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
                     modifier = Modifier.fillMaxWidth().testTag(A11y.Home.ASK),
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            // 6 + the button's 2 of touch area beyond its 44 circle: 8 between the two, as drawn.
+            Spacer(Modifier.width(Spacing.sm))
             val enabled = text.isNotBlank() && !busy
-            IconButton(
+            RoundButton(
+                stringResource(R.string.home_ask_send),
                 onClick = {
                     scope.launch {
                         busy = true
@@ -592,16 +617,18 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
                     }
                 },
                 enabled = enabled,
-                modifier = Modifier.size(ControlSize.iconButton).clip(CircleShape).background(if (enabled) scheme.primary else scheme.surfaceVariant)
-                    .testTag(A11y.Home.ASK_SEND),
+                size = ControlSize.field,
+                container = if (enabled) scheme.primary else scheme.surfaceVariant,
+                modifier = Modifier.testTag(A11y.Home.ASK_SEND),
             ) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = scheme.onPrimary)
+                    CircularProgressIndicator(Modifier.size(IconSize.md), strokeWidth = 2.dp, color = scheme.onPrimary)
                 } else {
                     Icon(
                         painterResource(R.drawable.ic_arrow_upward),
-                        contentDescription = stringResource(R.string.home_ask_send),
+                        contentDescription = null,
                         tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
+                        modifier = Modifier.size(IconSize.md),
                     )
                 }
             }
@@ -614,21 +641,26 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
 private fun fieldText(size: androidx.compose.ui.unit.TextUnit): TextStyle =
     MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = size * 1.3f)
 
-/** A round 40 button on the surface tone (web `size-10` in the home bar), in a 48 touch area. */
+/**
+ * A round button, 40 on the surface tone by default (web `size-10` in the home bar), in a 48 touch area. The ask bar's
+ * send is the field's 44 instead, beside it.
+ */
 @Composable
 private fun RoundButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    size: androidx.compose.ui.unit.Dp = ControlSize.iconButton,
+    container: Color = MaterialTheme.colorScheme.surfaceVariant,
     content: @Composable () -> Unit,
 ) {
     Box(
         modifier
             .minimumInteractiveComponentSize()
-            .size(ControlSize.iconButton)
+            .size(size)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(container)
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = null, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,

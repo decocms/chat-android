@@ -63,13 +63,20 @@ object DecoColors {
     }
 
     val destructive = Color(0xFFDF2225)
+    /** Done, verified, online, a call: the web's green. */
+    val success = Color(0xFF009A41)
+    /** Needs a look (in review, unconfirmed, a warning line): the web's amber. */
+    val warning = Color(0xFFC56E00)
+    /** A link, "in progress", mark as read. Dark text uses [linkDark] (web dark link). */
+    val link = Color(0xFF216BF2)
+    val linkDark = Color(0xFF739EFF)
     val brandLime = Color(0xFFD0EC1A)
     val brandGreen = Color(0xFF07401A)
 
     /** Avatar fallback colours, picked by a hash of the email (iOS `Avatar.palette`). */
     val avatarPalette = listOf(
-        Color(0xFF216BF2), Color(0xFF6F5FE0), Color(0xFF009A41), Color(0xFFC56E00),
-        Color(0xFFDF2225), Color(0xFF0B8A8A), Color(0xFFB0398C),
+        link, Color(0xFF6F5FE0), success, warning,
+        destructive, Color(0xFF0B8A8A), Color(0xFFB0398C),
     )
 }
 

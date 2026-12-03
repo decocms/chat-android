@@ -54,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -89,7 +88,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 
 /** Yellow of the context bars (the web's warning). */
-internal val WARN = Color(0xFFC56E00)
+internal val WARN = DecoColors.warning
 
 internal fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
