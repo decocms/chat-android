@@ -24,4 +24,5 @@
     <string name="back">Voltar</string>
     <string name="sign_out">Sair</string>
     <string name="placeholder_soon">Em construção</string>
+    <string name="login_channel">Login</string>
 </resources>

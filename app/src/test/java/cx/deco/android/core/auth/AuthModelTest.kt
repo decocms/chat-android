@@ -120,6 +120,13 @@ class AuthModelTest {
             Thread { OkHttpClient().newCall(Request.Builder().url(callback).build()).execute().close() }.start()
         }
         override fun bringAppToFront() { broughtBack = true }
+        /** Server requests seen when the sign-in let the app sleep again; null = never. */
+        var finishedAt: Int? = null
+        var finishedCount = 0
+        override fun finished() {
+            finishedAt = server.requestCount
+            finishedCount++
+        }
     }
 
     @Test fun signInRegistersExchangesAndCachesTheClient() = runBlocking {
@@ -134,6 +141,10 @@ class AuthModelTest {
         assertEquals(ChatSession("cid1", "at", "rt", clock + 3600), store.session)
         assertEquals("cid1", store.clients[auth.origin])
         assertTrue(browser.broughtBack)
+        // The app stays awake (SignInKeepAlive) through the callback and the code exchange,
+        // then lets go once: register + exchange were both sent before.
+        assertEquals(1, browser.finishedCount)
+        assertEquals(2, browser.finishedAt)
         server.takeRequest() // register
         val exchange = server.takeRequest().body!!.utf8()
         val authorize = browser.opened!!
@@ -156,13 +167,31 @@ class AuthModelTest {
         auth.restore()
         server.enqueue(MockResponse.Builder().code(201).body("""{"client_id":"cid1"}""").build())
 
-        auth.runSignIn(FakeBrowser(state = { "forged" }))
+        val browser = FakeBrowser(state = { "forged" })
+        auth.runSignIn(browser)
 
+        assertEquals(1, browser.finishedCount) // a failed sign-in lets the app sleep too
         val state = auth.state.value
         assertTrue(state is AuthModel.State.Failed && !state.pageFailed && state.error is AuthException.StateMismatch)
         assertNull(store.session)
         assertNull(store.clients[auth.origin])
         assertEquals(1, server.requestCount) // no code exchange
+    }
+
+    @Test fun closingTheBrowserLetsTheAppSleep() = runBlocking {
+        auth.restore()
+        server.enqueue(MockResponse.Builder().code(201).body("""{"client_id":"cid1"}""").build())
+        val browser = object : AuthModel.Browser {
+            var finished = 0
+            override fun open(url: String) { auth.cancelSignIn() } // the person closes the tab at once
+            override fun bringAppToFront() = Unit
+            override fun finished() { finished++ }
+        }
+
+        auth.runSignIn(browser)
+
+        assertEquals(AuthModel.State.SignedOut, auth.state.value)
+        assertEquals(1, browser.finished)
     }
 
     @Test fun signOutRevokesAndClears() = runBlocking {
