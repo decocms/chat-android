@@ -97,6 +97,32 @@ Settings (repo › Settings › Secrets and variables › Actions):
 | variable `PLAY_TRACKS` | `internal,alpha`: the tracks every merge goes to (empty = `PLAY_TRACK`, a single track; both empty = no Play upload) |
 | variable `PLAY_RELEASE_STATUS` | `completed` (`draft` only while the app had never passed review) |
 
+### Android Auto
+
+Two parts, both in the same build:
+
+- **Messaging notifications** (`car.notifications`, features/notifications): a conversation per room
+  thread, read aloud, voice reply, mark as read. Generally available: fine on every track (open
+  testing and production go through Play's car review).
+- **The car app** (`car.app`, features/car): deco.chat in Android Auto's launcher, a list of
+  conversations (`ConversationItem`) with "Novo prompt…" first. It is Android Auto's **templated
+  messaging, which is beta**: Play takes a build that declares it on **internal and closed testing
+  only**, and rejects the submission on open testing (beta) or production (which also holds back
+  every later update until it is fixed).
+
+The car app is behind the Gradle flag `decoCarApp` in `gradle.properties` (`true` today): on, the
+build merges `app/src/car` (the `CarAppService`, `minCarApiLevel` 7 and the `template`
+`automotive_app_desc`); off, Android Auto is notifications only. Every merge still goes to internal
++ alpha, which is allowed. **Production promotion is blocked while the flag is on**:
+`scripts/play.mjs promote` reads `gradle.properties` at the build's commit and refuses `beta` and
+`production` (dry runs too), and `publish` refuses them in `PLAY_TRACKS`. To ship to production:
+merge `decoCarApp=false`, promote that build, then turn it back on for testers. When Google opens
+templated messaging to production, drop the flag and the guard.
+
+Desktop Head Unit: a debug build accepts any host (`HostValidator.ALLOW_ALL_HOSTS_VALIDATOR`); a
+release build only the library's allowlist of Android Auto hosts. Car app builds installed outside
+Play do not show in a real car (only in the DHU): Dex uses the internal testing track.
+
 ## Stack
 
 - Kotlin, Jetpack Compose, Material 3, Navigation Compose (type-safe routes)

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- car.app: Android Auto's templated MESSAGING app (features/car). Merged into the build only while the
+     Gradle flag decoCarApp is on (app/build.gradle.kts): templated messaging is beta ("labs"), and Play
+     rejects a build that declares it on open testing or production. scripts/play.mjs promote refuses to
+     put such a build there. README › Android Auto. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Exported: Android Auto binds to it. DecoCarAppService.createHostValidator checks who connects. -->
+        <service
+            android:name=".features.car.DecoCarAppService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.MESSAGING" />
+            </intent-filter>
+        </service>
+        <!-- ConversationItem is Car API 7. -->
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="7" />
+    </application>
+</manifest>

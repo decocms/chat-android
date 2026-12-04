@@ -262,10 +262,15 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Play: tracks=$TRACKS status=$STATUS"
 
+      # gradle.properties: play.mjs refuses to put a build with the Android Auto car app (decoCarApp=true,
+      # labs) on beta or production, should PLAY_TRACKS ever name them.
       - uses: actions/checkout@v4
         if: steps.gate.outputs.enabled == 'true'
         with:
-          sparse-checkout: scripts
+          sparse-checkout: |
+            /scripts/
+            /gradle.properties
+          sparse-checkout-cone-mode: false
 
       - name: AAB from this run
         if: steps.gate.outputs.enabled == 'true'

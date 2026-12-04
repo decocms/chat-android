@@ -565,6 +565,15 @@ data class CompanyRooms(val domain: String? = null, val rooms: List<Room> = empt
 @Serializable
 data class StartedRoom(val id: String, val invited: List<String> = emptyList(), val unknown: List<String> = emptyList())
 
+/** `GET /api/books/:id/messages`: one page of a thread, oldest first (shared/schemas.ts `MessagesPage`). */
+@Serializable
+data class MessagesPage(
+    val thread: String = MAIN_THREAD,
+    val messages: List<Message> = emptyList(),
+    /** More messages on the far side of the page (older, for the newest page). */
+    val more: Boolean = false,
+)
+
 /** `POST /api/route`: where a text from the home should go (home.ask-router). */
 @Serializable
 data class RouteSuggestion(

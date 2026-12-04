@@ -49,6 +49,15 @@ class AlertPrefs(private val store: Prefs.Store) {
         set(value) = store.putString(PUSH_TOKEN, value)
 
     /**
+     * The server sent a structured push (decocms/chat#901), so `POST /api/books/:id/read` takes
+     * `{thread, upTo}`: the car app's "Marcar como lida" then reads one thread, not the room
+     * ([ReadPolicy]). A server fact, not the person's: kept across sign-outs.
+     */
+    var threadReads: Boolean
+        get() = store.bool(THREAD_READS)
+        set(value) = store.putBool(THREAD_READS, value)
+
+    /**
      * Which signed-in account this is, as a number that changes on every sign-out. A car reply
      * queued under one account carries it, and its worker stays quiet (no post, no draft, no
      * "Não enviado") when the account changed meanwhile (the session has no account id of its own).
@@ -70,6 +79,7 @@ class AlertPrefs(private val store: Prefs.Store) {
         const val SEEN = "alerts.seen"
         const val PUSH_TOKEN = "alerts.pushToken"
         const val EPOCH = "alerts.accountEpoch"
+        const val THREAD_READS = "alerts.threadReads"
         private const val ON = "1"
         private const val OFF = "0"
     }

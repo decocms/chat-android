@@ -126,9 +126,23 @@ android {
     }
 }
 
+// car.app: Android Auto's templated messaging app (features/car, src/car). Templated messaging is beta:
+// Play takes it on internal and closed testing (alpha), and rejects a build that declares it on open
+// testing (beta) or production. On (gradle.properties `decoCarApp=true`): src/car adds the
+// CarAppService and the `template` automotive_app_desc to every variant. Off (-PdecoCarApp=false):
+// notifications-only Android Auto, as before. scripts/play.mjs promote reads this flag at the build's
+// commit and refuses to put a car-app build on beta or production. README › Android Auto.
+val carApp = providers.gradleProperty("decoCarApp").map { it.toBoolean() }.getOrElse(false)
+
 androidComponents {
     onVariants(selector().withBuildType("release")) { variant ->
         variant.outputs.forEach { it.versionCode.set(appVersionCode) }
+    }
+    if (carApp) {
+        onVariants { variant ->
+            variant.sources.manifests.addStaticManifestFile("src/car/AndroidManifest.xml")
+            variant.sources.res?.addStaticSourceDirectory("src/car/res")
+        }
     }
 }
 
@@ -158,6 +172,8 @@ dependencies {
     implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.webrtc)
     implementation(libs.mlkit.selfie)
+    implementation(libs.car.app)
+    implementation(libs.car.app.projected)
 
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

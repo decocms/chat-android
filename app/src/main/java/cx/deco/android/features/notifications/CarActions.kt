@@ -24,6 +24,7 @@ import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.AuthException
 import cx.deco.android.deco
+import cx.deco.android.features.car.CarRefresh
 import cx.deco.android.features.chat.Drafts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -48,24 +49,17 @@ class CarActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val key = ConversationKey.parse(intent.getStringExtra(EXTRA_KEY)) ?: return
         val structured = intent.getBooleanExtra(EXTRA_STRUCTURED, false)
-        val app = context.deco
-        val store = app.conversations
         when (intent.action) {
             ACTION_REPLY -> {
                 val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(EXTRA_TEXT)?.toString()?.trim()
                 if (text.isNullOrEmpty()) {
                     // Nothing said: put the notification back as it was (no spinner left behind).
-                    store.get(key) { it?.let { c -> ConversationNotifications.post(context, c, alert = false, structured = structured) } }
+                    context.deco.conversations.get(key) { it?.let { c -> ConversationNotifications.post(context, c, alert = false, structured = structured) } }
                     return
                 }
-                CarReplyWorker.enqueue(context, key, text, UUID.randomUUID().toString(), structured, app.alerts.prefs.accountEpoch)
+                CarActions.reply(context, key, text, structured)
             }
-            ACTION_READ -> {
-                val upTo = intent.getLongExtra(EXTRA_UP_TO, -1).takeIf { it > 0 }
-                // Gone from the store and the tray together: nothing posts it back afterwards.
-                val gone = store.remove(key) { ConversationNotifications.cancel(context, key) }
-                CarReadWorker.enqueue(context, key, ReadPolicy.of(key, structured), maxOf(upTo ?: 0, gone?.lastId ?: 0).takeIf { it > 0 })
-            }
+            ACTION_READ -> CarActions.read(context, key, structured, intent.getLongExtra(EXTRA_UP_TO, -1).takeIf { it > 0 })
         }
     }
 
@@ -88,6 +82,27 @@ class CarActionReceiver : BroadcastReceiver() {
                 .putExtra(EXTRA_KEY, key.id)
                 .putExtra(EXTRA_STRUCTURED, structured)
                 .apply { if (upTo != null) putExtra(EXTRA_UP_TO, upTo) }
+    }
+}
+
+/**
+ * A conversation's two car actions, whoever asks: the notification's ([CarActionReceiver]) and the car
+ * app's list (features/car). Both act on that one conversation only, also with the app lock on.
+ */
+object CarActions {
+    /**
+     * Your voice reply to [key], sent by [CarReplyWorker] (via "car", with retries). [routed] = the text came
+     * from the car app's "Novo prompt…" and the ask router picked [key] (`POST /api/route`).
+     */
+    fun reply(context: Context, key: ConversationKey, text: String, structured: Boolean, routed: Boolean = false, clientId: String = UUID.randomUUID().toString()) {
+        CarReplyWorker.enqueue(context, key, text, clientId, structured, context.deco.alerts.prefs.accountEpoch, routed)
+    }
+
+    /** "Marcar como lida" up to [upTo] (or the newest message its notification had), per [ReadPolicy]. */
+    fun read(context: Context, key: ConversationKey, structured: Boolean, upTo: Long?) {
+        // Gone from the store and the tray together: nothing posts it back afterwards.
+        val gone = context.deco.conversations.remove(key) { ConversationNotifications.cancel(context, key) }
+        CarReadWorker.enqueue(context, key, ReadPolicy.of(key, structured), maxOf(upTo ?: 0, gone?.lastId ?: 0).takeIf { it > 0 })
     }
 }
 
@@ -148,6 +163,7 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val text = inputData.getString(TEXT)?.takeIf { it.isNotBlank() } ?: return Result.failure()
         val clientId = inputData.getString(CLIENT_ID) ?: return Result.failure()
         val structured = inputData.getBoolean(STRUCTURED, false)
+        val routed = inputData.getBoolean(ROUTED, false)
         val epoch = inputData.getLong(EPOCH, -1)
         val app = applicationContext.deco
         // A cold process: the session is still being read from the store (DecoApplication.onCreate).
@@ -155,8 +171,10 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         fun mine() = ReplyRetry.sameAccount(epoch, app.alerts.prefs.accountEpoch, app.auth.state.value == AuthModel.State.SignedIn)
         if (!mine()) return Result.failure()
         return try {
-            app.api.post(key.room, text, key.thread, clientId = clientId, via = VIA)
+            app.api.post(key.room, text, key.thread, clientId = clientId, routed = routed, via = VIA)
             ConversationNotifications.cancelUnsent(applicationContext, key)
+            // The car app's list shows your message in its conversation.
+            CarRefresh.poke()
             // Your message joins the conversation it answers, posted under the store's lock; one read meanwhile stays gone.
             app.conversations.addSelf(key, text, clientId) { conversation ->
                 if (conversation != null) ConversationNotifications.post(applicationContext, conversation, alert = false, structured = structured)
@@ -212,6 +230,7 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         private const val TEXT = "text"
         private const val CLIENT_ID = "client_id"
         private const val STRUCTURED = "structured"
+        private const val ROUTED = "routed"
         private const val EPOCH = "epoch"
         private const val SENDING_CHANNEL = "car-sending"
         private const val SENDING_ID = 3
@@ -219,8 +238,9 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         /**
          * Expedited (the car waits for it), once there is a network; retries back off over a few
          * minutes ([ReplyRetry]). [epoch] = the account that queued it (AlertPrefs.accountEpoch).
+         * [routed] = the ask router chose [key] (the car app's "Novo prompt…").
          */
-        fun enqueue(context: Context, key: ConversationKey, text: String, clientId: String, structured: Boolean, epoch: Long) {
+        fun enqueue(context: Context, key: ConversationKey, text: String, clientId: String, structured: Boolean, epoch: Long, routed: Boolean = false) {
             val request = OneTimeWorkRequestBuilder<CarReplyWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -229,7 +249,7 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 .setInputData(
                     workDataOf(
                         ROOM to key.room, THREAD to key.thread, TEXT to text, CLIENT_ID to clientId,
-                        STRUCTURED to structured, EPOCH to epoch,
+                        STRUCTURED to structured, ROUTED to routed, EPOCH to epoch,
                     ),
                 )
                 .build()

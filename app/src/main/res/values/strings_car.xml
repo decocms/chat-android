@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- car.app: the Android Auto app (features/car). The car reads some of these aloud. -->
+<resources>
+    <string name="car_app_title" translatable="false">deco.chat</string>
+    <string name="car_sign_in">Entre no deco.chat pelo celular para ver suas conversas aqui.</string>
+    <string name="car_load_failed">Não foi possível carregar suas conversas.</string>
+    <string name="car_retry">Tentar de novo</string>
+    <string name="car_empty">Nenhuma conversa recente.</string>
+    <string name="car_new_prompt">Novo prompt…</string>
+    <string name="car_new_prompt_hint">Diga o que você precisa. Eu levo para a sala certa.</string>
+    <string name="car_routing">Enviando para a sala certa…</string>
+    <string name="car_locked">O app está bloqueado: responda a uma conversa da lista.</string>
+    <string name="car_thread">Thread</string>
+    <string name="car_file">Arquivo</string>
+    <string name="car_agent">agente</string>
+</resources>

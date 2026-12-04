@@ -7,6 +7,10 @@ name: Promote
 #   gh workflow run promote.yml -f from=main -f to=production -f rollout=0.1
 #   gh workflow run promote.yml -f to=production -f action=halt
 #   gh workflow run promote.yml -f from=main -f to=production -f dry_run=true
+#
+# Android Auto car app (labs): a build made with decoCarApp=true (gradle.properties at its commit) is
+# refused on beta and production, dry run included: Play rejects templated messaging there, and a
+# rejected submission holds every later update. Merge decoCarApp=false, then promote that build.
 on:
   workflow_dispatch:
     inputs:
