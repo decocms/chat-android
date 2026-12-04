@@ -4,6 +4,7 @@ import cx.deco.android.core.LocalCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -29,7 +30,11 @@ class MeRepository(
     private val scope: CoroutineScope,
     private val cache: LocalCache? = null,
     private val debounceMs: Long = 300,
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /** One `/api/me` from the server (never the disk copy), and when it was asked (epoch ms). */
+    data class Fresh(val me: Me, val asked: Long)
+
     data class State(
         val me: Me? = null,
         val loading: Boolean = true,
@@ -56,12 +61,20 @@ class MeRepository(
     private val _rings = MutableSharedFlow<RoomEvent.Ring>(extraBufferCapacity = 8)
     val rings: SharedFlow<RoomEvent.Ring> = _rings.asSharedFlow()
 
+    /**
+     * Each [Fresh] answer, as it comes: car.notifications forgets the conversations read elsewhere
+     * (features/notifications DeviceAlerts.forgetRead).
+     */
+    private val _fresh = MutableSharedFlow<Fresh>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val fresh: SharedFlow<Fresh> = _fresh.asSharedFlow()
+
     private var socket: RoomSocket? = null
     private var liveJob: Job? = null
     private var reload: Job? = null
     private val loadLock = Mutex()
 
-    suspend fun load() = loadLock.withLock {
+    /** The server's answer ([Fresh]), or null when it failed (the last good copy stays). */
+    suspend fun load(): Fresh? = loadLock.withLock {
         if (_state.value.me == null) {
             cache?.read(CACHE)?.let { bytes ->
                 runCatching { ChatJson.decodeFromString<Me>(bytes.decodeToString()) }.getOrNull()?.let { cached ->
@@ -70,17 +83,20 @@ class MeRepository(
             }
         }
         if (_state.value.me == null) _state.update { it.copy(loading = true, error = null) }
+        val asked = now()
         try {
             val (fresh, raw) = api.meWithBytes()
             cache?.write(CACHE, raw)
             _state.value = State(me = fresh, loading = false)
             // navigation.room-cache (docs/replica.md "Prune"): a room no longer in your list leaves the device.
             cache?.let { runCatching { RoomCache(it).keep(fresh.books.map { b -> b.id }) } }
+            Fresh(fresh, asked).also { _fresh.tryEmit(it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Keep showing the last good list; say so only when there is none.
             _state.update { if (it.me == null) it.copy(loading = false, error = e.message ?: e.toString()) else it.copy(loading = false) }
+            null
         }
     }
 

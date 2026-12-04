@@ -37,7 +37,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * The conversation notification's two actions (Android Auto calls them with the app closed):
- * a voice reply ([ACTION_REPLY]) and "Marcar como lida" ([ACTION_READ]). Explicit and not
+ * a voice reply ([ACTION_REPLY]) and "Marcar como lida" ([ACTION_READ]); and its delete intent
+ * ([ACTION_DISMISS], swiped away on the phone). Explicit and not
  * exported: only this app's PendingIntents reach it. A receiver has ~10 s, so the network
  * work goes to WorkManager ([CarReplyWorker], [CarReadWorker]), as Signal's job queue.
  *
@@ -61,12 +62,16 @@ class CarActionReceiver : BroadcastReceiver() {
                 CarActions.reply(context, key, text, structured)
             }
             ACTION_READ -> CarActions.read(context, key, structured, intent.getLongExtra(EXTRA_UP_TO, -1).takeIf { it > 0 })
+            // The notification is already gone from the tray; only the store forgets it.
+            ACTION_DISMISS -> context.deco.conversations.dismiss(key, intent.getLongExtra(EXTRA_UP_TO, -1).takeIf { it > 0 })
         }
     }
 
     companion object {
         const val ACTION_REPLY = "cx.deco.android.car.REPLY"
         const val ACTION_READ = "cx.deco.android.car.READ"
+        /** The notification was swiped away (its delete intent). */
+        const val ACTION_DISMISS = "cx.deco.android.car.DISMISS"
         const val EXTRA_KEY = "conversation"
         /** The push that built the notification came from a server with per-thread read. */
         const val EXTRA_STRUCTURED = "structured"

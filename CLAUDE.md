@@ -255,12 +255,15 @@ features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me al
                            conversation per room:thread (Conversations: key, Speech, ConversationStore on disk;
                            ConversationNotifications + a long-lived shortcut per room), voice reply and mark-as-read
                            through CarActionReceiver → CarReplyWorker/CarReadWorker (work with the app lock on);
+                           a push tagged per conversation (`vb-<room>-<thread>`: it just turned unread) starts it
+                           over; a swipe (delete intent) or `/api/me` counts without it (read elsewhere) forget it;
                            debug: `adb shell am broadcast -n cx.deco.android/.debug.FakePushReceiver --es title …`
 features/car/              Android Auto's templated messaging app (car.app, labs): DecoCarAppService (host allowlist
                            in release, any host in debug) + CarHomeScreen (ListTemplate of ConversationItem: rooms'
                            main threads and threads with news, 5 messages each, "Novo prompt…" first), pure mapping in
                            CarConversations (+ PromptRoute: /api/route, else the newest room), CarPromptWorker,
-                           CarRefresh (push → reload, throttled). Replies/reads reuse CarActions. Manifest and the
+                           CarRefresh (push → reload, throttled), faces: CarAvatars (pure: room icon/tint, DM peer,
+                           sender, ✻) → CarFaces (bitmaps, photos via Coil off the main thread). Replies/reads reuse CarActions. Manifest and the
                            `template` automotive_app_desc live in src/car, merged only with `decoCarApp=true`
                            (gradle.properties); play.mjs refuses such a build on beta/production (README › Android Auto)
 designsystem/              DecoTheme (web colours; the Material surface/container/secondary roles mapped to them, no M3 purple; DecoTypography,

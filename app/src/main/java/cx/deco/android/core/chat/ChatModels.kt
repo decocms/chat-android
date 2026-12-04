@@ -56,6 +56,11 @@ data class Me(
     /** Your self-DM ("Você"). */
     val dm: String? = null,
     val waits: List<Wait> = emptyList(),
+    /**
+     * The conversations unread for you, uncapped: `{room: {thread: n}}` (decocms/chat shared/schemas.ts MeResult
+     * `counts`, the server's u rows; "notificação = não lido"). Null from an older server or a cache written before it.
+     */
+    val counts: Map<String, Map<String, Int>>? = null,
     /** Message requests waiting on you, and yours to others. */
     val requests: List<FriendRequest> = emptyList(),
     val sent: List<SentRequest> = emptyList(),

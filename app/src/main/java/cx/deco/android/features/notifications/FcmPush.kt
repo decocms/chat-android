@@ -58,6 +58,15 @@ data class PushMessage(
      * the car reads only that thread.
      */
     val structured: Boolean = false,
+    /**
+     * This message made its conversation unread for you: the thread had nothing unread before it. Since
+     * decocms/chat #956 ("notificação = não lido", src/book.ts `pingUnread`) the server pushes a conversation only
+     * on that change, never again while it stays unread, and tags the push per conversation (`vb-<room>-<thread>`);
+     * an older server pushed every message under the room's tag (`vb-<room>`). So whatever the device kept of that
+     * conversation from before was read since, here or elsewhere: the notification starts over from this message
+     * ([ConversationStore.add]).
+     */
+    val firstUnread: Boolean = false,
 ) {
     /** What the push is about (`kind`): only a conversation goes to the car (Play rule MF-5). */
     enum class Kind {
@@ -131,8 +140,13 @@ data class PushMessage(
                 dm = dm,
                 silent = data["silent"].let { it == "1" || it.equals("true", ignoreCase = true) },
                 structured = structured,
+                firstUnread = book != null && tag == conversationTag(book, thread ?: MAIN_THREAD),
             )
         }
+
+        /** A newer server's tag: one per conversation (decocms/chat src/book.ts `notify`). */
+        fun conversationTag(room: String, thread: String): String = "vb-$room-$thread"
+
     }
 
     /** What an older server's title says (decocms/chat src/book.ts `notify` callers). Pure. */

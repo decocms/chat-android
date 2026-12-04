@@ -103,6 +103,24 @@ class MeRepositoryTest {
         assertNull(repo.state.value.error)
     }
 
+    /** car.notifications reads what is unread for you per conversation (counts) from each server answer, never the disk copy. */
+    @Test fun aServerAnswerSaysWhatIsUnreadAndWhenItWasAsked() = runBlocking {
+        val cache = MemoryCache().apply { write("me.json", """{"email":"dex@x","books":[]}""".toByteArray()) }
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"Nova"}],"counts":{"b1":{"main":1,"e1":1}}}"""
+        val http = OkHttpClient()
+        val realtime = ChatRealtime(server.url("/"), http, { "tok" }, RoomSocket.Backoff(50, 200))
+        val repo = MeRepository(ChatApi(server.url("/"), http), realtime, scope, cache, debounceMs = 50, now = { 42L })
+        val fresh = repo.load()!!
+        assertEquals(42L, fresh.asked)
+        assertEquals(mapOf("b1" to mapOf("main" to 1, "e1" to 1)), fresh.me.counts)
+        // An older server (or cache) without counts: null, not "nothing unread".
+        meBody = """{"email":"dex@x","books":[]}"""
+        assertNull(repo.load()!!.me.counts)
+        // A failed answer is no answer.
+        meBody = "not json"
+        assertNull(repo.load())
+    }
+
     @Test fun refetchesWhenThePersonChannelSaysSo() = runBlocking {
         val repo = repo()
         repo.start(MutableStateFlow(true))

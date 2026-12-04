@@ -260,6 +260,96 @@ class ConversationTest {
         assertEquals(listOf("r2:e1"), store.list().map { it.key.id })
     }
 
+    /** decocms/chat #956: a push per conversation (`vb-<room>-<thread>`) only when it turns unread; before, one per message under `vb-<room>`. */
+    @Test fun aConversationsOwnTagSaysTheMessageMadeItUnread() {
+        assertTrue(PushMessage.parse(newPayload + ("tag" to "vb-r1-e1"))!!.firstUnread)
+        assertFalse(PushMessage.parse(newPayload)!!.firstUnread) // vb-r1: an older server
+        assertFalse(PushMessage.parse(newPayload + ("tag" to "vb-r1-e2"))!!.firstUnread) // another thread's tag
+        // Main: the url has no ?t= and the server says thread "main".
+        val main = mapOf("title" to "Ana · Produto", "body" to "oi", "url" to "/b/r1#m9", "tag" to "vb-r1-main", "book" to "r1", "thread" to "main", "msg" to "9")
+        assertTrue(PushMessage.parse(main)!!.firstUnread)
+        assertTrue(PushMessage.parse(main - "thread")!!.firstUnread)
+        assertFalse(PushMessage.parse(mapOf("title" to "Notificações ligadas", "url" to "/", "tag" to "test"))!!.firstUnread)
+        assertEquals("vb-r1-e1", PushMessage.conversationTag("r1", "e1"))
+    }
+
+    /**
+     * Dex on the DHU (thread 1575f8c0): read on the Mac, then a new message, and the car read the old ones
+     * again. The new message's push made the thread unread, so the conversation starts over from it.
+     */
+    @Test fun aPushThatMadeTheThreadUnreadStartsItOver() {
+        // Your reply was written before the new message.
+        val store = ConversationStore(now = { 1764800050000L })
+        val key = ConversationKey("r1", "e1")
+        val tagged = newPayload + ("tag" to "vb-r1-e1")
+        store.add(PushMessage.parse(tagged)!!)
+        store.addSelf(key, "já vou", "c1")
+        // Read on the Mac meanwhile (nothing on this phone); later a new message turns the thread unread again.
+        val again = store.add(PushMessage.parse(tagged + ("msg" to "20") + ("ts" to "1764800100000") + ("speech" to "Deploy feito"))!!)!!
+        assertTrue(again.fresh)
+        assertEquals(listOf(20L), again.conversation.messages.map { it.id })
+        assertEquals("Deploy feito", again.conversation.messages.single().text)
+        assertEquals(20L, store.get(key)!!.lastId)
+        // FCM delivers it again: nothing changes.
+        assertEquals(listOf(20L), store.add(PushMessage.parse(tagged + ("msg" to "20") + ("ts" to "1764800100000"))!!)!!.conversation.messages.map { it.id })
+        // A late push of an older message keeps what came after it.
+        assertEquals(listOf(15L, 20L), store.add(PushMessage.parse(tagged + ("msg" to "15") + ("ts" to "1764800050000"))!!)!!.conversation.messages.map { it.id })
+        // Other conversations are not touched.
+        store.add(PushMessage.parse(newPayload + ("thread" to "e2") + ("tag" to "vb-r1-e2"))!!)
+        assertEquals(listOf(15L, 20L), store.get(key)!!.messages.map { it.id })
+    }
+
+    /**
+     * Starting over keeps what came after the new message: your reply written after it (its push was late).
+     * An older server's per-message pushes (the room's tag) only add, as before.
+     */
+    @Test fun startingOverKeepsWhatCameAfter() {
+        val store = ConversationStore(now = { 1764800300000L })
+        val key = ConversationKey("r1", "e1")
+        store.add(PushMessage.parse(newPayload + ("tag" to "vb-r1-e1") + ("msg" to "20") + ("ts" to "1764800000000"))!!)
+        store.addSelf(key, "ok", "c1")
+        val c = store.add(PushMessage.parse(newPayload + ("tag" to "vb-r1-e1") + ("msg" to "21") + ("ts" to "1764800200000"))!!)!!.conversation
+        assertEquals(listOf(21L, null), c.messages.map { it.id })
+        val older = store.add(PushMessage.parse(newPayload + ("msg" to "22") + ("ts" to "1764800400000"))!!)!!.conversation
+        assertEquals(listOf(21L, null, 22L), older.messages.map { it.id })
+    }
+
+    /** Swiped away: the store forgets it, so the next push is not posted with the old messages. */
+    @Test fun aSwipedNotificationIsForgotten() {
+        val store = ConversationStore()
+        val key = ConversationKey("r1", "e1")
+        store.add(PushMessage.parse(newPayload)!!)
+        var gone: Conversation? = null
+        assertEquals(9L, store.dismiss(key, upTo = 9) { gone = it }!!.lastId)
+        assertEquals(9L, gone!!.lastId)
+        assertNull(store.get(key))
+        // The next message of an older server's per-message pushes is alone.
+        assertEquals(listOf(10L), store.add(PushMessage.parse(newPayload + ("msg" to "10"))!!)!!.conversation.messages.map { it.id })
+        // A message newer than the swiped notification was not seen: it stays.
+        store.add(PushMessage.parse(newPayload + ("msg" to "11"))!!)
+        assertNull(store.dismiss(key, upTo = 10))
+        assertEquals(listOf(10L, 11L), store.get(key)!!.messages.map { it.id })
+        assertNull(store.dismiss(ConversationKey("r9"), upTo = 1))
+    }
+
+    /** /api/me counts = the conversations unread for you on the server; one the device holds that is not there was read elsewhere. */
+    @Test fun aConversationReadElsewhereIsForgotten() {
+        var t = 1_000_000L
+        val store = ConversationStore(now = { t })
+        store.add(PushMessage.parse(newPayload)!!) // r1:e1
+        store.add(PushMessage.parse(newPayload + ("thread" to "main") + ("msg" to "10"))!!) // r1:main
+        store.add(PushMessage.parse(newPayload + ("book" to "r2") + ("url" to "/b/r2"))!!) // r2:e1
+        t += ConversationStore.READ_GRACE_MS + 1
+        var gone = emptyList<Conversation>()
+        store.forgetRead(mapOf("r1" to mapOf("main" to 1), "r2" to mapOf("e1" to 0)), asked = t) { gone = it }
+        assertEquals(setOf("r1:e1", "r2:e1"), gone.map { it.key.id }.toSet())
+        assertEquals(listOf("r1:main"), store.list().map { it.key.id })
+        // A push that came just before the answer was asked stays: the server may not have counted it yet.
+        store.add(PushMessage.parse(newPayload + ("msg" to "30"))!!)
+        assertTrue(store.forgetRead(emptyMap(), asked = t + 1_000).map { it.key.id } == listOf("r1:main"))
+        assertEquals(listOf("r1:e1"), store.list().map { it.key.id })
+    }
+
     /** A reply queued before a sign-out stays quiet after it. */
     @Test fun replyBelongsToTheAccountThatQueuedIt() {
         assertTrue(ReplyRetry.sameAccount(queued = 3, now = 3, signedIn = true))
