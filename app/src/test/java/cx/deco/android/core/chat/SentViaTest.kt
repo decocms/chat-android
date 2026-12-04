@@ -37,9 +37,16 @@ class SentViaTest {
         assertEquals("via Decochat for Android", SentVia.line("android", model = " "))
     }
 
+    /** decocms/chat shared/sentVia.ts `sentViaText`: a model part that names deco.chat is dropped, a host's prefix stays. */
     @Test fun anAgentsModelJoinsWithoutRepeatingTheApp() {
         assertEquals("via Decochat CLI · Opus 5.5", SentVia.line("cli", model = "Opus 5.5"))
+        assertEquals("via Decochat CLI · Claude Opus 5.5", SentVia.line("cli", model = "deco-chat CLI · Claude Opus 5.5"))
+        assertEquals(
+            "via Decochat CLI · Antigravity · Gemini 3.8 Flash",
+            SentVia.line("cli", model = "Antigravity · Gemini 3.8 Flash"),
+        )
         assertEquals("via Decochat MCP · Opus 5.5", SentVia.line("mcp", model = "Decochat MCP · Opus 5.5"))
-        assertEquals("via decochat mcp · Opus 5.5", SentVia.line("mcp", model = "decochat mcp · Opus 5.5"))
+        assertEquals("via Decochat MCP · Opus 5.5", SentVia.line("mcp", model = "decochat mcp ·  · Opus 5.5 "))
+        assertEquals("via Decochat Studio", SentVia.line("studio", model = "deco.chat"))
     }
 }

@@ -27,17 +27,18 @@ object SentVia {
 
     fun label(value: String?): String? = value?.let { LABELS[it] }
 
+    /** A part of an agent's model that already names deco.chat ("deco-chat CLI", "Decochat MCP", "deco.chat"). */
+    private val NAMES_DECO_CHAT = Regex("deco[\\s.-]?chat", RegexOption.IGNORE_CASE)
+
     /**
      * What follows the time: "via Decochat for Android". [model] = an agent's model when the row shows it
-     * nowhere else: "via Decochat CLI · Opus 5.5", or "via <model>" when the model already starts with the label.
+     * nowhere else: "via Decochat CLI · Claude Opus 5.5". The server's rule (decocms/chat `shared/sentVia.ts`
+     * `sentViaText`): the model's " · " parts that already name deco.chat are left out, so the app is not said
+     * twice; a host app's prefix ("Antigravity · Gemini 3.8 Flash") stays.
      */
     fun line(value: String?, model: String? = null): String? {
         val label = label(value) ?: return null
-        val m = model?.trim().orEmpty()
-        return when {
-            m.isEmpty() -> "via $label"
-            m.startsWith(label, ignoreCase = true) -> "via $m"
-            else -> "via $label · $m"
-        }
+        val rest = model.orEmpty().split(" · ").map { it.trim() }.filter { it.isNotEmpty() && !NAMES_DECO_CHAT.containsMatchIn(it) }
+        return "via " + (listOf(label) + rest).joinToString(" · ")
     }
 }
