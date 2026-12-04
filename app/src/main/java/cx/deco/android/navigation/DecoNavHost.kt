@@ -255,7 +255,7 @@ fun DecoNavHost(
             RailShell(
                 shellModel = shell,
                 homeModel = home,
-                room = { route, onFocus -> ShellRoom(container, nav, route, shell, open, onFocus) },
+                room = { route, railBeside, onFocus -> ShellRoom(container, nav, route, railBeside, shell, open, onFocus) },
                 onOpenRoom = open,
                 onOpenItem = openItem,
                 onCompany = { nav.navigate(Company) },
@@ -329,6 +329,7 @@ private fun ShellRoom(
     container: AppContainer,
     nav: NavController,
     route: Room,
+    railBeside: Boolean,
     shell: ShellModel,
     open: (Room, ShellNav.From) -> Unit,
     onFocus: (thread: String, paneOpen: Boolean) -> Unit,
@@ -364,6 +365,7 @@ private fun ShellRoom(
                 onOpenRoom = { id, thread -> open(Room(id, thread), ShellNav.From.Inside) },
                 onOpenHome = { shell.home() },
                 inShell = true,
+                railBeside = railBeside,
                 onFocus = { thread, paneOpen ->
                     onFocus(thread, paneOpen)
                     // car.notifications: the thread on screen loses its conversation notification.

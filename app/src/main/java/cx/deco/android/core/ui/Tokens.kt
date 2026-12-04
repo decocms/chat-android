@@ -67,6 +67,18 @@ object IconSize {
     val lg = 24.dp
 }
 
+/**
+ * Window widths where the layout changes (Material's window size classes). The room's own widths (a pane beside the
+ * chat, the threads sidebar) are features/room `RoomShell`; the rail's tablet width is navigation `ShellNav.WIDE_DP`.
+ */
+object WindowWidth {
+    /**
+     * Below this a phone (Material "compact"): a room fills the screen (navigation.rail: the rail stays on the Inbox)
+     * and a message stacks (room-shell.phone-layout: its face on the name line, its text under it at the inset).
+     */
+    const val COMPACT_DP = 600
+}
+
 /** Faces and room icons, by where they sit. */
 object AvatarSize {
     /** The seen faces under a message. */
