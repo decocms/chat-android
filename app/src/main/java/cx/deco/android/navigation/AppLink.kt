@@ -9,7 +9,8 @@ import java.net.URLDecoder
  * server's /.well-known/assetlinks.json) or the same link through "Abrir com".
  * The same forms as the web's router (`web/features/app-navigation/router.ts`):
  * `/b/<room>`, `?t=<thread>`, `#m<msg>`, `#e<thread>`, `#doc` / `#doc:<thread>`,
- * `#f<file>`, `#app:…`; `/?inbox`, `/archived`, `/settings`.
+ * `#f<file>`, `#app:…`; `/?inbox`, `/archived`, `/settings`. A mention's link (mentions-as-links): `/u/<uid or handle>`
+ * is that person's profile, `/a/<agent id>` its person's.
  */
 sealed interface AppLink {
     data class Room(
@@ -24,9 +25,15 @@ sealed interface AppLink {
     data class Home(val inbox: Boolean = false) : AppLink
     data object Archived : AppLink
     data object Settings : AppLink
+    /** `/u/<who>`: a person's profile, by their opaque uid (26 hex, a mention link) or their handle. */
+    data class Person(val who: String) : AppLink
+    /** `/a/<id>`: an agent; the app opens its person's profile. */
+    data class Agent(val id: String) : AppLink
 
     companion object {
         private val ROOM = Regex("^/b/([a-z0-9]{6,40})/?$")
+        private val PERSON = Regex("^/u/([a-z0-9._-]{1,40})/?$")
+        private val AGENT = Regex("^/a/([A-Za-z0-9_-]{1,64})/?$")
 
         /** [url] on [origin]'s host (or a subdomain), else null: not ours, or a page the app has no screen for. */
         fun parse(url: String, origin: String): AppLink? {
@@ -42,6 +49,8 @@ sealed interface AppLink {
                 path == "/" -> Home(inbox = "inbox" in query)
                 path.trimEnd('/') == "/archived" -> Archived
                 path.trimEnd('/') == "/settings" -> Settings
+                PERSON.matches(path) -> Person(PERSON.find(path)!!.groupValues[1])
+                AGENT.matches(path) -> Agent(AGENT.find(path)!!.groupValues[1])
                 else -> {
                     val roomId = ROOM.find(path)?.groupValues?.get(1) ?: return null
                     val doc = Regex("^doc(?::([\\w-]+))?$").find(hash)

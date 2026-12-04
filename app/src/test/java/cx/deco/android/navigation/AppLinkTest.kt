@@ -32,6 +32,14 @@ class AppLinkTest {
         assertEquals(AppLink.Settings, parse("https://chat.decocms.com/settings"))
     }
 
+    @Test fun aMentionLinkOpensTheProfile() {
+        assertEquals(AppLink.Person("0123456789abcdef0123456789"), parse("https://chat.decocms.com/u/0123456789abcdef0123456789"))
+        assertEquals(AppLink.Person("gimenes"), parse("https://chat.decocms.com/u/gimenes/"))
+        assertEquals(AppLink.Agent("a_01HX"), parse("https://chat.decocms.com/a/a_01HX"))
+        assertNull(parse("https://chat.decocms.com/a/"))
+        assertNull(parse("https://evil.com/u/gimenes"))
+    }
+
     @Test fun notOursOrNoScreenForIt() {
         assertNull(parse("https://evil.com/b/a6879c369533"))
         assertNull(parse("https://chat.decocms.com.evil.com/b/a6879c369533"))
