@@ -499,6 +499,10 @@ data class Login(val method: String, val last: Double = 0.0, val n: Int = 0)
 @Serializable
 data class RoomAccess(val state: String, val title: String? = null, val inviter: String? = null)
 
+/** An agent by id (`/auth/agent/<id>`): `owner` is its person's email, `full` its `@<handle>-<agent>`. */
+@Serializable
+data class AgentRef(val id: String, val name: String, val full: String, val owner: String, val kind: String? = null)
+
 @Serializable
 data class ProfileSettings(val handle: String, val public: Boolean = false)
 

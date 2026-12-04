@@ -111,24 +111,34 @@ fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifi
 /**
  * An agent's face over its message (web Message.svelte, room-shell.phone-layout): a 40 square with corner 14 in the
  * colour of its model, ✻ on it, and the face of the person it speaks for ([email]) on the corner, 6 outside.
- * [via]: the agent's model ("claude-code", "codex"…), for the colour.
+ * [via]: the agent's model ("claude-code", "codex"…), for the colour. A smaller [size] (a stacked message's 28) keeps
+ * the same shape scaled down: corner, ✻, the person's face and how far it sits out.
  */
 @Composable
-fun AgentFace(email: String, name: String, via: String?, modifier: Modifier = Modifier, photoVersion: Double? = null) {
+fun AgentFace(
+    email: String,
+    name: String,
+    via: String?,
+    modifier: Modifier = Modifier,
+    photoVersion: Double? = null,
+    size: Dp = AvatarSize.message,
+) {
     val kind = AgentKind.of(via)
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
-    Box(modifier.size(AvatarSize.message)) {
+    val scale = size / AvatarSize.message
+    val out = RoomLayout.agentPersonOut * scale
+    Box(modifier.size(size)) {
         Box(
-            Modifier.size(AvatarSize.message).clip(RoundedCornerShape(RoomLayout.agentCorner)).background(AgentColors.tile(kind, dark)),
+            Modifier.size(size).clip(RoundedCornerShape(RoomLayout.agentCorner * scale)).background(AgentColors.tile(kind, dark)),
             contentAlignment = Alignment.Center,
         ) {
-            Text("✻", color = AgentColors.onTile(kind, dark), fontWeight = FontWeight.Bold, style = glyph(20.sp))
+            Text("✻", color = AgentColors.onTile(kind, dark), fontWeight = FontWeight.Bold, style = glyph((20 * scale).sp))
         }
         Avatar(
             email, name,
-            Modifier.align(Alignment.BottomEnd).offset(RoomLayout.agentPersonOut, RoomLayout.agentPersonOut)
-                .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
-            size = RoomLayout.agentPerson,
+            Modifier.align(Alignment.BottomEnd).offset(out, out)
+                .border(BadgeSize.ring * scale.coerceAtLeast(0.75f), MaterialTheme.colorScheme.background, CircleShape),
+            size = RoomLayout.agentPerson * scale,
             photoVersion = photoVersion,
         )
     }

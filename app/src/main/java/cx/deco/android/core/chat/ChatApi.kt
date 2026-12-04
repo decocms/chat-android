@@ -63,6 +63,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** A profile by handle, or by email for someone you share a room with. */
     suspend fun profile(who: String): Profile = decode(get(url("auth/profile", who)))
 
+    /** An agent (`/auth/agent/<id>`): its name and its person, for a mention link `/a/<id>`. */
+    suspend fun agent(id: String): AgentRef = decode(get(url("auth/agent", id)))
+
     /** A photo's bytes; the version busts the cache. */
     suspend fun avatar(email: String, version: Double): ByteArray =
         get(url("api/avatar", email).newBuilder().addQueryParameter("v", version.toLong().toString()).build())
