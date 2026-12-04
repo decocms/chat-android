@@ -51,6 +51,7 @@ import cx.deco.android.core.chat.ChatRealtime
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
+import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.params
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.designsystem.DecoColors
@@ -124,6 +125,7 @@ class UserCenterModel(private val api: ChatApi, private val realtime: ChatRealti
                         put("files", JsonArray(emptyList()))
                         put("reply_to", replyTo)
                         put("client_id", UUID.randomUUID().toString())
+                        put("sent_via", SentVia.ANDROID)
                     },
                 )
                 true

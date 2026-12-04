@@ -35,6 +35,8 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         val isPublic: Boolean = false,
         /** null until /api/me says; on unless turned off. */
         val readReceipts: Boolean? = null,
+        /** "Mostrar de onde envio minhas mensagens": null until /api/me says; off unless turned on. */
+        val showMessageVia: Boolean? = null,
         /** null = loading. */
         val logins: List<Login>? = null,
         val loginsFailed: Boolean = false,
@@ -121,6 +123,15 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         }
     }
 
+    fun setShowMessageVia(on: Boolean) {
+        val before = _state.value.showMessageVia
+        _state.update { it.copy(showMessageVia = on) }
+        save(onError = { _state.update { it.copy(showMessageVia = before) } }) {
+            val saved = api.setShowMessageVia(on)
+            _state.update { it.copy(showMessageVia = saved) }
+        }
+    }
+
     /** [jpeg] already squared and under 1 MB (null = the image could not be read). */
     fun uploadPhoto(jpeg: ByteArray?) {
         if (jpeg == null) return notice(Notice.BadImage)
@@ -177,6 +188,9 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
 
     /** The account's read receipts: the local choice while one is on its way, else /api/me's. */
     fun readReceipts(me: Me?): Boolean = _state.value.readReceipts ?: me?.readReceipts ?: true
+
+    /** Whether your messages say where you sent them from: the local choice while one is on its way, else /api/me's. */
+    fun showMessageVia(me: Me?): Boolean = _state.value.showMessageVia ?: me?.showMessageVia ?: false
 
     private fun notice(notice: Notice) = _state.update { it.copy(notice = notice) }
 

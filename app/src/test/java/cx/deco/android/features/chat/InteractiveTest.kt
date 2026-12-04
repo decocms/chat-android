@@ -112,6 +112,7 @@ class InteractiveTest {
         assertEquals("e1", params["thread"]!!.jsonPrimitive.content)
         assertEquals("5", params["reply_to"]!!.jsonPrimitive.content)
         assertNotNull(params["client_id"])
+        assertEquals("android", params["sent_via"]!!.jsonPrimitive.content)
         assertEquals(0, params["files"]!!.jsonArray.size)
         assertEquals("vote" to "1", room.commands[1].first to room.commands[1].second["opt"]!!.jsonPrimitive.content)
         assertEquals("poll.close", room.commands[2].first)

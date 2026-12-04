@@ -89,6 +89,16 @@ class RoomModelTest {
         m.session.stop()
     }
 
+    @Test fun aMessageSaysItWasSentFromAndroid() = runBlocking {
+        val m = model()
+        until("state") { m.session.state.value.loaded }
+        m.session.send("oi", clientId = "k1")
+        val msg = room.frames("msg").single()["params"]!!.jsonObject
+        assertEquals("oi", msg["text"]!!.jsonPrimitive.content)
+        assertEquals("android", msg["sent_via"]!!.jsonPrimitive.content)
+        m.session.stop()
+    }
+
     @Test fun statusOrderAndSuggestionGoOutAsRoomCommands() = runBlocking {
         val m = model()
         until("state") { m.session.state.value.loaded }

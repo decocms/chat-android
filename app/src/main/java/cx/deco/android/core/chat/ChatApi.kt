@@ -54,6 +54,10 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun setReadReceipts(on: Boolean): Boolean =
         decode<OnResult>(send("POST", url("api/me/read-receipts"), json { put("on", on) })).on
 
+    /** "Mostrar de onde envio minhas mensagens" ([SentVia]). */
+    suspend fun setShowMessageVia(on: Boolean): Boolean =
+        decode<OnResult>(send("POST", url("api/me/message-via"), json { put("on", on) })).on
+
     suspend fun setHandle(handle: String): String =
         decode<HandleResult>(send("POST", url("api/me/handle"), json { put("handle", handle) })).handle
 
@@ -154,8 +158,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         clientId: String = UUID.randomUUID().toString(),
         routed: Boolean = false,
         files: List<String> = emptyList(),
-        /** Where it was written: "car" for a voice reply from Android Auto (the agent knows it was dictated). */
-        via: String? = null,
+        /** Where it was written ([SentVia]): [SentVia.ANDROID_AUTO] for a voice reply from Android Auto. */
+        sentVia: String = SentVia.ANDROID,
     ) {
         val result = decode<PostResult>(
             send("POST", url("api/books", bookId, "post"), json {
@@ -164,7 +168,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 put("client_id", clientId)
                 if (routed) put("routed", true)
                 if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
-                if (via != null) put("via", via)
+                put("sent_via", sentVia)
             }),
         )
         if (!result.ok) throw ApiException(400, result.error ?: "recusado")

@@ -96,6 +96,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.core.ui.Avatar
@@ -344,11 +345,16 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
         )
+        // "14:21 · via Decochat for Android" (SentVia): an agent's model joins it when the name line shows the
+        // agent's @name instead (authorName). With it, name and time share the line.
+        val via = SentVia.line(message.sentVia, message.via.takeIf { message.isAgent && message.agentName != null })
         Text(
-            RelativeTime.clock(message.ts),
-            Modifier.alignByBaseline(),
+            if (via == null) RelativeTime.clock(message.ts) else "${RelativeTime.clock(message.ts)} · $via",
+            (if (via == null) Modifier else Modifier.weight(1f, fill = false)).alignByBaseline(),
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

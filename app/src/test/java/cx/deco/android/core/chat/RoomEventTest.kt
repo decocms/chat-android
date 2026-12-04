@@ -134,4 +134,17 @@ class RoomEventTest {
         assertEquals(42L, d.msg)
         assertEquals("claude", d.via)
     }
+
+    /** feat/sent-via: where the author wrote it, beside (not instead of) an agent's model in `via`. */
+    @Test fun aMessageCarriesWhereItWasSentFrom() {
+        val sent = (RoomEvent.parse(
+            """{"method":"msg","params":{"m":{"id":8,"thread":"main","author":"dex@x","ts":1,"text":"oi","kind":"agent","via":"Claude Opus 5.5","sent_via":"cli"}}}""",
+        ) as RoomEvent.NewMessage).message
+        assertEquals("cli", sent.sentVia)
+        assertEquals("Claude Opus 5.5", sent.via)
+        val older = (RoomEvent.parse("""{"method":"msg","params":{"m":{"id":9,"thread":"main","author":"dex@x","ts":1,"text":"oi"}}}""") as RoomEvent.NewMessage).message
+        assertNull("a server before sent_via", older.sentVia)
+        val hidden = (RoomEvent.parse("""{"method":"msg","params":{"m":{"id":10,"author":"dex@x","text":"oi","sent_via":null}}}""") as RoomEvent.NewMessage).message
+        assertNull(hidden.sentVia)
+    }
 }

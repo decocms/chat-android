@@ -528,7 +528,7 @@ private fun LockToggle() {
     }
 }
 
-/** Conta: email, confirmação de leitura, sair de todos os aparelhos, excluir conta. */
+/** Conta: email, confirmação de leitura, de onde envio, sair de todos os aparelhos, excluir conta. */
 private fun LazyListScope.accountSection(me: Me, model: SettingsModel, onSignOut: () -> Unit) {
     header(R.string.settings_account)
     item(key = "email") {
@@ -542,6 +542,13 @@ private fun LazyListScope.accountSection(me: Me, model: SettingsModel, onSignOut
         }
     }
     footer(R.string.read_receipts_footer)
+    item(key = "messageVia") {
+        val state by model.state.collectAsStateWithLifecycle()
+        val on = state.showMessageVia ?: me.showMessageVia ?: false
+        LabeledRow(stringResource(R.string.show_message_via)) {
+            Switch(checked = on, onCheckedChange = model::setShowMessageVia, modifier = Modifier.testTag(A11y.Account.MESSAGE_VIA))
+        }
+    }
     item(key = "signOutAll") { SignOutAllRow(model, onSignOut) }
     item(key = "deleteAccount") { DeleteAccountRow(me.email) }
     item(key = "end") { HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline) }

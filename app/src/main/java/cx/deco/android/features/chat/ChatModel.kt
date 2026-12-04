@@ -8,6 +8,7 @@ import cx.deco.android.core.chat.MessageVersion
 import cx.deco.android.core.chat.RoomEvent
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CoroutineScope
@@ -368,6 +369,7 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
         put("files", kotlinx.serialization.json.JsonArray(emptyList()))
         put("reply_to", to.id)
         put("client_id", UUID.randomUUID().toString())
+        put("sent_via", SentVia.ANDROID)
     })
 
     fun vote(poll: String, option: Int) = launchCommand("vote", params { put("id", poll); put("opt", option) })

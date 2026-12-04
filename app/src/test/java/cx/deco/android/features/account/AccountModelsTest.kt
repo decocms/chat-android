@@ -200,6 +200,24 @@ class AccountModelsTest {
         assertTrue(posted("/api/me/read-receipts").last().body!!.utf8().contains("\"on\":false"))
     }
 
+    @Test fun showMessageViaIsOffUntilTurnedOnAndRevertsWhenRefused() = runBlocking {
+        me.load()
+        val model = main.model { SettingsModel(api, me) }
+        assertFalse("off unless /api/me says on", model.showMessageVia(me.state.value.me))
+
+        routes["POST /api/me/message-via"] = json("""{"error":"no"}""", 500)
+        model.setShowMessageVia(true)
+        until("failed") { model.state.value.notice is SettingsModel.Notice.Failed }
+        assertNull("back to what /api/me says", model.state.value.showMessageVia)
+        assertFalse(model.showMessageVia(me.state.value.me))
+
+        routes["POST /api/me/message-via"] = json("""{"on":true}""")
+        model.setShowMessageVia(true)
+        until("saved") { model.state.value.notice == SettingsModel.Notice.Saved }
+        assertTrue(model.showMessageVia(me.state.value.me))
+        assertTrue(posted("/api/me/message-via").last().body!!.utf8().contains("\"on\":true"))
+    }
+
     @Test fun nameTooLongIsRefusedLocally() = runBlocking {
         val model = main.model { SettingsModel(api, me) }
         model.saveName("x".repeat(61))
@@ -280,6 +298,7 @@ class AccountModelsTest {
         assertEquals("Aprovar", params["text"]!!.jsonPrimitive.content)
         assertEquals(77L, params["reply_to"]!!.jsonPrimitive.long)
         assertEquals("ep1", params["thread"]!!.jsonPrimitive.content)
+        assertEquals("android", params["sent_via"]!!.jsonPrimitive.content)
         until("/api/me read again") { requests.count { it.url.encodedPath == "/api/me" } > before }
     }
 

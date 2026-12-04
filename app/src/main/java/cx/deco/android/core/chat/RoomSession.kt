@@ -196,6 +196,7 @@ class RoomSession(
             put("thread", thread)
             put("text", text)
             put("client_id", clientId)
+            put("sent_via", SentVia.ANDROID)
             if (replyTo != null) put("reply_to", replyTo)
             if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
         })

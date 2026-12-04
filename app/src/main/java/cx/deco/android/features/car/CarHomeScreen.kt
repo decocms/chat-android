@@ -36,7 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * car.app: the car's one screen, a list of [ConversationItem]s (templated messaging, Car API 7). Each is
  * a room's main thread or a thread with news ([CarConversations]); the host shows play, mark-as-read and a
  * voice reply on each, which go through car.notifications' path ([CarActions]: CarReplyWorker with
- * via "car", CarReadWorker). First on the list, "Novo prompt…": what you say goes where the ask router
+ * sent_via "android-auto", CarReadWorker). First on the list, "Novo prompt…": what you say goes where the ask router
  * sends it ([CarPromptWorker]).
  *
  * App lock (account.device-lock): Dex decided that the car may answer with the app locked, only to the
