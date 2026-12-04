@@ -2,6 +2,9 @@ package cx.deco.android.core.ui
 
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 
 /**
@@ -109,6 +112,20 @@ object RoomLayout {
     val messageInset = 28.dp
     /** A message's face to its text: the text starts at 28 + 40 + 16 = 84 from the edge (`MESSAGE_ROW gap-4`). */
     val faceGap = 16.dp
+    /**
+     * A stacked message ([stacked]: a phone; thread c3eb34b6): the face is 28 and sits on the name line, 8 before the
+     * name; the text goes under it at the inset (28), the whole width. The agent's tile, the quote's line, the skeleton
+     * and a call's line follow the same face column.
+     */
+    val stackedFace = 28.dp
+    val stackedFaceGap = Spacing.md
+
+    /** Whether a message stacks in a window [widthDp] wide: below [WindowWidth.COMPACT_DP] (a phone). Wider keeps 84. */
+    fun stacked(widthDp: Int): Boolean = widthDp < WindowWidth.COMPACT_DP
+
+    /** The face column at this width: the face's size and its gap to the name. */
+    fun face(stacked: Boolean) = if (stacked) stackedFace else AvatarSize.message
+    fun faceGap(stacked: Boolean) = if (stacked) stackedFaceGap else faceGap
     /** Above a new group (face and name): `mt-5 pt-1`. Also the gap the seen faces hang in. */
     val groupTop = 24.dp
     /** Above the same person's next message in a run (`pt-1.5`). */
@@ -215,3 +232,8 @@ object RailLayout {
     /** How far the finger travels before the rail comes. */
     val edgePull = 48.dp
 }
+
+/** [RoomLayout.stacked] for this window (the screen's width, not the pane's: a tablet keeps the classic row). */
+@Composable
+@ReadOnlyComposable
+fun stackedMessages(): Boolean = RoomLayout.stacked(LocalConfiguration.current.screenWidthDp)

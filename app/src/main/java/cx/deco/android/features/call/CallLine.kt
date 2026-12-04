@@ -2,9 +2,9 @@ package cx.deco.android.features.call
 
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
-import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.stackedMessages
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -127,16 +127,20 @@ fun CallLine(message: Message, state: RoomState) {
     val line = remember(message, state, now) { CallLines.line(message, state, now) }
     val first = { email: String -> state.displayName(email).substringBefore(' ') }
     val join = { actions?.openPane(CallPane.id) ?: Unit }
+    // room-shell.phone-layout: the messages' face column (40 and 16 to the text; stacked on a phone, 28 and 8 to the name).
+    val stacked = stackedMessages()
+    val face = RoomLayout.face(stacked)
+    val gap = RoomLayout.faceGap(stacked)
     if (line is CallLines.Line.Ringing) {
         // The card's 12 inside it puts the caller's face in the messages' face column (28) and the name where their
-        // text starts (84): room-shell.phone-layout.
+        // text starts (84; stacked, where their name starts, 64): room-shell.phone-layout.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = RoomLayout.messageInset - Spacing.lg, vertical = Spacing.md).clip(Radius.cardShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant).padding(Spacing.lg).testTag(A11y.Interactive.call(message.id)),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap),
+            horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            Avatar(line.from, state.displayName(line.from), size = AvatarSize.message, photoVersion = state.avatars[line.from])
+            Avatar(line.from, state.displayName(line.from), size = face, photoVersion = state.avatars[line.from])
             Column(Modifier.weight(1f)) {
                 Text(state.displayName(line.from), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(R.string.call_ringing_you), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -163,15 +167,16 @@ fun CallLine(message: Message, state: RoomState) {
     }
     val missed = line is CallLines.Line.Missed
     // room-shell.phone-layout: lined up with the messages: the phone (32, web `size-8`) centred in their 40 face
-    // column at 28 from the edge, the sentence where their text starts (28 + 40 + 16 = 84).
+    // column at 28 from the edge, the sentence where their text starts (28 + 40 + 16 = 84). Stacked (a phone): the
+    // phone is the 28 face and the sentence sits where a name does (28 + 28 + 8 = 64), a one-line head.
     Row(
         Modifier.fillMaxWidth().padding(horizontal = RoomLayout.messageInset, vertical = Spacing.sm).testTag(A11y.Interactive.call(message.id)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
-        Box(Modifier.width(AvatarSize.message), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(face), contentAlignment = Alignment.Center) {
             Box(
-                Modifier.size(RoomLayout.fieldControl).clip(CircleShape).background(if (missed) MaterialTheme.colorScheme.surfaceVariant else Green),
+                Modifier.size(minOf(RoomLayout.fieldControl, face)).clip(CircleShape).background(if (missed) MaterialTheme.colorScheme.surfaceVariant else Green),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.ic_call_phone), null, Modifier.size(IconSize.sm), tint = if (missed) MaterialTheme.colorScheme.onSurfaceVariant else Color.White)

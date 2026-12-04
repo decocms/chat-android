@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import cx.deco.android.core.ui.AgentFace
 import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.glyph
+import cx.deco.android.core.ui.stackedMessages
 import cx.deco.android.designsystem.AgentColors
 import cx.deco.android.designsystem.AgentKind
 import cx.deco.android.designsystem.Motion
@@ -190,6 +191,7 @@ private fun FullRow(
     // room-shell.phone-layout: 24 above a new group, 6 above the same person's next one; less what the row above
     // already drew in that gap (its hanging seen faces, its chips' touch area: [hangBelow]).
     val top = ((if (grouped) RoomLayout.followTop else RoomLayout.groupTop) - above).coerceAtLeast(0.dp)
+    val stacked = stackedMessages()
     Box(
         Modifier.fillMaxWidth().background(highlight).testTag(A11y.Chat.message(message.id))
             .then(
@@ -229,79 +231,63 @@ private fun FullRow(
                 // 28 from each edge (the list's 16 + the message's 12); 32 more for the checkbox while selecting.
                 .padding(start = RoomLayout.messageInset + if (selecting) SELECT_COLUMN else 0.dp, end = RoomLayout.messageInset, top = top),
         ) {
-            message.replyTo?.let { QuoteLine(state, message, it, actions) }
-            Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
-                if (grouped) {
-                    Spacer(Modifier.width(AvatarSize.message))
-                } else {
-                    // A tap on a face opens the person's card (profile.person-card).
-                    val name = state.displayName(message.author)
-                    Box(
-                        Modifier.size(AvatarSize.message).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
-                            .semantics { contentDescription = name },
-                    ) {
-                        if (message.isAgent) {
-                            AgentFace(message.author, name, message.via ?: message.agentName, photoVersion = state.avatars[message.author])
-                        } else {
-                            Avatar(message.author, name, size = AvatarSize.message, photoVersion = state.avatars[message.author])
-                        }
+            message.replyTo?.let { QuoteLine(state, message, it, actions, stacked) }
+            val parts: @Composable () -> Unit = {
+                Body(state, message, actions)
+                // room-sidebar.thread-cards: the thread this message started.
+                ThreadCardInfo.of(state, message.id)?.let { info ->
+                    val owner = info.epic.owner ?: message.author
+                    ThreadCard(
+                        info,
+                        onOpen = { actions.onThread(info.epic.id) },
+                        onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) },
+                        face = { Avatar(owner, state.displayName(owner), size = THREAD_FACE, photoVersion = state.avatars[owner]) },
+                    )
+                }
+                if (footer != null && footer.statuses.isNotEmpty()) {
+                    Column(Modifier.testTag(A11y.Interactive.footer(message.id)), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+                        AckLines(state, footer, now)
                     }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+                if (reacted) {
+                    // One bar under the message (web): reactions on the left, who saw it on the right (chat.receipts).
+                    // Its chips are 48 tall to the finger and 24 drawn: the bar is lifted by the 12 above the chips
+                    // (they stay 4 under the text) and keeps the 12 below, which the next row takes off its gap.
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .layout { measurable, constraints ->
+                                val bar = measurable.measure(constraints)
+                                val lift = CHIP_SLACK.roundToPx().coerceAtMost(bar.height / 2)
+                                layout(bar.width, bar.height - lift) { bar.place(0, -lift) }
+                            }
+                            .heightIn(min = RoomLayout.chip).then(
+                            if (footer != null && footer.statuses.isEmpty()) Modifier.testTag(A11y.Interactive.footer(message.id)) else Modifier,
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f)) { Reactions(state, message, actions, firstReactions) }
+                        if (faces) SeenFaces(state, message, footer!!, now)
+                    }
+                }
+            }
+            if (stacked) {
+                // room-shell.phone-layout on a phone (thread c3eb34b6): the face (28) opens the name line and the text
+                // goes under it at the inset, the whole width; the same person's next message is its text alone.
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
                     if (!grouped) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.nameTime)) {
-                            Text(
-                                authorName(state, message),
-                                // As big as the message under it (17/24); only the weight differs (web Message.svelte).
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                                color = if (message.isAgent) agentNameColor(message) else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                            )
-                            Text(
-                                RelativeTime.clock(message.ts),
-                                Modifier.alignByBaseline(),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RoomLayout.stackedFaceGap)) {
+                            AuthorFace(state, message, actions, RoomLayout.stackedFace)
+                            AuthorLine(state, message, Modifier.weight(1f, fill = false))
                         }
                     }
-                    Body(state, message, actions)
-                    // room-sidebar.thread-cards: the thread this message started.
-                    ThreadCardInfo.of(state, message.id)?.let { info ->
-                        val owner = info.epic.owner ?: message.author
-                        ThreadCard(
-                            info,
-                            onOpen = { actions.onThread(info.epic.id) },
-                            onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) },
-                            face = { Avatar(owner, state.displayName(owner), size = THREAD_FACE, photoVersion = state.avatars[owner]) },
-                        )
-                    }
-                    if (footer != null && footer.statuses.isNotEmpty()) {
-                        Column(Modifier.testTag(A11y.Interactive.footer(message.id)), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
-                            AckLines(state, footer, now)
-                        }
-                    }
-                    if (reacted) {
-                        // One bar under the message (web): reactions on the left, who saw it on the right (chat.receipts).
-                        // Its chips are 48 tall to the finger and 24 drawn: the bar is lifted by the 12 above the chips
-                        // (they stay 4 under the text) and keeps the 12 below, which the next row takes off its gap.
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .layout { measurable, constraints ->
-                                    val bar = measurable.measure(constraints)
-                                    val lift = CHIP_SLACK.roundToPx().coerceAtMost(bar.height / 2)
-                                    layout(bar.width, bar.height - lift) { bar.place(0, -lift) }
-                                }
-                                .heightIn(min = RoomLayout.chip).then(
-                                if (footer != null && footer.statuses.isEmpty()) Modifier.testTag(A11y.Interactive.footer(message.id)) else Modifier,
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.weight(1f)) { Reactions(state, message, actions, firstReactions) }
-                            if (faces) SeenFaces(state, message, footer!!, now)
-                        }
+                    parts()
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
+                    if (grouped) Spacer(Modifier.width(AvatarSize.message)) else AuthorFace(state, message, actions, AvatarSize.message)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+                        if (!grouped) AuthorLine(state, message)
+                        parts()
                     }
                 }
             }
@@ -318,10 +304,52 @@ private fun FullRow(
         if (selecting) {
             Icon(
                 painterResource(if (selected) R.drawable.ic_chat_select else R.drawable.ic_chat_circle), null,
-                Modifier.align(Alignment.TopStart).padding(start = RoomLayout.messageInset, top = top + if (grouped) 2.dp else 10.dp).size(22.dp),
+                // The 22 circle centred on the face (40, or 28 stacked); beside a run's text, on its first line.
+                Modifier.align(Alignment.TopStart).padding(start = RoomLayout.messageInset, top = top + when {
+                    grouped -> 2.dp
+                    stacked -> 3.dp
+                    else -> 10.dp
+                }).size(22.dp),
                 tint = if (selected) RichColors.link else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** The author's face; a tap opens the person's card (profile.person-card). An agent's is its tile. */
+@Composable
+private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, size: Dp) {
+    val name = state.displayName(message.author)
+    Box(
+        Modifier.size(size).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
+            .semantics { contentDescription = name },
+    ) {
+        if (message.isAgent) {
+            AgentFace(message.author, name, message.via ?: message.agentName, photoVersion = state.avatars[message.author], size = size)
+        } else {
+            Avatar(message.author, name, size = size, photoVersion = state.avatars[message.author])
+        }
+    }
+}
+
+/** The author's name, as big as the message under it (17/24; only the weight differs, web Message.svelte), and the time. */
+@Composable
+private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(RoomLayout.nameTime)) {
+        Text(
+            authorName(state, message),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+            color = if (message.isAgent) agentNameColor(message) else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+        )
+        Text(
+            RelativeTime.clock(message.ts),
+            Modifier.alignByBaseline(),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Normal),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -395,10 +423,13 @@ fun thinking(note: String?): String = when (note) {
 
 /**
  * The message it answers, as a 22 line above the head (web Message.svelte): its author's face (16), @name and a
- * piece of it, with a rounded line down to this message's face. A tap scrolls there (chat.reply).
+ * piece of it, with a rounded line down to this message's face. A tap scrolls there (chat.reply). [stacked]: the face
+ * below is the 28 on the name line, so the line comes down to its middle and the quote starts where the name does.
  */
 @Composable
-private fun QuoteLine(state: RoomState, message: Message, id: Long, actions: RowActions) {
+private fun QuoteLine(state: RoomState, message: Message, id: Long, actions: RowActions, stacked: Boolean) {
+    val face = RoomLayout.face(stacked)
+    val start = face + RoomLayout.faceGap(stacked)
     val original = state.message(id)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val line = muted.copy(alpha = 0.35f)
@@ -406,21 +437,22 @@ private fun QuoteLine(state: RoomState, message: Message, id: Long, actions: Row
     Row(
         Modifier.fillMaxWidth().padding(bottom = RoomLayout.parts).height(RoomLayout.quoteLine)
             .drawBehind {
-                // From the middle of the line to the face below: x 19..48, a corner of 8 at the top left.
+                // From the middle of the line to the face below: from the face's middle (20 of 40, 14 of 28) to 8
+                // before the quote (48, 28), a corner of 8 at the top left.
                 val stroke = 2.dp.toPx()
-                val x = 20.dp.toPx()
+                val x = (face / 2).toPx()
                 val y = size.height / 2
-                val corner = 8.dp.toPx()
+                val corner = Spacing.md.toPx()
                 val path = Path().apply {
                     moveTo(x, size.height + RoomLayout.parts.toPx())
                     lineTo(x, y + corner)
                     quadraticTo(x, y, x + corner, y)
-                    lineTo(48.dp.toPx(), y)
+                    lineTo((start - Spacing.md).toPx(), y)
                 }
                 drawPath(path, line, style = Stroke(width = stroke))
             }
             .clickable { actions.onQuote(id) }
-            .padding(start = AvatarSize.message + RoomLayout.faceGap)
+            .padding(start = start)
             .testTag(A11y.Chat.quote(message.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RoomLayout.parts),
