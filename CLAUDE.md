@@ -244,6 +244,16 @@ features/call/             The room's call on the Cloudflare Realtime SFU (web/f
                            (org.webrtc) + BlurProcessor (ML Kit), CallHub (the app's live call, ?call=1 socket, ring),
                            CallService (foreground service), CallAudio (route), CallPane (the phone; opening joins),
                            CallStage, CallChrome (Na call strip + ring card around the NavHost)
+features/voice/            The voice mode (voice.*), hands-free like a call: VoiceFlow (the pure state machine:
+                           listen → route/confirm → send → working → readout → listen; VoiceFlow.ear = when the
+                           microphone is open), VoiceModel (runs it), VoiceWatch (acks/posts → started/finished, pure),
+                           VoiceText (readout, summary, sim/não/cancela), AndroidEar (AudioRecord → SpeechRecognizer
+                           + Whisper /stt) and AndroidMouth (TTS, earcons), VoiceHub (the app's session: audio focus,
+                           communication mode, CallAudio route), VoiceService (microphone FGS, CallStyle notification,
+                           headset button), VoiceScreen + VoiceHost (over the NavHost), VoiceReadService ("Ouvir" on a
+                           conversation notification), VoiceTileService + res/xml/voice_shortcuts.xml (entries);
+                           debug: `am start -n cx.deco.android/.debug.VoiceDemoActivity --es state listening`.
+                           Never test it with live audio near a room: a pause sends what it heard (it posted once)
 features/account/          SettingsScreen, ProfileScreen
 features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me alert, 15-min WorkManager look
                            while closed, sign-out cleanup), AlertPrefs (Notificações/Som switches), Chime

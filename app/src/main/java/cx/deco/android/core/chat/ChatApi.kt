@@ -160,7 +160,12 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         files: List<String> = emptyList(),
         /** Where it was written ([SentVia]): [SentVia.ANDROID_AUTO] for a voice reply from Android Auto. */
         sentVia: String = SentVia.ANDROID,
-    ) {
+        /**
+         * How it was said: "voice" from the voice mode (features/voice). The server takes any string here and
+         * reads only "car" (shared/schemas.ts PostMessageBody, shared/sentVia.ts humanSentVia), so it is safe to send.
+         */
+        via: String? = null,
+    ): Long? {
         val result = decode<PostResult>(
             send("POST", url("api/books", bookId, "post"), json {
                 put("text", text)
@@ -169,9 +174,24 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 if (routed) put("routed", true)
                 if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
                 put("sent_via", sentVia)
+                if (via != null) put("via", via)
             }),
         )
         if (!result.ok) throw ApiException(400, result.error ?: "recusado")
+        return result.id
+    }
+
+    /**
+     * Speech to text on the server (`POST /api/books/:id/stt`, Whisper; the web's dictation refinement): [audio] is
+     * the recording (a WAV here, at most 4 MB), [lang] "pt"/"en", [prompt] words to expect (room names). Nothing is
+     * kept on the server. 429 = too many in a row.
+     */
+    suspend fun stt(bookId: String, audio: ByteArray, type: String, lang: String, prompt: String? = null): String {
+        val target = url("api/books", bookId, "stt").newBuilder()
+            .addQueryParameter("lang", lang)
+            .apply { if (!prompt.isNullOrBlank()) addQueryParameter("prompt", prompt.take(STT_PROMPT_MAX)) }
+            .build()
+        return decode<SttResult>(send("POST", target, audio.toRequestBody(type.toMediaType()))).text.trim()
     }
 
     /**
@@ -588,7 +608,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class HandleResult(val handle: String)
     @Serializable private data class ArchivedResult(val books: List<ArchivedRoom> = emptyList())
     @Serializable private data class JoinResult(val member: Boolean? = null)
-    @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
+    @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null, val id: Long? = null)
+    @Serializable private data class SttResult(val text: String = "")
     @Serializable private data class IconResult(val icon: Double? = null)
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
     @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
@@ -625,6 +646,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         val JPEG = "image/jpeg".toMediaType()
         val PNG = "image/png".toMediaType()
         val MARKDOWN = "text/markdown".toMediaType()
+        /** The server cuts Whisper's initial prompt at 600 characters. */
+        const val STT_PROMPT_MAX = 600
     }
 }
 

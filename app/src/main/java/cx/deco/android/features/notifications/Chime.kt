@@ -33,13 +33,13 @@ object ChimeTone {
 
     val seconds: Double get() = NOTES.maxOf { it.second } + STOP
 
-    /** The chime as 16-bit mono PCM. */
-    fun pcm(rate: Int = SAMPLE_RATE): ShortArray {
-        val out = ShortArray((seconds * rate).roundToInt())
+    /** The chime as 16-bit mono PCM; other [notes] make the voice mode's earcons (features/voice) with the same shape. */
+    fun pcm(rate: Int = SAMPLE_RATE, notes: List<Pair<Double, Double>> = NOTES): ShortArray {
+        val out = ShortArray(((notes.maxOf { it.second } + STOP) * rate).roundToInt())
         for (i in out.indices) {
             val t = i.toDouble() / rate
             var v = 0.0
-            for ((frequency, start) in NOTES) v += envelope(t - start) * sin(2 * PI * frequency * (t - start))
+            for ((frequency, start) in notes) v += envelope(t - start) * sin(2 * PI * frequency * (t - start))
             out[i] = (v * PEAK * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return out

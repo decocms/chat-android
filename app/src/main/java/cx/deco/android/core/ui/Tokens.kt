@@ -195,6 +195,20 @@ object ControlSize {
  * radius. web: `ChatRowEnd` (unread, "@": `h-5 min-w-5 px-1.5`), `Count` (what waits on you: `h-[1.125rem] px-1`),
  * `railBadges.ts` (`RAIL_COUNT`: `h-4 min-w-4 px-1`).
  */
+/** voice.session: the voice screen (features/voice), after the Claude app's voice mode. */
+object VoiceLayout {
+    /** The ✻ over the greeting; it grows with your voice. */
+    val spark = 56.dp
+    /** The main button (mute). */
+    val main = 72.dp
+    /** The bottom row's round buttons (+, audio, ✕) and the ⚙. */
+    val button = 52.dp
+    /** The widest the text gets on a tablet. */
+    val textMax = 560.dp
+    /** The widest the destination pill's name (and an attachment's) gets. */
+    val pickMax = 160.dp
+}
+
 object BadgeSize {
     /** The unread count and the "@" at the end of a chat row. */
     val md = 20.dp

@@ -1,0 +1,250 @@
+package cx.deco.android.features.voice
+
+import cx.deco.android.features.call.AudioKind
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** voice.session: the hands-free state machine, step by step. */
+class VoiceFlowTest {
+    private val thread = VoiceDest("r1", "e1", "Android · Voz")
+    private val routed = VoiceDest("r2", "main", "Android · Push", routed = true)
+    private val reply = VoiceReply("Pronto, os testes passaram.", "Pronto, os testes passaram. " + "Detalhe. ".repeat(20))
+    private val summary = VoiceLine.Reply(reply.summary, full = false, offer = true)
+
+    private fun run(state: VoiceState, vararg events: VoiceEvent): VoiceFlow.Step =
+        events.fold(VoiceFlow.Step(state)) { step, e -> VoiceFlow.reduce(step.state, e) }
+
+    private fun inThread() = VoiceState(dest = thread)
+
+    @Test fun openingListensAndAPauseSendsToTheThread() {
+        val open = VoiceFlow.reduce(inThread(), VoiceEvent.Open)
+        assertEquals(VoicePhase.Listening(), open.state.phase)
+        assertTrue("the microphone opens by itself", VoiceFlow.ear(open.state))
+        assertEquals("Auto = the thread it was opened in", thread, open.state.context)
+        val partial = VoiceFlow.reduce(open.state, VoiceEvent.Partial("roda os"))
+        assertEquals("roda os", (partial.state.phase as VoicePhase.Listening).heard)
+        val heard = VoiceFlow.reduce(partial.state, VoiceEvent.Heard(" roda os testes "))
+        assertEquals(VoicePhase.Sending("roda os testes", thread), heard.state.phase)
+        assertTrue(VoiceEffect.Post("roda os testes", thread) in heard.effects)
+        assertFalse("no router inside a thread", heard.effects.any { it is VoiceEffect.Route })
+        assertFalse("closed while sending", VoiceFlow.ear(heard.state))
+        val sent = VoiceFlow.reduce(heard.state, VoiceEvent.Sent(thread))
+        assertEquals(VoicePhase.Listening(), sent.state.phase)
+        assertTrue("listening again after the send", VoiceFlow.ear(sent.state))
+        assertTrue(sent.state.waiting)
+        assertTrue(VoiceEffect.Chime(Earcon.Sent) in sent.effects)
+        assertTrue(VoiceEffect.Presence(thread) in sent.effects)
+        assertEquals(VoiceStatus.Waiting, VoiceStatus.of(sent.state))
+    }
+
+    @Test fun silenceOpensTheEarAgainQuietly() {
+        val open = VoiceFlow.reduce(inThread(), VoiceEvent.Open).state
+        val quiet = VoiceFlow.reduce(open, VoiceEvent.Heard(""))
+        assertEquals(open, quiet.state)
+        assertTrue(quiet.effects.isEmpty())
+        assertTrue(VoiceFlow.ear(quiet.state))
+    }
+
+    @Test fun theMainButtonMutesAndUnmutes() {
+        val open = run(inThread(), VoiceEvent.Open, VoiceEvent.Partial("roda"))
+        val muted = VoiceFlow.reduce(open.state, VoiceEvent.Mute)
+        assertTrue(muted.state.muted)
+        assertFalse(VoiceFlow.ear(muted.state))
+        assertEquals("muting drops the words", VoicePhase.Listening(), muted.state.phase)
+        assertEquals(VoiceStatus.Muted, VoiceStatus.of(muted.state))
+        val back = VoiceFlow.reduce(muted.state, VoiceEvent.Mute)
+        assertFalse(back.state.muted)
+        assertTrue(VoiceFlow.ear(back.state))
+    }
+
+    @Test fun outsideAThreadTheRouterPicksAndThreeSecondsPassUnlessYouSayCancela() {
+        val routing = run(VoiceState(), VoiceEvent.Open, VoiceEvent.Heard("o push do android quebrou"))
+        assertEquals(VoicePhase.Routing("o push do android quebrou"), routing.state.phase)
+        assertTrue(VoiceEffect.Route("o push do android quebrou") in routing.effects)
+
+        val routedStep = VoiceFlow.reduce(routing.state, VoiceEvent.Routed(routed))
+        val confirming = routedStep.state.phase as VoicePhase.Confirming
+        assertFalse("the 3 s start once the room is said", confirming.counting)
+        assertFalse("the ear waits while the voice says it", VoiceFlow.ear(routedStep.state))
+        assertTrue(VoiceEffect.Say(VoiceLine.Destination("Android · Push")) in routedStep.effects)
+        assertEquals(VoiceStatus.Confirming("Android · Push"), VoiceStatus.of(routedStep.state))
+
+        val said = VoiceFlow.reduce(routedStep.state, VoiceEvent.Spoken(VoiceLine.Destination("Android · Push")))
+        assertTrue((said.state.phase as VoicePhase.Confirming).counting)
+        assertTrue("listening for cancela", VoiceFlow.ear(said.state))
+        assertTrue(VoiceEffect.Start(VoiceTimer.Confirm, 3_000) in said.effects)
+
+        val elapsed = VoiceFlow.reduce(said.state, VoiceEvent.ConfirmElapsed)
+        assertTrue(VoiceEffect.Post("o push do android quebrou", routed) in elapsed.effects)
+        val sent = VoiceFlow.reduce(elapsed.state, VoiceEvent.Sent(routed))
+        assertEquals("later messages stay in the routed thread", routed, sent.state.dest)
+
+        val cancelled = run(said.state, VoiceEvent.Heard("cancela"))
+        assertEquals(VoicePhase.Speaking(VoiceLine.Cancelled), cancelled.state.phase)
+        assertTrue(VoiceEffect.Clear(VoiceTimer.Confirm) in cancelled.effects)
+        assertFalse(VoiceFlow.reduce(cancelled.state, VoiceEvent.ConfirmElapsed).effects.any { it is VoiceEffect.Post })
+        assertNull(cancelled.state.dest)
+    }
+
+    @Test fun whileConfirmingMandaSendsNowAndMoreWordsJoinThePrompt() {
+        val counting = run(VoiceState(), VoiceEvent.Open, VoiceEvent.Heard("oi"), VoiceEvent.Routed(routed), VoiceEvent.Spoken(VoiceLine.Destination(routed.title))).state
+        assertTrue(VoiceEffect.Post("oi", routed) in VoiceFlow.reduce(counting, VoiceEvent.Heard("manda")).effects)
+        assertTrue(VoiceEffect.Post("oi", routed) in VoiceFlow.reduce(counting, VoiceEvent.Tap).effects)
+        val more = VoiceFlow.reduce(counting, VoiceEvent.Heard("e olha o log"))
+        assertEquals("oi e olha o log", (more.state.phase as VoicePhase.Confirming).text)
+        assertTrue("the 3 s start over", VoiceEffect.Start(VoiceTimer.Confirm, 3_000) in more.effects)
+    }
+
+    @Test fun startedChimesAndSaysClaudeComecouOnce() {
+        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread)).state
+        val started = VoiceFlow.reduce(waiting, VoiceEvent.Started)
+        assertTrue(VoiceEffect.Chime(Earcon.Started) in started.effects)
+        assertEquals(VoicePhase.Speaking(VoiceLine.Started), started.state.phase)
+        assertFalse("no headset: the ear pauses while the voice speaks", VoiceFlow.ear(started.state))
+        assertTrue(VoiceFlow.reduce(started.state, VoiceEvent.Started).effects.isEmpty())
+        val quiet = VoiceFlow.reduce(started.state, VoiceEvent.Spoken(VoiceLine.Started))
+        assertEquals(VoiceStatus.Working, VoiceStatus.of(quiet.state))
+        assertTrue(VoiceFlow.ear(quiet.state))
+    }
+
+    @Test fun finishedSaysTheSummaryAndASimReadsItAll() {
+        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread)).state
+        val done = VoiceFlow.reduce(waiting, VoiceEvent.Finished(reply))
+        assertEquals(VoicePhase.Speaking(summary), done.state.phase)
+        assertTrue(VoiceEffect.Chime(Earcon.Done) in done.effects)
+        assertTrue(VoiceEffect.Say(summary) in done.effects)
+        assertFalse(done.state.waiting)
+
+        val spoken = VoiceFlow.reduce(done.state, VoiceEvent.Spoken(summary))
+        assertEquals(VoicePhase.Listening(offer = true), spoken.state.phase)
+        assertTrue(VoiceFlow.ear(spoken.state))
+        assertTrue(VoiceEffect.Start(VoiceTimer.Offer, 8_000) in spoken.effects)
+
+        val yes = VoiceFlow.reduce(spoken.state, VoiceEvent.Heard("sim, quero"))
+        assertEquals(VoicePhase.Speaking(VoiceLine.Reply(reply.full, full = true, offer = false)), yes.state.phase)
+        assertFalse(yes.effects.any { it is VoiceEffect.Post })
+
+        val no = VoiceFlow.reduce(spoken.state, VoiceEvent.Heard("não, valeu"))
+        assertEquals(VoicePhase.Listening(), no.state.phase)
+        assertFalse(no.effects.any { it is VoiceEffect.Post })
+
+        // After the window a "sim" is a prompt like any other.
+        val later = run(spoken.state, VoiceEvent.OfferElapsed, VoiceEvent.Heard("sim"))
+        assertTrue(VoiceEffect.Post("sim", thread) in later.effects)
+    }
+
+    @Test fun readAllSaysTheWholeAnswerWithoutAsking() {
+        val waiting = run(inThread().copy(readAll = true), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread)).state
+        val done = VoiceFlow.reduce(waiting, VoiceEvent.Finished(reply))
+        assertEquals(VoicePhase.Speaking(VoiceLine.Reply(reply.full, full = true, offer = false)), done.state.phase)
+    }
+
+    @Test fun aFollowUpGoesToTheSameThread() {
+        val listening = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply), VoiceEvent.Spoken(summary)).state
+        val next = VoiceFlow.reduce(listening, VoiceEvent.Heard("agora abre o PR"))
+        assertTrue(VoiceEffect.Post("agora abre o PR", thread) in next.effects)
+    }
+
+    @Test fun aTapCutsTheVoiceAndListens() {
+        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply)).state
+        val barge = VoiceFlow.reduce(speaking, VoiceEvent.Tap)
+        assertEquals(VoicePhase.Listening(), barge.state.phase)
+        assertEquals(listOf(VoiceEffect.Hush), barge.effects)
+        assertTrue(VoiceFlow.ear(barge.state))
+        // The cut line's late "done" changes nothing.
+        assertEquals(barge.state, VoiceFlow.reduce(barge.state, VoiceEvent.Spoken(summary)).state)
+    }
+
+    @Test fun theHeadsetButtonCutsTheVoiceElseMutes() {
+        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply)).state
+        assertEquals(VoicePhase.Listening(), VoiceFlow.reduce(speaking, VoiceEvent.Button).state.phase)
+        val idle = VoiceFlow.reduce(inThread(), VoiceEvent.Open).state
+        assertTrue(VoiceFlow.reduce(idle, VoiceEvent.Button).state.muted)
+    }
+
+    @Test fun withAHeadsetSpeakingCutsTheVoice() {
+        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Headset(true), VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply)).state
+        assertTrue("the ear stays open over the voice", VoiceFlow.ear(speaking))
+        val words = VoiceFlow.reduce(speaking, VoiceEvent.Partial("espera"))
+        assertEquals(VoicePhase.Listening(heard = "espera"), words.state.phase)
+        assertTrue(VoiceEffect.Hush in words.effects)
+        val sent = VoiceFlow.reduce(speaking, VoiceEvent.Heard("espera, roda o lint"))
+        assertTrue(VoiceEffect.Hush in sent.effects)
+        assertTrue(VoiceEffect.Post("espera, roda o lint", thread) in sent.effects)
+        // Without one the phone's own voice could cut itself: the ear is closed.
+        assertFalse(VoiceFlow.ear(VoiceFlow.reduce(speaking, VoiceEvent.Headset(false)).state))
+    }
+
+    @Test fun onlyAHeadsetRouteCountsAsAHeadset() {
+        assertTrue(VoiceRoute.headset(AudioKind.Bluetooth))
+        assertTrue(VoiceRoute.headset(AudioKind.Wired))
+        assertFalse("a headset plugged in but the speaker chosen", VoiceRoute.headset(AudioKind.Speaker))
+        assertFalse(VoiceRoute.headset(AudioKind.Earpiece))
+    }
+
+    @Test fun talkingWhileTheAgentWorksQueuesInTheSameThread() {
+        val working = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Started, VoiceEvent.Spoken(VoiceLine.Started)).state
+        val again = VoiceFlow.reduce(working, VoiceEvent.Heard("e roda o lint também"))
+        assertTrue(VoiceEffect.Post("e roda o lint também", thread) in again.effects)
+        val sent = VoiceFlow.reduce(again.state, VoiceEvent.Sent(thread))
+        assertTrue("still working on it", sent.state.started)
+        assertEquals(VoiceStatus.Working, VoiceStatus.of(sent.state))
+    }
+
+    @Test fun anAnswerThatArrivesWhileYouTalkWaitsForYou() {
+        val talking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Partial("e também")).state
+        val held = VoiceFlow.reduce(talking, VoiceEvent.Finished(reply))
+        assertTrue(held.effects.isEmpty())
+        assertEquals(reply, held.state.held)
+        // You stopped without saying anything after all: now it is said.
+        val quiet = VoiceFlow.reduce(held.state, VoiceEvent.Heard(""))
+        assertEquals(VoicePhase.Speaking(summary), quiet.state.phase)
+        assertNull(quiet.state.held)
+    }
+
+    @Test fun noAgentListeningIsSaid() {
+        val sent = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread))
+        val off = VoiceFlow.reduce(sent.state, VoiceEvent.NotListening)
+        assertEquals(VoicePhase.Speaking(VoiceLine.NotListening), off.state.phase)
+        assertFalse(off.state.waiting)
+    }
+
+    @Test fun aFailedSendIsSaidAndKeepsNoThread() {
+        val failed = run(VoiceState(), VoiceEvent.Open, VoiceEvent.Heard("oi"), VoiceEvent.Routed(routed), VoiceEvent.Tap, VoiceEvent.SendFailed)
+        assertEquals(VoicePhase.Speaking(VoiceLine.SendFailed), failed.state.phase)
+        assertNull(failed.state.dest)
+        assertFalse(failed.state.waiting)
+    }
+
+    @Test fun aBrokenMicrophoneMutesUntilYouUnmuteAndHangUpEnds() {
+        val blocked = run(VoiceState(), VoiceEvent.Open, VoiceEvent.EarFailed(EarProblem.Blocked))
+        assertEquals(EarProblem.Blocked, blocked.state.problem)
+        assertFalse("no retry loop", VoiceFlow.ear(blocked.state))
+        val retry = VoiceFlow.reduce(blocked.state, VoiceEvent.Mute)
+        assertNull(retry.state.problem)
+        assertTrue(VoiceFlow.ear(retry.state))
+        val end = VoiceFlow.reduce(retry.state, VoiceEvent.HangUp)
+        assertEquals(VoicePhase.Closed, end.state.phase)
+        assertTrue(VoiceEffect.Close in end.effects)
+        assertFalse(VoiceFlow.ear(end.state))
+        assertTrue(VoiceFlow.reduce(end.state, VoiceEvent.Mute).effects.isEmpty())
+    }
+
+    @Test fun thePickerChoosesWhereItGoesAndAutoGoesBack() {
+        val open = VoiceFlow.reduce(inThread(), VoiceEvent.Open).state
+        val agent = thread.copy(title = "@claude · Android · Voz", agent = "claude")
+        val picked = VoiceFlow.reduce(open, VoiceEvent.Pick(agent)).state
+        assertEquals(agent, picked.dest)
+        assertTrue(picked.picked)
+        assertTrue(VoiceEffect.Post("oi", agent) in VoiceFlow.reduce(picked, VoiceEvent.Heard("oi")).effects)
+        val auto = VoiceFlow.reduce(picked, VoiceEvent.Pick(null)).state
+        assertEquals(thread, auto.dest)
+        assertFalse(auto.picked)
+        // From the Home, Auto is the router again.
+        val home = run(VoiceState(), VoiceEvent.Open, VoiceEvent.Pick(routed), VoiceEvent.Pick(null)).state
+        assertNull(home.dest)
+    }
+}

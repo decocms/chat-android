@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- features/voice: the voice mode (voice.*), hands-free like a call. The spoken lines are said by the phone's voice in this language. -->
+<resources>
+    <string name="voice_open">Modo voz</string>
+    <string name="voice_listen">Ouvir</string>
+    <string name="voice_reading">Lendo em voz alta</string>
+    <string name="voice_channel">Modo voz</string>
+    <string name="voice_tile">Modo voz</string>
+    <string name="voice_shortcut_long">Falar com o Claude</string>
+    <string name="voice_title">Modo voz</string>
+
+    <string name="voice_morning">Bom dia</string>
+    <string name="voice_afternoon">Boa tarde</string>
+    <string name="voice_evening">Boa noite</string>
+    <string name="voice_greeting">%1$s, %2$s</string>
+
+    <string name="voice_status_muted">Microfone desligado</string>
+    <string name="voice_status_listening">Ouvindo…</string>
+    <string name="voice_status_routing">Escolhendo a sala…</string>
+    <string name="voice_status_confirming">Mando pra %1$s</string>
+    <string name="voice_status_sending">Enviando pra %1$s</string>
+    <string name="voice_status_waiting">Esperando o Claude…</string>
+    <string name="voice_status_working">Claude trabalhando…</string>
+    <string name="voice_status_speaking">Falando</string>
+
+    <string name="voice_send_now">Mandar agora</string>
+    <string name="voice_cancel">Cancelar</string>
+    <string name="voice_mute">Silenciar</string>
+    <string name="voice_unmute">Ativar microfone</string>
+    <string name="voice_hang_up">Desligar</string>
+    <string name="voice_minimize">Minimizar</string>
+    <string name="voice_attach">Anexar</string>
+    <string name="voice_attach_remove">Tirar %1$s</string>
+    <string name="voice_audio">Saída de áudio</string>
+    <string name="voice_settings">Configurações do modo voz</string>
+
+    <string name="voice_pick_auto">Contextual / Auto</string>
+    <string name="voice_pick_auto_here">Esta thread: %1$s</string>
+    <string name="voice_pick_auto_router">O roteador escolhe a sala</string>
+    <string name="voice_pick_auto_short">Auto</string>
+    <string name="voice_pick_agents">Agentes</string>
+    <string name="voice_pick_threads">Threads</string>
+    <string name="voice_pick_rooms">Salas</string>
+    <string name="voice_pick_loading">Carregando…</string>
+
+    <string name="voice_settings_rate">Velocidade da voz</string>
+    <string name="voice_settings_read_all">Ler a resposta inteira</string>
+    <string name="voice_settings_read_all_body">Desligado: um resumo e \"Quer ouvir tudo?\"</string>
+    <string name="voice_settings_silence">Pausa que encerra a fala</string>
+    <string name="voice_settings_seconds">%1$s s</string>
+    <string name="voice_settings_rate_value">%1$s×</string>
+
+    <string name="voice_problem_blocked">O deco.chat não tem acesso ao microfone. Permita nas configurações do app.</string>
+    <string name="voice_problem_unavailable">Não deu para usar o microfone neste aparelho.</string>
+    <string name="voice_problem_failed">O microfone parou. Toque no microfone para tentar de novo.</string>
+
+    <string name="voice_permission_title">O modo voz usa o microfone</string>
+    <string name="voice_permission_body">Você fala, o deco.chat transcreve e manda para o seu Claude, e lê a resposta em voz alta, sem tocar na tela. O áudio é transcrito no aparelho e, para melhorar o texto, no servidor do deco.chat; nada é gravado, só o texto vai para a sala. O microfone fica ligado enquanto o modo voz estiver aberto, como numa ligação; desligue no ✕.</string>
+    <string name="voice_permission_allow">Permitir o microfone</string>
+    <string name="voice_permission_settings">Abrir as configurações</string>
+
+    <!-- Spoken. -->
+    <string name="voice_say_destination">Mando pra %1$s.</string>
+    <string name="voice_say_started">Claude começou.</string>
+    <string name="voice_say_not_listening">Seu Claude não está ouvindo nessa sala; deixei a mensagem lá.</string>
+    <string name="voice_say_send_failed">Não consegui mandar. Tente de novo.</string>
+    <string name="voice_say_no_room">Não achei uma sala para isso.</string>
+    <string name="voice_say_cancelled">Cancelado.</string>
+    <string name="voice_say_offer">Quer ouvir tudo?</string>
+    <string name="voice_say_done">Claude terminou.</string>
+    <string name="voice_say_blocked">Claude está esperando você no terminal: %1$s</string>
+    <string name="voice_say_options">Opções: %1$s.</string>
+    <string name="voice_say_or">ou</string>
+    <string name="voice_say_code">(código, veja no app)</string>
+    <plurals name="voice_say_table">
+        <item quantity="one">uma tabela com %1$d linha</item>
+        <item quantity="many">uma tabela com %1$d linhas</item>
+        <item quantity="other">uma tabela com %1$d linhas</item>
+    </plurals>
+</resources>

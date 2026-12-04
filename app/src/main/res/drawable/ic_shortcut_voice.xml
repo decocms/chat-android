@@ -1,0 +1,10 @@
+<!-- voice.entry: the launcher shortcut's icon (the waveform on the app's dark tile). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#FF0A0A09" />
+            <size android:width="48dp" android:height="48dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/ic_voice_wave_white" android:gravity="center" android:width="24dp" android:height="24dp" />
+</layer-list>
