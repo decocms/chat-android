@@ -62,6 +62,9 @@
                 <data android:scheme="https" />
                 <data android:host="${chatHost}" />
                 <data android:pathPrefix="/b/" />
+                <!-- A mention's link (mentions-as-links): /a/<agent id> and /u/<uid or handle> open the profile. -->
+                <data android:pathPrefix="/a/" />
+                <data android:pathPrefix="/u/" />
             </intent-filter>
         </activity>
 

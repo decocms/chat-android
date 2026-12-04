@@ -174,6 +174,12 @@ fun DecoNavHost(
             }
             AppLink.Archived -> nav.navigate(Archived) { popUpTo(Home) { inclusive = false } }
             AppLink.Settings -> nav.navigate(Settings) { popUpTo(Home) { inclusive = false } }
+            // A mention's link: the person's profile (the server reads a uid as well as a handle); an agent's opens its
+            // person's. An agent the server does not show stays where you are.
+            is AppLink.Person -> nav.navigate(Profile(target.who))
+            is AppLink.Agent -> runCatching { container.api.agent(target.id) }.getOrNull()?.let {
+                nav.navigate(Profile(it.owner))
+            }
         }
     }
 
