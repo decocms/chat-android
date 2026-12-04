@@ -398,6 +398,7 @@ object A11y {
         const val NOTIFICATIONS_HELP = "account.notificationsHelp"
         const val NOTIFICATIONS_SETTINGS = "account.notificationsSettings"
         const val READ_RECEIPTS = "account.readReceipts"
+        const val MESSAGE_VIA = "account.messageVia"
         const val LOGINS = "account.logins"
         const val PROFILE = "account.profile"
         const val LOCK = "account.lock"

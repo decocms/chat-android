@@ -23,7 +23,7 @@ import java.util.UUID
 /**
  * "Novo prompt…" (car.app): asks the ask router where the text goes (`POST /api/route`, the same call as
  * the home's "O que vamos resolver?"), then hands it to car.notifications' CarReplyWorker for that room
- * and thread, which posts it (via "car", `routed`), retries and keeps it as a draft if it never goes.
+ * and thread, which posts it (sent_via "android-auto", `routed`), retries and keeps it as a draft if it never goes.
  * The route is asked once: a retried send never lands in a second room. No pick or no answer
  * ([PromptRoute]): the room with the newest activity, on its main thread.
  */

@@ -4,6 +4,7 @@ import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.Connection
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.params
 import cx.deco.android.features.chat.AppDraft
 import cx.deco.android.features.chat.AppQuote
@@ -290,7 +291,7 @@ class AppHost(
     private fun cancelled() = ApiException(403, "cancelado")
 
     private suspend fun post(text: String, thread: String) {
-        env.command("msg", params { put("thread", thread); put("text", text); put("client_id", UUID.randomUUID().toString()) })
+        env.command("msg", params { put("thread", thread); put("text", text); put("client_id", UUID.randomUUID().toString()); put("sent_via", SentVia.ANDROID) })
     }
 
     // Room tools (what a room app can do, as the web's tools.ts)

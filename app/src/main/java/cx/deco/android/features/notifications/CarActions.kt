@@ -23,6 +23,7 @@ import cx.deco.android.R
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.AuthException
+import cx.deco.android.core.chat.SentVia
 import cx.deco.android.deco
 import cx.deco.android.features.car.CarRefresh
 import cx.deco.android.features.chat.Drafts
@@ -91,7 +92,7 @@ class CarActionReceiver : BroadcastReceiver() {
  */
 object CarActions {
     /**
-     * Your voice reply to [key], sent by [CarReplyWorker] (via "car", with retries). [routed] = the text came
+     * Your voice reply to [key], sent by [CarReplyWorker] (sent_via "android-auto", with retries). [routed] = the text came
      * from the car app's "Novo prompt…" and the ask router picked [key] (`POST /api/route`).
      */
     fun reply(context: Context, key: ConversationKey, text: String, structured: Boolean, routed: Boolean = false, clientId: String = UUID.randomUUID().toString()) {
@@ -151,8 +152,8 @@ object ReplyRetry {
 
 /**
  * Sends the car's voice reply: `POST /api/books/:id/post` with a client_id (a retry never
- * posts twice) and `via: "car"` (the agent knows it was dictated, maybe rephrased by the
- * assistant), then reposts the conversation with your message in it, which also ends the
+ * posts twice) and `sent_via: "android-auto"` ([SentVia]: the message can say it came from
+ * the car), then reposts the conversation with your message in it, which also ends the
  * reply spinner. A failure shows "Não enviado — toque para abrir" and tries again for a few
  * minutes; the last failure leaves the text as the thread's draft. Nothing at all happens
  * once the account that queued it signed out (its work is cancelled then, too).
@@ -171,7 +172,7 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         fun mine() = ReplyRetry.sameAccount(epoch, app.alerts.prefs.accountEpoch, app.auth.state.value == AuthModel.State.SignedIn)
         if (!mine()) return Result.failure()
         return try {
-            app.api.post(key.room, text, key.thread, clientId = clientId, routed = routed, via = VIA)
+            app.api.post(key.room, text, key.thread, clientId = clientId, routed = routed, sentVia = SentVia.ANDROID_AUTO)
             ConversationNotifications.cancelUnsent(applicationContext, key)
             // The car app's list shows your message in its conversation.
             CarRefresh.poke()
@@ -222,7 +223,6 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     companion object {
-        const val VIA = "car"
         /** Every car reply and read; cancelled together on sign-out. */
         const val TAG = "car-action"
         private const val ROOM = "room"

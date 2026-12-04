@@ -50,6 +50,8 @@ data class Me(
     val books: List<Book> = emptyList(),
     /** Read receipts in DMs; on unless turned off. */
     @SerialName("read_receipts") val readReceipts: Boolean? = null,
+    /** "Mostrar de onde envio minhas mensagens" ([SentVia]); off unless turned on (absent from older servers). */
+    @SerialName("show_message_via") val showMessageVia: Boolean? = null,
     val invites: List<Invite> = emptyList(),
     /** Your self-DM ("Você"). */
     val dm: String? = null,
@@ -224,6 +226,8 @@ data class Message(
      * only to that person; read here so a copy that has it is still kept private ([PrivateAsks]).
      */
     @SerialName("private_to") val privateTo: String? = null,
+    /** Where its author wrote it ("android", "ios", "cli"…: [SentVia]); only when they show it. Not [via]. */
+    @SerialName("sent_via") val sentVia: String? = null,
 ) {
     @Serializable
     data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null)

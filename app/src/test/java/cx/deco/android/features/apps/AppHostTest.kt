@@ -128,6 +128,7 @@ class AppHostTest {
         assertEquals("msg", method)
         assertEquals("oi do app", params["text"]!!.jsonPrimitive.content)
         assertEquals("main", params["thread"]!!.jsonPrimitive.content)
+        assertEquals("android", params["sent_via"]!!.jsonPrimitive.content)
         assertNotNull(answer(5)["result"])
     }
 

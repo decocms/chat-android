@@ -43,12 +43,13 @@ class ChatApiTest {
     }
 
     @Test fun writesGoWhereTheServerExpects() = runBlocking {
-        ok(); ok(); ok(); ok("""{"handle":"dex"}"""); ok("""{"on":false}""")
+        ok(); ok(); ok(); ok("""{"handle":"dex"}"""); ok("""{"on":false}"""); ok("""{"on":true}""")
         api.resolveWait("b1", "t9")
         api.markRead("b1")
         api.setArchived("b1", true)
         assertEquals("dex", api.setHandle("Dex"))
         assertEquals(false, api.setReadReceipts(false))
+        assertEquals(true, api.setShowMessageVia(true))
 
         val resolve = server.takeRequest()
         assertEquals("POST /api/waits/resolve", "${resolve.method} ${resolve.url.encodedPath}")
@@ -60,6 +61,9 @@ class ChatApiTest {
         assertTrue(archive.body!!.utf8().contains("\"archived\":true"))
         assertEquals("/api/me/handle", server.takeRequest().url.encodedPath)
         assertEquals("/api/me/read-receipts", server.takeRequest().url.encodedPath)
+        val via = server.takeRequest()
+        assertEquals("/api/me/message-via", via.url.encodedPath)
+        assertEquals("{\"on\":true}", via.body!!.utf8())
     }
 
     @Test fun inboxSearchAndProfile() = runBlocking {
@@ -173,16 +177,18 @@ class ChatApiTest {
         api.post("b1", "oi", "main", clientId = "c1", files = listOf("f1"))
         val body = server.takeRequest().body!!.utf8()
         assertTrue(body.contains("\"files\":[\"f1\"]"))
+        assertTrue(body.contains("\"sent_via\":\"android\""))
     }
 
-    /** car.notifications: a voice reply says it came from the car; the room's read stays an empty body. */
+    /** car.notifications: a voice reply says it came from the car (sent_via); the room's read stays an empty body. */
     @Test fun carReplyAndPerThreadRead() = runBlocking {
         ok("""{"ok":true}"""); ok(); ok()
-        api.post("b1", "já vou", "e1", clientId = "c1", via = "car")
+        api.post("b1", "já vou", "e1", clientId = "c1", sentVia = SentVia.ANDROID_AUTO)
         api.markRead("b1", thread = "e1", upTo = 42)
         api.markRead("b1")
         val post = ChatJson.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
-        assertEquals("car", post["via"]!!.jsonPrimitive.content)
+        assertEquals("android-auto", post["sent_via"]!!.jsonPrimitive.content)
+        assertNull("not the agent's via", post["via"])
         assertEquals("c1", post["client_id"]!!.jsonPrimitive.content)
         val read = server.takeRequest()
         assertEquals("/api/books/b1/read", read.url.encodedPath)
