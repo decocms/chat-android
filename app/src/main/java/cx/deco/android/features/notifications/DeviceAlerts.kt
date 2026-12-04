@@ -92,6 +92,9 @@ class DeviceAlerts(
                 conversations.remove(key) { cancelConversation(key) }
             }
         }
+        // Each /api/me from the server (the /ws-me {t:"me"} poke in the foreground, the car's list): a conversation
+        // the server no longer counts unread was read elsewhere, and its notification goes.
+        scope.launch { me.fresh.collect { forgetRead(it) } }
         // A room you left (or that went away) loses its conversation shortcut.
         scope.launch {
             me.state.map { state -> state.me?.books?.mapTo(HashSet()) { it.id } }.filterNotNull().distinctUntilChanged().collect { rooms ->
@@ -188,6 +191,17 @@ class DeviceAlerts(
         if (added == null) SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
     }
 
+    /**
+     * car.notifications: [fresh]'s `counts` are the conversations unread for you on the server; any other one the
+     * device still holds was read elsewhere (web, Mac, another phone), so it is forgotten and its notification
+     * cancelled (the car neither shows nor reads it again). A failed reply's "Não enviado" notice stays. No-op
+     * without `counts` (an older server).
+     */
+    fun forgetRead(fresh: MeRepository.Fresh) {
+        val unread = fresh.me.counts ?: return
+        conversations.forgetRead(unread, fresh.asked) { gone -> gone.forEach { ConversationNotifications.cancel(context, it.key) } }
+    }
+
     private fun cancelConversation(key: ConversationKey) {
         ConversationNotifications.cancel(context, key)
         ConversationNotifications.cancelUnsent(context, key)
@@ -224,7 +238,9 @@ class DeviceAlerts(
     suspend fun check() {
         if (AppForeground.visible.value || !prefs.notifications.value) return
         if (SystemNotifications.permission(context, prefs.asked) != Permission.Granted) return
+        val asked = System.currentTimeMillis()
         val fresh = api.me()
+        forgetRead(MeRepository.Fresh(fresh, asked))
         val inbox = try { api.inbox() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         Notices.new(prefs.seen, fresh, inbox).forEach { SystemNotifications.post(context, it) }
         prefs.seen = Seen.of(fresh, inbox)

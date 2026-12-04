@@ -34,6 +34,8 @@ data class CarTarget(
     val readId: Long = 0,
     /** Message ids known unread in a thread (its push conversation, an @mention). */
     val unread: Set<Long> = emptySet(),
+    /** The room's face ([CarAvatars.room]); null = its title's initial. */
+    val avatar: CarAvatar? = null,
 )
 
 /** One message as the car reads it. */
@@ -58,6 +60,8 @@ data class CarThread(
     val title: String,
     val group: Boolean,
     val lines: List<CarLine>,
+    /** The item's icon: the room's (a DM: the other person's). */
+    val avatar: CarAvatar = CarAvatars.fallback(key.room, title),
 ) {
     /** The newest message shown: "Marcar como lida" reads up to it. */
     val upTo: Long? get() = lines.mapNotNull { it.id }.maxOrNull()
@@ -105,18 +109,20 @@ object CarConversations {
         fun offer(book: Book, thread: String, activity: Double, threadTitle: String? = null, unread: Set<Long> = emptySet()) {
             val key = ConversationKey(book.id, thread.ifBlank { MAIN_THREAD })
             val known = found[key.id]
+            val title = roomTitle(book, me, labels.you)
             found[key.id] = known?.copy(
                 activity = maxOf(known.activity, activity),
                 threadTitle = known.threadTitle ?: threadTitle,
                 unread = known.unread + unread,
             ) ?: CarTarget(
                 key = key,
-                roomTitle = roomTitle(book, me, labels.you),
+                roomTitle = title,
                 threadTitle = threadTitle?.takeIf { it.isNotBlank() && !key.isMain },
                 dm = book.isDM,
                 activity = activity,
                 readId = book.readId,
                 unread = unread,
+                avatar = CarAvatars.room(book, me, title),
             )
         }
         for (c in stored) {
@@ -235,6 +241,7 @@ object CarConversations {
             // A room is a group; so is a DM's thread (as car.notifications' Conversation.group).
             group = !target.dm || !key.isMain,
             lines = lines,
+            avatar = target.avatar ?: CarAvatars.fallback(key.room, target.roomTitle),
         )
     }
 

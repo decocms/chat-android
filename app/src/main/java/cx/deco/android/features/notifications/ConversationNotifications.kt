@@ -67,6 +67,7 @@ object ConversationNotifications {
             .setAutoCancel(true)
             .setOnlyAlertOnce(!alert)
             .setContentIntent(open(context, key, conversation.lastId))
+            .setDeleteIntent(dismiss(context, key, conversation.lastId))
             .addAction(replyAction(context, key, structured))
             .addInvisibleAction(readAction(context, key, structured, conversation.lastId))
         if (shortcut != null) builder.setShortcutId(shortcut).setLocusId(LocusIdCompat(shortcut))
@@ -117,6 +118,16 @@ object ConversationNotifications {
     /** The tap: the thread, at its newest message. */
     private fun open(context: Context, key: ConversationKey, messageId: Long?): PendingIntent = PendingIntent.getActivity(
         context, key.requestCode("open"), NotificationLinks.intent(context, RoomLink(key.room, key.thread, messageId)),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /**
+     * Swiped away (or "Limpar tudo"): the store forgets the conversation, so the next push does not post the
+     * old messages again. Immutable, explicit, to the same unexported receiver as the actions. Not a read on
+     * the server: the thread stays unread there.
+     */
+    private fun dismiss(context: Context, key: ConversationKey, upTo: Long?): PendingIntent = PendingIntent.getBroadcast(
+        context, key.requestCode("dismiss"), CarActionReceiver.intent(context, CarActionReceiver.ACTION_DISMISS, key, structured = false, upTo = upTo),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 

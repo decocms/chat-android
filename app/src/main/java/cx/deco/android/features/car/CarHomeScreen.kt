@@ -56,10 +56,24 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
         data object Loading : State
         data object SignedOut : State
         data object Failed : State
-        data class Ready(val threads: List<CarThread>, val prompt: Boolean, val structured: Boolean) : State
+        data class Ready(
+            val threads: List<CarThread>,
+            val prompt: Boolean,
+            val structured: Boolean,
+            /** You, the items' self ([CarAvatars.self]). */
+            val self: CarAvatar? = null,
+            /** Whose photo the app knows ([CarAvatars.photos]), for the senders' faces. */
+            val photos: Map<String, Double> = emptyMap(),
+        ) : State
     }
 
     @Volatile private var state: State = State.Loading
+
+    /** The faces on the list (rooms, people, agents); photos load in [load], never in [onGetTemplate]. */
+    private val faces = CarFaces(carContext, app.imageLoader, app.origin)
+
+    /** A photo arrived in the last load: draw again even if nothing else changed. */
+    @Volatile private var newFaces = false
 
     init {
         lifecycleScope.launch {
@@ -75,7 +89,8 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
                 }
                 for (poke in pokes) {
                     val next = load()
-                    if (next != state) {
+                    if (next != state || newFaces) {
+                        newFaces = false
                         state = next
                         invalidate()
                     }
@@ -103,7 +118,8 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
     }
 
     private suspend fun loadSignedIn(): State = coroutineScope {
-        app.me.load()
+        // A conversation read elsewhere (web, Mac) leaves the store before the list is built from it.
+        app.me.load()?.let(app.alerts::forgetRead)
         val me = app.me.state.value.me ?: return@coroutineScope State.Failed
         val inbox = try { app.api.inbox() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         val stored = app.conversations.list()
@@ -120,7 +136,10 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
             CarConversations.thread(target, lines, labels)
         }
         val prompt = CarConversations.offersPrompt(app.prefs.lockEnabled, app.lock.locked.value, me.books.isNotEmpty())
-        State.Ready(threads, prompt, structured = app.alerts.prefs.threadReads)
+        val self = CarAvatars.self(me)
+        val photos = CarAvatars.photos(me)
+        if (faces.load(threads.map { it.avatar } + threads.flatMap { t -> t.lines.map { CarAvatars.sender(it, photos) } } + self)) newFaces = true
+        State.Ready(threads, prompt, structured = app.alerts.prefs.threadReads, self = self, photos = photos)
     }
 
     override fun onGetTemplate(): Template {
@@ -140,16 +159,22 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
         if (s.threads.isEmpty() && !s.prompt) {
             return MessageTemplate.Builder(carContext.getString(R.string.car_empty)).setHeader(header).build()
         }
-        val self = ConversationNotifications.self(carContext)
+        val you = ConversationNotifications.self(carContext)
+        val self = s.self?.let { you.toBuilder().setIcon(faces.icon(it, CarFaces.PERSON_PX)).build() } ?: you
         val list = ItemList.Builder()
         if (s.prompt) list.addItem(promptItem(self))
-        s.threads.forEach { list.addItem(item(it, self, s.structured)) }
+        s.threads.forEach { list.addItem(item(it, self, s.structured, s.photos)) }
         return ListTemplate.Builder().setHeader(header).setSingleList(list.build()).build()
     }
 
-    private fun item(thread: CarThread, self: Person, structured: Boolean): ConversationItem {
+    private fun item(thread: CarThread, self: Person, structured: Boolean, photos: Map<String, Double>): ConversationItem {
         val messages = thread.lines.map { line ->
-            val sender = if (line.self) self else Person.Builder().setName(line.name).setKey(line.author).setBot(line.bot).build()
+            val sender = if (line.self) {
+                self
+            } else {
+                Person.Builder().setName(line.name).setKey(line.author).setBot(line.bot)
+                    .setIcon(faces.icon(CarAvatars.sender(line, photos), CarFaces.PERSON_PX)).build()
+            }
             CarMessage.Builder()
                 .setSender(sender)
                 .setBody(CarText.create(line.text))
@@ -173,12 +198,15 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
         }
         return ConversationItem.Builder(thread.id, CarText.create(thread.title), self, messages, callback)
             .setGroupConversation(thread.group)
+            // Without it the host draws every conversation with the self person's initial ("Y").
+            .setIcon(faces.carIcon(thread.avatar))
             .build()
     }
 
     /** "Novo prompt…": one message from deco.chat saying what it does; the reply is the prompt. */
     private fun promptItem(self: Person): ConversationItem {
-        val router = Person.Builder().setName(carContext.getString(R.string.car_app_title)).setKey(CarConversations.ROUTER_KEY).setBot(true).build()
+        val router = Person.Builder().setName(carContext.getString(R.string.car_app_title)).setKey(CarConversations.ROUTER_KEY).setBot(true)
+            .setIcon(faces.icon(CarAvatars.AGENT, CarFaces.PERSON_PX)).build()
         val hint = CarMessage.Builder()
             .setSender(router)
             .setBody(CarText.create(carContext.getString(R.string.car_new_prompt_hint)))
@@ -203,6 +231,7 @@ class CarHomeScreen(carContext: CarContext) : Screen(carContext) {
         }
         return ConversationItem.Builder(CarConversations.NEW_PROMPT_ID, CarText.create(carContext.getString(R.string.car_new_prompt)), self, listOf(hint), callback)
             .setGroupConversation(false)
+            .setIcon(faces.carIcon(CarAvatars.AGENT))
             .build()
     }
 

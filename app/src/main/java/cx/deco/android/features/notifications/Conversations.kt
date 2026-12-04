@@ -117,8 +117,10 @@ data class Conversation(
  * The unread messages of each conversation, kept on disk (the process dies between pushes,
  * and a MessagingStyle notification has to be posted whole every time). At most
  * [MAX_MESSAGES] per conversation and [MAX_CONVERSATIONS] conversations, the oldest go
- * first. Cleared when the conversation is read (the car or the phone's "Marcar como lida"),
- * when its room or thread opens on screen, and on sign-out. Without [files] (tests) it lives in memory.
+ * first. Cleared when the conversation is read (the car or the phone's "Marcar como lida"), when
+ * its room or thread opens on screen, when its notification is swiped away ([dismiss]), when the server
+ * says it was read elsewhere ([forgetRead]), and on sign-out. A push that made the thread unread starts
+ * it over ([PushMessage.firstUnread]). Without [files] (tests) it lives in memory.
  *
  * Each change takes a `then` that runs inside the store's lock with the result: callers post or
  * cancel the notification there, so posts happen in the order of the changes (a slow repost
@@ -158,8 +160,15 @@ class ConversationStore(private val files: LocalCache? = null, private val now: 
             ts = push.ts ?: now(),
         )
         return synchronized(lock) {
-            val base = all()[key.id] ?: Conversation(key.room, key.thread)
-            val known = message.id != null && base.messages.any { it.id == message.id }
+            val stored = all()[key.id] ?: Conversation(key.room, key.thread)
+            val known = message.id != null && stored.messages.any { it.id == message.id }
+            // The server says this message made the thread unread (PushMessage.firstUnread): what the device kept
+            // from before was read since, here or elsewhere. The car reads from this message on, not the old ones.
+            val base = if (push.firstUnread && !known && message.id != null) {
+                stored.copy(messages = stored.messages.filter { it.after(message) })
+            } else {
+                stored
+            }
             val next = save(
                 base.copy(
                     roomTitle = push.roomTitle ?: base.roomTitle,
@@ -191,6 +200,35 @@ class ConversationStore(private val files: LocalCache? = null, private val now: 
         val all = all()
         val gone = all.remove(key.id)
         if (gone != null) persist(all)
+        gone.also(then)
+    }
+
+    /**
+     * Swiped away on the phone (the notification's delete intent): forgotten, so the next push does not
+     * bring it back. Not when a newer message came after the notification that was swiped ([upTo] = the
+     * newest message it showed): that one was not seen. [then] gets what went, or null.
+     */
+    fun dismiss(key: ConversationKey, upTo: Long?, then: (Conversation?) -> Unit = {}): Conversation? = synchronized(lock) {
+        val all = all()
+        val shown = all[key.id]?.takeIf { (it.lastId ?: 0) <= (upTo ?: 0) }
+        if (shown != null) {
+            all.remove(key.id)
+            persist(all)
+        }
+        shown.also(then)
+    }
+
+    /**
+     * What the server says is unread for you ([unread]: `/api/me` counts, `{room: {thread: n}}`) as of [asked]:
+     * every other conversation was read elsewhere (the web, the Mac, another phone) and goes. One that changed
+     * in the [READ_GRACE_MS] before [asked] stays: its push can arrive before the server's unread row is written.
+     * [then] gets what went (its notifications are cancelled there).
+     */
+    fun forgetRead(unread: Map<String, Map<String, Int>>, asked: Long, then: (List<Conversation>) -> Unit = {}): List<Conversation> = synchronized(lock) {
+        val all = all()
+        val gone = all.values.filter { c -> (unread[c.room]?.get(c.thread) ?: 0) <= 0 && c.updated < asked - READ_GRACE_MS }
+        gone.forEach { all.remove(it.key.id) }
+        if (gone.isNotEmpty()) persist(all)
         gone.also(then)
     }
 
@@ -227,8 +265,15 @@ class ConversationStore(private val files: LocalCache? = null, private val now: 
         target.write(FILE, ChatJson.encodeToString(SERIALIZER, all.values.toList()).encodeToByteArray())
     }
 
+    /** Kept when a conversation starts over at [first]: what came after it (a newer message, your reply to it). */
+    private fun ConversationMessage.after(first: ConversationMessage): Boolean =
+        if (self) ts > first.ts else id != null && first.id != null && id > first.id
+
     companion object {
         const val MAX_MESSAGES = 10
+
+        /** [forgetRead] leaves a conversation that changed this recently. */
+        const val READ_GRACE_MS = 30_000L
         const val MAX_CONVERSATIONS = 30
         const val SELF = "self"
         private const val FILE = "conversations.json"
