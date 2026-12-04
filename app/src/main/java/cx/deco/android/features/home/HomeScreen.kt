@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.R
+import cx.deco.android.features.voice.VoiceIcon
+import cx.deco.android.features.voice.VoiceHub
 import cx.deco.android.core.A11y
 import cx.deco.android.core.AppContainer
 import cx.deco.android.core.LocalAppContainer
@@ -145,6 +147,8 @@ fun HomeScreen(
     val query by model.query.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
+    // voice.entry: the voice mode from the Home; the ask router picks the room (voice.route).
+    val voiceContext = LocalContext.current
 
     // Back from a room: unread counts moved.
     LaunchedEffect(model) { model.reappeared() }
@@ -164,7 +168,7 @@ fun HomeScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             if (ready && filter != HomeFilter.Waiting) {
-                AskBar(model) { text, suggestion -> sheet = HomeSheet.Route(text, suggestion) }
+                AskBar(model, onVoice = { VoiceHub.of(voiceContext).show(null) }) { text, suggestion -> sheet = HomeSheet.Route(text, suggestion) }
             }
         },
     ) { padding ->
@@ -574,7 +578,7 @@ internal fun RoomMenu(
 
 /** "O que vamos resolver?" (home.ask-router): the server suggests where it goes; you confirm. */
 @Composable
-private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit) {
+private fun AskBar(model: HomeModel, onVoice: () -> Unit, confirm: (String, RouteSuggestion) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -606,30 +610,41 @@ private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit)
             // 6 + the button's 2 of touch area beyond its 44 circle: 8 between the two, as drawn.
             Spacer(Modifier.width(Spacing.sm))
             val enabled = text.isNotBlank() && !busy
-            RoundButton(
-                stringResource(R.string.home_ask_send),
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        val value = text.trim()
-                        model.route(value)?.let { confirm(value, it); text = "" }
-                        busy = false
+            // voice.entry: with nothing typed, the waveform (voice mode) takes the send button's place.
+            if (text.isBlank() && !busy) {
+                RoundButton(
+                    stringResource(R.string.voice_open),
+                    onClick = onVoice,
+                    size = ControlSize.field,
+                    container = scheme.primary,
+                    modifier = Modifier.testTag(A11y.Voice.HOME_OPEN),
+                ) { VoiceIcon(scheme.onPrimary, size = IconSize.md) }
+            } else {
+                RoundButton(
+                    stringResource(R.string.home_ask_send),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val value = text.trim()
+                            model.route(value)?.let { confirm(value, it); text = "" }
+                            busy = false
+                        }
+                    },
+                    enabled = enabled,
+                    size = ControlSize.field,
+                    container = if (enabled) scheme.primary else scheme.surfaceVariant,
+                    modifier = Modifier.testTag(A11y.Home.ASK_SEND),
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.size(IconSize.md), strokeWidth = 2.dp, color = scheme.onPrimary)
+                    } else {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_upward),
+                            contentDescription = null,
+                            tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
+                            modifier = Modifier.size(IconSize.md),
+                        )
                     }
-                },
-                enabled = enabled,
-                size = ControlSize.field,
-                container = if (enabled) scheme.primary else scheme.surfaceVariant,
-                modifier = Modifier.testTag(A11y.Home.ASK_SEND),
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(Modifier.size(IconSize.md), strokeWidth = 2.dp, color = scheme.onPrimary)
-                } else {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_upward),
-                        contentDescription = null,
-                        tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(IconSize.md),
-                    )
                 }
             }
         }

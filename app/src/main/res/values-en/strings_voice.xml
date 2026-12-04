@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_open">Voice mode</string>
+    <string name="voice_listen">Listen</string>
+    <string name="voice_reading">Reading aloud</string>
+    <string name="voice_channel">Voice mode</string>
+    <string name="voice_tile">Voice mode</string>
+    <string name="voice_shortcut_long">Talk to Claude</string>
+    <string name="voice_title">Voice mode</string>
+
+    <string name="voice_morning">Morning</string>
+    <string name="voice_afternoon">Afternoon</string>
+    <string name="voice_evening">Evening</string>
+    <string name="voice_greeting">%1$s, %2$s</string>
+
+    <string name="voice_status_muted">Microphone off</string>
+    <string name="voice_status_listening">Listening…</string>
+    <string name="voice_status_routing">Picking the room…</string>
+    <string name="voice_status_confirming">Sending to %1$s</string>
+    <string name="voice_status_sending">Sending to %1$s</string>
+    <string name="voice_status_waiting">Waiting for Claude…</string>
+    <string name="voice_status_working">Claude is working…</string>
+    <string name="voice_status_speaking">Speaking</string>
+
+    <string name="voice_send_now">Send now</string>
+    <string name="voice_cancel">Cancel</string>
+    <string name="voice_mute">Mute</string>
+    <string name="voice_unmute">Unmute</string>
+    <string name="voice_hang_up">Hang up</string>
+    <string name="voice_minimize">Minimize</string>
+    <string name="voice_attach">Attach</string>
+    <string name="voice_attach_remove">Remove %1$s</string>
+    <string name="voice_audio">Audio output</string>
+    <string name="voice_settings">Voice mode settings</string>
+
+    <string name="voice_pick_auto">Contextual / Auto</string>
+    <string name="voice_pick_auto_here">This thread: %1$s</string>
+    <string name="voice_pick_auto_router">The router picks the room</string>
+    <string name="voice_pick_auto_short">Auto</string>
+    <string name="voice_pick_agents">Agents</string>
+    <string name="voice_pick_threads">Threads</string>
+    <string name="voice_pick_rooms">Rooms</string>
+    <string name="voice_pick_loading">Loading…</string>
+
+    <string name="voice_settings_rate">Voice speed</string>
+    <string name="voice_settings_read_all">Read the whole answer</string>
+    <string name="voice_settings_read_all_body">Off: a summary, then \"Want to hear it all?\"</string>
+    <string name="voice_settings_silence">Pause that ends what you say</string>
+    <string name="voice_settings_seconds">%1$s s</string>
+    <string name="voice_settings_rate_value">%1$s×</string>
+
+    <string name="voice_problem_blocked">deco.chat can\'t use the microphone. Allow it in the app\'s settings.</string>
+    <string name="voice_problem_unavailable">The microphone isn\'t available on this device.</string>
+    <string name="voice_problem_failed">The microphone stopped. Tap the microphone to try again.</string>
+
+    <string name="voice_permission_title">Voice mode uses the microphone</string>
+    <string name="voice_permission_body">You talk, deco.chat transcribes it and sends it to your Claude, and reads the answer aloud, hands-free. The audio is transcribed on the device and, to improve the text, on deco.chat\'s server; nothing is recorded, only the text goes to the room. The microphone stays on while voice mode is open, like a call; hang up with ✕.</string>
+    <string name="voice_permission_allow">Allow the microphone</string>
+    <string name="voice_permission_settings">Open settings</string>
+
+    <!-- Spoken. -->
+    <string name="voice_say_destination">Sending to %1$s.</string>
+    <string name="voice_say_started">Claude started.</string>
+    <string name="voice_say_not_listening">Your Claude isn\'t listening in that room; I left the message there.</string>
+    <string name="voice_say_send_failed">I couldn\'t send it. Try again.</string>
+    <string name="voice_say_no_room">I didn\'t find a room for that.</string>
+    <string name="voice_say_cancelled">Cancelled.</string>
+    <string name="voice_say_offer">Want to hear it all?</string>
+    <string name="voice_say_done">Claude finished.</string>
+    <string name="voice_say_blocked">Claude is waiting for you in the terminal: %1$s</string>
+    <string name="voice_say_options">Options: %1$s.</string>
+    <string name="voice_say_or">or</string>
+    <string name="voice_say_code">(code, see the app)</string>
+    <plurals name="voice_say_table">
+        <item quantity="one">a table with %1$d row</item>
+        <item quantity="other">a table with %1$d rows</item>
+    </plurals>
+</resources>

@@ -69,6 +69,12 @@ object ConversationNotifications {
             .setContentIntent(open(context, key, conversation.lastId))
             .setDeleteIntent(dismiss(context, key, conversation.lastId))
             .addAction(replyAction(context, key, structured))
+            // voice.readout: "Ouvir" reads the messages aloud (features/voice VoiceReadService), without opening the app.
+            .addAction(
+                NotificationCompat.Action.Builder(R.drawable.ic_voice_wave, context.getString(R.string.voice_listen), cx.deco.android.features.voice.VoiceReadService.readIntent(context, key))
+                    .setShowsUserInterface(false)
+                    .build(),
+            )
             .addInvisibleAction(readAction(context, key, structured, conversation.lastId))
         if (shortcut != null) builder.setShortcutId(shortcut).setLocusId(LocusIdCompat(shortcut))
         runCatching { NotificationManagerCompat.from(context).notify(key.tag, ID, builder.build()) }

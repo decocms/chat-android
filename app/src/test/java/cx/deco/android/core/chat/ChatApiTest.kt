@@ -180,6 +180,28 @@ class ChatApiTest {
         assertTrue(body.contains("\"sent_via\":\"android\""))
     }
 
+    /** voice.session: the voice's post says via "voice" (the server ignores it safely) and returns the message id it watches. */
+    @Test fun voicePostReturnsItsIdAndSaysVoice() = runBlocking {
+        ok("""{"ok":true,"id":512,"thread":"e1"}""")
+        assertEquals(512L, api.post("b1", "roda os testes", "e1", clientId = "c9", via = "voice"))
+        val post = ChatJson.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals("voice", post["via"]!!.jsonPrimitive.content)
+        assertEquals("android", post["sent_via"]!!.jsonPrimitive.content)
+        assertEquals("c9", post["client_id"]!!.jsonPrimitive.content)
+    }
+
+    /** voice.session: Whisper on the server gets the raw recording, with the language and the words to expect. */
+    @Test fun sttSendsTheAudioAndReadsTheText() = runBlocking {
+        ok("""{"ok":true,"text":" roda os testes "}""")
+        assertEquals("roda os testes", api.stt("b1", byteArrayOf(1, 2, 3, 4), "audio/wav", "pt", "deco.chat, Android"))
+        val request = server.takeRequest()
+        assertEquals("POST /api/books/b1/stt", "${request.method} ${request.url.encodedPath}")
+        assertEquals("pt", request.url.queryParameter("lang"))
+        assertEquals("deco.chat, Android", request.url.queryParameter("prompt"))
+        assertEquals("audio/wav", request.headers["content-type"])
+        assertEquals(4L, request.bodySize)
+    }
+
     /** car.notifications: a voice reply says it came from the car (sent_via); the room's read stays an empty body. */
     @Test fun carReplyAndPerThreadRead() = runBlocking {
         ok("""{"ok":true}"""); ok(); ok()
