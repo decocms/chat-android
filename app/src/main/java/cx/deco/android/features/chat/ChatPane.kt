@@ -3,6 +3,7 @@ package cx.deco.android.features.chat
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.stackedMessages
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.SideEffect
 import cx.deco.android.core.ui.Radius
@@ -617,13 +618,29 @@ private fun Skeleton() {
             .semantics { contentDescription = description }.testTag(A11y.Chat.SKELETON),
         verticalArrangement = Arrangement.spacedBy(RoomLayout.groupTop),
     ) {
+        val stacked = stackedMessages()
         listOf(220, 160, 260, 120, 200, 240).forEachIndexed { i, width ->
-            Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
-                Box(Modifier.size(AvatarSize.message).background(muted, CircleShape))
+            val name = @Composable { Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(Radius.xs))) }
+            val text = @Composable {
+                Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
+                if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
+            }
+            if (stacked) {
+                // A phone: the small face on the name line, the text under it at the inset (MessageRow's stacked row).
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(Radius.xs)))
-                    Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
-                    if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RoomLayout.stackedFaceGap)) {
+                        Box(Modifier.size(RoomLayout.stackedFace).background(muted, CircleShape))
+                        name()
+                    }
+                    text()
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
+                    Box(Modifier.size(AvatarSize.message).background(muted, CircleShape))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        name()
+                        text()
+                    }
                 }
             }
         }
