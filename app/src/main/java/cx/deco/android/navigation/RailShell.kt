@@ -59,9 +59,11 @@ import kotlin.math.abs
 
 /**
  * navigation.rail on the phone (Discord's layout; spec in thread a890039d): the rail beside the
- * main area. Nothing selected: the Inbox ([HOME]). A room: its main conversation with the rail in
- * sight; a thread or a pane fills the screen and the rail steps aside (Back brings it back, and a
- * drag from the left edge shows it over the thread). Wide screens keep the rail beside everything.
+ * main area. Nothing selected: the Inbox ([HOME]). A room on a phone fills the screen (thread
+ * c3eb34b6): its ← (with what waits on you) goes back to the Inbox and the rail, and a drag from
+ * the left edge shows the rail over it. From [ShellNav.COMPACT_DP] the main conversation keeps the
+ * rail in sight, and a thread or a pane fills the screen as on a phone. Wide screens
+ * ([ShellNav.WIDE_DP]) keep the rail beside everything.
  *
  * Each room keeps its ViewModels in [ShellModel.stores] and its saved UI state under its id, so
  * coming back to a room on the rail finds its thread, scroll and pane as they were.
@@ -70,7 +72,8 @@ import kotlin.math.abs
 fun RailShell(
     shellModel: ShellModel,
     homeModel: HomeModel,
-    room: @Composable (route: Room, onFocus: (thread: String, paneOpen: Boolean) -> Unit) -> Unit,
+    /** [railBeside]: the main conversation has the rail beside it (not on a phone: the room shows its own ← then). */
+    room: @Composable (route: Room, railBeside: Boolean, onFocus: (thread: String, paneOpen: Boolean) -> Unit) -> Unit,
     onOpenRoom: (Room, ShellNav.From) -> Unit,
     onOpenItem: (InboxItem) -> Unit,
     onCompany: () -> Unit,
@@ -106,7 +109,9 @@ fun RailShell(
     BackHandler(enabled = current != null) { shellModel.back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val railShown = ShellNav.railVisible(maxWidth.value.toInt(), current, focused)
+        val widthDp = maxWidth.value.toInt()
+        val railShown = ShellNav.railVisible(widthDp, current, focused)
+        val railBeside = ShellNav.railBesideRoom(widthDp)
         LaunchedEffect(railShown) { if (railShown) peek = false }
 
         val rail: @Composable (Modifier) -> Unit = { modifier ->
@@ -155,7 +160,7 @@ fun RailShell(
                         CompositionLocalProvider(LocalViewModelStoreOwner provides shellModel.stores.owner(id)) {
                             holder.SaveableStateProvider(id) {
                                 Box(Modifier.fillMaxSize().testTag(A11y.Rail.ROOM)) {
-                                    room(route) { thread, paneOpen -> focus = id to ShellNav.focused(thread, paneOpen) }
+                                    room(route, railBeside) { thread, paneOpen -> focus = id to ShellNav.focused(thread, paneOpen) }
                                 }
                             }
                         }
@@ -164,7 +169,7 @@ fun RailShell(
             }
         }
 
-        // Discord: in a channel, a drag from the left edge shows the servers over it.
+        // Discord: in a channel (on a phone, any room), a drag from the left edge shows the servers over it.
         if (!railShown) {
             AnimatedVisibility(visible = peek, enter = fadeIn(Motion.fast()), exit = fadeOut(Motion.fast()), label = "scrim") {
                 val close = stringResource(R.string.rail_hide)
@@ -196,7 +201,7 @@ val HOME = ShellHomeTab.Inbox
 
 /**
  * A drag to the right that starts at the left edge (just past the system's own back-gesture zone)
- * shows the rail. It only watches (the Initial pass) until the finger has clearly gone right, so
+ * shows the rail over a room that fills the screen. It only watches (the Initial pass) until the finger has clearly gone right, so
  * taps and vertical scrolls underneath are untouched; screen readers get the same as an action.
  */
 private fun Modifier.edgePull(enabled: Boolean, onPull: () -> Unit): Modifier = if (!enabled) this else composed {

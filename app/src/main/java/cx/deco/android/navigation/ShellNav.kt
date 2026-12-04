@@ -1,6 +1,7 @@
 package cx.deco.android.navigation
 
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.ui.WindowWidth
 
 /**
  * navigation.rail on the phone (Discord's servers rail): what the Home screen's shell shows.
@@ -12,7 +13,8 @@ data class Shell(val room: Room? = null, val history: List<Room> = emptyList())
 /**
  * The shell's moves, pure so they are unit-tested (the composable is [RailShell]).
  *
- * - A rail tap shows that room's main conversation with the rail, replacing what was there.
+ * - A rail tap shows that room's main conversation, replacing what was there: on a phone full screen (the rail comes
+ *   back with ← or a drag from the left edge), wider with the rail beside it.
  * - A link or notification from outside the app does the same, and its thread opens full screen
  *   over the room (the room keeps the thread; Back returns to the main conversation, with the rail).
  * - A link inside the app (the chat, a pane) opens the room and keeps the one you were in: Back
@@ -25,6 +27,14 @@ object ShellNav {
 
     /** From this width the rail stays beside everything (tablets, unfolded foldables): rail + room + thread side by side. */
     const val WIDE_DP = 840
+
+    /**
+     * Below this width (phones) a room fills the screen, its main conversation too (Discord, Slack and the web on a
+     * phone): the rail stays on the Inbox, and ← (with the count of what waits on you) or a drag from the left edge
+     * brings it back. From here up to [WIDE_DP] the rail sits beside the main conversation and steps aside for a
+     * thread or a pane.
+     */
+    const val COMPACT_DP = WindowWidth.COMPACT_DP
 
     private const val HISTORY = 20
 
@@ -57,14 +67,17 @@ object ShellNav {
     }
 
     /**
-     * Whether the room fills the screen: a thread is open, or a pane covers the chat. On a phone
+     * Whether the room fills the screen: a thread is open, or a pane covers the chat. Below [WIDE_DP]
      * the rail steps aside then, for reading room (any pane, so the room's own layout never
      * flips between a pane beside the chat and over it as the rail comes and goes).
      */
     fun focused(thread: String, paneOpen: Boolean): Boolean = thread != MAIN_THREAD || paneOpen
 
+    /** Whether a room's main conversation has the rail beside it at [widthDp]; on a phone it doesn't (its ← brings the rail). */
+    fun railBesideRoom(widthDp: Int): Boolean = widthDp >= COMPACT_DP
+
     fun railVisible(widthDp: Int, room: Room?, focused: Boolean): Boolean =
-        widthDp >= WIDE_DP || room == null || !focused
+        widthDp >= WIDE_DP || room == null || (railBesideRoom(widthDp) && !focused)
 
     /** The room id the rail marks as open (its pill), if any. */
     fun selected(shell: Shell): String? = shell.room?.roomId

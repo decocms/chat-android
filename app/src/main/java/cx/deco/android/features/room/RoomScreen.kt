@@ -129,11 +129,16 @@ fun RoomScreen(
     /** navigation.deep-links: a new value = the room was asked for again while open (RoomNav reuses this screen). */
     asked: Long = 0,
     /**
-     * navigation.rail: the room sits in the phone's shell beside the rail. Its main conversation has
-     * no ← (the rail's cube goes home), and an ask with no thread, message or pane (a rail tap) shows
+     * navigation.rail: the room sits in the app's shell. An ask with no thread, message or pane (a rail tap) shows
      * the main conversation with nothing over it.
      */
     inShell: Boolean = false,
+    /**
+     * navigation.rail: the rail is beside the main conversation, which then has no ← (the rail's cube goes home). On a
+     * phone the room fills the screen instead: its ← carries the count of what waits on you and goes to [onOpenHome],
+     * the Inbox with the rail.
+     */
+    railBeside: Boolean = inShell,
     /** navigation.rail: the thread on screen and whether a pane is open, so the shell knows when the rail steps aside. */
     onFocus: ((thread: String, paneOpen: Boolean) -> Unit)? = null,
 ) {
@@ -236,9 +241,11 @@ fun RoomScreen(
                 RoomShell.Back.ClosePane -> model.closePane()
                 RoomShell.Back.PreviousThread -> model.back().let {}
                 RoomShell.Back.MainThread -> model.open(MAIN_THREAD, record = false)
-                RoomShell.Back.LeaveRoom -> onBack()
+                RoomShell.Back.LeaveRoom -> if (inShell) onOpenHome() else onBack()
             }
         }
+        // navigation.rail: beside the rail the main conversation has no ← (the rail is the way out).
+        val backShown = !(railBeside && back == RoomShell.Back.LeaveRoom)
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
         CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions) {
@@ -246,7 +253,7 @@ fun RoomScreen(
                 topBar = {
                     RoomBar(
                         navigation = {
-                            if (!(inShell && back == RoomShell.Back.LeaveRoom)) BackButton(
+                            if (backShown) BackButton(
                                 waiting = if (back == RoomShell.Back.LeaveRoom) RoomShell.notices(me, roomId) else 0,
                                 description = when (back) {
                                     RoomShell.Back.ClosePane -> stringResource(R.string.room_back_to_chat)
@@ -296,7 +303,7 @@ fun RoomScreen(
                                     onSwitchRoom = { showSwitcher = true },
                                     fit = RoomShell.barIcons(
                                         widthDp,
-                                        back = !(inShell && back == RoomShell.Back.LeaveRoom),
+                                        back = backShown,
                                         badged = panes.filter { it.slot == PaneSlot.Bar }.map { it.badge(state, thread) != null },
                                     ),
                                 )

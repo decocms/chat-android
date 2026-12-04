@@ -33,15 +33,35 @@ class ShellNavTest {
         assertEquals(Shell(), ShellNav.back(shell))
     }
 
-    @Test fun theRailHidesOnlyWhileAThreadOrAPaneFillsAPhone() {
+    @Test fun onAPhoneARoomFillsTheScreenAndTheRailStaysOnTheInbox() {
+        // Thread c3eb34b6 (Dex): below 600 the room's main conversation is full width too; ← or the edge brings the rail.
         val room = Room(design)
-        assertTrue(ShellNav.railVisible(400, room, ShellNav.focused(MAIN_THREAD, paneOpen = false)))
-        assertFalse(ShellNav.railVisible(400, room, ShellNav.focused("e1", paneOpen = false)))
-        assertFalse(ShellNav.railVisible(400, room, ShellNav.focused(MAIN_THREAD, paneOpen = true)))
+        val phone = ShellNav.COMPACT_DP - 1
+        assertEquals(600, ShellNav.COMPACT_DP)
+        assertTrue(ShellNav.railVisible(411, null, focused = false))
+        assertFalse(ShellNav.railVisible(411, room, ShellNav.focused(MAIN_THREAD, paneOpen = false)))
+        assertFalse(ShellNav.railVisible(phone, room, ShellNav.focused(MAIN_THREAD, paneOpen = false)))
+        assertFalse(ShellNav.railVisible(411, room, ShellNav.focused("e1", paneOpen = false)))
+        assertFalse(ShellNav.railVisible(411, room, ShellNav.focused(MAIN_THREAD, paneOpen = true)))
+        // So the room shows its own ← (with the count), and Back on it reaches the Inbox, where the rail is.
+        assertFalse(ShellNav.railBesideRoom(411))
+        assertFalse(ShellNav.railBesideRoom(phone))
+        val shell = open(Shell(), room, From.Rail)
+        assertTrue(ShellNav.railVisible(411, ShellNav.back(shell)!!.room, focused = false))
+    }
+
+    @Test fun betweenPhoneAndTabletTheRailHidesOnlyWhileAThreadOrAPaneFillsTheScreen() {
+        val room = Room(design)
+        for (width in listOf(ShellNav.COMPACT_DP, 700, ShellNav.WIDE_DP - 1)) {
+            assertTrue(ShellNav.railBesideRoom(width))
+            assertTrue(ShellNav.railVisible(width, room, ShellNav.focused(MAIN_THREAD, paneOpen = false)))
+            assertFalse(ShellNav.railVisible(width, room, ShellNav.focused("e1", paneOpen = false)))
+            assertFalse(ShellNav.railVisible(width, room, ShellNav.focused(MAIN_THREAD, paneOpen = true)))
+        }
         // Wide (tablet, unfolded): rail + room + thread side by side.
+        assertTrue(ShellNav.railBesideRoom(ShellNav.WIDE_DP))
+        assertTrue(ShellNav.railVisible(ShellNav.WIDE_DP, room, ShellNav.focused(MAIN_THREAD, paneOpen = false)))
         assertTrue(ShellNav.railVisible(ShellNav.WIDE_DP, room, ShellNav.focused("e1", paneOpen = true)))
-        // Back from the thread (the room's own Back) shows the main conversation, and the rail with it.
-        assertTrue(ShellNav.railVisible(400, room, ShellNav.focused(MAIN_THREAD, paneOpen = false)))
     }
 
     @Test fun aLinkToAThreadOpensItOverTheRoomWithNothingElseUnderneath() {
@@ -53,9 +73,10 @@ class ShellNavTest {
         assertEquals("e42", room.threadId)
         assertEquals(7L, room.messageId)
         assertEquals(99L, room.asked)
-        // The thread is full screen; Back (the room's) returns to its main conversation with the rail,
-        // and Back there reaches the Inbox in one press: a link from outside drops what was before.
+        // The thread is full screen; Back (the room's) returns to its main conversation (with the rail beside it on
+        // a tablet), and Back there reaches the Inbox in one press: a link from outside drops what was before.
         assertFalse(ShellNav.railVisible(400, room, ShellNav.focused("e42", paneOpen = false)))
+        assertTrue(ShellNav.railVisible(700, room, ShellNav.focused(MAIN_THREAD, paneOpen = false)))
         assertEquals(Shell(), ShellNav.back(shell))
     }
 
