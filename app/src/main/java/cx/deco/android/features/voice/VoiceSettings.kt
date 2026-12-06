@@ -25,8 +25,8 @@ enum class VoiceLanguage(val tag: String, val whisper: String) {
 
 /**
  * The voice mode's settings (the ⚙ on its screen), kept on this device: how fast the voice speaks, whether it reads
- * the whole answer or a summary and "Quer ouvir tudo?", how long a pause ends what you say, the language, and
- * whether talking over the voice cuts it on the phone's speaker (barge-in).
+ * the whole answer or a summary and "Quer ouvir tudo?", how long a pause ends what you say, the language,
+ * whether talking over the voice cuts it on the phone's speaker (barge-in), and which voice reads ([cloud]).
  */
 data class VoiceSettings(
     val rate: Float = 1f,
@@ -34,6 +34,8 @@ data class VoiceSettings(
     val silenceMs: Int = SILENCE_MS,
     val language: VoiceLanguage = VoiceLanguage.PtBr,
     val bargeIn: Boolean = true,
+    /** "Voz: natural (nuvem)": the server's ElevenLabs voice ([VoiceCloudMouth]); false = the phone's. */
+    val cloud: Boolean = true,
 ) {
     companion object {
         /** "Normal": the quiet after you speak that sends it. */
@@ -57,6 +59,7 @@ class VoiceSettingsStore(context: Context) {
         silenceMs = prefs.getInt("silenceMs", VoiceSettings.SILENCE_MS).takeIf { it in VoiceSettings.SILENCES } ?: VoiceSettings.SILENCE_MS,
         language = VoiceLanguage.of(prefs.getString("language", null)),
         bargeIn = prefs.getBoolean("bargeIn", true),
+        cloud = prefs.getBoolean("cloudVoice", true),
     )
 
     fun update(change: (VoiceSettings) -> VoiceSettings) {
@@ -67,6 +70,7 @@ class VoiceSettingsStore(context: Context) {
             putInt("silenceMs", next.silenceMs)
             putString("language", next.language.tag)
             putBoolean("bargeIn", next.bargeIn)
+            putBoolean("cloudVoice", next.cloud)
         }
         _value.value = next
     }

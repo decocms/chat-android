@@ -88,8 +88,13 @@ class VoiceHub private constructor(private val app: DecoApplication) {
         val ear = AndroidEar(app, app.api, language, prompt = {
             session?.hint() ?: VoiceCheck.hint(dest?.title)
         }, silenceMs = { settings.value.value.silenceMs })
-        val mouth = AndroidMouth(app, language, rate = { settings.value.value.rate }, online = { Connectivity.online.value })
-        missingJob = app.appScope.launch { mouth.missing.collect { _missingVoice.value = it } }
+        val phone = AndroidMouth(app, language, rate = { settings.value.value.rate }, online = { Connectivity.online.value })
+        missingJob = app.appScope.launch { phone.missing.collect { _missingVoice.value = it } }
+        val mouth = VoiceCloudMouth(
+            phone, VoiceCloudMouth.fetch(app.api), AndroidCloudPlayer(), language,
+            rate = { settings.value.value.rate }, enabled = { settings.value.value.cloud }, online = { Connectivity.online.value },
+            room = { _model.value?.state?.value?.dest?.room ?: dest?.room ?: backend.anyRoom() },
+        )
         val model = VoiceModel(
             scope, backend, ear, mouth, voicePhrases(localized(app, language())), dest,
             me = { app.me.state.value.me?.email }, readAll = settings.value.value.readAll, bargeIn = settings.value.value.bargeIn,

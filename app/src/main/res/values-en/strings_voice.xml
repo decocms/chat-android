@@ -95,4 +95,8 @@
     <string name="voice_gate_anyway">Open anyway</string>
     <string name="voice_gate_ok">OK</string>
     <string name="voice_say_no_agent">None of your agents is listening in %1$s; I didn\'t send it.</string>
+    <string name="voice_settings_kind">Voice</string>
+    <string name="voice_settings_kind_body">Natural: an ElevenLabs voice over the internet. Offline, or when it is slow, the phone\'s voice reads</string>
+    <string name="voice_settings_kind_cloud">Natural (cloud)</string>
+    <string name="voice_settings_kind_device">This phone</string>
 </resources>

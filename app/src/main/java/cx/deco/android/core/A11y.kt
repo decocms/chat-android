@@ -449,6 +449,8 @@ object A11y {
         const val MINIMIZE = "voice.minimize"
         const val SETTINGS = "voice.settings"
         const val READ_ALL = "voice.readAll"
+        /** "Voz": natural (cloud) or the phone's (device). */
+        fun kind(kind: String) = "voice.kind.$kind"
         const val PROBLEM = "voice.problem"
         const val ALLOW = "voice.allow"
         /** No voice of the session's language on the phone, and its "Instalar voz". */

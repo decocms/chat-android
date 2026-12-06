@@ -626,6 +626,7 @@ private fun SettingsSheet(settings: VoiceSettings, onChange: (VoiceSettings) -> 
                     )
                 }
             }
+            VoiceKindSetting(settings, onChange)
             Spacer(Modifier.height(Spacing.lg))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
