@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import cx.deco.android.R
+import cx.deco.android.core.Connectivity
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.deco
 import cx.deco.android.features.notifications.ConversationKey
@@ -23,7 +24,7 @@ import cx.deco.android.features.notifications.ConversationKey
  * the notification's button, as Android allows.
  */
 class VoiceReadService : Service() {
-    private var mouth: AndroidMouth? = null
+    private var mouth: Mouth? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -50,10 +51,15 @@ class VoiceReadService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        val voice = mouth ?: AndroidMouth(
-            this, language = { settings.value.value.language },
-            rate = { settings.value.value.rate },
-            usage = AudioAttributes.USAGE_ASSISTANT,
+        val voice = mouth ?: VoiceCloudMouth(
+            AndroidMouth(
+                this, language = { settings.value.value.language },
+                rate = { settings.value.value.rate },
+                usage = AudioAttributes.USAGE_ASSISTANT,
+            ),
+            VoiceCloudMouth.fetch(deco.api), AndroidCloudPlayer(AudioAttributes.USAGE_ASSISTANT),
+            language = { settings.value.value.language }, rate = { settings.value.value.rate },
+            enabled = { settings.value.value.cloud }, online = { Connectivity.online.value }, room = { room },
         ).also { mouth = it }
         voice.say(text) { stopSelf() }
         return START_NOT_STICKY

@@ -99,4 +99,8 @@
     <string name="voice_say_no_agent">Nenhum agent seu está ouvindo em %1$s; não mandei.</string>
     <string name="voice_language_pt" translatable="false">Português (Brasil)</string>
     <string name="voice_language_en" translatable="false">English</string>
+    <string name="voice_settings_kind">Voz</string>
+    <string name="voice_settings_kind_body">Natural: uma voz da ElevenLabs pela internet. Sem internet, ou se ela demorar, lê a do aparelho</string>
+    <string name="voice_settings_kind_cloud">Natural (nuvem)</string>
+    <string name="voice_settings_kind_device">Do aparelho</string>
 </resources>

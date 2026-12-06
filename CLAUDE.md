@@ -248,7 +248,9 @@ features/voice/            The voice mode (voice.*), hands-free like a call: Voi
                            listen → route/confirm → send → working → readout → listen; VoiceFlow.ear = when the
                            microphone is open), VoiceModel (runs it), VoiceWatch (acks/posts → started/finished, pure),
                            VoiceText (readout, summary, sim/não/cancela), AndroidEar (AudioRecord → SpeechRecognizer
-                           + Whisper /stt) and AndroidMouth (TTS, earcons), VoiceHub (the app's session: audio focus,
+                           + Whisper /stt) and AndroidMouth (TTS, earcons); VoiceCloudMouth ("Voz: natural": the reply in
+                           chunks (VoiceCloudChunks) to ElevenLabs via POST /api/books/:id/tts, the next fetched while one
+                           plays; VoiceCloudGate falls back to AndroidMouth on 404/503/timeout/offline), VoiceHub (the app's session: audio focus,
                            communication mode, CallAudio route), VoiceService (microphone FGS, CallStyle notification,
                            headset button), VoiceScreen + VoiceHost (over the NavHost), VoiceReadService ("Ouvir" on a
                            conversation notification), VoiceTileService + res/xml/voice_shortcuts.xml (entries);
