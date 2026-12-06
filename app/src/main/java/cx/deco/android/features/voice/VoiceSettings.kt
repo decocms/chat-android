@@ -5,20 +5,43 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
+
+/**
+ * The language the voice mode hears and speaks: the recognizer's and Whisper's, the voice's own lines and, unless a
+ * reply is plainly in the other one ([VoiceText.language]), the readout's. Portuguese (Brazil) by default, whatever
+ * the phone's language: a phone in English used to hear and read Portuguese as English.
+ */
+enum class VoiceLanguage(val tag: String, val whisper: String) {
+    PtBr("pt-BR", "pt"),
+    En("en-US", "en");
+
+    val locale: Locale get() = Locale.forLanguageTag(tag)
+
+    companion object {
+        fun of(tag: String?): VoiceLanguage = entries.firstOrNull { it.tag == tag } ?: PtBr
+    }
+}
 
 /**
  * The voice mode's settings (the ⚙ on its screen), kept on this device: how fast the voice speaks, whether it reads
- * the whole answer or a summary and "Quer ouvir tudo?", and how long a pause ends what you say.
+ * the whole answer or a summary and "Quer ouvir tudo?", how long a pause ends what you say, the language, and
+ * whether talking over the voice cuts it on the phone's speaker (barge-in).
  */
 data class VoiceSettings(
     val rate: Float = 1f,
     val readAll: Boolean = false,
     val silenceMs: Int = SILENCE_MS,
+    val language: VoiceLanguage = VoiceLanguage.PtBr,
+    val bargeIn: Boolean = true,
 ) {
     companion object {
-        const val SILENCE_MS = 1_200
+        /** "Normal": the quiet after you speak that sends it. */
+        const val SILENCE_MS = 900
         val RATES = listOf(0.8f, 1f, 1.2f, 1.5f)
-        val SILENCES = listOf(800, 1_200, 2_000, 3_000)
+
+        /** Curto, normal, longo. (1.2 s, the old default, is gone: a saved 1.2 s reads as normal now.) */
+        val SILENCES = listOf(700, SILENCE_MS, 1_500)
     }
 }
 
@@ -32,6 +55,8 @@ class VoiceSettingsStore(context: Context) {
         rate = prefs.getFloat("rate", 1f).takeIf { it in VoiceSettings.RATES } ?: 1f,
         readAll = prefs.getBoolean("readAll", false),
         silenceMs = prefs.getInt("silenceMs", VoiceSettings.SILENCE_MS).takeIf { it in VoiceSettings.SILENCES } ?: VoiceSettings.SILENCE_MS,
+        language = VoiceLanguage.of(prefs.getString("language", null)),
+        bargeIn = prefs.getBoolean("bargeIn", true),
     )
 
     fun update(change: (VoiceSettings) -> VoiceSettings) {
@@ -40,6 +65,8 @@ class VoiceSettingsStore(context: Context) {
             putFloat("rate", next.rate)
             putBoolean("readAll", next.readAll)
             putInt("silenceMs", next.silenceMs)
+            putString("language", next.language.tag)
+            putBoolean("bargeIn", next.bargeIn)
         }
         _value.value = next
     }

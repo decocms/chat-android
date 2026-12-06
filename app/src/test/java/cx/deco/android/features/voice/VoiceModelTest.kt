@@ -34,32 +34,56 @@ class VoiceModelTest {
         var listens = 0
         var cancels = 0
         var open = false
-        override fun listen(room: String?, events: (Ear.Event) -> Unit) {
+        /** Open only to hear a barge-in (the voice speaks on the speaker). */
+        var guard = false
+        var promotes = 0
+        var voiceStarts = 0
+        override fun listen(room: String?, guard: Boolean, events: (Ear.Event) -> Unit) {
             open = true
+            this.guard = guard
             listens++
             rooms += room
             this.events = events
         }
+        override fun promote() {
+            check(open && guard) { "only a guard is promoted" }
+            guard = false
+            promotes++
+        }
+        override fun voiceStarted() {
+            voiceStarts++
+        }
         override fun cancel() {
             open = false
+            guard = false
             cancels++
         }
         override fun release() = Unit
         fun say(text: String) {
-            check(open) { "the ear is closed" }
+            check(open && !guard) { "the ear is not taking an utterance" }
             open = false
             events!!(Ear.Event.Heard(text))
         }
+        /** You talk over the voice: the guard turns itself into an utterance. */
+        fun bargeIn() {
+            check(open && guard) { "no guard" }
+            guard = false
+            events!!(Ear.Event.BargeIn)
+        }
+        fun ending() = events!!(Ear.Event.Ending)
     }
 
     private class FakeMouth : Mouth {
         val said = mutableListOf<String>()
         val chimes = mutableListOf<Earcon>()
         private var done: (() -> Unit)? = null
-        override fun say(text: String, done: () -> Unit) {
+        private var started: (() -> Unit)? = null
+        override fun say(text: String, started: () -> Unit, done: () -> Unit) {
             said += text
             this.done = done
+            this.started = started
         }
+        fun startLine() = started!!.invoke()
         override fun hush() {
             done = null
         }
@@ -108,6 +132,7 @@ class VoiceModelTest {
         started = "Claude começou.",
         notListening = "Seu Claude não está ouvindo nessa sala; deixei a mensagem lá.",
         sendFailed = "Não consegui mandar.",
+        noAgent = { "Nenhum agent seu está ouvindo em $it; não mandei." },
         noRoom = "Não achei uma sala.",
         cancelled = "Cancelado.",
         offer = "Quer ouvir tudo?",
@@ -141,9 +166,10 @@ class VoiceModelTest {
         runCurrent()
         assertEquals(listOf(Earcon.Sent, Earcon.Started), mouth.chimes)
         assertEquals("Claude começou.", mouth.said.last())
-        assertFalse("paused while the voice speaks", ear.open)
+        assertTrue("on the speaker it only guards while the voice speaks", ear.open && ear.guard)
         mouth.finishLine()
-        assertTrue(ear.open)
+        assertTrue("the guard goes on as the next utterance, no gap", ear.open && !ear.guard)
+        assertEquals(1, ear.promotes)
         assertEquals(VoiceStatus.Working, VoiceStatus.of(model.state.value))
 
         val long = "Os testes passaram. " + "Mais um detalhe do relatório. ".repeat(15)
@@ -276,6 +302,71 @@ class VoiceModelTest {
         assertEquals(listOf("f-tela.png"), backend.files.single())
         assertEquals("the agent's @name first", "@codex o que tem de errado nessa tela?", backend.posts.single().second)
         assertTrue("sent once", model.files.value.isEmpty())
+        scope.cancel()
+    }
+
+    @Test fun talkingOverTheVoiceOnTheSpeakerCutsItAndKeepsRecording() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, thread)
+        model.send(VoiceEvent.Open)
+        ear.say("roda os testes")
+        runCurrent()
+        backend.agent(101, "Os testes passaram. " + "Mais um detalhe do relatório. ".repeat(15), tag = "done")
+        runCurrent()
+        assertTrue(model.state.value.phase is VoicePhase.Speaking)
+        assertTrue("guarding over the voice", ear.open && ear.guard)
+        val cancels = ear.cancels
+        mouth.startLine()
+        assertEquals("the guard learns the voice's echo when its sound starts", 1, ear.voiceStarts)
+
+        ear.bargeIn()
+        assertEquals("the voice stops", VoicePhase.Listening(), model.state.value.phase)
+        assertEquals("the same recording: not closed and opened again", cancels, ear.cancels)
+        assertEquals(0, ear.promotes)
+        assertEquals("opened once as a guard, never again", 3, ear.listens)
+        assertEquals("the rest of the readout is dropped", "", model.saying.value)
+
+        ear.ending()
+        assertEquals(VoiceStatus.Ending, VoiceStatus.of(model.state.value))
+        ear.say("espera, roda o lint também")
+        runCurrent()
+        assertEquals("espera, roda o lint também", backend.posts.last().second)
+        scope.cancel()
+    }
+
+    @Test fun withBargeInOffTheEarIsClosedWhileTheVoiceSpeaks() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, thread)
+        model.send(VoiceEvent.Open)
+        model.send(VoiceEvent.BargeInSetting(false))
+        ear.say("roda os testes")
+        runCurrent()
+        backend.ack(100, "doing")
+        runCurrent()
+        assertFalse(ear.open)
+        mouth.finishLine()
+        assertTrue(ear.open && !ear.guard)
+        scope.cancel()
+    }
+
+    @Test fun aRoutedRoomWithNoAgentListeningIsNotSent() = runTest {
+        val routed = VoiceDest("r2", "main", "Android · Push", routed = true)
+        val backend = FakeBackend(listening = false, pick = routed)
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, null)
+        model.send(VoiceEvent.Open)
+        ear.say("o push do android quebrou")
+        runCurrent()
+        assertEquals("Nenhum agent seu está ouvindo em Android · Push; não mandei.", mouth.said.last())
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertTrue("nothing posted", backend.posts.isEmpty())
+        assertEquals(VoicePhase.Speaking(VoiceLine.NoAgent("Android · Push")), model.state.value.phase)
         scope.cancel()
     }
 }

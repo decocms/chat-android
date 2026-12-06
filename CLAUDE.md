@@ -252,7 +252,13 @@ features/voice/            The voice mode (voice.*), hands-free like a call: Voi
                            communication mode, CallAudio route), VoiceService (microphone FGS, CallStyle notification,
                            headset button), VoiceScreen + VoiceHost (over the NavHost), VoiceReadService ("Ouvir" on a
                            conversation notification), VoiceTileService + res/xml/voice_shortcuts.xml (entries);
-                           debug: `am start -n cx.deco.android/.debug.VoiceDemoActivity --es state listening`.
+                           barge-in on the speaker: VoiceFlow.mic = Off/Guard/Turn, a Guard ear runs BargeIn (VoiceAudio:
+                           sustained voice ~3x over the learned echo) and turns into the utterance with its pre-roll;
+                           language: VoiceLanguage (Settings, pt-BR default; STT + Whisper + spoken lines), each readout
+                           read by VoiceText.language's voice, picked by VoiceVoices.best; VoiceGate (agents listening?)
+                           warns at the room's entry and calls off a routed send;
+                           debug: `am start -n cx.deco.android/.debug.VoiceDemoActivity --es state listening`
+                           (also ending, novoice, gate).
                            Never test it with live audio near a room: a pause sends what it heard (it posted once)
 features/account/          SettingsScreen, ProfileScreen
 features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me alert, 15-min WorkManager look

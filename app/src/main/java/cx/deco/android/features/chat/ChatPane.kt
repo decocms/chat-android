@@ -68,6 +68,7 @@ import cx.deco.android.R
 import cx.deco.android.features.voice.VoiceDest
 import cx.deco.android.features.voice.VoiceIcon
 import cx.deco.android.features.voice.VoiceHub
+import cx.deco.android.features.voice.rememberVoiceEntry
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Epic
@@ -172,8 +173,9 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     )
     LaunchedEffect(thread) { dictation.stop() }
     // voice.session: the voice mode in this thread (contextual destination); VoiceHost draws it over the app.
+    // voice.entry: with no agent of yours listening here a tap says so and leads to ✻ (features/voice VoiceGate).
     val voiceContext = LocalContext.current
-    val voice = {
+    val voice = rememberVoiceEntry(roomId, state, onAgents = roomActions?.let { { it.openPane("agents") } }) {
         val title = listOfNotNull(state.title.ifBlank { null }, state.epic(thread)?.title?.ifBlank { null }).joinToString(" · ")
         VoiceHub.of(voiceContext).show(VoiceDest(roomId, thread, title))
     }

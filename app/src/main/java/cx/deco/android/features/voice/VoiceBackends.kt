@@ -96,14 +96,12 @@ class AppVoiceBackend(
         return out
     }
 
+    /** [VoiceGate]: the room's agents and your fresh acks (you = the room's `me`, else your account's email). */
     override suspend fun listening(dest: VoiceDest): Boolean? {
         val agents = container.api.agentsRoom(dest.room)
         val state = room(dest.room, dest.thread).value
-        if (state.me == null) return null
-        return when (Agents.summary(agents, state).status) {
-            Agents.Status.None, Agents.Status.Off, Agents.Status.NotListening -> false
-            else -> true
-        }
+        val me = state.me ?: container.me.state.value.me?.email ?: return null
+        return VoiceGate.of(agents, state, me) == VoiceGate.Ready
     }
 
     override fun room(roomId: String, thread: String): StateFlow<RoomState> =
@@ -141,6 +139,7 @@ fun voicePhrases(resources: Resources): VoicePhrases = VoicePhrases(
     destination = { resources.getString(R.string.voice_say_destination, it) },
     started = resources.getString(R.string.voice_say_started),
     notListening = resources.getString(R.string.voice_say_not_listening),
+    noAgent = { resources.getString(R.string.voice_say_no_agent, it) },
     sendFailed = resources.getString(R.string.voice_say_send_failed),
     noRoom = resources.getString(R.string.voice_say_no_room),
     cancelled = resources.getString(R.string.voice_say_cancelled),

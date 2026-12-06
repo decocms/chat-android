@@ -21,7 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.util.Locale
+import android.content.res.Configuration
 
 /**
  * The app's one voice session (voice.session, voice.background), treated as a call: opening the voice mode starts
@@ -66,20 +66,29 @@ class VoiceHub private constructor(private val app: DecoApplication) {
         _shown.value = null
     }
 
-    /** The session, built once: from the voice screen, in the foreground, with RECORD_AUDIO granted. */
-    fun start(dest: VoiceDest?, resources: Resources, locale: Locale): VoiceModel {
+    private val _missingVoice = MutableStateFlow<VoiceLanguage?>(null)
+    /** The phone has no voice of the session's language (pt-BR): the screen offers to install one. */
+    val missingVoice: StateFlow<VoiceLanguage?> = _missingVoice.asStateFlow()
+    private var missingJob: Job? = null
+
+    /**
+     * The session, built once: from the voice screen, in the foreground, with RECORD_AUDIO granted. It hears and
+     * speaks the language of the settings (pt-BR unless chosen), not the phone's: the lines it says are in that
+     * language too ([localized]).
+     */
+    fun start(dest: VoiceDest?, resources: Resources): VoiceModel {
         _model.value?.let { return it }
-        val english = locale.language == "en"
-        val speech = if (english) Locale.US else Locale.forLanguageTag("pt-BR")
+        val language = { settings.value.value.language }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val backend = AppVoiceBackend(app, scope, Connectivity.online, resources.getString(R.string.home_you)).also { backend = it }
-        val ear = AndroidEar(app, app.api, if (english) "en" else "pt", speech, prompt = {
+        val ear = AndroidEar(app, app.api, language, prompt = {
             listOfNotNull(dest?.title, backend.names()).joinToString(", ")
         }, silenceMs = { settings.value.value.silenceMs })
-        val mouth = AndroidMouth(app, speech, rate = { settings.value.value.rate })
+        val mouth = AndroidMouth(app, language, rate = { settings.value.value.rate }, online = { Connectivity.online.value })
+        missingJob = app.appScope.launch { mouth.missing.collect { _missingVoice.value = it } }
         val model = VoiceModel(
-            scope, backend, ear, mouth, voicePhrases(resources), dest,
-            me = { app.me.state.value.me?.email }, readAll = settings.value.value.readAll,
+            scope, backend, ear, mouth, voicePhrases(localized(app, language())), dest,
+            me = { app.me.state.value.me?.email }, readAll = settings.value.value.readAll, bargeIn = settings.value.value.bargeIn,
         )
         model.onDispose = backend::stop
         _model.value = model
@@ -113,6 +122,15 @@ class VoiceHub private constructor(private val app: DecoApplication) {
         _model.value?.send(VoiceEvent.HangUp)
     }
 
+    /** Settings changed on the voice screen: saved, and the running session follows. */
+    fun change(next: VoiceSettings) {
+        val before = settings.value.value
+        settings.update { next }
+        val model = _model.value ?: return
+        if (next.readAll != before.readAll) model.send(VoiceEvent.ReadAll(next.readAll))
+        if (next.bargeIn != before.bargeIn) model.send(VoiceEvent.BargeInSetting(next.bargeIn))
+    }
+
     fun readAll(on: Boolean) {
         settings.update { it.copy(readAll = on) }
         _model.value?.send(VoiceEvent.ReadAll(on))
@@ -123,6 +141,9 @@ class VoiceHub private constructor(private val app: DecoApplication) {
         _model.value = null
         backend = null
         unwatchHeadset()
+        missingJob?.cancel()
+        missingJob = null
+        _missingVoice.value = null
         model.dispose()
         _audio.value?.stop()
         _audio.value = null
@@ -163,6 +184,12 @@ class VoiceHub private constructor(private val app: DecoApplication) {
 
     companion object {
         @Volatile private var shared: VoiceHub? = null
+
+        /** The app's strings in [language] (the voice's lines follow the session's language, not the phone's). */
+        fun localized(context: Context, language: VoiceLanguage): Resources {
+            val config = Configuration(context.resources.configuration).apply { setLocale(language.locale) }
+            return context.createConfigurationContext(config).resources
+        }
 
         fun of(context: Context): VoiceHub = shared ?: synchronized(this) {
             shared ?: VoiceHub(context.deco).also { shared = it }

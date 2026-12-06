@@ -47,7 +47,6 @@
     <string name="voice_settings_read_all">Ler a resposta inteira</string>
     <string name="voice_settings_read_all_body">Desligado: um resumo e \"Quer ouvir tudo?\"</string>
     <string name="voice_settings_silence">Pausa que encerra a fala</string>
-    <string name="voice_settings_seconds">%1$s s</string>
     <string name="voice_settings_rate_value">%1$s×</string>
 
     <string name="voice_problem_blocked">O deco.chat não tem acesso ao microfone. Permita nas configurações do app.</string>
@@ -77,4 +76,27 @@
         <item quantity="many">uma tabela com %1$d linhas</item>
         <item quantity="other">uma tabela com %1$d linhas</item>
     </plurals>
+
+    <string name="voice_status_ending">Enviando…</string>
+    <string name="voice_missing_voice">Este aparelho não tem voz em %1$s: a leitura sai com outro sotaque.</string>
+    <string name="voice_install_voice">Instalar voz</string>
+    <string name="voice_settings_silence_short">Curta</string>
+    <string name="voice_settings_silence_normal">Normal</string>
+    <string name="voice_settings_silence_long">Longa</string>
+    <string name="voice_settings_silence_value">%1$s · %2$s s</string>
+    <string name="voice_settings_barge_in">Interromper falando</string>
+    <string name="voice_settings_barge_in_body">Falar por cima da voz a corta, também no alto-falante (com fone, sempre)</string>
+    <string name="voice_settings_language">Idioma</string>
+    <string name="voice_settings_language_body">O que você fala e o que a voz lê; uma resposta em outro idioma é lida com a voz dele</string>
+    <string name="voice_gate_no_agent">Nenhum agent seu nesta sala</string>
+    <string name="voice_gate_off">Seu agent está desligado nesta sala</string>
+    <string name="voice_gate_not_listening">Nenhum agent seu está ouvindo esta sala</string>
+    <string name="voice_gate_body">O modo voz manda o que você fala para o seu agent e lê a resposta. Sem um agent seu ouvindo aqui, ninguém responde. Conecte ou ligue seu agent em Agents.</string>
+    <string name="voice_gate_connect">Conectar agent</string>
+    <string name="voice_gate_agents">Ver agents</string>
+    <string name="voice_gate_anyway">Abrir mesmo assim</string>
+    <string name="voice_gate_ok">OK</string>
+    <string name="voice_say_no_agent">Nenhum agent seu está ouvindo em %1$s; não mandei.</string>
+    <string name="voice_language_pt" translatable="false">Português (Brasil)</string>
+    <string name="voice_language_en" translatable="false">English</string>
 </resources>

@@ -7,8 +7,10 @@ package cx.deco.android.features.voice
  *
  * Hands-free, like a call (decocms/chat thread dee0bfc1, msg 525): while you are not muted the microphone is open
  * ([VoiceFlow.ear]); when you stop talking what you said goes out by itself, and the microphone opens again after
- * each step. While the voice speaks the microphone pauses, except with a headset on ([VoiceState.headset]), where
- * speaking cuts the voice (barge-in). The one button is mute; hanging up ends the session.
+ * each step. While the voice speaks the microphone stays open too (barge-in, [VoiceFlow.mic]): with a headset on
+ * ([VoiceState.headset]) your first words cut the voice; on the phone's speaker or earpiece it only listens for your
+ * voice over its own echo ([BargeIn]) and, when you talk over it, the voice stops and what you say is the next
+ * prompt. The one button is mute; hanging up ends the session.
  */
 
 /** Where the voice's messages go: a room's thread, with the words the voice says for it ("Sala · Thread"). */
@@ -38,6 +40,9 @@ sealed interface VoiceLine {
     data class Destination(val title: String) : VoiceLine
     data object Started : VoiceLine
     data object NotListening : VoiceLine
+
+    /** The router picked [title], where no agent of yours listens: not sent. */
+    data class NoAgent(val title: String) : VoiceLine
     data object SendFailed : VoiceLine
     data object NoRoom : VoiceLine
     data object Cancelled : VoiceLine
@@ -51,7 +56,12 @@ sealed interface VoicePhase {
      * The loop's resting state: the microphone is open (unless muted). [heard] = the words of what you are saying
      * now; [offer] = right after "Quer ouvir tudo?" (a "sim" reads it all).
      */
-    data class Listening(val heard: String = "", val offer: Boolean = false) : VoicePhase
+    data class Listening(
+        val heard: String = "",
+        val offer: Boolean = false,
+        /** You stopped talking: what you said is on its way (the transcript, then the send). */
+        val ending: Boolean = false,
+    ) : VoicePhase
 
     /** Outside a thread: the ask router picks the room (`POST /api/route`). */
     data class Routing(val text: String) : VoicePhase
@@ -91,6 +101,8 @@ data class VoiceState(
     val headset: Boolean = false,
     /** Settings: read the whole answer instead of the summary and "Quer ouvir tudo?". */
     val readAll: Boolean = false,
+    /** Settings: talking over the voice cuts it on the phone's speaker or earpiece too (not only with a headset). */
+    val bargeIn: Boolean = true,
 )
 
 sealed interface VoiceEvent {
@@ -113,6 +125,12 @@ sealed interface VoiceEvent {
     data object HangUp : VoiceEvent
 
     data class Partial(val text: String) : VoiceEvent
+
+    /** You talked over the voice on the speaker or earpiece ([BargeIn]): the ear already records what you say. */
+    data object BargeIn : VoiceEvent
+
+    /** You stopped talking: the end of speech, before the transcript ([Heard]) comes. */
+    data object Ending : VoiceEvent
 
     /** What was said, final (refined by Whisper when it could be); blank = nothing (the ear opens again). */
     data class Heard(val text: String) : VoiceEvent
@@ -152,7 +170,17 @@ sealed interface VoiceEvent {
 
     /** Settings: read the whole answer. */
     data class ReadAll(val on: Boolean) : VoiceEvent
+
+    /** Settings: talking over the voice cuts it without a headset too. */
+    data class BargeInSetting(val on: Boolean) : VoiceEvent
 }
+
+/**
+ * The microphone's mode: [Off]; [Turn] = an utterance (live words, then the transcript); [Guard] = only listening
+ * for you to talk over the voice (no recognizer, nothing sent), turned into a [Turn] on the same recording when you
+ * do, so your first words are kept.
+ */
+enum class Mic { Off, Guard, Turn }
 
 enum class VoiceTimer { Confirm, Offer }
 
@@ -186,18 +214,27 @@ object VoiceFlow {
     data class Step(val state: VoiceState, val effects: List<VoiceEffect> = emptyList())
 
     /**
-     * Whether the microphone should be open now: unmuted, resting (or counting down a send, to hear "cancela"), and
-     * while the voice speaks only with a headset on (the phone's speaker would talk into its own microphone).
+     * What the microphone does now: unmuted, resting (or counting down a send, to hear "cancela") it takes an
+     * utterance; while the voice speaks, with a headset on it takes one too (your words cut the voice), and on the
+     * phone's speaker or earpiece it guards (the voice is in the microphone too: only a voice clearly louder than its
+     * echo cuts it, [BargeIn]); with that setting off it is closed while the voice speaks.
      */
-    fun ear(state: VoiceState): Boolean {
-        if (state.muted) return false
+    fun mic(state: VoiceState): Mic {
+        if (state.muted) return Mic.Off
         return when (val phase = state.phase) {
-            is VoicePhase.Listening -> true
-            is VoicePhase.Confirming -> phase.counting
-            is VoicePhase.Speaking -> state.headset
-            else -> false
+            is VoicePhase.Listening -> Mic.Turn
+            is VoicePhase.Confirming -> if (phase.counting) Mic.Turn else Mic.Off
+            is VoicePhase.Speaking -> when {
+                state.headset -> Mic.Turn
+                state.bargeIn -> Mic.Guard
+                else -> Mic.Off
+            }
+            else -> Mic.Off
         }
     }
+
+    /** Whether the microphone is open now, in any mode. */
+    fun ear(state: VoiceState): Boolean = mic(state) != Mic.Off
 
     fun reduce(state: VoiceState, event: VoiceEvent): Step {
         val phase = state.phase
@@ -213,19 +250,23 @@ object VoiceFlow {
                 listOf(VoiceEffect.Hush, VoiceEffect.Clear(VoiceTimer.Confirm), VoiceEffect.Clear(VoiceTimer.Offer), VoiceEffect.Close),
             )
             is VoiceEvent.Partial -> when {
-                phase is VoicePhase.Listening -> Step(state.copy(phase = phase.copy(heard = event.text)))
+                phase is VoicePhase.Listening -> Step(state.copy(phase = phase.copy(heard = if (phase.ending && event.text.isBlank()) phase.heard else event.text)))
                 // Barge-in (a headset is on): your first words cut the voice.
                 phase is VoicePhase.Speaking && event.text.isNotBlank() ->
                     Step(state.copy(phase = VoicePhase.Listening(heard = event.text)), listOf(VoiceEffect.Hush))
                 else -> Step(state)
             }
+            // Talking over the voice on the speaker: it stops, the rest of the readout is dropped, the ear records on.
+            VoiceEvent.BargeIn -> if (phase is VoicePhase.Speaking) Step(state.copy(phase = VoicePhase.Listening()), listOf(VoiceEffect.Hush)) else Step(state)
+            VoiceEvent.Ending -> if (phase is VoicePhase.Listening && !phase.ending) Step(state.copy(phase = phase.copy(ending = true))) else Step(state)
             is VoiceEvent.Heard -> heard(state, event.text.trim())
             is VoiceEvent.EarFailed -> Step(state.copy(muted = true, problem = event.problem, phase = rest(phase)))
             is VoiceEvent.Routed ->
                 if (phase is VoicePhase.Routing) {
+                    // Is an agent of yours listening there? If not, it is not sent (nobody would answer).
                     Step(
                         state.copy(phase = VoicePhase.Confirming(phase.text, event.dest)),
-                        listOf(VoiceEffect.Hush, VoiceEffect.Say(VoiceLine.Destination(event.dest.title))),
+                        listOf(VoiceEffect.Hush, VoiceEffect.Say(VoiceLine.Destination(event.dest.title)), VoiceEffect.Presence(event.dest)),
                     )
                 } else {
                     Step(state)
@@ -241,6 +282,10 @@ object VoiceFlow {
             }
             VoiceEvent.SendFailed -> if (phase is VoicePhase.Sending) say(state.copy(phase = VoicePhase.Listening()), VoiceLine.SendFailed) else Step(state)
             VoiceEvent.NotListening -> {
+                // The router picked a room where no agent of yours listens: the send is called off.
+                if (phase is VoicePhase.Confirming) {
+                    return say(state.copy(phase = VoicePhase.Listening()), VoiceLine.NoAgent(phase.dest.title), listOf(VoiceEffect.Clear(VoiceTimer.Confirm)))
+                }
                 val next = state.copy(waiting = false, started = false)
                 if (free(next)) say(next, VoiceLine.NotListening) else Step(next)
             }
@@ -263,6 +308,7 @@ object VoiceFlow {
                 Step(state.copy(dest = dest, picked = event.dest != null))
             }
             is VoiceEvent.ReadAll -> Step(state.copy(readAll = event.on))
+            is VoiceEvent.BargeInSetting -> Step(state.copy(bargeIn = event.on))
         }
     }
 
@@ -278,7 +324,7 @@ object VoiceFlow {
         val muted = !state.muted
         val phase = state.phase
         // Muting drops the words being said; unmuting clears an ear problem (it tries again).
-        val next = if (muted && phase is VoicePhase.Listening) phase.copy(heard = "") else phase
+        val next = if (muted && phase is VoicePhase.Listening) phase.copy(heard = "", ending = false) else phase
         return Step(state.copy(muted = muted, phase = next, problem = if (muted) state.problem else null))
     }
 
@@ -304,7 +350,7 @@ object VoiceFlow {
             else -> return Step(state)
         }
         val hush = if (phase is VoicePhase.Speaking) listOf(VoiceEffect.Hush) else emptyList()
-        if (text.isEmpty()) return settle(Step(state.copy(phase = listening.copy(heard = "")), hush))
+        if (text.isEmpty()) return settle(Step(state.copy(phase = listening.copy(heard = "", ending = false)), hush))
         val last = state.last
         val clear = hush + VoiceEffect.Clear(VoiceTimer.Offer)
         if (listening.offer && last != null && VoiceText.isYes(text)) {
@@ -335,14 +381,14 @@ object VoiceFlow {
         }
     }
 
-    private fun rest(phase: VoicePhase): VoicePhase = if (phase is VoicePhase.Listening) phase.copy(heard = "") else phase
+    private fun rest(phase: VoicePhase): VoicePhase = if (phase is VoicePhase.Listening) phase.copy(heard = "", ending = false) else phase
 
     private fun send(state: VoiceState, text: String, dest: VoiceDest, before: List<VoiceEffect> = emptyList()): Step =
         Step(state.copy(phase = VoicePhase.Sending(text, dest)), before + VoiceEffect.Post(text, dest))
 
     /** Nothing is being said or sent and you are not mid-sentence: the voice may speak. */
     private fun free(state: VoiceState): Boolean = when (val phase = state.phase) {
-        is VoicePhase.Listening -> phase.heard.isBlank()
+        is VoicePhase.Listening -> phase.heard.isBlank() && !phase.ending
         is VoicePhase.Speaking -> phase.line !is VoiceLine.Reply
         else -> false
     }
@@ -376,6 +422,9 @@ sealed interface VoiceStatus {
     data object Routing : VoiceStatus
     data class Confirming(val title: String) : VoiceStatus
     data class Sending(val title: String) : VoiceStatus
+
+    /** You stopped talking: "Enviando…" at once, while the transcript comes. */
+    data object Ending : VoiceStatus
     data object Waiting : VoiceStatus
     data object Working : VoiceStatus
     data object Speaking : VoiceStatus
@@ -387,6 +436,7 @@ sealed interface VoiceStatus {
             is VoicePhase.Sending -> Sending(phase.dest.title)
             is VoicePhase.Speaking -> Speaking
             is VoicePhase.Listening, VoicePhase.Closed -> when {
+                phase is VoicePhase.Listening && phase.ending -> Ending
                 phase is VoicePhase.Listening && phase.heard.isNotBlank() -> Listening
                 state.waiting && state.started -> Working
                 state.waiting -> Waiting

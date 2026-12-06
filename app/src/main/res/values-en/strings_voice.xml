@@ -46,7 +46,6 @@
     <string name="voice_settings_read_all">Read the whole answer</string>
     <string name="voice_settings_read_all_body">Off: a summary, then \"Want to hear it all?\"</string>
     <string name="voice_settings_silence">Pause that ends what you say</string>
-    <string name="voice_settings_seconds">%1$s s</string>
     <string name="voice_settings_rate_value">%1$s×</string>
 
     <string name="voice_problem_blocked">deco.chat can\'t use the microphone. Allow it in the app\'s settings.</string>
@@ -75,4 +74,25 @@
         <item quantity="one">a table with %1$d row</item>
         <item quantity="other">a table with %1$d rows</item>
     </plurals>
+
+    <string name="voice_status_ending">Sending…</string>
+    <string name="voice_missing_voice">This phone has no %1$s voice: it reads with another accent.</string>
+    <string name="voice_install_voice">Install a voice</string>
+    <string name="voice_settings_silence_short">Short</string>
+    <string name="voice_settings_silence_normal">Normal</string>
+    <string name="voice_settings_silence_long">Long</string>
+    <string name="voice_settings_silence_value">%1$s · %2$s s</string>
+    <string name="voice_settings_barge_in">Interrupt by talking</string>
+    <string name="voice_settings_barge_in_body">Talking over the voice stops it, on the speaker too (always with a headset)</string>
+    <string name="voice_settings_language">Language</string>
+    <string name="voice_settings_language_body">What you say and what the voice reads; a reply in the other language is read by its voice</string>
+    <string name="voice_gate_no_agent">No agent of yours in this room</string>
+    <string name="voice_gate_off">Your agent is off in this room</string>
+    <string name="voice_gate_not_listening">None of your agents is listening in this room</string>
+    <string name="voice_gate_body">Voice mode sends what you say to your agent and reads its answer. With no agent of yours listening here, nobody answers. Connect or turn on your agent in Agents.</string>
+    <string name="voice_gate_connect">Connect an agent</string>
+    <string name="voice_gate_agents">See agents</string>
+    <string name="voice_gate_anyway">Open anyway</string>
+    <string name="voice_gate_ok">OK</string>
+    <string name="voice_say_no_agent">None of your agents is listening in %1$s; I didn\'t send it.</string>
 </resources>
