@@ -205,6 +205,7 @@ class ConversationTest {
         assertTrue(PushPolicy.alerts(fresh = true, silent = false))
         assertFalse(PushPolicy.alerts(fresh = true, silent = true))
         assertFalse(PushPolicy.alerts(fresh = false, silent = false))
+        assertFalse("quiet while you talk to the voice mode", PushPolicy.alerts(fresh = true, silent = false, talking = true))
         val store = ConversationStore()
         val push = PushMessage.parse(newPayload)!!
         assertTrue(store.add(push)!!.fresh)

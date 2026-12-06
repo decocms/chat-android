@@ -257,6 +257,12 @@ features/voice/            The voice mode (voice.*), hands-free like a call: Voi
                            language: VoiceLanguage (Settings, pt-BR default; STT + Whisper + spoken lines), each readout
                            read by VoiceText.language's voice, picked by VoiceVoices.best; VoiceGate (agents listening?)
                            warns at the room's entry and calls off a routed send;
+                           voice.transcript: VoiceCheck (pure) decides what a turn may post: Whisper's prompt is the
+                           thread's title + ≤5 names (never the room list); prompt regurgitation, name salads, too little
+                           voice over the TTS echo (SpeechMeter), no voice after a barge-in's pre-roll and the voice's
+                           own words (last ~30 s of readouts) are dropped quietly; your turn (VoiceFlow.userTurn: voice
+                           heard → transcript → send, + GRACE_MS) holds every readout/earcon/notification sound, queued in
+                           order (VoiceState.held); mute only closes the mic (a captured utterance is finished and sent);
                            debug: `am start -n cx.deco.android/.debug.VoiceDemoActivity --es state listening`
                            (also ending, novoice, gate).
                            Never test it with live audio near a room: a pause sends what it heard (it posted once)

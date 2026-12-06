@@ -53,10 +53,13 @@ object ChimeTone {
     }
 }
 
-/** Whether an alert rings: sound on, the app on screen, and the room not the one open. Pure, for the tests. */
+/**
+ * Whether an alert rings: sound on, the app on screen, the room not the one open, and you not talking to the voice
+ * mode ([talking]: your turn, features/voice VoiceHub.talking). Pure, for the tests.
+ */
 object AlertPolicy {
-    fun rings(book: String, openRoom: String?, soundOn: Boolean, visible: Boolean): Boolean =
-        soundOn && visible && book != openRoom
+    fun rings(book: String, openRoom: String?, soundOn: Boolean, visible: Boolean, talking: Boolean = false): Boolean =
+        soundOn && visible && book != openRoom && !talking
 }
 
 /** Plays [ChimeTone] (respecting silent and vibrate modes) and buzzes once. */

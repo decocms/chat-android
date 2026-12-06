@@ -62,6 +62,9 @@ class Endpointer(
         private set
     var ended = false
         private set
+    /** The last frame fed was speech (loud over the room's noise). */
+    var lastSpeech = false
+        private set
     private var elapsed = 0
     private var quiet = 0
     private var loud = 0
@@ -85,6 +88,7 @@ class Endpointer(
         // The room's noise: it drops to a quieter frame at once and rises slowly (~4 s), so a steady noise stops
         // counting as speech within a fraction of a second, and the dips between words keep it low while you talk.
         floor = if (rms < floor) rms else floor + (rms - floor) * FLOOR_RISE
+        lastSpeech = speech
         if (speech) {
             loud++
             quiet = 0
@@ -112,6 +116,30 @@ class Endpointer(
         /** The floor before any quiet frame was heard (speaking right away still counts). */
         private const val FIRST_FLOOR = 300.0
         private const val FLOOR_RISE = 0.005
+    }
+}
+
+/**
+ * voice.transcript: how much of a turn is your voice, for [VoiceCheck]. A frame counts when the [Endpointer] calls
+ * it speech and, for the first [tailMs] of the turn (the voice just spoke: the echo canceller's residue and the
+ * room's reverb), when it is also louder than the voice's [echo] as the guard learned it ([BargeIn.echo]). Pure.
+ */
+class SpeechMeter(private val echo: Double = 0.0, private val tailMs: Int = ECHO_TAIL_MS) {
+    /** Milliseconds of your voice so far. */
+    var voicedMs = 0
+        private set
+    private var elapsed = 0
+
+    /** One frame of [ms] at loudness [rms]; [speech] = the endpointer called it speech. */
+    fun feed(rms: Double, speech: Boolean, ms: Int) {
+        elapsed += ms
+        if (!speech) return
+        if (elapsed <= tailMs && rms < echo) return
+        voicedMs += ms
+    }
+
+    companion object {
+        const val ECHO_TAIL_MS = 1_500
     }
 }
 

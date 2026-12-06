@@ -25,8 +25,16 @@ interface Ear {
         /** Guarding, you talked over the voice: the ear is an utterance now ([promote] done by itself), your first words kept. */
         data object BargeIn : Event
 
-        /** The utterance ended (you went quiet); blank = nothing was said. The ear is closed after it. */
-        data class Heard(val text: String) : Event
+        /** The microphone hears your voice (before any word): your turn started. */
+        data object Speech : Event
+
+        /**
+         * The utterance ended (you went quiet, or [finish]); blank = nothing was said. The ear is closed after it.
+         * [text] = the phone's recognizer's words, [whisper] = the server's transcript (null = not asked or failed),
+         * [voicedMs] = how long your voice was heard over the voice's echo (null = not measured), [bargeIn] = the turn
+         * began by talking over the voice. [VoiceCheck] decides what of it is sent.
+         */
+        data class Heard(val text: String, val whisper: String? = null, val voicedMs: Int? = null, val bargeIn: Boolean = false) : Event
         data class Failed(val problem: EarProblem) : Event
     }
 
@@ -42,6 +50,9 @@ interface Ear {
 
     /** The voice started saying a line: a guarding ear learns its echo. */
     fun voiceStarted() = Unit
+
+    /** Muted mid-utterance: stop listening and deliver what was said so far ([Event.Heard] still comes). */
+    fun finish() = cancel()
 
     /** Close it and deliver nothing. */
     fun cancel()
@@ -108,6 +119,9 @@ interface VoiceBackend {
 
     /** Where Whisper runs before a room is chosen (any room of yours). */
     fun anyRoom(): String?
+
+    /** A few names people say in [roomId] (for Whisper's prompt, [VoiceCheck.hint]); at most [VoiceCheck.MAX_NAMES]. */
+    fun names(roomId: String): List<String> = emptyList()
 }
 
 /**
@@ -126,6 +140,8 @@ class VoiceModel(
     private val now: () -> Long = System::currentTimeMillis,
     readAll: Boolean = false,
     bargeIn: Boolean = true,
+    /** A turn [VoiceCheck] refused; [text] only for debug builds' logs. */
+    private val dropped: (reason: VoiceCheck.Drop, text: String) -> Unit = { _, _ -> },
 ) {
     private val _state = MutableStateFlow(VoiceState(dest = dest, context = dest, readAll = readAll, bargeIn = bargeIn))
     val state: StateFlow<VoiceState> = _state.asStateFlow()
@@ -162,6 +178,13 @@ class VoiceModel(
     private val sent = mutableListOf<VoiceWatch.Sent>()
     private val said = mutableSetOf<String>()
     private var clientId: String? = null
+    /** The open ear heard your voice or words: closing it must finish it, not throw it away. */
+    private var earSpeech = false
+    /** Muted mid-utterance: the ear finishes what you said; the next one waits for its [Ear.Event.Heard]. */
+    private var draining: Job? = null
+    /** What the voice read aloud lately (echo rejection, [VoiceCheck.echo]); [end] null = still reading. */
+    private class Readout(val text: String, var end: Long?)
+    private val readouts = ArrayDeque<Readout>()
 
     fun send(event: VoiceEvent) {
         val step = VoiceFlow.reduce(_state.value, event)
@@ -178,6 +201,23 @@ class VoiceModel(
         _files.value = _files.value - file
     }
 
+    /** Whisper's prompt ([VoiceCheck.hint]): the thread's title and a few names of its room. */
+    fun hint(): String {
+        val dest = _state.value.dest
+        return VoiceCheck.hint(dest?.title, dest?.room?.let(backend::names).orEmpty())
+    }
+
+    /** What the voice said in the last [ECHO_WINDOW_MS] (the line being said included). */
+    private fun recentlySaid(): List<String> {
+        val t = now()
+        return readouts.filter { it.end == null || t - it.end!! <= ECHO_WINDOW_MS }.map { it.text }
+    }
+
+    private fun readoutEnded() {
+        val t = now()
+        readouts.forEach { if (it.end == null) it.end = t }
+    }
+
     /** Opens, turns or closes the microphone to match the state; an utterance that ended opens the next one. */
     private fun syncEar() {
         if (_closed.value) return
@@ -189,6 +229,12 @@ class VoiceModel(
             ear.promote()
             return
         }
+        // An utterance that heard you and must close (mute, or the voice about to speak): what you said is finished
+        // and sent, never thrown away; the next ear opens after its transcript.
+        if (mode != Mic.Turn && earMode == Mic.Turn && earSpeech) {
+            drain()
+            return
+        }
         // An utterance open and the voice starts on the speaker: it becomes a guard (open again, in that mode).
         if (mode == Mic.Guard && earMode == Mic.Turn) {
             earMode = Mic.Off
@@ -197,7 +243,7 @@ class VoiceModel(
             _level.value = 0f
         }
         val want = mode != Mic.Off
-        if (want && !earOn && reopen == null) {
+        if (want && !earOn && reopen == null && draining == null) {
             // An ear that ends at once again and again (a broken recognizer) waits a little before the next try.
             if (quickEmpty >= QUICK_TRIES) {
                 reopen = scope.launch {
@@ -210,6 +256,7 @@ class VoiceModel(
             }
             earMode = mode
             earAt = now()
+            earSpeech = false
             val ticket = ++earTicket
             ear.listen(_state.value.dest?.room ?: backend.anyRoom(), guard = mode == Mic.Guard) { event -> if (ticket == earTicket) heard(event) }
         } else if (!want && (earOn || reopen != null)) {
@@ -224,25 +271,63 @@ class VoiceModel(
         }
     }
 
+    /** Closes the ear by finishing its utterance ([Ear.finish]): its [Ear.Event.Heard] still counts. */
+    private fun drain() {
+        if (draining != null) return
+        earMode = Mic.Off
+        _level.value = 0f
+        val ticket = earTicket
+        draining = scope.launch {
+            delay(DRAIN_MS)
+            // The ear never answered: let it go and listen again (never stuck on "Enviando…").
+            draining = null
+            if (ticket != earTicket) return@launch
+            earTicket++
+            earSpeech = false
+            ear.cancel()
+            send(VoiceEvent.Heard(""))
+        }
+        ear.finish()
+    }
+
     private fun heard(event: Ear.Event) {
         when (event) {
-            is Ear.Event.Partial -> send(VoiceEvent.Partial(event.text))
+            is Ear.Event.Partial -> {
+                if (event.text.isNotBlank()) earSpeech = true
+                send(VoiceEvent.Partial(event.text))
+            }
             is Ear.Event.Level -> _level.value = event.level
-            Ear.Event.Ending -> send(VoiceEvent.Ending)
+            Ear.Event.Speech -> {
+                earSpeech = true
+                send(VoiceEvent.Speech)
+            }
+            Ear.Event.Ending -> {
+                earSpeech = true
+                send(VoiceEvent.Ending)
+            }
             Ear.Event.BargeIn -> {
                 // The ear turned itself into an utterance; the flow stops the voice.
                 earMode = Mic.Turn
                 earAt = now()
+                earSpeech = true
                 send(VoiceEvent.BargeIn)
             }
             is Ear.Event.Heard -> {
                 earMode = Mic.Off
+                earSpeech = false
+                draining?.cancel()
+                draining = null
                 _level.value = 0f
-                quickEmpty = if (event.text.isBlank() && now() - earAt < QUICK_MS) quickEmpty + 1 else 0
-                send(VoiceEvent.Heard(event.text))
+                val verdict = VoiceCheck.decide(VoiceCheck.Utterance(event.text, event.whisper, event.voicedMs, event.bargeIn), hint(), recentlySaid())
+                verdict.dropped?.let { dropped(it, event.whisper?.takeIf { w -> w.isNotBlank() } ?: event.text) }
+                quickEmpty = if (verdict.text.isBlank() && verdict.dropped == null && now() - earAt < QUICK_MS) quickEmpty + 1 else 0
+                send(VoiceEvent.Heard(verdict.text))
             }
             is Ear.Event.Failed -> {
                 earMode = Mic.Off
+                earSpeech = false
+                draining?.cancel()
+                draining = null
                 _level.value = 0f
                 send(VoiceEvent.EarFailed(event.problem))
             }
@@ -267,14 +352,21 @@ class VoiceModel(
                 val ticket = ++sayTicket
                 val text = phrases.of(effect.line)
                 _saying.value = text
+                readoutEnded()
+                readouts.addLast(Readout(text, null))
+                while (readouts.size > READOUTS_KEPT) readouts.removeFirst()
                 mouth.say(text, started = { if (ticket == sayTicket && earMode == Mic.Guard) ear.voiceStarted() }) {
-                    if (ticket == sayTicket) _saying.value = ""
+                    if (ticket == sayTicket) {
+                        _saying.value = ""
+                        readoutEnded()
+                    }
                     send(VoiceEvent.Spoken(effect.line))
                 }
             }
             VoiceEffect.Hush -> {
                 sayTicket++
                 _saying.value = ""
+                readoutEnded()
                 mouth.hush()
             }
             is VoiceEffect.Chime -> mouth.chime(effect.earcon)
@@ -283,7 +375,13 @@ class VoiceModel(
                 timers[effect.timer] = scope.launch {
                     delay(effect.ms)
                     timers.remove(effect.timer)
-                    send(if (effect.timer == VoiceTimer.Confirm) VoiceEvent.ConfirmElapsed else VoiceEvent.OfferElapsed)
+                    send(
+                        when (effect.timer) {
+                            VoiceTimer.Confirm -> VoiceEvent.ConfirmElapsed
+                            VoiceTimer.Offer -> VoiceEvent.OfferElapsed
+                            VoiceTimer.Grace -> VoiceEvent.GraceElapsed
+                        },
+                    )
                 }
             }
             is VoiceEffect.Clear -> timers.remove(effect.timer)?.cancel()
@@ -369,6 +467,8 @@ class VoiceModel(
         timers.clear()
         watching?.cancel()
         reopen?.cancel()
+        draining?.cancel()
+        draining = null
         earTicket++
         ear.release()
         mouth.release()
@@ -386,3 +486,10 @@ class VoiceModel(
 private const val QUICK_MS = 1_000L
 private const val QUICK_TRIES = 3
 private const val REOPEN_BACKOFF_MS = 2_000L
+
+/** Muted mid-utterance, the longest the ear may take to deliver it (Whisper's own timeout is 15 s). */
+private const val DRAIN_MS = 20_000L
+
+/** What was read aloud this recently can't come back as yours (echo). */
+private const val ECHO_WINDOW_MS = 30_000L
+private const val READOUTS_KEPT = 4

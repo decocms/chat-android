@@ -111,9 +111,18 @@ class AppVoiceBackend(
 
     override fun anyRoom(): String? = homeRooms(container.me.state.value.me).firstOrNull()?.id
 
-    /** The rooms' names, for Whisper's initial prompt. */
-    fun names(): String =
-        (listOf("deco.chat") + homeRooms(container.me.state.value.me).take(PROMPT_ROOMS).map { it.title }.filter { it.isNotBlank() }).joinToString(", ")
+    /**
+     * The names of [roomId]'s people for Whisper's prompt, those online first, at most [VoiceCheck.MAX_NAMES]. Never the
+     * list of every room: Whisper repeats a long prompt back on a quiet recording, and it was posted as you.
+     */
+    override fun names(roomId: String): List<String> {
+        val state = sessions[roomId]?.state?.value ?: return emptyList()
+        return (state.online + state.members).distinct()
+            .filter { it != state.me }
+            .mapNotNull { state.names[it]?.takeIf { name -> name.isNotBlank() } }
+            .distinct()
+            .take(VoiceCheck.MAX_NAMES)
+    }
 
     fun stop() {
         sessions.values.forEach { it.stop() }
@@ -123,7 +132,6 @@ class AppVoiceBackend(
     private companion object {
         const val VIA = "voice"
         const val ROUTE_TIMEOUT_MS = 20_000L
-        const val PROMPT_ROOMS = 30
         const val PICK_THREADS = 6
         const val PICK_ROOMS = 8
     }

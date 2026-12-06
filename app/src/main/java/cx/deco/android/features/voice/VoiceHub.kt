@@ -5,6 +5,8 @@ import android.content.res.Resources
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.util.Log
+import cx.deco.android.BuildConfig
 import cx.deco.android.DecoApplication
 import cx.deco.android.R
 import cx.deco.android.core.Connectivity
@@ -81,15 +83,22 @@ class VoiceHub private constructor(private val app: DecoApplication) {
         val language = { settings.value.value.language }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val backend = AppVoiceBackend(app, scope, Connectivity.online, resources.getString(R.string.home_you)).also { backend = it }
+        var session: VoiceModel? = null
+        // Whisper's prompt: the thread's title and a few names (VoiceCheck.hint), never the list of every room.
         val ear = AndroidEar(app, app.api, language, prompt = {
-            listOfNotNull(dest?.title, backend.names()).joinToString(", ")
+            session?.hint() ?: VoiceCheck.hint(dest?.title)
         }, silenceMs = { settings.value.value.silenceMs })
         val mouth = AndroidMouth(app, language, rate = { settings.value.value.rate }, online = { Connectivity.online.value })
         missingJob = app.appScope.launch { mouth.missing.collect { _missingVoice.value = it } }
         val model = VoiceModel(
             scope, backend, ear, mouth, voicePhrases(localized(app, language())), dest,
             me = { app.me.state.value.me?.email }, readAll = settings.value.value.readAll, bargeIn = settings.value.value.bargeIn,
+            dropped = { reason, text ->
+                // What you said stays out of release logs: only why it was dropped.
+                Log.d(TAG, if (BuildConfig.DEBUG) "dropped turn ($reason): $text" else "dropped turn ($reason)")
+            },
         )
+        session = model
         model.onDispose = backend::stop
         _model.value = model
         callAudio()
@@ -183,7 +192,14 @@ class VoiceHub private constructor(private val app: DecoApplication) {
     }
 
     companion object {
+        private const val TAG = "VoiceHub"
         @Volatile private var shared: VoiceHub? = null
+
+        /**
+         * It is your turn in the voice mode (your voice heard, the transcript or the send on its way: [VoiceFlow.userTurn]):
+         * incoming notifications make no sound now.
+         */
+        val talking: Boolean get() = shared?.model?.value?.state?.value?.let(VoiceFlow::userTurn) == true
 
         /** The app's strings in [language] (the voice's lines follow the session's language, not the phone's). */
         fun localized(context: Context, language: VoiceLanguage): Resources {

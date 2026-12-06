@@ -53,8 +53,8 @@ class VoiceFlowTest {
         val muted = VoiceFlow.reduce(open.state, VoiceEvent.Mute)
         assertTrue(muted.state.muted)
         assertFalse(VoiceFlow.ear(muted.state))
-        assertEquals("muting drops the words", VoicePhase.Listening(), muted.state.phase)
-        assertEquals(VoiceStatus.Muted, VoiceStatus.of(muted.state))
+        assertEquals("muting keeps the words: they are still sent", VoicePhase.Listening(heard = "roda"), muted.state.phase)
+        assertEquals(VoiceStatus.Muted, VoiceStatus.of(VoiceFlow.reduce(VoiceFlow.reduce(inThread(), VoiceEvent.Open).state, VoiceEvent.Mute).state))
         val back = VoiceFlow.reduce(muted.state, VoiceEvent.Mute)
         assertFalse(back.state.muted)
         assertTrue(VoiceFlow.ear(back.state))
@@ -99,7 +99,7 @@ class VoiceFlowTest {
     }
 
     @Test fun startedChimesAndSaysClaudeComecouOnce() {
-        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread)).state
+        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed).state
         val started = VoiceFlow.reduce(waiting, VoiceEvent.Started)
         assertTrue(VoiceEffect.Chime(Earcon.Started) in started.effects)
         assertEquals(VoicePhase.Speaking(VoiceLine.Started), started.state.phase)
@@ -111,7 +111,7 @@ class VoiceFlowTest {
     }
 
     @Test fun finishedSaysTheSummaryAndASimReadsItAll() {
-        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread)).state
+        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed).state
         val done = VoiceFlow.reduce(waiting, VoiceEvent.Finished(reply))
         assertEquals(VoicePhase.Speaking(summary), done.state.phase)
         assertTrue(VoiceEffect.Chime(Earcon.Done) in done.effects)
@@ -137,19 +137,19 @@ class VoiceFlowTest {
     }
 
     @Test fun readAllSaysTheWholeAnswerWithoutAsking() {
-        val waiting = run(inThread().copy(readAll = true), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread)).state
+        val waiting = run(inThread().copy(readAll = true), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed).state
         val done = VoiceFlow.reduce(waiting, VoiceEvent.Finished(reply))
         assertEquals(VoicePhase.Speaking(VoiceLine.Reply(reply.full, full = true, offer = false)), done.state.phase)
     }
 
     @Test fun aFollowUpGoesToTheSameThread() {
-        val listening = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply), VoiceEvent.Spoken(summary)).state
+        val listening = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed, VoiceEvent.Finished(reply), VoiceEvent.Spoken(summary)).state
         val next = VoiceFlow.reduce(listening, VoiceEvent.Heard("agora abre o PR"))
         assertTrue(VoiceEffect.Post("agora abre o PR", thread) in next.effects)
     }
 
     @Test fun aTapCutsTheVoiceAndListens() {
-        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply)).state
+        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed, VoiceEvent.Finished(reply)).state
         val barge = VoiceFlow.reduce(speaking, VoiceEvent.Tap)
         assertEquals(VoicePhase.Listening(), barge.state.phase)
         assertEquals(listOf(VoiceEffect.Hush), barge.effects)
@@ -159,14 +159,14 @@ class VoiceFlowTest {
     }
 
     @Test fun theHeadsetButtonCutsTheVoiceElseMutes() {
-        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply)).state
+        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed, VoiceEvent.Finished(reply)).state
         assertEquals(VoicePhase.Listening(), VoiceFlow.reduce(speaking, VoiceEvent.Button).state.phase)
         val idle = VoiceFlow.reduce(inThread(), VoiceEvent.Open).state
         assertTrue(VoiceFlow.reduce(idle, VoiceEvent.Button).state.muted)
     }
 
     @Test fun withAHeadsetSpeakingCutsTheVoice() {
-        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Headset(true), VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply)).state
+        val speaking = run(inThread(), VoiceEvent.Open, VoiceEvent.Headset(true), VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed, VoiceEvent.Finished(reply)).state
         assertTrue("the ear stays open over the voice", VoiceFlow.ear(speaking))
         val words = VoiceFlow.reduce(speaking, VoiceEvent.Partial("espera"))
         assertEquals(VoicePhase.Listening(heard = "espera"), words.state.phase)
@@ -188,7 +188,7 @@ class VoiceFlowTest {
     }
 
     @Test fun talkingWhileTheAgentWorksQueuesInTheSameThread() {
-        val working = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Started, VoiceEvent.Spoken(VoiceLine.Started)).state
+        val working = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed, VoiceEvent.Started, VoiceEvent.Spoken(VoiceLine.Started)).state
         val again = VoiceFlow.reduce(working, VoiceEvent.Heard("e roda o lint também"))
         assertTrue(VoiceEffect.Post("e roda o lint também", thread) in again.effects)
         val sent = VoiceFlow.reduce(again.state, VoiceEvent.Sent(thread))
@@ -197,18 +197,21 @@ class VoiceFlowTest {
     }
 
     @Test fun anAnswerThatArrivesWhileYouTalkWaitsForYou() {
-        val talking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Partial("e também")).state
+        val talking = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed, VoiceEvent.Partial("e também")).state
         val held = VoiceFlow.reduce(talking, VoiceEvent.Finished(reply))
         assertTrue(held.effects.isEmpty())
-        assertEquals(reply, held.state.held)
-        // You stopped without saying anything after all: now it is said.
+        assertEquals(listOf(reply), held.state.held)
+        // You stopped without saying anything after all: after a short pause it is said.
         val quiet = VoiceFlow.reduce(held.state, VoiceEvent.Heard(""))
-        assertEquals(VoicePhase.Speaking(summary), quiet.state.phase)
-        assertNull(quiet.state.held)
+        assertTrue(VoiceEffect.Start(VoiceTimer.Grace, VoiceFlow.GRACE_MS) in quiet.effects)
+        assertTrue(quiet.effects.none { it is VoiceEffect.Say })
+        val said = VoiceFlow.reduce(quiet.state, VoiceEvent.GraceElapsed)
+        assertEquals(VoicePhase.Speaking(summary), said.state.phase)
+        assertTrue(said.state.held.isEmpty())
     }
 
     @Test fun noAgentListeningIsSaid() {
-        val sent = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread))
+        val sent = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed)
         val off = VoiceFlow.reduce(sent.state, VoiceEvent.NotListening)
         assertEquals(VoicePhase.Speaking(VoiceLine.NotListening), off.state.phase)
         assertFalse(off.state.waiting)
@@ -253,7 +256,7 @@ class VoiceFlowTest {
     // voice.barge-in on the speaker / earpiece
 
     private fun speakingOnSpeaker() =
-        run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.Finished(reply)).state
+        run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed, VoiceEvent.Finished(reply)).state
 
     @Test fun onTheSpeakerTheMicrophoneGuardsWhileTheVoiceSpeaks() {
         val speaking = speakingOnSpeaker()
@@ -271,7 +274,7 @@ class VoiceFlowTest {
     @Test fun aBargeInStopsTheVoiceDropsTheRestAndListens() {
         val speaking = speakingOnSpeaker()
         val cut = VoiceFlow.reduce(speaking, VoiceEvent.BargeIn)
-        assertEquals(VoicePhase.Listening(), cut.state.phase)
+        assertEquals("you are talking: your turn", VoicePhase.Listening(speaking = true), cut.state.phase)
         assertEquals(listOf(VoiceEffect.Hush), cut.effects)
         assertEquals("the ear records on", Mic.Turn, VoiceFlow.mic(cut.state))
         // The cut line's late "done" changes nothing (no offer, nothing said again).
@@ -285,11 +288,11 @@ class VoiceFlowTest {
     }
 
     @Test fun aBargeInDuringAnyLineCutsIt() {
-        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread)).state
+        val waiting = run(inThread(), VoiceEvent.Open, VoiceEvent.Heard("faz"), VoiceEvent.Sent(thread), VoiceEvent.GraceElapsed).state
         val started = VoiceFlow.reduce(waiting, VoiceEvent.Started).state
         assertEquals(VoicePhase.Speaking(VoiceLine.Started), started.phase)
         val cut = VoiceFlow.reduce(started, VoiceEvent.BargeIn)
-        assertEquals(VoicePhase.Listening(), cut.state.phase)
+        assertEquals(VoicePhase.Listening(speaking = true), cut.state.phase)
         assertTrue("still waiting for the agent", cut.state.waiting)
     }
 
@@ -302,7 +305,7 @@ class VoiceFlowTest {
         assertEquals(VoiceStatus.Ending, VoiceStatus.of(ending))
         // An answer that comes now waits: you are not free yet.
         val held = VoiceFlow.reduce(ending.copy(waiting = true), VoiceEvent.Finished(reply)).state
-        assertEquals(reply, held.held)
+        assertEquals(listOf(reply), held.held)
         // The transcript sends it.
         val sent = VoiceFlow.reduce(ending, VoiceEvent.Heard("roda os testes"))
         assertEquals(VoicePhase.Sending("roda os testes", thread), sent.state.phase)
@@ -310,8 +313,10 @@ class VoiceFlowTest {
         val blank = VoiceFlow.reduce(ending, VoiceEvent.Heard(""))
         assertEquals(VoicePhase.Listening(), blank.state.phase)
         assertEquals(VoiceStatus.Listening, VoiceStatus.of(blank.state))
-        // Muting drops it too.
-        assertEquals(VoicePhase.Listening(), VoiceFlow.reduce(ending, VoiceEvent.Mute).state.phase)
+        // Muting does not drop it: the transcript is on its way and still sent.
+        val muted = VoiceFlow.reduce(ending, VoiceEvent.Mute).state
+        assertEquals(ending.phase, muted.phase)
+        assertEquals(VoicePhase.Sending("roda os testes", thread), VoiceFlow.reduce(muted, VoiceEvent.Heard("roda os testes")).state.phase)
     }
 
     // voice.entry: the routed room has no agent of yours listening
