@@ -451,6 +451,16 @@ object A11y {
         const val READ_ALL = "voice.readAll"
         const val PROBLEM = "voice.problem"
         const val ALLOW = "voice.allow"
+        /** No voice of the session's language on the phone, and its "Instalar voz". */
+        const val MISSING_VOICE = "voice.missingVoice"
+        const val INSTALL_VOICE = "voice.installVoice"
+        const val BARGE_IN = "voice.bargeIn"
+        fun silence(ms: Int) = "voice.silence.$ms"
+        fun language(tag: String) = "voice.language.$tag"
+        /** No agent of yours listens in the room: the warning before the voice mode, and its way to the agents. */
+        const val GATE = "voice.gate"
+        const val GATE_AGENTS = "voice.gate.agents"
+        const val GATE_ANYWAY = "voice.gate.anyway"
     }
 
     object Chat {

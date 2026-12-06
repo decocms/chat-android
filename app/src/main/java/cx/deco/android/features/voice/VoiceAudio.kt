@@ -46,15 +46,19 @@ object VoiceAudio {
 
 /**
  * When a turn of speech is over, from the loudness of each ~20 ms frame: speech starts after a few loud frames
- * over the room's noise, and ends after [silenceMs] of quiet (the plan's ~1.2 s). Nothing said in [waitMs] also
- * ends it, with [heardSpeech] false. Pure, so it is tested with made-up frames.
+ * over the room's noise, and ends after [silenceMs] of quiet (Settings: 0.7, 0.9 or 1.5 s). A very short utterance
+ * (under [SHORT_SPEECH_MS] of speech: "abre o…") waits at least [SHORT_SILENCE_MS], so a pause to think in the middle
+ * of the first words does not send them. Nothing said in [waitMs] also ends it, with [heardSpeech] false.
+ * [speaking] = the turn starts mid-speech (a barge-in: you were already talking over the voice). Pure, so it is
+ * tested with made-up frames.
  */
 class Endpointer(
     private val silenceMs: Int = 1_200,
     private val waitMs: Int = 10_000,
     private val maxMs: Int = VoiceAudio.MAX_SECONDS * 1_000,
+    speaking: Boolean = false,
 ) {
-    var heardSpeech = false
+    var heardSpeech = speaking
         private set
     var ended = false
         private set
@@ -62,6 +66,15 @@ class Endpointer(
     private var quiet = 0
     private var loud = 0
     private var floor = -1.0
+    /** When speech started (ms into the turn) and the end of its last loud frame. */
+    private var speechStart = if (speaking) 0 else -1
+    private var speechEnd = 0
+
+    /** How long you have been talking, from the first word to the last loud frame. */
+    val spokenMs: Int get() = if (speechStart < 0) 0 else speechEnd - speechStart
+
+    /** The quiet that ends this turn now: longer while what was said is still very short. */
+    val neededSilenceMs: Int get() = if (spokenMs < SHORT_SPEECH_MS) maxOf(silenceMs, SHORT_SILENCE_MS) else silenceMs
 
     /** One frame of [ms] at loudness [rms]; true once the turn is over. */
     fun feed(rms: Double, ms: Int): Boolean {
@@ -75,21 +88,117 @@ class Endpointer(
         if (speech) {
             loud++
             quiet = 0
-            if (loud >= START_FRAMES) heardSpeech = true
+            if (loud >= START_FRAMES && !heardSpeech) {
+                heardSpeech = true
+                speechStart = elapsed - loud * ms
+            }
+            if (heardSpeech) speechEnd = elapsed
         } else {
             loud = 0
             quiet += ms
         }
-        ended = (heardSpeech && quiet >= silenceMs) || (!heardSpeech && elapsed >= waitMs) || elapsed >= maxMs
+        ended = (heardSpeech && quiet >= neededSilenceMs) || (!heardSpeech && elapsed >= waitMs) || elapsed >= maxMs
         return ended
     }
 
-    private companion object {
+    companion object {
+        /** Less speech than this is "very short": it waits [SHORT_SILENCE_MS] of quiet. */
+        const val SHORT_SPEECH_MS = 1_000
+        const val SHORT_SILENCE_MS = 1_500
+
         /** Below this a frame is silence whatever the floor (a quiet room's hiss). */
-        const val MIN_SPEECH = 400.0
-        const val START_FRAMES = 3
+        private const val MIN_SPEECH = 400.0
+        private const val START_FRAMES = 3
         /** The floor before any quiet frame was heard (speaking right away still counts). */
-        const val FIRST_FLOOR = 300.0
-        const val FLOOR_RISE = 0.005
+        private const val FIRST_FLOOR = 300.0
+        private const val FLOOR_RISE = 0.005
     }
+}
+
+/**
+ * voice.barge-in on the phone's speaker or earpiece: while the voice speaks the microphone stays open (the
+ * communication source, with the echo canceller), and this decides from each ~20 ms frame's loudness whether you
+ * are talking over it, robust to the voice's own echo:
+ *
+ * - When a line starts playing ([playing]) it listens for [learnMs] without deciding and keeps the loudest frame as
+ *   the echo's level (what the microphone hears of the voice, after the echo canceller). The first [learnMs] after
+ *   the microphone opens are learned the same way (an earcon plays then).
+ * - After that a frame is you only when it is [ratio] times louder than that echo (about +10 dB) and over [minRms];
+ *   quieter frames keep teaching the echo's level (it rises slowly towards them and decays slowly).
+ * - You cut in after [sustainMs] of such frames, a dip shorter than [gapMs] between syllables included. A loud
+ *   syllable of the voice itself, a click or a cough is shorter than that.
+ *
+ * Fails safe: a voice as loud as you (no echo canceller, the speaker at full volume) never cuts itself; you still
+ * have the ✻ and the headset's button. Pure, so it is tested with made-up frames.
+ */
+class BargeIn(
+    private val sustainMs: Int = SUSTAIN_MS,
+    private val gapMs: Int = GAP_MS,
+    private val learnMs: Int = LEARN_MS,
+    private val ratio: Double = RATIO,
+    private val minRms: Double = MIN_RMS,
+) {
+    /** The loudest the voice's echo was heard (0 = not heard yet). */
+    var echo = 0.0
+        private set
+    var fired = false
+        private set
+    private var learning = learnMs
+    private var run = 0
+    private var gap = 0
+
+    /** The level a frame must reach to count as you. */
+    val threshold: Double get() = maxOf(minRms, echo * ratio)
+
+    /** A line of the voice started playing: learn its echo again. */
+    fun playing() {
+        if (!fired) learning = maxOf(learning, learnMs)
+    }
+
+    /** One frame of [ms] at loudness [rms]; true once you cut in. */
+    fun feed(rms: Double, ms: Int): Boolean {
+        if (fired) return true
+        if (learning > 0) {
+            learning -= ms
+            echo = maxOf(echo, rms)
+            return false
+        }
+        if (rms >= threshold) {
+            run += ms
+            gap = 0
+        } else {
+            gap += ms
+            if (gap > gapMs) run = 0
+            echo = if (rms > echo) echo + (rms - echo) * ECHO_RISE else echo * ECHO_DECAY
+        }
+        if (run >= sustainMs) fired = true
+        return fired
+    }
+
+    companion object {
+        const val SUSTAIN_MS = 320
+        const val GAP_MS = 100
+        const val LEARN_MS = 500
+        const val RATIO = 3.2
+        const val MIN_RMS = 900.0
+        private const val ECHO_RISE = 0.02
+        private const val ECHO_DECAY = 0.998
+    }
+}
+
+/** The last [capacity] bytes written (a guarding ear's pre-roll). Not thread-safe: the microphone's thread owns it. */
+class PcmRing(private val capacity: Int) {
+    private val buffer = ByteArray(capacity)
+    private var start = 0
+    private var size = 0
+
+    fun write(bytes: ByteArray, length: Int = bytes.size) {
+        for (i in 0 until length) {
+            buffer[(start + size) % capacity] = bytes[i]
+            if (size < capacity) size++ else start = (start + 1) % capacity
+        }
+    }
+
+    /** What it holds, oldest first. */
+    fun toByteArray(): ByteArray = ByteArray(size) { buffer[(start + it) % capacity] }
 }

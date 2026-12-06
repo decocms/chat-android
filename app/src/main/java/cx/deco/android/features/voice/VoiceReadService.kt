@@ -16,7 +16,6 @@ import cx.deco.android.R
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.deco
 import cx.deco.android.features.notifications.ConversationKey
-import java.util.Locale
 
 /**
  * voice.readout: "Ouvir" on a conversation notification reads its messages aloud without opening the app. A short
@@ -44,15 +43,16 @@ class VoiceReadService : Service() {
         val room = intent?.getStringExtra(EXTRA_ROOM)
         val thread = intent?.getStringExtra(EXTRA_THREAD) ?: MAIN_THREAD
         val conversation = room?.let { deco.conversations.get(ConversationKey(it, thread)) }
-        val text = conversation?.let { VoiceText.listen(it, voicePhrases(resources).words) }.orEmpty()
+        val settings = VoiceHub.current?.settings ?: VoiceSettingsStore(this)
+        val language = settings.value.value.language
+        val text = conversation?.let { VoiceText.listen(it, voicePhrases(VoiceHub.localized(this, language)).words) }.orEmpty()
         if (text.isBlank()) {
             stopSelf()
             return START_NOT_STICKY
         }
-        val english = resources.configuration.locales[0]?.language == "en"
         val voice = mouth ?: AndroidMouth(
-            this, if (english) Locale.US else Locale.forLanguageTag("pt-BR"),
-            rate = { VoiceHub.current?.settings?.value?.value?.rate ?: 1f },
+            this, language = { settings.value.value.language },
+            rate = { settings.value.value.rate },
             usage = AudioAttributes.USAGE_ASSISTANT,
         ).also { mouth = it }
         voice.say(text) { stopSelf() }

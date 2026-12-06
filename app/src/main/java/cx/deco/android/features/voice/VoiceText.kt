@@ -166,6 +166,42 @@ object VoiceText {
     /** "cancela", "não manda", "para": a short answer that stops a send being counted down. */
     fun isCancel(text: String): Boolean = answerWords(text)?.any { it in CANCEL } == true
 
+    // voice.readout's language: an agent may answer in English in a Portuguese session (and the other way round).
+
+    private val PT_WORDS = setOf(
+        "que", "nao", "para", "com", "uma", "um", "os", "da", "dos", "das", "na", "nos", "em", "e",
+        "voce", "isso", "esta", "esse", "essa", "mais", "mas", "como", "tem", "ja", "foi", "ser", "pra", "sim", "tudo",
+        "agora", "aqui", "tambem", "pelo", "pela", "ao", "sao", "seu", "sua", "fiz", "feito", "pronto", "ou", "se",
+    )
+    private val EN_WORDS = setOf(
+        "the", "and", "is", "are", "to", "of", "you", "it", "that", "this", "for", "with", "was", "be", "have", "has",
+        "i", "we", "they", "not", "on", "in", "at", "your", "done", "will", "can", "all", "from", "there", "what",
+        "which", "would", "should", "now", "here", "also", "an", "or", "if", "it's", "i'm", "don't",
+    )
+    private val PT_MARKS = Regex("[ãõçáéíóúâêôà]")
+
+    /**
+     * The language [text] is in, for the voice that reads it: English only when it plainly is (its common words
+     * outnumber Portuguese's two to one, and no Portuguese accent marks), else Portuguese; too few words to tell =
+     * [fallback]. Code, names and links count for neither.
+     */
+    fun language(text: String, fallback: VoiceLanguage = VoiceLanguage.PtBr): VoiceLanguage {
+        val lower = text.lowercase()
+        val marks = PT_MARKS.findAll(lower).count()
+        val plain = Normalizer.normalize(lower, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        val words = plain.split(Regex("[^a-z']+")).filter { it.isNotEmpty() }
+        val pt = words.count { it in PT_WORDS } + marks
+        val en = words.count { it in EN_WORDS }
+        return when {
+            pt + en < MIN_LANGUAGE_WORDS -> fallback
+            en >= 2 * pt && en >= MIN_LANGUAGE_WORDS -> VoiceLanguage.En
+            pt >= 2 * en -> VoiceLanguage.PtBr
+            else -> fallback
+        }
+    }
+
+    private const val MIN_LANGUAGE_WORDS = 2
+
     /** The greeting's part of the day: 5–11 morning, 12–17 afternoon, else evening. */
     enum class Daypart { Morning, Afternoon, Evening }
 

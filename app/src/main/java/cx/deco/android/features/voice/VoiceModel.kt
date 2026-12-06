@@ -19,13 +19,29 @@ interface Ear {
         data class Partial(val text: String) : Event
         data class Level(val level: Float) : Event
 
+        /** You stopped talking: the transcript ([Heard]) is on its way. */
+        data object Ending : Event
+
+        /** Guarding, you talked over the voice: the ear is an utterance now ([promote] done by itself), your first words kept. */
+        data object BargeIn : Event
+
         /** The utterance ended (you went quiet); blank = nothing was said. The ear is closed after it. */
         data class Heard(val text: String) : Event
         data class Failed(val problem: EarProblem) : Event
     }
 
-    /** Opens the microphone for one utterance; [events] come on the main thread until [Event.Heard] or [cancel]. [room] is where Whisper runs. */
-    fun listen(room: String?, events: (Event) -> Unit)
+    /**
+     * Opens the microphone for one utterance; [events] come on the main thread until [Event.Heard] or [cancel]. [room]
+     * is where Whisper runs. [guard] = only listen for you talking over the voice ([Mic.Guard]): no words, no
+     * transcript, until [Event.BargeIn] or [promote].
+     */
+    fun listen(room: String?, guard: Boolean, events: (Event) -> Unit)
+
+    /** A guarding ear becomes an utterance on the same recording (the voice finished: no gap in listening). */
+    fun promote()
+
+    /** The voice started saying a line: a guarding ear learns its echo. */
+    fun voiceStarted() = Unit
 
     /** Close it and deliver nothing. */
     fun cancel()
@@ -35,8 +51,11 @@ interface Ear {
 
 /** The voice: the system's text to speech, in the app's language, and the earcons. */
 interface Mouth {
-    /** Says [text]; [done] runs (on the main thread) when it was said, cut or could not be. */
-    fun say(text: String, done: () -> Unit)
+    /**
+     * Says [text]; [started] runs when its sound starts, [done] (on the main thread) when it was said or could not be.
+     * A line cut by [hush] calls neither again.
+     */
+    fun say(text: String, started: () -> Unit = {}, done: () -> Unit)
     fun hush()
     fun chime(earcon: Earcon)
     fun release()
@@ -47,6 +66,8 @@ data class VoicePhrases(
     val destination: (String) -> String,
     val started: String,
     val notListening: String,
+    /** "Nenhum agent seu está ouvindo em %s; não mandei." */
+    val noAgent: (String) -> String = { notListening },
     val sendFailed: String,
     val noRoom: String,
     val cancelled: String,
@@ -58,6 +79,7 @@ data class VoicePhrases(
         is VoiceLine.Destination -> destination(line.title)
         VoiceLine.Started -> started
         VoiceLine.NotListening -> notListening
+        is VoiceLine.NoAgent -> noAgent(line.title)
         VoiceLine.SendFailed -> sendFailed
         VoiceLine.NoRoom -> noRoom
         VoiceLine.Cancelled -> cancelled
@@ -103,8 +125,9 @@ class VoiceModel(
     private val me: () -> String?,
     private val now: () -> Long = System::currentTimeMillis,
     readAll: Boolean = false,
+    bargeIn: Boolean = true,
 ) {
-    private val _state = MutableStateFlow(VoiceState(dest = dest, context = dest, readAll = readAll))
+    private val _state = MutableStateFlow(VoiceState(dest = dest, context = dest, readAll = readAll, bargeIn = bargeIn))
     val state: StateFlow<VoiceState> = _state.asStateFlow()
 
     private val _level = MutableStateFlow(0f)
@@ -127,7 +150,9 @@ class VoiceModel(
 
     private val timers = mutableMapOf<VoiceTimer, Job>()
     private var earTicket = 0
-    private var earOn = false
+    /** What the ear is doing now (Off = closed). */
+    private var earMode = Mic.Off
+    private val earOn: Boolean get() = earMode != Mic.Off
     private var earAt = 0L
     private var quickEmpty = 0
     private var reopen: Job? = null
@@ -153,10 +178,25 @@ class VoiceModel(
         _files.value = _files.value - file
     }
 
-    /** Opens or closes the microphone to match the state; an utterance that ended opens the next one. */
+    /** Opens, turns or closes the microphone to match the state; an utterance that ended opens the next one. */
     private fun syncEar() {
         if (_closed.value) return
-        val want = VoiceFlow.ear(_state.value)
+        val mode = VoiceFlow.mic(_state.value)
+        // Guarding and now an utterance (the voice finished, or you cut it): the same recording goes on.
+        if (mode == Mic.Turn && earMode == Mic.Guard) {
+            earMode = Mic.Turn
+            earAt = now()
+            ear.promote()
+            return
+        }
+        // An utterance open and the voice starts on the speaker: it becomes a guard (open again, in that mode).
+        if (mode == Mic.Guard && earMode == Mic.Turn) {
+            earMode = Mic.Off
+            earTicket++
+            ear.cancel()
+            _level.value = 0f
+        }
+        val want = mode != Mic.Off
         if (want && !earOn && reopen == null) {
             // An ear that ends at once again and again (a broken recognizer) waits a little before the next try.
             if (quickEmpty >= QUICK_TRIES) {
@@ -168,15 +208,15 @@ class VoiceModel(
                 }
                 return
             }
-            earOn = true
+            earMode = mode
             earAt = now()
             val ticket = ++earTicket
-            ear.listen(_state.value.dest?.room ?: backend.anyRoom()) { event -> if (ticket == earTicket) heard(event) }
+            ear.listen(_state.value.dest?.room ?: backend.anyRoom(), guard = mode == Mic.Guard) { event -> if (ticket == earTicket) heard(event) }
         } else if (!want && (earOn || reopen != null)) {
             reopen?.cancel()
             reopen = null
             if (earOn) {
-                earOn = false
+                earMode = Mic.Off
                 earTicket++
                 ear.cancel()
             }
@@ -188,14 +228,21 @@ class VoiceModel(
         when (event) {
             is Ear.Event.Partial -> send(VoiceEvent.Partial(event.text))
             is Ear.Event.Level -> _level.value = event.level
+            Ear.Event.Ending -> send(VoiceEvent.Ending)
+            Ear.Event.BargeIn -> {
+                // The ear turned itself into an utterance; the flow stops the voice.
+                earMode = Mic.Turn
+                earAt = now()
+                send(VoiceEvent.BargeIn)
+            }
             is Ear.Event.Heard -> {
-                earOn = false
+                earMode = Mic.Off
                 _level.value = 0f
                 quickEmpty = if (event.text.isBlank() && now() - earAt < QUICK_MS) quickEmpty + 1 else 0
                 send(VoiceEvent.Heard(event.text))
             }
             is Ear.Event.Failed -> {
-                earOn = false
+                earMode = Mic.Off
                 _level.value = 0f
                 send(VoiceEvent.EarFailed(event.problem))
             }
@@ -220,7 +267,7 @@ class VoiceModel(
                 val ticket = ++sayTicket
                 val text = phrases.of(effect.line)
                 _saying.value = text
-                mouth.say(text) {
+                mouth.say(text, started = { if (ticket == sayTicket && earMode == Mic.Guard) ear.voiceStarted() }) {
                     if (ticket == sayTicket) _saying.value = ""
                     send(VoiceEvent.Spoken(effect.line))
                 }

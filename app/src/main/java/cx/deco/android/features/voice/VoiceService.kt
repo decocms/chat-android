@@ -197,6 +197,7 @@ class VoiceService : Service() {
             VoiceStatus.Routing -> res.getString(R.string.voice_status_routing)
             is VoiceStatus.Confirming -> res.getString(R.string.voice_status_confirming, status.title)
             is VoiceStatus.Sending -> res.getString(R.string.voice_status_sending, status.title)
+            VoiceStatus.Ending -> res.getString(R.string.voice_status_ending)
             VoiceStatus.Waiting -> res.getString(R.string.voice_status_waiting)
             VoiceStatus.Working -> res.getString(R.string.voice_status_working)
             VoiceStatus.Speaking -> res.getString(R.string.voice_status_speaking)

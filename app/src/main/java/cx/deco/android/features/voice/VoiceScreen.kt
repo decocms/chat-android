@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
@@ -166,17 +167,18 @@ class VoiceActions(
     val loadPicks: () -> Unit,
     val output: (AudioKind) -> Unit,
     val settings: (VoiceSettings) -> Unit,
+    /** Opens the phone's "install voice data" (no pt-BR voice). */
+    val installVoice: () -> Unit = {},
 )
 
 @Composable
 private fun VoiceSession(request: VoiceHub.Request) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
     val container = LocalAppContainer.current
     val hub = remember { VoiceHub.of(context) }
     val current by hub.model.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { if (hub.model.value == null) hub.start(request.dest, resources, locale) }
+    LaunchedEffect(Unit) { if (hub.model.value == null) hub.start(request.dest, resources) }
     val model = current ?: return
     val state by model.state.collectAsStateWithLifecycle()
     val level by model.level.collectAsStateWithLifecycle()
@@ -184,6 +186,7 @@ private fun VoiceSession(request: VoiceHub.Request) {
     val files by model.files.collectAsStateWithLifecycle()
     val settings by hub.settings.value.collectAsStateWithLifecycle()
     val audio by hub.audio.collectAsStateWithLifecycle()
+    val missingVoice by hub.missingVoice.collectAsStateWithLifecycle()
     val route = audio?.state?.collectAsStateWithLifecycle()?.value
     val me = container.me.state.collectAsStateWithLifecycle().value.me
     var picks by remember { mutableStateOf<List<VoicePick>?>(null) }
@@ -205,6 +208,7 @@ private fun VoiceSession(request: VoiceHub.Request) {
         outputs = route?.outputs.orEmpty(),
         picks = picks,
         settings = settings,
+        missingVoice = missingVoice,
         on = VoiceActions(
             event = model::send,
             minimize = hub::hide,
@@ -213,9 +217,14 @@ private fun VoiceSession(request: VoiceHub.Request) {
             detach = { i -> files.getOrNull(i)?.let(model::detach) },
             loadPicks = { scope.launch { picks = runCatching { hub.picks() }.getOrDefault(emptyList()) } },
             output = { kind -> audio?.chooseOutput(kind) },
-            settings = { next ->
-                hub.settings.update { next }
-                if (next.readAll != state.readAll) model.send(VoiceEvent.ReadAll(next.readAll))
+            settings = hub::change,
+            installVoice = {
+                // voice.readout: the phone's TTS data (Google's engine: its "install voice data" screen).
+                runCatching {
+                    context.startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }.onFailure {
+                    runCatching { context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
             },
         ),
     )
@@ -247,6 +256,8 @@ fun VoiceContent(
     settings: VoiceSettings,
     on: VoiceActions,
     menu: String? = null,
+    /** The phone has no voice of this language: a line offers to install one. */
+    missingVoice: VoiceLanguage? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     var settingsOpen by remember { mutableStateOf(menu == "settings") }
@@ -309,6 +320,22 @@ fun VoiceContent(
                         }
                         TextButton(onClick = { on.event(VoiceEvent.Tap) }, modifier = Modifier.testTag(A11y.Voice.SEND_NOW)) {
                             Text(stringResource(R.string.voice_send_now))
+                        }
+                    }
+                }
+                missingVoice?.let { language ->
+                    Column(
+                        Modifier.padding(top = Spacing.md).widthIn(max = VoiceLayout.textMax).testTag(A11y.Voice.MISSING_VOICE),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            stringResource(R.string.voice_missing_voice, languageName(language)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        TextButton(onClick = on.installVoice, modifier = Modifier.testTag(A11y.Voice.INSTALL_VOICE)) {
+                            Text(stringResource(R.string.voice_install_voice))
                         }
                     }
                 }
@@ -614,11 +641,44 @@ private fun SettingsSheet(settings: VoiceSettings, onChange: (VoiceSettings) -> 
             Spacer(Modifier.height(Spacing.lg))
             Text(stringResource(R.string.voice_settings_silence), style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                for (ms in VoiceSettings.SILENCES) {
+                VoiceSettings.SILENCES.forEachIndexed { i, ms ->
+                    val name = stringResource(
+                        when (i) {
+                            0 -> R.string.voice_settings_silence_short
+                            1 -> R.string.voice_settings_silence_normal
+                            else -> R.string.voice_settings_silence_long
+                        },
+                    )
                     FilterChip(
                         selected = settings.silenceMs == ms,
                         onClick = { onChange(settings.copy(silenceMs = ms)) },
-                        label = { Text(stringResource(R.string.voice_settings_seconds, number(ms / 1000.0))) },
+                        label = { Text(stringResource(R.string.voice_settings_silence_value, name, number(ms / 1000.0))) },
+                        modifier = Modifier.testTag(A11y.Voice.silence(ms)),
+                    )
+                }
+            }
+            Spacer(Modifier.height(Spacing.lg))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.voice_settings_barge_in), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.voice_settings_barge_in_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(
+                    checked = settings.bargeIn,
+                    onCheckedChange = { onChange(settings.copy(bargeIn = it)) },
+                    modifier = Modifier.testTag(A11y.Voice.BARGE_IN),
+                )
+            }
+            Spacer(Modifier.height(Spacing.lg))
+            Text(stringResource(R.string.voice_settings_language), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.voice_settings_language_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                for (language in VoiceLanguage.entries) {
+                    FilterChip(
+                        selected = settings.language == language,
+                        onClick = { onChange(settings.copy(language = language)) },
+                        label = { Text(languageName(language)) },
+                        modifier = Modifier.testTag(A11y.Voice.language(language.tag)),
                     )
                 }
             }
@@ -632,6 +692,14 @@ private fun number(value: Double): String {
     val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
     return if (value == Math.floor(value)) value.toLong().toString() else java.text.DecimalFormat("0.#", java.text.DecimalFormatSymbols(locale)).format(value)
 }
+
+@Composable
+private fun languageName(language: VoiceLanguage): String = stringResource(
+    when (language) {
+        VoiceLanguage.PtBr -> R.string.voice_language_pt
+        VoiceLanguage.En -> R.string.voice_language_en
+    },
+)
 
 @Composable
 private fun statusText(status: VoiceStatus): String {
