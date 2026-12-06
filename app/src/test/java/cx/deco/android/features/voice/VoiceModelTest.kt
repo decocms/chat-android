@@ -3,6 +3,8 @@ package cx.deco.android.features.voice
 import cx.deco.android.core.chat.Ack
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.ApiException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -153,7 +155,7 @@ class VoiceModelTest {
         words = VoiceText.Words("(código, veja no app)", { "tabela com $it linhas" }, { "Opções: $it." }, "ou", "Claude terminou.", { "Claude espera: $it" }),
     )
 
-    private fun TestScope.model(backend: FakeBackend, ear: FakeEar, mouth: FakeMouth, dest: VoiceDest?): Pair<VoiceModel, CoroutineScope> {
+    private fun TestScope.model(backend: FakeBackend, ear: FakeEar, mouth: Mouth, dest: VoiceDest?): Pair<VoiceModel, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
         return VoiceModel(scope, backend, ear, mouth, phrases, dest, me = { me }, now = { now }) to scope
     }
@@ -526,6 +528,83 @@ class VoiceModelTest {
         ear.heard("testando aqui a mensagem dentro dessa thread por voz", "Testando aqui a mensagem dentro dessa thread por voz.", voicedMs = 2_400)
         runCurrent()
         assertEquals("Testando aqui a mensagem dentro dessa thread por voz.", backend.posts.last().second)
+        scope.cancel()
+    }
+
+    /** The cloud voice ([VoiceCloudMouth]) as the session's mouth: a fake server and player around the phone's. */
+    private class Cloud(scope: CoroutineScope) {
+        val phone = FakeMouth()
+        val asked = mutableListOf<String>()
+        val answers = mutableListOf<CompletableDeferred<ByteArray>>()
+        val played = mutableListOf<String>()
+        var playing: CompletableDeferred<Boolean>? = null
+        val mouth = VoiceCloudMouth(
+            phone,
+            { _, text, _ -> asked += text; CompletableDeferred<ByteArray>().also { answers += it }.await() },
+            object : VoiceCloudPlayer {
+                override suspend fun play(audio: ByteArray, rate: Float, started: () -> Unit): Boolean {
+                    played += audio.decodeToString()
+                    started()
+                    return CompletableDeferred<Boolean>().also { playing = it }.await()
+                }
+                override fun stop() {
+                    playing?.cancel()
+                    playing = null
+                }
+                override fun release() = Unit
+            },
+            language = { VoiceLanguage.PtBr }, room = { "r1" }, gate = VoiceCloudGate { 0L }, scope = scope,
+        )
+    }
+
+    @Test fun theCloudVoiceWaitsForYourTurnAndABargeInCutsIt() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val cloud = Cloud(CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)))
+        val (model, scope) = model(backend, ear, cloud.mouth, thread)
+        model.send(VoiceEvent.Open)
+        ear.say("roda os testes")
+        runCurrent()
+        backend.agent(101, "Os testes passaram. " + "Mais um detalhe do relatório. ".repeat(15), tag = "done")
+        runCurrent()
+        assertTrue("held during your turn: the cloud is not even asked", cloud.asked.isEmpty())
+        grace()
+        assertEquals("the first sentence alone, to start fast", "Os testes passaram.", cloud.asked.single())
+        cloud.answers[0].complete("a0".encodeToByteArray())
+        runCurrent()
+        assertEquals(listOf("a0"), cloud.played)
+        assertEquals("the guard learns the echo when the cloud's sound starts", 1, ear.voiceStarts)
+        assertEquals("the next chunk downloads while the first plays", 2, cloud.asked.size)
+
+        ear.bargeIn()
+        runCurrent()
+        assertEquals(VoicePhase.Listening(speaking = true), model.state.value.phase)
+        assertEquals("the sound stopped at once", null, cloud.playing)
+        cloud.answers.forEach { it.complete("late".encodeToByteArray()) }
+        runCurrent()
+        assertEquals("nothing more plays after the barge-in", listOf("a0"), cloud.played)
+        assertTrue(cloud.phone.said.isEmpty())
+        scope.cancel()
+    }
+
+    @Test fun withoutTheServerRouteThePhoneReadsAndTheSessionGoesOn() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val cloud = Cloud(CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)))
+        val (model, scope) = model(backend, ear, cloud.mouth, thread)
+        model.send(VoiceEvent.Open)
+        ear.say("roda os testes")
+        runCurrent()
+        backend.agent(101, "Os testes passaram.", tag = "done")
+        grace()
+        cloud.answers.single().completeExceptionally(ApiException(404, "not found"))
+        runCurrent()
+        assertEquals("Os testes passaram.", cloud.phone.said.single())
+        cloud.phone.startLine()
+        assertEquals(1, ear.voiceStarts)
+        cloud.phone.finishLine()
+        runCurrent()
+        assertTrue("listening again after the phone read it", model.state.value.phase is VoicePhase.Listening)
         scope.cancel()
     }
 }
