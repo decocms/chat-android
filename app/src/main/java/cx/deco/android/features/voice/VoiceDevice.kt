@@ -48,7 +48,9 @@ import java.io.OutputStream
  * the same audio to the phone's SpeechRecognizer (`EXTRA_AUDIO_SOURCE`) for the live words; when the turn ends
  * (the recognizer's end of speech, [Endpointer]'s quiet after real speech, or live words that stopped changing) it
  * says so at once ([Ear.Event.Ending]: "Enviando…") and the recording goes to Whisper (`POST /api/books/:id/stt`),
- * whose text wins. No recognizer, or one that fails: Whisper alone. Below Android 13 the recognizer has the
+ * whose text usually wins ([VoiceCheck] decides: it refuses Whisper's made-up words and the voice's own echo). With no
+ * words from the recognizer and too little of your voice ([SpeechMeter]), Whisper is not even asked. No recognizer,
+ * or one that fails: Whisper alone. Below Android 13 the recognizer has the
  * microphone (as the composer's dictation, features/chat/Dictation.kt) and its text is the final one; if it fails,
  * the next turns record for Whisper. Nothing is stored.
  *
@@ -69,7 +71,7 @@ class AndroidEar(
     private val api: ChatApi,
     /** The language you speak ([VoiceLanguage], Settings): Whisper's and the recognizer's. */
     private val language: () -> VoiceLanguage,
-    /** Words to expect (room and thread names): Whisper's initial prompt. */
+    /** Words to expect (the thread's title, a few names: [VoiceCheck.hint]): Whisper's initial prompt. */
     private val prompt: () -> String,
     /** How long a pause ends what you say (Settings). */
     private val silenceMs: () -> Int = { VoiceSettings.SILENCE_MS },
@@ -96,6 +98,10 @@ class AndroidEar(
 
     override fun voiceStarted() {
         turn?.voiceStarted()
+    }
+
+    override fun finish() {
+        turn?.stop()
     }
 
     override fun cancel() {
@@ -136,6 +142,12 @@ class AndroidEar(
         @Volatile private var promoteAsked = false
         @Volatile private var voiceStarted = false
         private val bargeIn = BargeIn()
+        /** Your voice in this turn (frames after a guard's pre-roll only; louder than the voice's echo at first). */
+        @Volatile private var meter = SpeechMeter()
+        /** The turn began by talking over the voice. */
+        @Volatile private var bargedIn = false
+        /** [Ear.Event.Speech] was said for this turn. */
+        @Volatile private var speechSaid = false
         private val preroll = PcmRing(PREROLL_BYTES)
         private var ownMic = false
         private var finishing = false
@@ -167,6 +179,17 @@ class AndroidEar(
 
         fun voiceStarted() {
             if (guarding) voiceStarted = true
+        }
+
+        /** Muted: stop listening; what you said so far goes on to the transcript ([finish]), nothing said = blank. */
+        fun stop() {
+            if (over || finishing) return
+            if (guarding) {
+                stopMic()
+                deliver("")
+                return
+            }
+            finish()
         }
 
         /** The guard became an utterance (on the pump thread); here, on the main thread, the recognizer joins. */
@@ -260,6 +283,9 @@ class AndroidEar(
                     if (!fired && !promoteAsked) continue
                     // You talked over the voice (keep what you said so far), or it finished (start clean).
                     endpointer = Endpointer(silenceMs = silence, waitMs = WAIT_MS, speaking = fired)
+                    // The voice's echo, as learned: right after it, only louder than that is your voice.
+                    meter = SpeechMeter(echo = bargeIn.echo)
+                    bargedIn = fired
                     if (fired) synchronized(lock) { pcm.write(preroll.toByteArray()) }
                     guarding = false
                     main.post { promoted(fired) }
@@ -281,7 +307,13 @@ class AndroidEar(
                     val level = VoiceAudio.level(rms)
                     main.post { if (!over) events(Ear.Event.Level(level)) }
                 }
-                if (endpointer.feed(rms, FRAME_MS)) {
+                val ended = endpointer.feed(rms, FRAME_MS)
+                meter.feed(rms, endpointer.lastSpeech, FRAME_MS)
+                if (endpointer.heardSpeech && !speechSaid) {
+                    speechSaid = true
+                    main.post { if (!over) events(Ear.Event.Speech) }
+                }
+                if (ended) {
                     main.post { finish() }
                     break
                 }
@@ -316,7 +348,9 @@ class AndroidEar(
                 return
             }
             val audio = synchronized(lock) { pcm.toByteArray() }
-            val worth = audio.size >= VoiceAudio.MIN_BYTES && (endpointer.heardSpeech || text.heard.isNotBlank())
+            val voiced = meter.voicedMs
+            val worth = audio.size >= VoiceAudio.MIN_BYTES && (endpointer.heardSpeech || text.heard.isNotBlank()) &&
+                VoiceCheck.worthWhisper(text.heard, voiced, bargedIn)
             if (room == null || !worth) {
                 deliver(text.heard)
                 return
@@ -332,7 +366,7 @@ class AndroidEar(
                 } catch (_: Exception) {
                     null
                 }
-                deliver(refined?.takeIf { it.isNotBlank() } ?: text.heard)
+                deliver(text.heard, whisper = refined)
             }
         }
 
@@ -359,12 +393,14 @@ class AndroidEar(
             pump = null
         }
 
-        private fun deliver(heard: String) {
+        /** [heard] = the recognizer's words, [whisper] = the server's; [VoiceCheck] (in the model) picks. */
+        private fun deliver(heard: String, whisper: String? = null) {
             if (over) return
             over = true
             main.removeCallbacks(stall)
             releaseRecognizer(cancel = false)
-            events(Ear.Event.Heard(heard))
+            val measured = if (ownMic) meter.voicedMs else null
+            events(Ear.Event.Heard(heard, whisper, measured, bargedIn))
         }
 
         private fun deliverFailure(problem: EarProblem) {
@@ -435,7 +471,13 @@ class AndroidEar(
             }
 
             override fun onReadyForSpeech(params: Bundle?) = Unit
-            override fun onBeginningOfSpeech() = Unit
+            override fun onBeginningOfSpeech() {
+                // The recognizer has the microphone (below Android 13): its start of speech is your turn's.
+                if (!ownMic && !over && !speechSaid) {
+                    speechSaid = true
+                    events(Ear.Event.Speech)
+                }
+            }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onEvent(eventType: Int, params: Bundle?) = Unit

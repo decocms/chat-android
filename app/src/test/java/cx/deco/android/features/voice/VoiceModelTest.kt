@@ -58,12 +58,26 @@ class VoiceModelTest {
             guard = false
             cancels++
         }
+        var finishes = 0
+        /** Muted mid-utterance: what was said so far ([pending]) is delivered when [deliver] runs. */
+        override fun finish() {
+            open = false
+            finishes++
+        }
         override fun release() = Unit
         fun say(text: String) {
             check(open && !guard) { "the ear is not taking an utterance" }
             open = false
             events!!(Ear.Event.Heard(text))
         }
+        /** The ear's full report: recognizer words, Whisper's text, how long your voice was heard, barge-in or not. */
+        fun heard(text: String, whisper: String?, voicedMs: Int?, bargeIn: Boolean = false) {
+            open = false
+            events!!(Ear.Event.Heard(text, whisper, voicedMs, bargeIn))
+        }
+        /** The microphone hears your voice (no words yet). */
+        fun speech() = events!!(Ear.Event.Speech)
+        fun partial(text: String) = events!!(Ear.Event.Partial(text))
         /** You talk over the voice: the guard turns itself into an utterance. */
         fun bargeIn() {
             check(open && guard) { "no guard" }
@@ -146,6 +160,12 @@ class VoiceModelTest {
 
     private val thread = VoiceDest("r1", "e1", "Android · Voz")
 
+    /** The pause after your turn ([VoiceFlow.GRACE_MS]) passes. */
+    private fun TestScope.grace() {
+        advanceTimeBy(VoiceFlow.GRACE_MS)
+        runCurrent()
+    }
+
     @Test fun inAThreadFromWordsToTheSpokenAnswerAndAFollowUp() = runTest {
         val backend = FakeBackend()
         val ear = FakeEar()
@@ -164,6 +184,8 @@ class VoiceModelTest {
 
         backend.ack(100, "doing")
         runCurrent()
+        assertEquals("nothing right after your turn", listOf(Earcon.Sent), mouth.chimes)
+        grace()
         assertEquals(listOf(Earcon.Sent, Earcon.Started), mouth.chimes)
         assertEquals("Claude começou.", mouth.said.last())
         assertTrue("on the speaker it only guards while the voice speaks", ear.open && ear.guard)
@@ -223,6 +245,7 @@ class VoiceModelTest {
         model.send(VoiceEvent.Open)
         ear.say("oi")
         runCurrent()
+        grace()
         assertEquals("Seu Claude não está ouvindo nessa sala; deixei a mensagem lá.", mouth.said.last())
         assertEquals(false, model.state.value.waiting)
         scope.cancel()
@@ -237,11 +260,11 @@ class VoiceModelTest {
         ear.say("faz o deploy")
         runCurrent()
         backend.ack(100, "blocked", note = "permitir git push?")
-        runCurrent()
+        grace()
         assertEquals("Claude espera: permitir git push?", mouth.said.last())
         mouth.finishLine()
         ear.say("ok")
-        runCurrent()
+        grace()
         val id = 101L
         backend.room.value = backend.room.value.copy(
             byId = backend.room.value.byId + (
@@ -314,7 +337,7 @@ class VoiceModelTest {
         ear.say("roda os testes")
         runCurrent()
         backend.agent(101, "Os testes passaram. " + "Mais um detalhe do relatório. ".repeat(15), tag = "done")
-        runCurrent()
+        grace()
         assertTrue(model.state.value.phase is VoicePhase.Speaking)
         assertTrue("guarding over the voice", ear.open && ear.guard)
         val cancels = ear.cancels
@@ -322,7 +345,7 @@ class VoiceModelTest {
         assertEquals("the guard learns the voice's echo when its sound starts", 1, ear.voiceStarts)
 
         ear.bargeIn()
-        assertEquals("the voice stops", VoicePhase.Listening(), model.state.value.phase)
+        assertEquals("the voice stops", VoicePhase.Listening(speaking = true), model.state.value.phase)
         assertEquals("the same recording: not closed and opened again", cancels, ear.cancels)
         assertEquals(0, ear.promotes)
         assertEquals("opened once as a guard, never again", 3, ear.listens)
@@ -346,7 +369,7 @@ class VoiceModelTest {
         ear.say("roda os testes")
         runCurrent()
         backend.ack(100, "doing")
-        runCurrent()
+        grace()
         assertFalse(ear.open)
         mouth.finishLine()
         assertTrue(ear.open && !ear.guard)
@@ -367,6 +390,142 @@ class VoiceModelTest {
         runCurrent()
         assertTrue("nothing posted", backend.posts.isEmpty())
         assertEquals(VoicePhase.Speaking(VoiceLine.NoAgent("Android · Push")), model.state.value.phase)
+        scope.cancel()
+    }
+
+    // voice.mute: "Eu queria que o mute fosse só o mute" — it closes the microphone, it never cancels what you said.
+
+    @Test fun muteWhileIdleListeningJustClosesTheMicrophone() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, thread)
+        model.send(VoiceEvent.Open)
+        model.send(VoiceEvent.Mute)
+        assertFalse(ear.open)
+        assertEquals("nothing said: nothing to finish", 0, ear.finishes)
+        assertEquals(1, ear.cancels)
+        model.send(VoiceEvent.Mute)
+        assertTrue("unmute listens again", ear.open && !ear.guard)
+        scope.cancel()
+    }
+
+    @Test fun muteMidUtteranceStillSendsWhatYouSaid() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, thread)
+        model.send(VoiceEvent.Open)
+        ear.speech()
+        ear.partial("roda os testes")
+        model.send(VoiceEvent.Mute)
+        assertEquals("the ear finishes the utterance, it is not thrown away", 1, ear.finishes)
+        assertEquals(0, ear.cancels)
+        assertFalse(ear.open)
+        // Unmuting while the transcript is on its way does not open a second ear over it.
+        model.send(VoiceEvent.Mute)
+        model.send(VoiceEvent.Mute)
+        assertEquals(1, ear.listens)
+        ear.heard("roda os testes", "Roda os testes.", voicedMs = 1_200)
+        runCurrent()
+        assertEquals("Roda os testes.", backend.posts.single().second)
+        assertTrue(model.state.value.muted)
+        assertFalse("muted: the microphone stays closed after the send", ear.open)
+        model.send(VoiceEvent.Mute)
+        assertTrue(ear.open)
+        scope.cancel()
+    }
+
+    @Test fun muteWhileSendingLetsTheSendFinish() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, thread)
+        model.send(VoiceEvent.Open)
+        ear.say("roda os testes")
+        assertTrue(model.state.value.phase is VoicePhase.Sending)
+        model.send(VoiceEvent.Mute)
+        runCurrent()
+        assertEquals("roda os testes", backend.posts.single().second)
+        assertTrue(model.state.value.waiting)
+        assertFalse(ear.open)
+        model.send(VoiceEvent.Mute)
+        assertTrue(ear.open)
+        scope.cancel()
+    }
+
+    @Test fun muteWhileReadingKeepsReadingWithoutBargeIn() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, thread)
+        model.send(VoiceEvent.Open)
+        ear.say("roda os testes")
+        runCurrent()
+        backend.agent(101, "Os testes passaram.", tag = "done")
+        grace()
+        assertTrue(ear.open && ear.guard)
+        model.send(VoiceEvent.Mute)
+        assertFalse("no barge-in while muted", ear.open)
+        assertTrue("the readout goes on", model.state.value.phase is VoicePhase.Speaking)
+        assertEquals("Os testes passaram.", model.saying.value)
+        mouth.finishLine()
+        assertTrue(model.state.value.phase is VoicePhase.Listening)
+        assertFalse(ear.open)
+        model.send(VoiceEvent.Mute)
+        assertTrue(ear.open && !ear.guard)
+        scope.cancel()
+    }
+
+    @Test fun anEarThatNeverAnswersAfterMuteDoesNotHangTheSession() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val (model, scope) = model(backend, ear, mouth, thread)
+        model.send(VoiceEvent.Open)
+        ear.speech()
+        model.send(VoiceEvent.Mute)
+        model.send(VoiceEvent.Mute)
+        assertFalse(ear.open)
+        advanceTimeBy(21_000)
+        runCurrent()
+        assertTrue("listening again", ear.open)
+        assertEquals(VoicePhase.Listening(), model.state.value.phase)
+        scope.cancel()
+    }
+
+    // voice.transcript in the loop: Whisper's garbage never posts as you
+
+    @Test fun whispersGarbageAndTheVoicesEchoAreDroppedQuietly() = runTest {
+        val backend = FakeBackend()
+        val ear = FakeEar()
+        val mouth = FakeMouth()
+        val drops = mutableListOf<VoiceCheck.Drop>()
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val model = VoiceModel(scope, backend, ear, mouth, phrases, VoiceDest("r1", "e1", "Dex, Guilherme · Dié"), me = { me }, now = { now }, dropped = { r, _ -> drops += r })
+        model.send(VoiceEvent.Open)
+        assertFalse("the prompt has no title separator", model.hint().contains('·'))
+        ear.say("roda os testes")
+        runCurrent()
+        backend.agent(101, "Pronto, a tela de voz está no PR com os testes passando.", tag = "done")
+        grace()
+        mouth.finishLine()
+        val posts = backend.posts.size
+        // Right after the readout on the speaker: Whisper repeats its prompt, makes up a salad, hears the echo.
+        ear.heard("", "Dex, Dex, Guilherme · Dié · Dex, Guilherme ·", voicedMs = 900)
+        runCurrent()
+        ear.heard("", "Adela Rênis es, deco Service Show & Bangladesh Camcari do site em Pulsando Glückrez Apa Sunacin si tanto na época certa ali.", voicedMs = 900)
+        runCurrent()
+        ear.heard("", "a tela de voz está no PR com os testes", voicedMs = 900)
+        runCurrent()
+        assertEquals("nothing posted", posts, backend.posts.size)
+        assertEquals(listOf(VoiceCheck.Drop.Hallucination, VoiceCheck.Drop.Hallucination, VoiceCheck.Drop.Echo), drops)
+        assertTrue("listening again, no sound", ear.open && model.state.value.phase is VoicePhase.Listening)
+        assertEquals("nothing said about it", 1, mouth.said.size)
+        // Then you speak for real.
+        ear.heard("testando aqui a mensagem dentro dessa thread por voz", "Testando aqui a mensagem dentro dessa thread por voz.", voicedMs = 2_400)
+        runCurrent()
+        assertEquals("Testando aqui a mensagem dentro dessa thread por voz.", backend.posts.last().second)
         scope.cancel()
     }
 }
