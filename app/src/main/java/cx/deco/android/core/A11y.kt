@@ -421,50 +421,6 @@ object A11y {
     }
 
     /** The conversation (features/chat). Tag strings match chat-ios `A11y.Room` / `Interactive` / `Forward`. */
-    /** features/voice: the voice mode, hands-free like a call. */
-    object Voice {
-        /** The composer's waveform button (beside the mic). */
-        const val OPEN = "voice.open"
-        /** The Home ask bar's waveform button. */
-        const val HOME_OPEN = "voice.homeOpen"
-        const val SCREEN = "voice.screen"
-        /** The ✻ (a tap cuts the voice, or sends now while confirming). */
-        const val SPARK = "voice.spark"
-        const val GREETING = "voice.greeting"
-        const val STATUS = "voice.status"
-        const val TRANSCRIPT = "voice.transcript"
-        const val SEND_NOW = "voice.sendNow"
-        const val CANCEL = "voice.cancel"
-        /** The main button: mute / unmute. */
-        const val MUTE = "voice.mute"
-        const val ATTACH = "voice.attach"
-        const val FILES = "voice.files"
-        /** The destination picker's pill. */
-        const val PICK = "voice.pick"
-        const val PICK_AUTO = "voice.pickAuto"
-        fun pick(i: Int) = "voice.pick.$i"
-        const val AUDIO = "voice.audio"
-        fun audio(kind: String) = "voice.audio.$kind"
-        const val HANG_UP = "voice.hangUp"
-        const val MINIMIZE = "voice.minimize"
-        const val SETTINGS = "voice.settings"
-        const val READ_ALL = "voice.readAll"
-        /** "Voz": natural (cloud) or the phone's (device). */
-        fun kind(kind: String) = "voice.kind.$kind"
-        const val PROBLEM = "voice.problem"
-        const val ALLOW = "voice.allow"
-        /** No voice of the session's language on the phone, and its "Instalar voz". */
-        const val MISSING_VOICE = "voice.missingVoice"
-        const val INSTALL_VOICE = "voice.installVoice"
-        const val BARGE_IN = "voice.bargeIn"
-        fun silence(ms: Int) = "voice.silence.$ms"
-        fun language(tag: String) = "voice.language.$tag"
-        /** No agent of yours listens in the room: the warning before the voice mode, and its way to the agents. */
-        const val GATE = "voice.gate"
-        const val GATE_AGENTS = "voice.gate.agents"
-        const val GATE_ANYWAY = "voice.gate.anyway"
-    }
-
     object Chat {
         const val SEND_ERROR = "room.sendError"
         const val OLDER = "room.older"

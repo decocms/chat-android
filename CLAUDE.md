@@ -244,30 +244,6 @@ features/call/             The room's call on the Cloudflare Realtime SFU (web/f
                            (org.webrtc) + BlurProcessor (ML Kit), CallHub (the app's live call, ?call=1 socket, ring),
                            CallService (foreground service), CallAudio (route), CallPane (the phone; opening joins),
                            CallStage, CallChrome (Na call strip + ring card around the NavHost)
-features/voice/            The voice mode (voice.*), hands-free like a call: VoiceFlow (the pure state machine:
-                           listen → route/confirm → send → working → readout → listen; VoiceFlow.ear = when the
-                           microphone is open), VoiceModel (runs it), VoiceWatch (acks/posts → started/finished, pure),
-                           VoiceText (readout, summary, sim/não/cancela), AndroidEar (AudioRecord → SpeechRecognizer
-                           + Whisper /stt) and AndroidMouth (TTS, earcons); VoiceCloudMouth ("Voz: natural": the reply in
-                           chunks (VoiceCloudChunks) to ElevenLabs via POST /api/books/:id/tts, the next fetched while one
-                           plays; VoiceCloudGate falls back to AndroidMouth on 404/503/timeout/offline), VoiceHub (the app's session: audio focus,
-                           communication mode, CallAudio route), VoiceService (microphone FGS, CallStyle notification,
-                           headset button), VoiceScreen + VoiceHost (over the NavHost), VoiceReadService ("Ouvir" on a
-                           conversation notification), VoiceTileService + res/xml/voice_shortcuts.xml (entries);
-                           barge-in on the speaker: VoiceFlow.mic = Off/Guard/Turn, a Guard ear runs BargeIn (VoiceAudio:
-                           sustained voice ~3x over the learned echo) and turns into the utterance with its pre-roll;
-                           language: VoiceLanguage (Settings, pt-BR default; STT + Whisper + spoken lines), each readout
-                           read by VoiceText.language's voice, picked by VoiceVoices.best; VoiceGate (agents listening?)
-                           warns at the room's entry and calls off a routed send;
-                           voice.transcript: VoiceCheck (pure) decides what a turn may post: Whisper's prompt is the
-                           thread's title + ≤5 names (never the room list); prompt regurgitation, name salads, too little
-                           voice over the TTS echo (SpeechMeter), no voice after a barge-in's pre-roll and the voice's
-                           own words (last ~30 s of readouts) are dropped quietly; your turn (VoiceFlow.userTurn: voice
-                           heard → transcript → send, + GRACE_MS) holds every readout/earcon/notification sound, queued in
-                           order (VoiceState.held); mute only closes the mic (a captured utterance is finished and sent);
-                           debug: `am start -n cx.deco.android/.debug.VoiceDemoActivity --es state listening`
-                           (also ending, novoice, gate).
-                           Never test it with live audio near a room: a pause sends what it heard (it posted once)
 features/account/          SettingsScreen, ProfileScreen
 features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me alert, 15-min WorkManager look
                            while closed, sign-out cleanup), AlertPrefs (Notificações/Som switches), Chime

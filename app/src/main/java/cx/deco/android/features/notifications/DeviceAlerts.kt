@@ -14,7 +14,6 @@ import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.deco
 import cx.deco.android.features.car.CarRefresh
-import cx.deco.android.features.voice.VoiceHub
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +69,7 @@ class DeviceAlerts(
         SystemNotifications.createChannel(context)
         scope.launch {
             me.alerts.collect { book ->
-                if (AlertPolicy.rings(book, openRoom.value, prefs.sound.value, AppForeground.visible.value, VoiceHub.talking)) chime.play()
+                if (AlertPolicy.rings(book, openRoom.value, prefs.sound.value, AppForeground.visible.value)) chime.play()
             }
         }
         // Opening a room clears its notifications: the plain one and every thread's conversation
@@ -182,16 +181,14 @@ class DeviceAlerts(
         if (signedIn) CarRefresh.poke()
         if (!PushPolicy.shows(signedIn, prefs.notifications.value, AppForeground.visible.value, message.isTest)) return
         // A message, mention or ask: its thread's conversation (Android Auto reads it); anything else plain (Play rule MF-5).
-        // While you talk to the voice mode a push shows without a sound (it would cut into what you are saying).
-        val talking = VoiceHub.talking
         val added = if (message.conversation) {
             conversations.add(message) { (conversation, fresh) ->
-                ConversationNotifications.post(context, conversation, PushPolicy.alerts(fresh, message.silent, talking), message.structured)
+                ConversationNotifications.post(context, conversation, PushPolicy.alerts(fresh, message.silent), message.structured)
             }
         } else {
             null
         }
-        if (added == null) SystemNotifications.post(context, message.title, message.body, message.tag, message.link, silent = talking)
+        if (added == null) SystemNotifications.post(context, message.title, message.body, message.tag, message.link)
     }
 
     /**
@@ -262,10 +259,9 @@ object PushPolicy {
 
     /**
      * A conversation's update sounds (and the car announces it) only for a new message the server
-     * did not mark `silent`; FCM redelivering one already shown updates it quietly. Never while you
-     * are [talking] to the voice mode (your turn).
+     * did not mark `silent`; FCM redelivering one already shown updates it quietly.
      */
-    fun alerts(fresh: Boolean, silent: Boolean, talking: Boolean = false): Boolean = fresh && !silent && !talking
+    fun alerts(fresh: Boolean, silent: Boolean): Boolean = fresh && !silent
 }
 
 /** The 15-minute look while the app is closed (no push). Restores the session first if the process just started. */

@@ -8,12 +8,6 @@
             android:name=".debug.GalleryActivity"
             android:exported="true"
             android:label="Gallery" />
-        <!-- Debug builds only: the voice screen in one state, for screenshots without an account
-             (adb shell am start -n cx.deco.android/.debug.VoiceDemoActivity; the states are in the class). -->
-        <activity
-            android:name=".debug.VoiceDemoActivity"
-            android:exported="true"
-            android:label="Voice" />
         <!-- Debug builds only: a test crash that turns crash reports on, to check Crashlytics
              (adb shell am broadcast -n cx.deco.android/.debug.CrashTestReceiver; usage in the class). -->
         <receiver

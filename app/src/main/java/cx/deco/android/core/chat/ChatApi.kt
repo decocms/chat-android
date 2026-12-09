@@ -1,9 +1,6 @@
 package cx.deco.android.core.chat
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -15,8 +12,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import okhttp3.Call
-import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -25,12 +20,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /**
  * deco.chat's REST side, as the person (Bearer with scope `person`, added by
@@ -169,12 +160,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         files: List<String> = emptyList(),
         /** Where it was written ([SentVia]): [SentVia.ANDROID_AUTO] for a voice reply from Android Auto. */
         sentVia: String = SentVia.ANDROID,
-        /**
-         * How it was said: "voice" from the voice mode (features/voice). The server takes any string here and
-         * reads only "car" (shared/schemas.ts PostMessageBody, shared/sentVia.ts humanSentVia), so it is safe to send.
-         */
-        via: String? = null,
-    ): Long? {
+    ) {
         val result = decode<PostResult>(
             send("POST", url("api/books", bookId, "post"), json {
                 put("text", text)
@@ -183,52 +169,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 if (routed) put("routed", true)
                 if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
                 put("sent_via", sentVia)
-                if (via != null) put("via", via)
             }),
         )
         if (!result.ok) throw ApiException(400, result.error ?: "recusado")
-        return result.id
-    }
-
-    /**
-     * Speech to text on the server (`POST /api/books/:id/stt`, Whisper; the web's dictation refinement): [audio] is
-     * the recording (a WAV here, at most 4 MB), [lang] "pt"/"en", [prompt] words to expect (room names). Nothing is
-     * kept on the server. 429 = too many in a row.
-     */
-    suspend fun stt(bookId: String, audio: ByteArray, type: String, lang: String, prompt: String? = null): String {
-        val target = url("api/books", bookId, "stt").newBuilder()
-            .addQueryParameter("lang", lang)
-            .apply { if (!prompt.isNullOrBlank()) addQueryParameter("prompt", prompt.take(STT_PROMPT_MAX)) }
-            .build()
-        return decode<SttResult>(send("POST", target, audio.toRequestBody(type.toMediaType()))).text.trim()
-    }
-
-    /**
-     * The voice mode's cloud voice (decocms/chat `POST /api/books/:id/tts`): [text] (≤ 2,500 characters) as MP3
-     * bytes. No answer within [firstByteMs] or the whole within [totalMs]: an [java.io.InterruptedIOException]
-     * (OkHttp's timeout). A server without the route answers 404, one whose provider is off 503
-     * ([ApiException.status]). Cancelling the coroutine cancels the request.
-     */
-    suspend fun tts(bookId: String, text: String, lang: String, firstByteMs: Long, totalMs: Long): ByteArray {
-        val client = http.newBuilder()
-            .readTimeout(firstByteMs, TimeUnit.MILLISECONDS)
-            .callTimeout(totalMs, TimeUnit.MILLISECONDS)
-            .build()
-        val request = Request.Builder().url(url("api/books", bookId, "tts"))
-            .post(json { put("text", text); put("lang", lang) })
-            .header("accept", "audio/mpeg")
-            .build()
-        val call = client.newCall(request)
-        try {
-            return call.await().use { response ->
-                val bytes = runInterruptible(Dispatchers.IO) { response.body.bytes() }
-                if (!response.isSuccessful) throw ApiException(response.code, errorOf(bytes) ?: "HTTP ${response.code}")
-                bytes
-            }
-        } catch (e: CancellationException) {
-            call.cancel()
-            throw e
-        }
     }
 
     /**
@@ -626,24 +569,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     private suspend fun send(method: String, url: HttpUrl, body: RequestBody): ByteArray =
         call(Request.Builder().url(url).method(method, body).build())
 
-    private fun errorOf(bytes: ByteArray): String? = runCatching {
-        ChatJson.parseToJsonElement(bytes.decodeToString()).jsonObject["error"]?.jsonPrimitive?.content
-    }.getOrNull()
-
-    /** The response's headers, without holding a thread; cancelling the coroutine cancels the call. */
-    private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->
-        cont.invokeOnCancellation { cancel() }
-        enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                if (cont.isActive) cont.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                if (cont.isActive) cont.resume(response) else response.close()
-            }
-        })
-    }
-
     private suspend fun call(request: Request): ByteArray = withContext(Dispatchers.IO) {
         http.newCall(request.newBuilder().header("accept", "application/json").build()).execute().use { response ->
             val bytes = response.body.bytes()
@@ -663,8 +588,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class HandleResult(val handle: String)
     @Serializable private data class ArchivedResult(val books: List<ArchivedRoom> = emptyList())
     @Serializable private data class JoinResult(val member: Boolean? = null)
-    @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null, val id: Long? = null)
-    @Serializable private data class SttResult(val text: String = "")
+    @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
     @Serializable private data class IconResult(val icon: Double? = null)
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
     @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
@@ -701,8 +625,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         val JPEG = "image/jpeg".toMediaType()
         val PNG = "image/png".toMediaType()
         val MARKDOWN = "text/markdown".toMediaType()
-        /** The server cuts Whisper's initial prompt at 600 characters. */
-        const val STT_PROMPT_MAX = 600
     }
 }
 

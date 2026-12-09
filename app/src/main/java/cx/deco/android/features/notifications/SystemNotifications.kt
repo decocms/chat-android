@@ -96,12 +96,9 @@ object SystemNotifications {
     fun post(context: Context, notice: Notice) =
         post(context, title(context, notice), notice.text, notice.tag, RoomLink(notice.roomId, notice.thread, notice.messageId))
 
-    /**
-     * One notification per room ([tag]), replaced by the next; a tap opens [link] (null: the app). Nothing without the
-     * permission. [silent] = no sound or buzz (you are talking to the voice mode).
-     */
+    /** One notification per room ([tag]), replaced by the next; a tap opens [link] (null: the app). Nothing without the permission. */
     @SuppressLint("MissingPermission") // checked just before.
-    fun post(context: Context, title: String, body: String, tag: String, link: RoomLink?, silent: Boolean = false) {
+    fun post(context: Context, title: String, body: String, tag: String, link: RoomLink?) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -121,7 +118,6 @@ object SystemNotifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setGroup(GROUP)
             .setAutoCancel(true)
-            .setSilent(silent)
             .setContentIntent(open)
             .build()
         runCatching { manager.notify(tag, ID, notification) }
