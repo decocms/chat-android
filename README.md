@@ -110,7 +110,7 @@ Two parts, both in the same build:
   only**, and rejects the submission on open testing (beta) or production (which also holds back
   every later update until it is fixed).
 
-The car app is behind the Gradle flag `decoCarApp` in `gradle.properties` (`true` today): on, the
+The car app is behind the Gradle flag `decoCarApp` in `gradle.properties` (`false` today): on, the
 build merges `app/src/car` (the `CarAppService`, `minCarApiLevel` 7 and the `template`
 `automotive_app_desc`); off, Android Auto is notifications only. Every merge still goes to internal
 + alpha, which is allowed. **Production promotion is blocked while the flag is on**:
