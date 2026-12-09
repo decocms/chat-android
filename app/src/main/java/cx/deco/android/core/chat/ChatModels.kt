@@ -233,11 +233,6 @@ data class Message(
     @SerialName("private_to") val privateTo: String? = null,
     /** Where its author wrote it ("android", "ios", "cli"…: [SentVia]); only when they show it. Not [via]. */
     @SerialName("sent_via") val sentVia: String? = null,
-    /**
-     * An agent's short spoken summary (≤ 300, no code or links), when the server sends one (planned in decocms/chat
-     * for the voice mode). Without it the voice builds its own (features/voice VoiceText).
-     */
-    val speech: String? = null,
 ) {
     @Serializable
     data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null)

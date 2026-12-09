@@ -25,17 +25,6 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <!-- Tokens act as the person: never in a backup (iOS: Keychain, ThisDeviceOnly). -->
-    <!-- features/voice (and the composer's dictation): Android 11+ hides other apps' services; these let the app
-         find the phone's speech recognizer and its text-to-speech engine. -->
-    <queries>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-    </queries>
-
     <application
         android:name=".DecoApplication"
         android:allowBackup="false"
@@ -77,10 +66,6 @@
                 <data android:pathPrefix="/a/" />
                 <data android:pathPrefix="/u/" />
             </intent-filter>
-            <!-- voice.entry: the launcher's "Modo voz" shortcut (res/xml/voice_shortcuts.xml). -->
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/voice_shortcuts" />
         </activity>
 
         <!-- FCM push (features/notifications/FcmPush): active only in a build with
@@ -110,30 +95,6 @@
             android:name=".features.call.CallService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera|mediaProjection" />
-        <!-- voice.background: the voice mode as a call (features/voice VoiceService), started from its screen. -->
-        <service
-            android:name=".features.voice.VoiceService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
-        <!-- voice.readout: a conversation notification's "Ouvir" (features/voice VoiceReadService). -->
-        <service
-            android:name=".features.voice.VoiceReadService"
-            android:exported="false"
-            android:foregroundServiceType="shortService" />
-        <!-- voice.entry: "Modo voz" in Quick Settings. -->
-        <service
-            android:name=".features.voice.VoiceTileService"
-            android:exported="true"
-            android:icon="@drawable/ic_voice_wave"
-            android:label="@string/voice_tile"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
-                android:value="false" />
-        </service>
         <!-- The sign-in (core/auth SignInKeepAlive): keeps the app from being frozen while the
              browser is in front, so the 127.0.0.1 callback gets an answer. shortService: no
              permission or Play declaration beyond FOREGROUND_SERVICE; Android ends it after ~3 min. -->

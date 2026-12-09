@@ -19,7 +19,6 @@ class ChimeTest {
         assertTrue(AlertPolicy.rings("b", openRoom = null, soundOn = true, visible = true))
         assertFalse(AlertPolicy.rings("b", openRoom = "a", soundOn = false, visible = true))
         assertFalse(AlertPolicy.rings("b", openRoom = null, soundOn = true, visible = false))
-        assertFalse("not while you talk to the voice mode", AlertPolicy.rings("b", openRoom = null, soundOn = true, visible = true, talking = true))
     }
 
     /** The web's two notes: A5 then E6 120 ms later, silent at both ends. */

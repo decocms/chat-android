@@ -44,14 +44,6 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         take(intent)
         openCall(intent)
-        openVoice(intent)
-    }
-
-    /** voice.entry: the voice mode's notification, Quick Settings tile or launcher shortcut (features/voice). */
-    private fun openVoice(intent: Intent?) {
-        if (intent?.action != cx.deco.android.features.voice.VoiceService.ACTION_OPEN) return
-        intent.action = null
-        cx.deco.android.features.voice.VoiceHub.of(this).show(null)
     }
 
     private fun take(intent: Intent?) {
@@ -69,7 +61,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) take(intent)
         openCall(intent)
-        if (savedInstanceState == null) openVoice(intent)
         enableEdgeToEdge()
         setContent {
             // system.theme: Automático / Claro / Escuro, applied at once, system bars included.

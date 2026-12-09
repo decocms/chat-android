@@ -65,10 +65,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.BuildConfig
 import cx.deco.android.R
-import cx.deco.android.features.voice.VoiceDest
-import cx.deco.android.features.voice.VoiceIcon
-import cx.deco.android.features.voice.VoiceHub
-import cx.deco.android.features.voice.rememberVoiceEntry
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Epic
@@ -172,13 +168,6 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         unavailable = { model.notify(ChatNotice.NoDictation) },
     )
     LaunchedEffect(thread) { dictation.stop() }
-    // voice.session: the voice mode in this thread (contextual destination); VoiceHost draws it over the app.
-    // voice.entry: with no agent of yours listening here a tap says so and leads to ✻ (features/voice VoiceGate).
-    val voiceContext = LocalContext.current
-    val voice = rememberVoiceEntry(roomId, state, onAgents = roomActions?.let { { it.openPane("agents") } }) {
-        val title = listOfNotNull(state.title.ifBlank { null }, state.epic(thread)?.title?.ifBlank { null }).joinToString(" · ")
-        VoiceHub.of(voiceContext).show(VoiceDest(roomId, thread, title))
-    }
     BackHandler(enabled = dictation.listening) { dictation.stop() }
 
     val origin = container.api.origin
@@ -399,7 +388,6 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 val origin = container.api.origin.toString().trimEnd('/')
                 val emojiLabel = stringResource(R.string.chat_emoji)
                 val dictateLabel = stringResource(R.string.chat_dictate)
-                val voiceLabel = stringResource(R.string.voice_open)
                 Composer(
                     model, ui, state, thread, composerFocus,
                     listening = dictation.listening,
@@ -426,14 +414,6 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         },
                         dictate = {
                             val stopLabel = stringResource(R.string.chat_dictate_stop)
-                            // voice.entry: the voice mode, beside the mic while there is nothing to send.
-                            if (!dictation.listening) {
-                                RoundControl(
-                                    onClick = voice,
-                                    label = voiceLabel,
-                                    modifier = Modifier.testTag(A11y.Voice.OPEN),
-                                ) { VoiceIcon(MaterialTheme.colorScheme.onSurfaceVariant) }
-                            }
                             RoundControl(
                                 onClick = dictation::toggle,
                                 label = if (dictation.listening) stopLabel else dictateLabel,

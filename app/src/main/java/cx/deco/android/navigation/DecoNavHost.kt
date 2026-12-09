@@ -212,8 +212,6 @@ fun DecoNavHost(
         val here = nav.currentBackStackEntry?.destination?.hasRoute<Home>() == true && shell.shell.value.room?.roomId == roomId
         if (!here) open(Room(roomId), ShellNav.From.Inside)
     }
-    // voice.session: the voice mode's screen over every screen while it is shown (features/voice VoiceHub).
-    if (signedIn) cx.deco.android.features.voice.VoiceHost()
     cx.deco.android.features.call.CallChrome(onOpenRoom = openCall, enabled = signedIn) {
     // Screens push from the end and pop back to it (designsystem Motion), instead of the library's 700 ms fade.
     NavHost(
