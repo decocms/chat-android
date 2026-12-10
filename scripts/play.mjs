@@ -5,15 +5,19 @@
 //       Every track and its releases (read-only).
 //   node scripts/play.mjs publish --aab F --version-code N --tracks internal,alpha
 //                                 [--mapping F] [--status completed|draft] [--name S] [--dry-run]
+//                                 [--changes-not-sent-for-review [true|false]]
 //       release.yml: uploads the AAB once (skipped when Play already has that versionCode, so a
 //       re-run works) + mapping.txt, and puts that versionCode on every listed track, in one edit.
 //   node scripts/play.mjs promote --from main|<release tag>|<versionCode> --to production
 //                                 [--rollout 0.1] [--action promote|halt|resume|complete]
-//                                 [--notes TEXT] [--dry-run]
+//                                 [--notes TEXT] [--dry-run] [--changes-not-sent-for-review [true|false]]
 //       promote.yml: assigns a versionCode Play already has to a track. Never uploads.
 //
 // Credentials: PLAY_SERVICE_ACCOUNT_JSON (the key's JSON) or PLAY_SERVICE_ACCOUNT_FILE (a path).
 // --dry-run builds the edit, runs edits:validate and deletes the edit: nothing reaches Play.
+// --changes-not-sent-for-review: validate and commit with changesNotSentForReview=true. Play requires it
+// while an update was rejected ("Changes cannot be sent for review automatically"): the edit is
+// committed, and someone sends it for review in Play Console › Publishing overview.
 // What changed is printed and appended to $GITHUB_STEP_SUMMARY when set.
 
 import { createSign } from "node:crypto";
@@ -42,6 +46,21 @@ export function parseArgs(argv) {
     else { out[a.slice(2)] = next; i++; }
   }
   return out;
+}
+
+/** A yes/no option: absent = `fallback`; a bare flag or true/1/yes = true; false/0/no = false. */
+export function parseBool(value, fallback = false) {
+  if (value === undefined || value === "") return fallback;
+  if (value === true) return true;
+  const v = String(value).trim().toLowerCase();
+  if (["true", "1", "yes"].includes(v)) return true;
+  if (["false", "0", "no"].includes(v)) return false;
+  throw new Error(`expected true or false (got '${value}')`);
+}
+
+/** The query edits:validate and edits:commit take: changesNotSentForReview=true, or nothing. */
+export function reviewQuery(notSentForReview) {
+  return notSentForReview ? "?changesNotSentForReview=true" : "";
 }
 
 /**
@@ -351,8 +370,8 @@ class Play {
     return this.call("POST", `${UPLOAD}/edits/${this.edit}/apks/${code}/deobfuscationFiles/proguard?uploadType=media`,
       { file: buf, timeout: 10 * 60_000 });
   }
-  async validate() { return this.call("POST", `${API}/edits/${this.edit}:validate`); }
-  async commit() { return this.call("POST", `${API}/edits/${this.edit}:commit`); }
+  async validate() { return this.call("POST", `${API}/edits/${this.edit}:validate${reviewQuery(this.notSentForReview)}`); }
+  async commit() { return this.call("POST", `${API}/edits/${this.edit}:commit${reviewQuery(this.notSentForReview)}`); }
   async discard() {
     if (!this.edit) return;
     try { await this.call("DELETE", this.e("")); } catch (e) { console.log(`  (could not delete edit: ${e.message})`); }
@@ -367,6 +386,9 @@ class Play {
     await this.commit();
     this.edit = null;
     console.log("edit committed");
+    if (this.notSentForReview) {
+      console.log("changes not sent for review: send them in Play Console › Publishing overview › Send changes for review");
+    }
   }
 }
 
@@ -457,7 +479,8 @@ async function cmdPublish(play, a) {
 
     const rows = tracks.map((t) => `| ${t} | ${describeTrack(before.find((x) => x.track === t))} | ${describeRelease(release)} |`);
     summary([
-      `### Google Play: ${release.name} on ${tracks.join(" + ")}${dryRun ? " (dry run, not committed)" : ""}`,
+      `### Google Play: ${release.name} on ${tracks.join(" + ")}${dryRun ? " (dry run, not committed)" : ""}`
+        + (play.notSentForReview ? " (changes not sent for review)" : ""),
       "",
       `versionCode ${code}: ${uploaded ? "uploaded" : "already in Play (not uploaded again)"}${a.mapping ? ", mapping.txt attached" : ""}.`,
       "",
@@ -585,7 +608,8 @@ async function cmdPromote(play, a) {
 
     const verb = { promote: "promoted to", halt: "halted on", resume: "resumed on", complete: "completed on" }[action];
     summary([
-      `### Google Play: ${release.versionCodes.join(",")} ${verb} ${to}${dryRun ? " (dry run: validated, not committed)" : ""}`,
+      `### Google Play: ${release.versionCodes.join(",")} ${verb} ${to}${dryRun ? " (dry run: validated, not committed)" : ""}`
+        + (play.notSentForReview ? " (changes not sent for review)" : ""),
       "",
       `| | ${to} |`, "|---|---|",
       `| before | ${describeTrack(target)} |`,
@@ -605,7 +629,9 @@ async function main() {
     console.error("usage: play.mjs tracks | publish --aab F --tracks a,b [...] | promote --from main --to production [...]");
     process.exit(2);
   }
+  const notSentForReview = parseBool(a["changes-not-sent-for-review"], false);
   const play = new Play(await accessToken());
+  play.notSentForReview = notSentForReview;
   if (cmd === "tracks") await cmdTracks(play);
   if (cmd === "publish") await cmdPublish(play, a);
   if (cmd === "promote") await cmdPromote(play, a);

@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  carAppOn, carAppRefusal, codeFromRelease, fitNotes, generateNotes, latestMainCode, noteLine, parseArgs, parseFrom, parseNotes,
-  parseRollout, plannedRelease, prTitlesFromLog, tagForCode, trackReleases, NOTES_LIMIT,
+  carAppOn, carAppRefusal, codeFromRelease, fitNotes, generateNotes, latestMainCode, noteLine, parseArgs, parseBool, parseFrom, parseNotes,
+  parseRollout, plannedRelease, prTitlesFromLog, reviewQuery, tagForCode, trackReleases, NOTES_LIMIT,
 } from "./play.mjs";
 
 test("args", () => {
@@ -141,4 +141,17 @@ test("car app: decoCarApp=true builds stay off beta and production", () => {
   // Unknown commit: refused where it matters, fine on testing tracks.
   assert.match(carAppRefusal("production", null), /cannot tell/);
   assert.equal(carAppRefusal("alpha", null), null);
+});
+
+test("changes not sent for review: the option and the validate/commit query", () => {
+  assert.equal(parseBool(undefined), false);
+  assert.equal(parseBool("", true), true);
+  assert.equal(parseBool(true), true);
+  assert.equal(parseBool("true"), true);
+  assert.equal(parseBool("false", true), false);
+  assert.throws(() => parseBool("maybe"));
+  assert.equal(parseArgs(["publish", "--changes-not-sent-for-review"])["changes-not-sent-for-review"], true);
+  assert.equal(parseArgs(["publish", "--changes-not-sent-for-review", "false"])["changes-not-sent-for-review"], "false");
+  assert.equal(reviewQuery(true), "?changesNotSentForReview=true");
+  assert.equal(reviewQuery(false), "");
 });
