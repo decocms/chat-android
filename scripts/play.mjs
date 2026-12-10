@@ -15,8 +15,9 @@
 //
 // Credentials: PLAY_SERVICE_ACCOUNT_JSON (the key's JSON) or PLAY_SERVICE_ACCOUNT_FILE (a path).
 // --dry-run builds the edit, runs edits:validate and deletes the edit: nothing reaches Play.
-// --changes-not-sent-for-review: validate and commit with changesNotSentForReview=true. Play requires it
-// while an update was rejected ("Changes cannot be sent for review automatically"): the edit is
+// --changes-not-sent-for-review: commit with changesNotSentForReview=true (edits:validate takes no such
+// parameter, and its only complaint then, "Changes cannot be sent for review automatically", is let
+// through; commit validates again). Play requires it while an update was rejected: the edit is
 // committed, and someone sends it for review in Play Console › Publishing overview.
 // What changed is printed and appended to $GITHUB_STEP_SUMMARY when set.
 
@@ -58,9 +59,14 @@ export function parseBool(value, fallback = false) {
   throw new Error(`expected true or false (got '${value}')`);
 }
 
-/** The query edits:validate and edits:commit take: changesNotSentForReview=true, or nothing. */
+/** The query edits:commit takes: changesNotSentForReview=true, or nothing (edits:validate has no such parameter). */
 export function reviewQuery(notSentForReview) {
   return notSentForReview ? "?changesNotSentForReview=true" : "";
+}
+
+/** edits:validate's answer when Play will not send changes for review by itself (an update was rejected). */
+export function onlyReviewRefusal(message) {
+  return /cannot be sent for review automatically/i.test(String(message || ""));
 }
 
 /**
@@ -370,7 +376,7 @@ class Play {
     return this.call("POST", `${UPLOAD}/edits/${this.edit}/apks/${code}/deobfuscationFiles/proguard?uploadType=media`,
       { file: buf, timeout: 10 * 60_000 });
   }
-  async validate() { return this.call("POST", `${API}/edits/${this.edit}:validate${reviewQuery(this.notSentForReview)}`); }
+  async validate() { return this.call("POST", `${API}/edits/${this.edit}:validate`); }
   async commit() { return this.call("POST", `${API}/edits/${this.edit}:commit${reviewQuery(this.notSentForReview)}`); }
   async discard() {
     if (!this.edit) return;
@@ -380,8 +386,14 @@ class Play {
 
   /** validate, then commit or (dry run) delete. */
   async finish(dryRun) {
-    await this.validate();
-    console.log("edits:validate passed");
+    try {
+      await this.validate();
+      console.log("edits:validate passed");
+    } catch (e) {
+      if (!(this.notSentForReview && onlyReviewRefusal(e.message))) throw e;
+      console.log("edits:validate: Play will not send these changes for review by itself (expected with "
+        + "--changes-not-sent-for-review); the commit validates the edit again");
+    }
     if (dryRun) { await this.discard(); console.log("dry run: edit deleted, nothing committed"); return; }
     await this.commit();
     this.edit = null;

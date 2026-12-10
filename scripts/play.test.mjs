@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   carAppOn, carAppRefusal, codeFromRelease, fitNotes, generateNotes, latestMainCode, noteLine, parseArgs, parseBool, parseFrom, parseNotes,
-  parseRollout, plannedRelease, prTitlesFromLog, reviewQuery, tagForCode, trackReleases, NOTES_LIMIT,
+  onlyReviewRefusal, parseRollout, plannedRelease, prTitlesFromLog, reviewQuery, tagForCode, trackReleases, NOTES_LIMIT,
 } from "./play.mjs";
 
 test("args", () => {
@@ -154,4 +154,6 @@ test("changes not sent for review: the option and the validate/commit query", ()
   assert.equal(parseArgs(["publish", "--changes-not-sent-for-review", "false"])["changes-not-sent-for-review"], "false");
   assert.equal(reviewQuery(true), "?changesNotSentForReview=true");
   assert.equal(reviewQuery(false), "");
+  assert.equal(onlyReviewRefusal("POST x:validate: HTTP 400: Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true."), true);
+  assert.equal(onlyReviewRefusal("POST x:validate: HTTP 400: Release in track targeting no countries"), false);
 });
