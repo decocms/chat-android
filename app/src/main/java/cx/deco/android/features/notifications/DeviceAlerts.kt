@@ -13,7 +13,6 @@ import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.deco
-import cx.deco.android.features.car.CarRefresh
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -177,8 +176,6 @@ class DeviceAlerts(
         val signedIn = auth.state.value == AuthModel.State.SignedIn
         // The server reads one thread at a time once it sends structured pushes: the car app's "Marcar como lida" uses that.
         if (message.structured && !prefs.threadReads) prefs.threadReads = true
-        // Android Auto's list (features/car), if it is on screen, loads again (throttled there).
-        if (signedIn) CarRefresh.poke()
         if (!PushPolicy.shows(signedIn, prefs.notifications.value, AppForeground.visible.value, message.isTest)) return
         // A message, mention or ask: its thread's conversation (Android Auto reads it); anything else plain (Play rule MF-5).
         val added = if (message.conversation) {

@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- car.app on (decoCarApp): this replaces main's notification-only automotive_app_desc. A templated
-     messaging app must also keep the messaging notifications (car.notifications). -->
-<automotiveApp>
-    <uses name="notification" />
-    <uses name="template" />
-</automotiveApp>

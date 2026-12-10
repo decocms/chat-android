@@ -23,8 +23,6 @@ crashlytics = "3.0.8"
 webrtc = "150.7871.08"
 # Background blur for the call camera: ML Kit selfie segmentation (on device, bundled model).
 mlkitSelfie = "16.0.0-beta6"
-# Android Auto templated messaging (car.app, labs): 1.8.0-rc01 carries a security fix 1.7.0 lacks (release notes, 2026-08-26).
-carApp = "1.8.0-rc01"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -59,8 +57,6 @@ firebase-crashlytics-ndk = { module = "com.google.firebase:firebase-crashlytics-
 androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 webrtc = { module = "io.github.webrtc-sdk:android", version.ref = "webrtc" }
 mlkit-selfie = { module = "com.google.mlkit:segmentation-selfie", version.ref = "mlkitSelfie" }
-car-app = { module = "androidx.car.app:app", version.ref = "carApp" }
-car-app-projected = { module = "androidx.car.app:app-projected", version.ref = "carApp" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
