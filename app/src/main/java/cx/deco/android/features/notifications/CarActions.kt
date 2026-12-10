@@ -25,7 +25,6 @@ import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.AuthException
 import cx.deco.android.core.chat.SentVia
 import cx.deco.android.deco
-import cx.deco.android.features.car.CarRefresh
 import cx.deco.android.features.chat.Drafts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -92,8 +91,8 @@ class CarActionReceiver : BroadcastReceiver() {
 }
 
 /**
- * A conversation's two car actions, whoever asks: the notification's ([CarActionReceiver]) and the car
- * app's list (features/car). Both act on that one conversation only, also with the app lock on.
+ * A conversation notification's two actions ([CarActionReceiver]): reply and mark as read. Both act on
+ * that one conversation only, also with the app lock on.
  */
 object CarActions {
     /**
@@ -179,8 +178,6 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         return try {
             app.api.post(key.room, text, key.thread, clientId = clientId, routed = routed, sentVia = SentVia.ANDROID_AUTO)
             ConversationNotifications.cancelUnsent(applicationContext, key)
-            // The car app's list shows your message in its conversation.
-            CarRefresh.poke()
             // Your message joins the conversation it answers, posted under the store's lock; one read meanwhile stays gone.
             app.conversations.addSelf(key, text, clientId) { conversation ->
                 if (conversation != null) ConversationNotifications.post(applicationContext, conversation, alert = false, structured = structured)

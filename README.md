@@ -99,29 +99,25 @@ Settings (repo › Settings › Secrets and variables › Actions):
 
 ### Android Auto
 
-Two parts, both in the same build:
+**Removed for now** (2026-12). Play rejected the first production release (versionCode 253) under
+the Auto App Quality Guidelines ("Message functionality: your app is not able to receive incoming
+messages"), most likely because the reviewer had no deco.chat account receiving messages. Play
+checks every track: any build that declares Android Auto keeps holding back the review, so no
+variant declares it anymore: no `com.google.android.gms.car.application` meta-data, no
+`automotive_app_desc`, no car app. The templated car app (features/car, `app/src/car`, the
+`decoCarApp` flag) and the `androidx.car.app` libraries are gone too, so the merged manifest has
+no `androidx.car.app` entries either.
 
-- **Messaging notifications** (`car.notifications`, features/notifications): a conversation per room
-  thread, read aloud, voice reply, mark as read. Generally available: fine on every track (open
-  testing and production go through Play's car review).
-- **The car app** (`car.app`, features/car): deco.chat in Android Auto's launcher, a list of
-  conversations (`ConversationItem`) with "Novo prompt…" first. It is Android Auto's **templated
-  messaging, which is beta**: Play takes a build that declares it on **internal and closed testing
-  only**, and rejects the submission on open testing (beta) or production (which also holds back
-  every later update until it is fixed).
+What stays, because it is plain phone behaviour: MessagingStyle conversation notifications with
+reply and mark as read (features/notifications, `CarActions`).
 
-The car app is behind the Gradle flag `decoCarApp` in `gradle.properties` (`false` today): on, the
-build merges `app/src/car` (the `CarAppService`, `minCarApiLevel` 7 and the `template`
-`automotive_app_desc`); off, Android Auto is notifications only. Every merge still goes to internal
-+ alpha, which is allowed. **Production promotion is blocked while the flag is on**:
-`scripts/play.mjs promote` reads `gradle.properties` at the build's commit and refuses `beta` and
-`production` (dry runs too), and `publish` refuses them in `PLAY_TRACKS`. To ship to production:
-merge `decoCarApp=false`, promote that build, then turn it back on for testers. When Google opens
-templated messaging to production, drop the flag and the guard.
-
-Desktop Head Unit: a debug build accepts any host (`HostValidator.ALLOW_ALL_HOSTS_VALIDATOR`); a
-release build only the library's allowlist of Android Auto hosts. Car app builds installed outside
-Play do not show in a real car (only in the DHU): Dex uses the internal testing track.
+To bring it back, once there is a reviewer demo setup (an account that receives messages while
+Play's reviewer drives, and the review notes saying how): revert the "Remove Android Auto for the
+Play production review" PR (`eaecef1` is the last `main` with Android Auto). Notifications only =
+main's meta-data + `res/xml/automotive_app_desc.xml`; the car app also needs features/car,
+`app/src/car`, the `car-app` libraries and the `decoCarApp` block in `app/build.gradle.kts`.
+Templated messaging is beta in Play (internal and closed testing only); `scripts/play.mjs` still
+refuses `beta`/`production` for a build whose `gradle.properties` says `decoCarApp=true`.
 
 ## Stack
 

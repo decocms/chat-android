@@ -102,12 +102,8 @@
             android:name=".core.auth.SignInKeepAlive"
             android:exported="false"
             android:foregroundServiceType="shortService" />
-        <!-- car.notifications: Android Auto shows the app's message notifications (MessagingStyle,
-             voice reply, mark as read). The templated car app (car.app) is in src/car/AndroidManifest.xml,
-             merged only with the build flag decoCarApp (app/build.gradle.kts). -->
-        <meta-data
-            android:name="com.google.android.gms.car.application"
-            android:resource="@xml/automotive_app_desc" />
+        <!-- No Android Auto: the app declares no com.google.android.gms.car.application meta-data (Play
+             reviews any app that does against the Auto quality guidelines). README › Android Auto. -->
         <!-- The conversation notification's voice reply and mark-as-read (features/notifications CarActions):
              reached only through this app's explicit PendingIntents. -->
         <receiver

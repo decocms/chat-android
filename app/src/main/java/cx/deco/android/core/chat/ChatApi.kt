@@ -219,7 +219,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
     /**
      * The newest [limit] messages of a room's [thread] (`GET /api/books/:id/messages`, a stateless page by
-     * message id): what Android Auto's conversation list reads (features/car) without opening the room's socket.
+     * message id): a room's recent messages without opening its socket.
      */
     suspend fun messages(bookId: String, thread: String = MAIN_THREAD, limit: Int = 20): MessagesPage =
         decode(
