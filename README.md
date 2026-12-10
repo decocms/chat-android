@@ -96,6 +96,7 @@ Settings (repo › Settings › Secrets and variables › Actions):
 | secret `PLAY_SERVICE_ACCOUNT_JSON` | JSON key of `play-publisher@deco-chat-android.iam.gserviceaccount.com` (set; release permissions granted in Play Console › Users and permissions) |
 | variable `PLAY_TRACKS` | `internal,alpha`: the tracks every merge goes to (empty = `PLAY_TRACK`, a single track; both empty = no Play upload) |
 | variable `PLAY_RELEASE_STATUS` | `completed` (`draft` only while the app had never passed review) |
+| variable `PLAY_CHANGES_NOT_SENT_FOR_REVIEW` | unset = `true`: Play commits each edit without sending it for review (required while an update is rejected: "Changes cannot be sent for review automatically"), and Dex presses **Send changes for review** in Play Console › Publishing overview. `false` = sent automatically. promote.yml has the same switch (`changes_not_sent_for_review`, default true) |
 
 ### Android Auto
 

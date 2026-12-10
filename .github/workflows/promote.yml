@@ -48,6 +48,12 @@ on:
         description: Build the edit and validate it, then delete it (nothing reaches Play)
         type: boolean
         default: false
+      changes_not_sent_for_review:
+        description: >-
+          Commit without sending for review (changesNotSentForReview=true; Play requires it while an
+          update is rejected). Someone then sends the changes in Play Console › Publishing overview.
+        type: boolean
+        default: true
 
 # One Play edit at a time (shared with release.yml's play job): committing an edit
 # invalidates any other open one.
@@ -75,10 +81,12 @@ jobs:
           ACTION: ${{ inputs.action }}
           NOTES: ${{ inputs.release_notes }}
           DRY_RUN: ${{ inputs.dry_run }}
+          NOT_SENT: ${{ inputs.changes_not_sent_for_review }}
         run: |
           if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "::error::No PLAY_SERVICE_ACCOUNT_JSON secret."; exit 1; fi
           args=(promote --from "${FROM:-main}" --to "$TO" --action "$ACTION")
           [ -n "$ROLLOUT" ] && args+=(--rollout "$ROLLOUT")
           [ -n "$NOTES" ] && args+=(--notes "$NOTES")
           [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          args+=(--changes-not-sent-for-review "${NOT_SENT:-true}")
           node scripts/play.mjs "${args[@]}"
