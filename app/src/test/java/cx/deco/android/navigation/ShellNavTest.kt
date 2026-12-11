@@ -16,6 +16,18 @@ class ShellNavTest {
 
     private fun open(shell: Shell, target: Room, from: From, now: Long = 1) = ShellNav.open(shell, target, from, now)
 
+    @Test fun aDeletedRoomLeavesTheScreenAndBacksHistory() {
+        // navigation.room-delete: on screen → the Inbox (web: home); elsewhere it only leaves the history.
+        val shell = open(open(Shell(), Room(design), From.Rail), Room(produto), From.Inside)
+        assertEquals(listOf(design), shell.history.map { it.roomId })
+        assertEquals(Shell(), ShellNav.without(shell, produto))
+        val kept = ShellNav.without(shell, design)
+        assertEquals(produto, ShellNav.selected(kept))
+        assertTrue(kept.history.isEmpty())
+        assertEquals(Shell(), ShellNav.back(kept))
+        assertEquals(shell, ShellNav.without(shell, demo))
+    }
+
     @Test fun nothingSelectedIsTheInboxAndBackThereLeavesTheApp() {
         val shell = Shell()
         assertNull(ShellNav.selected(shell))

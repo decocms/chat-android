@@ -57,6 +57,15 @@ object ShellNav {
     fun home(): Shell = Shell()
 
     /**
+     * navigation.room-delete: a room that no longer exists. On screen, the Inbox takes its place (web: home after
+     * "Apagar sala"); elsewhere it only leaves Back's history, so Back never lands on it.
+     */
+    fun without(shell: Shell, roomId: String): Shell = when {
+        shell.room?.roomId == roomId -> Shell()
+        else -> shell.copy(history = shell.history.filter { it.roomId != roomId })
+    }
+
+    /**
      * Back on the main conversation (the room screen handles its own panes and threads first):
      * the room you came from, else the Inbox. Null = nothing to go back to (the app closes).
      */

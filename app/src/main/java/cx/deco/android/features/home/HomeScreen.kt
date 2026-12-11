@@ -3,6 +3,7 @@ package cx.deco.android.features.home
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
+import cx.deco.android.features.chat.Drafts
 import cx.deco.android.core.ui.AvatarSize
 import android.content.ClipData
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import cx.deco.android.core.ui.ControlSize
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,7 +104,10 @@ import kotlinx.coroutines.launch
 fun homeModel(container: AppContainer): HomeModel {
     val context = LocalContext.current
     return viewModel {
-        HomeModel(container.me, container.api, SocketRoomCommands(container.realtime), PrefsOnboardingStore(context), SharedHomePrefs(context))
+        HomeModel(
+            container.me, container.api, SocketRoomCommands(container.realtime), PrefsOnboardingStore(context), SharedHomePrefs(context),
+            forgetRoom = { id -> container.rooms.drop(id); Drafts.save(id, emptyMap()) },
+        )
     }
 }
 
@@ -137,6 +142,8 @@ fun HomeScreen(
     onBack: (() -> Unit)? = null,
     /** Opened to search: the field takes the keyboard. */
     focusSearch: Boolean = false,
+    /** navigation.room-delete: a room deleted from this list (the shell drops it if it was open). */
+    onRoomDeleted: (roomId: String) -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -149,6 +156,7 @@ fun HomeScreen(
     // Back from a room: unread counts moved.
     LaunchedEffect(model) { model.reappeared() }
     LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(model) { model.deleted.collect { onRoomDeleted(it) } }
 
     val me = state.me
     val ready = me != null
@@ -401,6 +409,8 @@ internal sealed interface Confirm {
     val book: Book
     data class Archive(override val book: Book) : Confirm
     data class Leave(override val book: Book) : Confirm
+    /** navigation.room-delete: "Apagar sala", the owner's, for everyone. */
+    data class Delete(override val book: Book) : Confirm
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -461,6 +471,8 @@ private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, on
                             onEdit = { onEdit(book) },
                             onArchive = { confirm = Confirm.Archive(book) },
                             onLeave = { confirm = Confirm.Leave(book) },
+                            you = me?.email,
+                            onDelete = { confirm = Confirm.Delete(book) },
                         )
                     }
                 }
@@ -492,11 +504,27 @@ private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, on
     confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }
 }
 
-/** "Arquivar" / "Sair da sala" asks first (navigation.leave-archive). */
+/** "Arquivar" / "Sair da sala" / "Apagar sala" ask first (navigation.leave-archive, navigation.room-delete). */
 @Composable
 internal fun ConfirmDialog(c: Confirm, model: HomeModel, onDone: () -> Unit) {
     val state by model.me.collectAsStateWithLifecycle()
     val title = roomTitle(c.book, state.me, stringResource(R.string.home_you))
+    if (c is Confirm.Delete) {
+        val deleting by model.deleting.collectAsStateWithLifecycle()
+        val pending = deleting?.takeIf { it.roomId == c.book.id }
+        val gone = state.me?.books?.none { it.id == c.book.id } == true
+        // Done (the room left the list, here or by a refetch): the confirm closes, as the web's.
+        LaunchedEffect(gone) { if (gone) onDone() }
+        DisposableEffect(Unit) { onDispose { model.dismissDelete() } }
+        DeleteRoomDialog(
+            title = title,
+            busy = pending?.busy == true,
+            issue = pending?.issue,
+            onConfirm = { model.delete(c.book) },
+            onDismiss = { if (pending?.busy != true) onDone() },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_title else R.string.home_confirm_archive_title)) },
@@ -519,6 +547,40 @@ internal fun ConfirmDialog(c: Confirm, model: HomeModel, onDone: () -> Unit) {
     )
 }
 
+/**
+ * "Apagar “title” pra todos?" (web AppNavigationDialogs' delete): Cancelar and a red Apagar sala that waits for the
+ * server ([busy]); a refusal stays in the dialog as a short line ([issue]).
+ */
+@Composable
+internal fun DeleteRoomDialog(title: String, busy: Boolean, issue: RoomDelete.Issue?, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.home_confirm_delete_title, title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text(stringResource(R.string.home_confirm_delete_body))
+                if (issue != null) {
+                    Text(
+                        stringResource(issue.text),
+                        color = DecoColors.destructive,
+                        modifier = Modifier.testTag(A11y.Home.DELETE_ERROR),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = !busy, modifier = Modifier.testTag(A11y.Home.CONFIRM_DELETE)) {
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(IconSize.sm), color = DecoColors.destructive, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(Spacing.sm))
+                }
+                Text(stringResource(R.string.home_delete), color = DecoColors.destructive)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.home_cancel)) } },
+    )
+}
+
 /** Long press on a room (navigation.room-menu). */
 @Composable
 internal fun RoomMenu(
@@ -531,6 +593,9 @@ internal fun RoomMenu(
     onLeave: () -> Unit,
     /** navigation.reorder: "Mover…" (Minha ordem); null = not offered. */
     onMove: (() -> Unit)? = null,
+    /** Your email: "Apagar sala" shows only to the room's owner ([RoomDelete.offered]). */
+    you: String? = null,
+    onDelete: () -> Unit = {},
 ) {
     val clipboard = LocalClipboard.current
     val origin = LocalAppContainer.current.api.origin.toString()
@@ -567,6 +632,13 @@ internal fun RoomMenu(
                 text = { Text(stringResource(R.string.home_leave), color = DecoColors.destructive) },
                 onClick = { onDismiss(); onLeave() },
                 modifier = Modifier.testTag(A11y.Home.LEAVE),
+            )
+        }
+        if (RoomDelete.offered(book, you)) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_delete), color = DecoColors.destructive) },
+                onClick = { onDismiss(); onDelete() },
+                modifier = Modifier.testTag(A11y.Home.DELETE),
             )
         }
     }

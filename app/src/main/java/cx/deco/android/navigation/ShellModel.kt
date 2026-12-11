@@ -34,6 +34,13 @@ class ShellModel(private val clock: () -> Long = System::currentTimeMillis) : Vi
         _homeAsked.value = tick()
     }
 
+    /** A room deleted for everyone ([ShellNav.without]): if it was on screen, the Inbox on its first tab. */
+    fun forget(roomId: String) {
+        val open = _shell.value.room?.roomId == roomId
+        _shell.value = ShellNav.without(_shell.value, roomId)
+        if (open) _homeAsked.value = tick()
+    }
+
     /** Back on a room's main conversation; false = nothing selected, the system handles it. */
     fun back(): Boolean {
         val next = ShellNav.back(_shell.value) ?: return false

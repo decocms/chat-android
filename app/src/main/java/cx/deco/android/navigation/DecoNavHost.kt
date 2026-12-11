@@ -249,6 +249,7 @@ fun DecoNavHost(
                     onOpenRoom = openRoom,
                     onOpenItem = openItem,
                     userCenter = userCenter,
+                    onRoomDeleted = shell::forget,
                 )
                 return@composable
             }
@@ -286,6 +287,7 @@ fun DecoNavHost(
                 onOpenItem = openItem,
                 onBack = { nav.popBackStack() },
                 focusSearch = entry.toRoute<Conversations>().search,
+                onRoomDeleted = shell::forget,
             )
         }
         composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom, onOpenItem = openItem) }

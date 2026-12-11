@@ -219,7 +219,8 @@ core/                      no UI; JVM-testable
                            never hand-roll a badge from Text + CircleShape (a Text's 24 sp line makes it oval)
 navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Archived, Company, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
 features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList/InboxScreen,
-                           Archived/Company screens, onboarding; RoomCommands = one command on a closed room
+                           Archived/Company screens, onboarding; RoomCommands = one command on a closed room;
+                           RoomDelete = "Apagar sala" (owner only, not DMs/groups; DELETE /api/books/:id, decocms/chat#1147)
 features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
                            (the pane registry), ThreadsList (drawer/sidebar), PeoplePane,
                            RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession

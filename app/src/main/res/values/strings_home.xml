@@ -43,6 +43,15 @@
     <string name="home_confirm_leave_title">Sair da sala?</string>
     <string name="home_confirm_leave_body">Você deixa de ver %1$s até alguém te chamar de novo.</string>
     <string name="home_cancel">Cancelar</string>
+    <!-- navigation.room-delete: the web's words (decocms/chat web/features/home/copy.ts delete*, src/rooms.ts deleteRoom). -->
+    <string name="home_delete">Apagar sala</string>
+    <string name="home_confirm_delete_title">Apagar “%1$s” pra todos?</string>
+    <string name="home_confirm_delete_body">Todo mundo perde o acesso às mensagens, docs e arquivos da sala, e os agents e webhooks dela param. Não dá pra desfazer.</string>
+    <string name="home_delete_not_owner">Só o dono da sala pode apagar a sala.</string>
+    <string name="home_delete_conversation">Uma conversa não pode ser apagada, só arquivada.</string>
+    <string name="home_delete_gone">Sala não encontrada.</string>
+    <string name="home_delete_unavailable">Este servidor ainda não apaga salas.</string>
+    <string name="home_delete_failed">Não deu pra apagar a sala. Tente de novo.</string>
     <string name="home_agent_working">agent trabalhando</string>
     <string name="home_ask_hint">O que vamos resolver?</string>
     <string name="home_ask_send">Encontrar destino</string>

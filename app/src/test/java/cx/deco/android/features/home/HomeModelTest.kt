@@ -8,6 +8,8 @@ import cx.deco.android.core.chat.Inbox
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.chat.RoomSocket
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.job
@@ -30,6 +32,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -51,6 +54,9 @@ class HomeModelTest {
         {"id":"b1","title":"Sala","updated_at":2,"last_human_id":5,"read_id":1}],
         "waits":[{"book_id":"b1","ref":"m5","thread":"e1","ts":3}]}"""
     @Volatile private var connectBody = """{"ok":true}"""
+    /** `DELETE /api/books/:id`'s answer; a 200 also takes the room out of /api/me, as the server does. */
+    @Volatile private var deleteCode = 200
+    @Volatile private var deleteBody = """{"ok":true}"""
 
     private class Onboarding : OnboardingStore { override var done = false }
 
@@ -73,6 +79,10 @@ class HomeModelTest {
                         }).build()
                     }
                     requests += request
+                    if (request.method == "DELETE" && path.startsWith("/api/books/")) {
+                        if (deleteCode == 200) meBody = meBody.replace(Regex("""\{"id":"${path.removePrefix("/api/books/")}"[^}]*\},?"""), "")
+                        return MockResponse.Builder().code(deleteCode).body(deleteBody).build()
+                    }
                     return when (path) {
                         "/api/me" -> MockResponse.Builder().body(meBody).build()
                         "/api/friends" -> MockResponse.Builder().body(connectBody).build()
@@ -100,12 +110,12 @@ class HomeModelTest {
         assertTrue("model thread drained", main.awaitTermination(5, TimeUnit.SECONDS))
     }
 
-    private fun model(): Pair<HomeModel, MeRepository> {
+    private fun model(forget: (String) -> Unit = {}): Pair<HomeModel, MeRepository> {
         val http = OkHttpClient()
         val api = ChatApi(server.url("/"), http)
         val realtime = ChatRealtime(server.url("/"), http, { "tok" }, RoomSocket.Backoff(50, 200))
         val repo = MeRepository(api, realtime, scope, debounceMs = 10)
-        return HomeModel(repo, api, SocketRoomCommands(realtime), Onboarding(), outlive = scope, searchDelayMs = 10, undoWindowMs = 100, scope = modelScope) to repo
+        return HomeModel(repo, api, SocketRoomCommands(realtime), Onboarding(), forgetRoom = forget, outlive = scope, searchDelayMs = 10, undoWindowMs = 100, scope = modelScope) to repo
     }
 
     private suspend fun until(what: String, condition: () -> Boolean) {
@@ -184,6 +194,54 @@ class HomeModelTest {
         assertEquals("k1", params["id"]!!.jsonPrimitive.content)
         assertEquals("done", params["status"]!!.jsonPrimitive.content)
         until("resolved") { posted("/api/waits/resolve").any { it.body!!.utf8().contains("\"tk1\"") } }
+    }
+
+    @Test fun deletingARoomDropsItEverywhereOnceTheServerSaysSo() = runBlocking {
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"Sala","owner":"dex@x"},{"id":"b2","title":"Outra","owner":"dex@x"}]}"""
+        val forgotten = Collections.synchronizedList(mutableListOf<String>())
+        val (model, repo) = model(forget = { forgotten += it })
+        until("loaded") { repo.state.value.me != null }
+        val deleted = Collections.synchronizedList(mutableListOf<String>())
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { model.deleted.collect { deleted += it } }
+
+        main.submit { model.delete(repo.state.value.me!!.books.first { it.id == "b1" }) }.get()
+        until("deleted") { deleted.isNotEmpty() }
+        assertEquals(listOf("b1"), deleted.toList())
+        val request = posted("/api/books/b1").single()
+        assertEquals("DELETE", request.method)
+        assertEquals(listOf("b2"), repo.state.value.me!!.books.map { it.id })
+        assertNull(model.deleting.value)
+        until("forgotten") { forgotten.isNotEmpty() }
+        assertEquals(listOf("b1"), forgotten.toList())
+        // /api/me read again after the delete, and the room stays gone.
+        until("reloaded") { posted("/api/me").size >= 2 }
+        assertEquals(listOf("b2"), repo.state.value.me!!.books.map { it.id })
+    }
+
+    @Test fun aRefusedDeleteKeepsTheRoomAndSaysWhy() = runBlocking {
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"Sala","owner":"ana@x"}]}"""
+        deleteCode = 403
+        deleteBody = """{"error":"Só o dono da sala pode apagar a sala."}"""
+        val forgotten = Collections.synchronizedList(mutableListOf<String>())
+        val (model, repo) = model(forget = { forgotten += it })
+        until("loaded") { repo.state.value.me != null }
+        val book = repo.state.value.me!!.books.single()
+
+        main.submit { model.delete(book) }.get()
+        until("refused") { model.deleting.value?.busy == false }
+        assertEquals(RoomDelete.Pending("b1", busy = false, issue = RoomDelete.Issue.NotOwner), model.deleting.value)
+        assertEquals(listOf("b1"), repo.state.value.me!!.books.map { it.id })
+        assertTrue(forgotten.isEmpty())
+        main.submit { model.dismissDelete() }.get()
+        assertNull(model.deleting.value)
+
+        // Before decocms/chat#1147 is deployed the route is missing: a bare 404, said as such, the room kept.
+        deleteCode = 404
+        deleteBody = "404 Not Found"
+        main.submit { model.delete(book) }.get()
+        until("unavailable") { model.deleting.value?.busy == false }
+        assertEquals(RoomDelete.Issue.Unavailable, model.deleting.value?.issue)
+        assertEquals(listOf("b1"), repo.state.value.me!!.books.map { it.id })
     }
 
     @Test fun writingOpensTheDmOrSendsARequest() = runBlocking {

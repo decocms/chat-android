@@ -42,6 +42,14 @@
     <string name="home_confirm_leave_title">Leave room?</string>
     <string name="home_confirm_leave_body">You stop seeing %1$s until someone invites you again.</string>
     <string name="home_cancel">Cancel</string>
+    <string name="home_delete">Delete room</string>
+    <string name="home_confirm_delete_title">Delete “%1$s” for everyone?</string>
+    <string name="home_confirm_delete_body">Everyone loses access to the room\'s messages, docs and files, and its agents and webhooks stop. This can\'t be undone.</string>
+    <string name="home_delete_not_owner">Only the room\'s owner can delete it.</string>
+    <string name="home_delete_conversation">A conversation can\'t be deleted, only archived.</string>
+    <string name="home_delete_gone">Room not found.</string>
+    <string name="home_delete_unavailable">This server can\'t delete rooms yet.</string>
+    <string name="home_delete_failed">Couldn\'t delete the room. Try again.</string>
     <string name="home_agent_working">agent working</string>
     <string name="home_ask_hint">What are we solving?</string>
     <string name="home_ask_send">Find where it goes</string>

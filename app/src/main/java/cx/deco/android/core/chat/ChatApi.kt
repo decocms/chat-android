@@ -142,6 +142,15 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/books", bookId, "leave"), json {})
     }
 
+    /**
+     * "Apagar sala" (decocms/chat#1147): the owner deletes the room for everyone (`DELETE /api/books/:id`). Refused:
+     * 403 not the owner, 400 a DM or a group, 404 unknown or already deleted (with an `error`); a server without the
+     * route answers a bare 404 or 405 ([ApiException.error] null).
+     */
+    suspend fun deleteRoom(bookId: String) {
+        send("DELETE", url("api/books", bookId), json {})
+    }
+
     suspend fun archived(): List<ArchivedRoom> = decode<ArchivedResult>(get(url("api/archived"))).books
 
     suspend fun companyRooms(): CompanyRooms = decode(get(url("api/org/rooms")))
@@ -576,7 +585,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 val message = runCatching {
                     ChatJson.parseToJsonElement(bytes.decodeToString()).jsonObject["error"]?.jsonPrimitive?.content
                 }.getOrNull()
-                throw ApiException(response.code, message ?: "HTTP ${response.code}")
+                throw ApiException(response.code, message ?: "HTTP ${response.code}", message)
             }
             bytes
         }
@@ -628,7 +637,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     }
 }
 
-class ApiException(val status: Int, message: String) : IOException(message)
+/** A refused call: its HTTP [status]; [error] is the body's `error` (null = the answer said nothing, e.g. a route this server lacks). */
+class ApiException(val status: Int, message: String, val error: String? = null) : IOException(message)
 
 /** What this app's push handling supports, told to the server on subscribe (ChatApi.pushSubscribe). */
 val PUSH_CAPS = listOf("conversation", "silent")

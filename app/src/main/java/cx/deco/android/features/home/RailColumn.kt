@@ -137,6 +137,8 @@ fun RailColumn(
             onArchive = { confirm = Confirm.Archive(book) },
             onLeave = { confirm = Confirm.Leave(book) },
             onMove = if (book.isDM) null else ({ moveFor = book.id }),
+            you = me?.email,
+            onDelete = { confirm = Confirm.Delete(book) },
         )
         if (!book.isDM) {
             MoveMenu(

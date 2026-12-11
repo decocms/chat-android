@@ -114,6 +114,23 @@ class ChatApiTest {
         assertEquals("e1", post["thread"]!!.jsonPrimitive.content)
     }
 
+    @Test fun deleteRoomIsADeleteOnTheRoomWithNoOrigin() = runBlocking {
+        ok("""{"ok":true}""")
+        api.deleteRoom("b1")
+        val request = server.takeRequest()
+        assertEquals("DELETE /api/books/b1", "${request.method} ${request.url.encodedPath}")
+        // The route refuses a cross-site Origin (decocms/chat src/auth.ts sameOrigin); a native app sends none.
+        assertNull(request.headers["origin"])
+
+        server.enqueue(MockResponse.Builder().code(403).body("""{"error":"Só o dono da sala pode apagar a sala."}""").build())
+        val refused = assertThrows<ApiException> { runBlocking { api.deleteRoom("b1") } }
+        assertEquals(403, refused.status)
+        assertEquals("Só o dono da sala pode apagar a sala.", refused.error)
+        // A server without the route: Hono's plain-text 404, no `error`.
+        server.enqueue(MockResponse.Builder().code(404).body("404 Not Found").build())
+        assertNull(assertThrows<ApiException> { runBlocking { api.deleteRoom("b1") } }.error)
+    }
+
     @Test fun errorsCarryTheServersMessage() = runBlocking {
         server.enqueue(MockResponse.Builder().code(409).body("""{"error":"handle em uso"}""").build())
         val e = assertThrows<ApiException> { runBlocking { api.setHandle("x") } }

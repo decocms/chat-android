@@ -107,6 +107,8 @@ fun RailShell(
     // Back on a room's main conversation: the room you came from, else the Inbox. The room's own
     // Back (a pane, a thread) is composed later, so it goes first.
     BackHandler(enabled = current != null) { shellModel.back() }
+    // navigation.room-delete: the room you just deleted leaves the screen and Back's history.
+    LaunchedEffect(homeModel) { homeModel.deleted.collect { shellModel.forget(it) } }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val widthDp = maxWidth.value.toInt()
