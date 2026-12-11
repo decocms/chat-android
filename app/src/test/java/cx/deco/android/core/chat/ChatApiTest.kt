@@ -81,25 +81,20 @@ class ChatApiTest {
         assertEquals("/auth/profile/dex@deco.cx", server.takeRequest().url.encodedPath)
     }
 
-    @Test fun homeWritesStartRouteConnectAndRoomLooks() = runBlocking {
+    @Test fun homeWritesStartConnectAndRoomLooks() = runBlocking {
         ok("""{"id":"r1","invited":["ana@x"],"unknown":[],"cost":1}""")
-        ok("""{"pick":{"book_id":"b","book_title":"B","epic_id":null,"epic_title":null},"alternatives":[],"new_room_title":"Nova","cost":1}""")
         ok("""{"ok":true,"id":"dm1"}""")
         ok("""{"ok":true}""")
         ok(); ok(); ok("""{"icon":7}"""); ok()
         assertEquals(listOf("ana@x"), api.startRoom("app com ana@x").invited)
-        val route = api.route("onde?")
-        assertEquals("b", route.pick!!.bookId)
-        assertEquals("Nova", route.newRoomTitle)
         assertEquals("dm1", api.connect("ana@x", "oi"))
         assertEquals(null, api.connect("bia@x"))
         api.dismissRequest("bia@x")
         api.setTint("b", null)
         assertEquals(7.0, api.setIcon("b", byteArrayOf(1, 2))!!, 0.0)
-        api.post("b", "oi", "e1", routed = true)
+        api.post("b", "oi", "e1")
 
         assertEquals("/api/books/start", server.takeRequest().url.encodedPath)
-        assertEquals("/api/route", server.takeRequest().url.encodedPath)
         val connect = server.takeRequest()
         assertEquals("/api/friends", connect.url.encodedPath)
         assertTrue(connect.body!!.utf8().contains("\"text\":\"oi\""))
@@ -110,7 +105,8 @@ class ChatApiTest {
         val icon = server.takeRequest()
         assertEquals("image/png", icon.headers["content-type"]?.substringBefore(';'))
         val post = ChatJson.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
-        assertEquals("true", post["routed"]!!.jsonPrimitive.content)
+        // The ask router is gone (decocms/chat#1163): a post is never marked routed.
+        assertNull(post["routed"])
         assertEquals("e1", post["thread"]!!.jsonPrimitive.content)
     }
 

@@ -31,6 +31,19 @@ class HomeLogicTest {
         assertEquals("Ana Souza", title(me.books.first { it.id == "dm1" }))
     }
 
+    @Test fun anEmptyHomeSaysWhy() {
+        val none = Me(email = "nova@x", books = emptyList())
+        // No rooms: "Nada espera você." and the first room (the web's Home without the ask box).
+        assertEquals(HomeEmpty.NoRooms, homeEmpty(none, emptyList(), "", searching = false))
+        // The self-DM without a line is not a room on the list either.
+        assertEquals(HomeEmpty.NoRooms, homeEmpty(Me(email = "nova@x", dm = "self", books = listOf(Book(id = "self", title = "", dm = true))), emptyList(), "", false))
+        assertEquals(HomeEmpty.NoMatch, homeEmpty(none, emptyList(), "x", searching = false))
+        assertEquals(HomeEmpty.AllRead, homeEmpty(me, emptyList(), "", searching = false))
+        assertNull(homeEmpty(me, homeRooms(me), "", searching = false))
+        assertNull(homeEmpty(none, emptyList(), "x", searching = true))
+        assertNull(homeEmpty(none.copy(invites = listOf(Me.Invite(bookId = "b", title = "B", inviter = "ana@x"))), emptyList(), "", false))
+    }
+
     @Test fun theSwitcherListsRoomsThenDms() {
         val (rooms, dms) = switcherRooms(me)
         assertEquals(listOf("new", "old"), rooms.map { it.id })

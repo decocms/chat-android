@@ -151,13 +151,21 @@ fun InboxList(
                     }
                 }
                 if (items.isEmpty()) {
+                    // Caught up (the web's Inbox at zero).
                     item(key = "empty") {
-                        Text(
-                            stringResource(R.string.inbox_empty),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 32.dp, start = 24.dp, end = 24.dp).testTag(A11y.Inbox.EMPTY),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(stringResource(R.string.inbox_empty), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                stringResource(R.string.inbox_empty_help),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
                     }
                 }
                 uniqueItems(items, key = { it.id }) { item ->

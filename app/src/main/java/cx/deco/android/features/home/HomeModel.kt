@@ -7,9 +7,7 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Inbox
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
-import cx.deco.android.core.chat.RouteSuggestion
 import cx.deco.android.core.chat.SearchResult
-import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -325,14 +323,9 @@ class HomeModel(
         data object Requested : Written
     }
 
-    // New room, ask router (home.new-room, home.ask-router)
+    // New room (home.new-room)
 
     suspend fun startRoom(text: String): String? = attempt { api.startRoom(text.trim()).id }?.value?.also { repo.load() }
-
-    suspend fun route(text: String): RouteSuggestion? = attempt { api.route(text.trim()) }?.value
-
-    suspend fun sendRouted(pick: RouteSuggestion.Pick, text: String): Boolean =
-        attempt { api.post(pick.bookId, text, pick.epicId ?: MAIN_THREAD, routed = true) } != null
 
     // Onboarding (onboarding.steps, onboarding.agent-wait)
 

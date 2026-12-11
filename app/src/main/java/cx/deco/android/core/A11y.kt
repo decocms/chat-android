@@ -48,9 +48,8 @@ object A11y {
         const val DELETE = "home.delete"
         const val CONFIRM_DELETE = "home.confirmDelete"
         const val DELETE_ERROR = "home.deleteError"
-        const val ASK = "home.ask"
-        const val ASK_SEND = "home.askSend"
-        const val ROUTE_NEW = "home.routeNew"
+        /** No rooms yet: "Criar sua primeira sala" under "Nada espera você." (chat-ios A11y.Home.firstRoom). */
+        const val FIRST_ROOM = "home.firstRoom"
         const val CENTER_COUNT = "home.centerCount"
         fun row(roomId: String) = "home.row.$roomId"
         fun unread(roomId: String) = "home.unread.$roomId"
@@ -70,7 +69,6 @@ object A11y {
         fun searchMessage(id: Long) = "home.searchMessage.$id"
         fun invite(roomId: String) = "home.invite.$roomId"
         fun chip(filter: String) = "home.chip.$filter"
-        fun routePick(roomId: String) = "home.routePick.$roomId"
         // User center (track D)
         const val USER_CENTER = "home.userCenter"
         fun agentAsk(id: String) = "home.agentAsk.$id"
@@ -84,6 +82,7 @@ object A11y {
         const val LIST = "inbox.list"
         const val FILTER = "inbox.filter"
         const val UNDO = "inbox.undo"
+        const val EMPTY = "inbox.empty"
         const val REPLY_FIELD = "inbox.replyField"
         const val SEND = "inbox.send"
         fun item(id: String) = "inbox.item.$id"

@@ -94,7 +94,7 @@ import kotlinx.serialization.Serializable
     val asked: Long = 0,
 )
 @Serializable data object Settings
-/** navigation.rail: the full list of conversations (search, chips, ask-router, reorder), from the rail's search. */
+/** navigation.rail: the full list of conversations (search, chips, reorder), from the rail's search. */
 @Serializable data class Conversations(val search: Boolean = false)
 /** Salas arquivadas (home.archived). */
 @Serializable data object Archived

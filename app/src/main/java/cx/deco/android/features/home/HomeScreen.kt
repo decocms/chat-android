@@ -20,9 +20,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,7 +41,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -61,7 +58,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +86,6 @@ import cx.deco.android.core.AppContainer
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.MAIN_THREAD
-import cx.deco.android.core.chat.RouteSuggestion
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.ErrorState
 import cx.deco.android.core.ui.LoadingState
@@ -116,14 +111,12 @@ private sealed interface HomeSheet {
     data object NewRoom : HomeSheet
     data object NewMessage : HomeSheet
     data class Edit(val book: Book) : HomeSheet
-    data class Route(val text: String, val suggestion: RouteSuggestion) : HomeSheet
 }
 
 /**
  * Home: the PWA's phone chat list. "Conversas", + (new room / new message),
  * your account, a search pill and the chips Todas / Não lidas / Esperando você;
- * the rooms and DMs below, live over /ws-me; "O que vamos resolver?" at the
- * bottom. iOS: `App/Features/Home/HomeView.swift`.
+ * the rooms and DMs below, live over /ws-me. iOS: `App/Features/Home/HomeView.swift`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,11 +163,6 @@ fun HomeScreen(
     Scaffold(
         modifier = Modifier.testTag(A11y.Home.ROOT),
         snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            if (ready && filter != HomeFilter.Waiting) {
-                AskBar(model) { text, suggestion -> sheet = HomeSheet.Route(text, suggestion) }
-            }
-        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Header(
@@ -194,9 +182,16 @@ fun HomeScreen(
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
                 filter == HomeFilter.Waiting -> InboxList(model) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }
-                filter == HomeFilter.All && order == HomeOrder.Mine && query.isBlank() ->
+                // No rooms yet: the plain list, which says so ("Nada espera você.") and offers the first room.
+                filter == HomeFilter.All && order == HomeOrder.Mine && query.isBlank() && homeRooms(me).isNotEmpty() ->
                     RailList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
-                else -> RoomList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
+                else -> RoomList(
+                    model,
+                    onOpenRoom = onOpenRoom,
+                    onEdit = { sheet = HomeSheet.Edit(it) },
+                    userCenter = userCenter,
+                    onNewRoom = { sheet = HomeSheet.NewRoom },
+                )
             }
         }
     }
@@ -206,10 +201,6 @@ fun HomeScreen(
         HomeSheet.NewRoom -> NewRoomSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
         HomeSheet.NewMessage -> NewMessageSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
         is HomeSheet.Edit -> EditRoomSheet(model, s.book, onDismiss = { sheet = null })
-        is HomeSheet.Route -> RouteSheet(model, s.text, s.suggestion, onDismiss = { sheet = null }) { id, thread ->
-            sheet = null
-            onOpenRoom(id, thread)
-        }
     }
 }
 
@@ -415,7 +406,13 @@ internal sealed interface Confirm {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, onEdit: (Book) -> Unit, userCenter: @Composable () -> Unit = {}) {
+private fun RoomList(
+    model: HomeModel,
+    onOpenRoom: (String, String?) -> Unit,
+    onEdit: (Book) -> Unit,
+    userCenter: @Composable () -> Unit = {},
+    onNewRoom: () -> Unit = {},
+) {
     val state by model.me.collectAsStateWithLifecycle()
     val online by model.online.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -491,8 +488,25 @@ private fun RoomList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, on
                 }
             }
         }
-        if (shown.isEmpty() && search == null && me?.invites.isNullOrEmpty() && me?.requests.isNullOrEmpty()) {
-            Text(
+        when (homeEmpty(me, shown, query, search != null)) {
+            null -> Unit
+            // No rooms yet (the web's Home): nothing waits, and the first room is one tap away.
+            HomeEmpty.NoRooms -> Column(
+                Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    stringResource(R.string.home_nothing_waits),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(A11y.Home.EMPTY),
+                )
+                Button(onClick = onNewRoom, modifier = Modifier.testTag(A11y.Home.FIRST_ROOM)) {
+                    Text(stringResource(R.string.home_first_room))
+                }
+            }
+            HomeEmpty.AllRead, HomeEmpty.NoMatch -> Text(
                 if (query.isBlank()) stringResource(R.string.home_all_read) else stringResource(R.string.home_no_match, query.trim()),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -644,78 +658,13 @@ internal fun RoomMenu(
     }
 }
 
-/** "O que vamos resolver?" (home.ask-router): the server suggests where it goes; you confirm. */
-@Composable
-private fun AskBar(model: HomeModel, confirm: (String, RouteSuggestion) -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val scheme = MaterialTheme.colorScheme
-    Surface(color = scheme.background, modifier = Modifier.imePadding()) {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // The field is 44 (ControlSize.field) and so is the send button beside it; it grows with a longer ask.
-            Box(
-                Modifier.weight(1f).heightIn(min = ControlSize.field).clip(CircleShape).background(scheme.surface)
-                    .border(1.dp, scheme.outline, CircleShape)
-                    .padding(horizontal = Spacing.screen, vertical = Spacing.md),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                // One style for the hint and the text, so typing doesn't change the size.
-                val style = fieldText(16.sp)
-                if (text.isEmpty()) Text(stringResource(R.string.home_ask_hint), color = scheme.onSurfaceVariant, style = style, maxLines = 1)
-                BasicTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    maxLines = 4,
-                    textStyle = style.copy(color = scheme.onSurface),
-                    cursorBrush = SolidColor(scheme.onSurface),
-                    modifier = Modifier.fillMaxWidth().testTag(A11y.Home.ASK),
-                )
-            }
-            // 6 + the button's 2 of touch area beyond its 44 circle: 8 between the two, as drawn.
-            Spacer(Modifier.width(Spacing.sm))
-            val enabled = text.isNotBlank() && !busy
-            RoundButton(
-                stringResource(R.string.home_ask_send),
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        val value = text.trim()
-                        model.route(value)?.let { confirm(value, it); text = "" }
-                        busy = false
-                    }
-                },
-                enabled = enabled,
-                size = ControlSize.field,
-                container = if (enabled) scheme.primary else scheme.surfaceVariant,
-                modifier = Modifier.testTag(A11y.Home.ASK_SEND),
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(Modifier.size(IconSize.md), strokeWidth = 2.dp, color = scheme.onPrimary)
-                } else {
-                    Icon(
-                        painterResource(R.drawable.ic_arrow_upward),
-                        contentDescription = null,
-                        tint = if (enabled) scheme.onPrimary else scheme.onSurfaceVariant,
-                        modifier = Modifier.size(IconSize.md),
-                    )
-                }
-            }
-        }
-    }
-}
-
 /** A field's text and its hint: the body style at [size] with the line set to match, so both sit the same. */
 @Composable
 private fun fieldText(size: androidx.compose.ui.unit.TextUnit): TextStyle =
     MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = size * 1.3f)
 
 /**
- * A round button, 40 on the surface tone by default (web `size-10` in the home bar), in a 48 touch area. The ask bar's
- * send is the field's 44 instead, beside it.
+ * A round button, 40 on the surface tone by default (web `size-10` in the home bar), in a 48 touch area.
  */
 @Composable
 private fun RoundButton(
