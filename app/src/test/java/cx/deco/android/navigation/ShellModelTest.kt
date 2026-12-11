@@ -22,6 +22,17 @@ class ShellModelTest {
         assertFalse(model.back())
     }
 
+    @Test fun forgettingTheOpenRoomGoesToTheInboxOnItsFirstTab() {
+        model.open(Room("design01"), From.Rail)
+        val asked = model.homeAsked.value
+        model.forget("other001")
+        assertEquals("design01", model.shell.value.room?.roomId)
+        assertEquals(asked, model.homeAsked.value)
+        model.forget("design01")
+        assertNull(model.shell.value.room)
+        assertTrue(model.homeAsked.value > asked)
+    }
+
     @Test fun twoAsksInTheSameMillisecondStillDiffer() {
         val frozen = ShellModel { 500L }
         frozen.open(Room("design01", threadId = "e1"), From.Outside)

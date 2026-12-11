@@ -62,7 +62,7 @@ import kotlinx.serialization.json.JsonObject
 /**
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
  * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true]`;
- * `room`: a room on a phone, room-shell.phone-layout).
+ * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala").
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -89,6 +89,13 @@ class GalleryActivity : ComponentActivity() {
                                 context = cx.deco.android.features.chat.richContext(remember { phoneRoom() }, "gallery"),
                             ),
                         ) { PhoneRoom() }
+                        return@Column
+                    }
+                    intent.getStringExtra("delete")?.let { mode ->
+                        // navigation.room-delete: the room menu (yours / someone else's) and "Apagar sala"'s confirm.
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            cx.deco.android.core.LocalAppContainer provides this@GalleryActivity.deco,
+                        ) { DeleteRoom(mode) }
                         return@Column
                     }
                     Text("Gallery · home rows", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
@@ -158,6 +165,42 @@ private fun HomeRows() {
         Book("d1", "", dm = true, peerName = "Gui", members = "dex@deco.cx,gui@deco.cx", updatedAt = NOW - 26 * 60 * MIN, lastByName = "Gui", lastText = "Fechado, eu escrevo o teste."),
     )
     for (book in books) RoomRow(book, me, setOf("gui@deco.cx"), NOW)
+}
+
+/**
+ * navigation.room-delete: `menu` = your room's menu (with "Apagar sala"), `member` = a room someone else owns (none),
+ * `confirm` / `busy` / `refused` = the confirm, waiting, or refused by a server without the route.
+ */
+@Composable
+private fun DeleteRoom(mode: String) {
+    val me = Me(email = "dex@deco.cx", name = "Dex")
+    val yours = Book("r1", "Produto", updatedAt = NOW - 3 * MIN, lastHumanId = 9, readId = 5, lastByName = "Ana",
+        lastText = "Subi a nova versão do onboarding", tint = "purple", owner = "dex@deco.cx")
+    val theirs = Book("r2", "Infra", updatedAt = NOW - 90 * MIN, lastAgentId = 4, readId = 3, lastByName = "claude",
+        lastText = "Deploy feito ✅", lastAgent = true, owner = "ana@deco.cx")
+    val dm = Book("d1", "", dm = true, peerName = "Gui", members = "dex@deco.cx,gui@deco.cx", updatedAt = NOW - 26 * 60 * MIN,
+        lastByName = "Gui", lastText = "Fechado, eu escrevo o teste.")
+    Text("Gallery · Apagar sala", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+    HorizontalDivider()
+    for (book in listOf(yours, theirs, dm)) {
+        androidx.compose.foundation.layout.Box {
+            RoomRow(book, me, emptySet(), NOW)
+            cx.deco.android.features.home.RoomMenu(
+                book = book,
+                expanded = (mode == "menu" && book == yours) || (mode == "member" && book == theirs),
+                onDismiss = {}, onMarkRead = {}, onEdit = {}, onArchive = {}, onLeave = {},
+                you = me.email,
+            )
+        }
+    }
+    if (mode in setOf("confirm", "busy", "refused")) {
+        cx.deco.android.features.home.DeleteRoomDialog(
+            title = yours.title,
+            busy = mode == "busy",
+            issue = if (mode == "refused") cx.deco.android.features.home.RoomDelete.Issue.Unavailable else null,
+            onConfirm = {}, onDismiss = {},
+        )
+    }
 }
 
 @Composable

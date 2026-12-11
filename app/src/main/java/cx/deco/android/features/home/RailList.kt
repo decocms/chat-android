@@ -222,6 +222,8 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
                             onArchive = { confirm = Confirm.Archive(row.book) },
                             onLeave = { confirm = Confirm.Leave(row.book) },
                             onMove = { moveFor = id },
+                            you = me?.email,
+                            onDelete = { confirm = Confirm.Delete(row.book) },
                         )
                         MoveMenu(
                             expanded = moveFor == id,
@@ -253,6 +255,8 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
                         onEdit = { onEdit(book) },
                         onArchive = { confirm = Confirm.Archive(book) },
                         onLeave = { confirm = Confirm.Leave(book) },
+                        you = me?.email,
+                        onDelete = { confirm = Confirm.Delete(book) },
                     )
                 }
             }

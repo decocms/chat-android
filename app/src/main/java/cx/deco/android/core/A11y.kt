@@ -44,6 +44,10 @@ object A11y {
         const val CONFIRM_ARCHIVE = "home.confirmArchive"
         const val LEAVE = "home.leave"
         const val CONFIRM_LEAVE = "home.confirmLeave"
+        /** "Apagar sala" (owner only), its confirm and the line when the server refuses (chat-ios A11y.Home). */
+        const val DELETE = "home.delete"
+        const val CONFIRM_DELETE = "home.confirmDelete"
+        const val DELETE_ERROR = "home.deleteError"
         const val ASK = "home.ask"
         const val ASK_SEND = "home.askSend"
         const val ROUTE_NEW = "home.routeNew"

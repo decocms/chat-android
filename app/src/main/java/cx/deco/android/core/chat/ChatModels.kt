@@ -121,6 +121,8 @@ data class Book(
     @SerialName("last_agent_id") val lastAgentId: Long = 0,
     @SerialName("read_id") val readId: Long = 0,
     @Serializable(with = FlexBool::class) val dm: Boolean = false,
+    /** A private group conversation (books.grp, "Nova mensagem" with several people): archived per person, never deleted. */
+    @Serializable(with = FlexBool::class) val group: Boolean = false,
     @SerialName("busy_until") val busyUntil: Double? = null,
     /** The room icon's version (null = none): `/api/books/<id>/icon?v=<icon>`. */
     val icon: Double? = null,

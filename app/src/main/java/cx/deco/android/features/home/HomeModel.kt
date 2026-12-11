@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.put
 
 /**
@@ -39,6 +40,8 @@ class HomeModel(
     private val onboarding: OnboardingStore,
     /** The list's order and open folders on this device (navigation.reorder / folders). */
     private val prefs: HomePrefs = MemoryHomePrefs(),
+    /** A room deleted for everyone leaves this device: its disk copy and its drafts (navigation.room-delete). */
+    private val forgetRoom: (String) -> Unit = {},
     /** Sends that must survive leaving the screen (a pending resolve). */
     outlive: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val searchDelayMs: Long = 250,
@@ -234,6 +237,50 @@ class HomeModel(
     fun archive(book: Book) = change({ it.removing(book.id) }) { api.setArchived(book.id, true) }
 
     fun leave(book: Book) = change({ it.removing(book.id) }) { api.leave(book.id) }
+
+    private val _deleting = MutableStateFlow<RoomDelete.Pending?>(null)
+    /** "Apagar sala"'s confirm: waiting on the server, or why it said no. Null = nothing asked. */
+    val deleting: StateFlow<RoomDelete.Pending?> = _deleting.asStateFlow()
+
+    private val _deleted = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** A room the server deleted for everyone: the shell leaves it if it is open (web: home). */
+    val deleted: SharedFlow<String> = _deleted.asSharedFlow()
+
+    /**
+     * navigation.room-delete: "Apagar sala" (web rooms/session.ts `remove`). Not optimistic, as the web: the confirm
+     * waits for the server. Deleted: the room leaves the list, this device's copy of it and its drafts at once, the
+     * shell hears it on [deleted], then /api/me is read again. Refused: the confirm says why ([RoomDelete.Issue]); a
+     * 404 reads /api/me too, since the room may be gone already.
+     */
+    fun delete(book: Book) {
+        if (_deleting.value?.busy == true) return
+        _deleting.value = RoomDelete.Pending(book.id, busy = true)
+        viewModelScope.launch {
+            val issue = try {
+                api.deleteRoom(book.id)
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                RoomDelete.issue(e)
+            }
+            if (issue != null) {
+                _deleting.value = RoomDelete.Pending(book.id, busy = false, issue = issue)
+                if (issue == RoomDelete.Issue.Gone) quiet { repo.load() }
+                return@launch
+            }
+            repo.update { it.removing(book.id) }
+            _deleting.value = null
+            _deleted.tryEmit(book.id)
+            withContext(Dispatchers.IO) { runCatching { forgetRoom(book.id) } }
+            quiet { repo.load() }
+        }
+    }
+
+    /** The confirm closed (Cancelar, back, or done): forgets a refusal; a delete on its way still lands. */
+    fun dismissDelete() {
+        if (_deleting.value?.busy != true) _deleting.value = null
+    }
 
     /** Shown at once; the server's copy replaces it (or puts it back on failure). */
     private fun change(local: (Me) -> Me, write: suspend () -> Unit) {

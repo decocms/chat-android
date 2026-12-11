@@ -180,6 +180,8 @@ private fun DmList(model: HomeModel, dms: List<Book>, header: LazyListScope.() -
                         onEdit = {},
                         onArchive = { confirm = Confirm.Archive(book) },
                         onLeave = { confirm = Confirm.Leave(book) },
+                        you = me?.email,
+                        onDelete = { confirm = Confirm.Delete(book) },
                     )
                 }
             }
