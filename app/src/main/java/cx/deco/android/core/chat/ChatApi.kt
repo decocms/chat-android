@@ -159,13 +159,12 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun join(bookId: String): Boolean =
         decode<JoinResult>(send("POST", url("api/books", bookId, "request"), json {})).member == true
 
-    /** A post over HTTP (inbox replies, the ask router's with [routed], forwards with [files]), as the web's. */
+    /** A post over HTTP (inbox replies, forwards with [files]), as the web's. */
     suspend fun post(
         bookId: String,
         text: String,
         thread: String,
         clientId: String = UUID.randomUUID().toString(),
-        routed: Boolean = false,
         files: List<String> = emptyList(),
         /** Where it was written ([SentVia]): [SentVia.ANDROID_AUTO] for a voice reply from Android Auto. */
         sentVia: String = SentVia.ANDROID,
@@ -175,7 +174,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 put("text", text)
                 put("thread", thread)
                 put("client_id", clientId)
-                if (routed) put("routed", true)
                 if (files.isNotEmpty()) putJsonArray("files") { files.forEach { add(JsonPrimitive(it)) } }
                 put("sent_via", sentVia)
             }),
@@ -239,9 +237,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                     .build(),
             ),
         )
-
-    /** "O que vamos resolver?": where this text should go. */
-    suspend fun route(text: String): RouteSuggestion = decode(send("POST", url("api/route"), json { put("text", text) }))
 
     /** "Recusar" a message request. */
     suspend fun dismissRequest(email: String) {

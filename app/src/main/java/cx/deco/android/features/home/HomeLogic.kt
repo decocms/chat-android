@@ -43,6 +43,21 @@ fun shownRooms(rooms: List<Book>, filter: HomeFilter, query: String, title: (Boo
     }
 }
 
+/** Why the home's list is empty: no rooms at all, nothing unread under the chip, or no title matches the search. */
+enum class HomeEmpty { NoRooms, AllRead, NoMatch }
+
+/**
+ * What the empty list says, or null when something is listed ([shown] rooms, a [searching] result, an invite or a
+ * request). No rooms and no search = "Nada espera você." with the first room one tap away (the web's Home since the
+ * ask box left, decocms/chat#1163).
+ */
+fun homeEmpty(me: Me?, shown: List<Book>, query: String, searching: Boolean): HomeEmpty? = when {
+    shown.isNotEmpty() || searching || !me?.invites.isNullOrEmpty() || !me?.requests.isNullOrEmpty() -> null
+    query.isNotBlank() -> HomeEmpty.NoMatch
+    homeRooms(me).isEmpty() -> HomeEmpty.NoRooms
+    else -> HomeEmpty.AllRead
+}
+
 /** One thing waiting on you (inbox.global): an ask, a mention, a task in review. */
 sealed interface InboxItem {
     enum class Kind { Ask, Review, Mention }

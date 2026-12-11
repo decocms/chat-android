@@ -69,7 +69,6 @@ import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Book
-import cx.deco.android.core.chat.RouteSuggestion
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.Tint
@@ -227,54 +226,6 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
                     }
                 }
                 item(key = "end") { Spacer(Modifier.height(24.dp)) }
-            }
-        }
-    }
-}
-
-/** The ask router's answer: the suggested room/thread, alternatives, or a new room. iOS: `RouteSheet`. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun RouteSheet(model: HomeModel, text: String, suggestion: RouteSuggestion, onDismiss: () -> Unit, sent: (String, String?) -> Unit) {
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val error = sheetError(model)
-    val picks = listOfNotNull(suggestion.pick) + suggestion.alternatives.filter { it != suggestion.pick }
-    fun run(block: suspend () -> Unit) {
-        if (busy) return
-        scope.launch { busy = true; block(); busy = false }
-    }
-    DecoSheet(onDismiss = onDismiss) {
-        Column(Modifier.padding(bottom = 24.dp)) {
-            SheetBar(stringResource(R.string.home_route_title), { close() })
-            SectionHeader(stringResource(R.string.home_route_your_message))
-            Text(text, modifier = Modifier.padding(horizontal = Spacing.screen))
-            SectionHeader(stringResource(R.string.home_route_send_to))
-            picks.forEach { pick ->
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clickable(enabled = !busy) { run { if (model.sendRouted(pick, text)) close { sent(pick.bookId, pick.epicId) } } }
-                        .padding(horizontal = Spacing.screen, vertical = 8.dp)
-                        .testTag(A11y.Home.routePick(pick.bookId)),
-                ) {
-                    Text(pick.bookTitle, fontWeight = if (pick == suggestion.pick) FontWeight.SemiBold else FontWeight.Normal)
-                    Text(
-                        pick.epicTitle ?: stringResource(R.string.home_route_main),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Text(
-                "+ " + stringResource(R.string.home_route_new, suggestion.newRoomTitle),
-                modifier = Modifier.fillMaxWidth()
-                    .clickable(enabled = !busy) { run { model.startRoom(text)?.let { sent(it, null) } } }
-                    .padding(horizontal = Spacing.screen, vertical = 12.dp)
-                    .testTag(A11y.Home.ROUTE_NEW),
-            )
-            ErrorLine(error)
-            suggestion.reason?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = Spacing.screen))
             }
         }
     }

@@ -18,6 +18,8 @@
     <string name="home_chip_waiting">Esperando você</string>
     <string name="home_rooms_failed">Não deu pra carregar suas salas</string>
     <string name="home_all_read">Tudo lido.</string>
+    <string name="home_nothing_waits">Nada espera você.</string>
+    <string name="home_first_room">Criar sua primeira sala</string>
     <string name="home_no_match">Nenhuma conversa com “%1$s”.</string>
     <string name="home_you">Você</string>
     <string name="home_you_lower">você</string>
@@ -53,13 +55,6 @@
     <string name="home_delete_unavailable">Este servidor ainda não apaga salas.</string>
     <string name="home_delete_failed">Não deu pra apagar a sala. Tente de novo.</string>
     <string name="home_agent_working">agent trabalhando</string>
-    <string name="home_ask_hint">O que vamos resolver?</string>
-    <string name="home_ask_send">Encontrar destino</string>
-    <string name="home_route_title">Onde mandar?</string>
-    <string name="home_route_your_message">Sua mensagem</string>
-    <string name="home_route_send_to">Mandar pra</string>
-    <string name="home_route_main">Conversa principal</string>
-    <string name="home_route_new">Sala nova: %1$s</string>
     <string name="home_new_room_question">O que é e com quem?</string>
     <string name="home_new_room_hint">Ex.: lançar o app Android com a ana@empresa.com</string>
     <string name="home_new_room_footer">A sala ganha um título, convida quem você citar e já liga o seu Claude.</string>
@@ -95,7 +90,8 @@
     <string name="inbox_filter_ask">Pedidos</string>
     <string name="inbox_filter_review">Revisões</string>
     <string name="inbox_filter_mention">Menções</string>
-    <string name="inbox_empty">Nada esperando você.</string>
+    <string name="inbox_empty">Tudo em dia.</string>
+    <string name="inbox_empty_help">Quando alguém precisar de você, aparece aqui.</string>
     <string name="inbox_reply">Responder</string>
     <string name="inbox_resolve">Resolver</string>
     <string name="inbox_approve">Aprovar</string>

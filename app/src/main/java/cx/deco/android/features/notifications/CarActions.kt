@@ -96,11 +96,10 @@ class CarActionReceiver : BroadcastReceiver() {
  */
 object CarActions {
     /**
-     * Your voice reply to [key], sent by [CarReplyWorker] (sent_via "android-auto", with retries). [routed] = the text came
-     * from the car app's "Novo prompt…" and the ask router picked [key] (`POST /api/route`).
+     * Your voice reply to [key], sent by [CarReplyWorker] (sent_via "android-auto", with retries).
      */
-    fun reply(context: Context, key: ConversationKey, text: String, structured: Boolean, routed: Boolean = false, clientId: String = UUID.randomUUID().toString()) {
-        CarReplyWorker.enqueue(context, key, text, clientId, structured, context.deco.alerts.prefs.accountEpoch, routed)
+    fun reply(context: Context, key: ConversationKey, text: String, structured: Boolean, clientId: String = UUID.randomUUID().toString()) {
+        CarReplyWorker.enqueue(context, key, text, clientId, structured, context.deco.alerts.prefs.accountEpoch)
     }
 
     /** "Marcar como lida" up to [upTo] (or the newest message its notification had), per [ReadPolicy]. */
@@ -168,7 +167,6 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val text = inputData.getString(TEXT)?.takeIf { it.isNotBlank() } ?: return Result.failure()
         val clientId = inputData.getString(CLIENT_ID) ?: return Result.failure()
         val structured = inputData.getBoolean(STRUCTURED, false)
-        val routed = inputData.getBoolean(ROUTED, false)
         val epoch = inputData.getLong(EPOCH, -1)
         val app = applicationContext.deco
         // A cold process: the session is still being read from the store (DecoApplication.onCreate).
@@ -176,7 +174,7 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         fun mine() = ReplyRetry.sameAccount(epoch, app.alerts.prefs.accountEpoch, app.auth.state.value == AuthModel.State.SignedIn)
         if (!mine()) return Result.failure()
         return try {
-            app.api.post(key.room, text, key.thread, clientId = clientId, routed = routed, sentVia = SentVia.ANDROID_AUTO)
+            app.api.post(key.room, text, key.thread, clientId = clientId, sentVia = SentVia.ANDROID_AUTO)
             ConversationNotifications.cancelUnsent(applicationContext, key)
             // Your message joins the conversation it answers, posted under the store's lock; one read meanwhile stays gone.
             app.conversations.addSelf(key, text, clientId) { conversation ->
@@ -232,7 +230,6 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         private const val TEXT = "text"
         private const val CLIENT_ID = "client_id"
         private const val STRUCTURED = "structured"
-        private const val ROUTED = "routed"
         private const val EPOCH = "epoch"
         private const val SENDING_CHANNEL = "car-sending"
         private const val SENDING_ID = 3
@@ -240,9 +237,8 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
         /**
          * Expedited (the car waits for it), once there is a network; retries back off over a few
          * minutes ([ReplyRetry]). [epoch] = the account that queued it (AlertPrefs.accountEpoch).
-         * [routed] = the ask router chose [key] (the car app's "Novo prompt…").
          */
-        fun enqueue(context: Context, key: ConversationKey, text: String, clientId: String, structured: Boolean, epoch: Long, routed: Boolean = false) {
+        fun enqueue(context: Context, key: ConversationKey, text: String, clientId: String, structured: Boolean, epoch: Long) {
             val request = OneTimeWorkRequestBuilder<CarReplyWorker>()
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -251,7 +247,7 @@ class CarReplyWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 .setInputData(
                     workDataOf(
                         ROOM to key.room, THREAD to key.thread, TEXT to text, CLIENT_ID to clientId,
-                        STRUCTURED to structured, ROUTED to routed, EPOCH to epoch,
+                        STRUCTURED to structured, EPOCH to epoch,
                     ),
                 )
                 .build()

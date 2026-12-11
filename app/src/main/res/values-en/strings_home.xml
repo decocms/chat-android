@@ -17,6 +17,8 @@
     <string name="home_chip_waiting">Waiting on you</string>
     <string name="home_rooms_failed">Couldn\'t load your rooms</string>
     <string name="home_all_read">All caught up.</string>
+    <string name="home_nothing_waits">Nothing waits on you.</string>
+    <string name="home_first_room">Create your first room</string>
     <string name="home_no_match">No chat matches “%1$s”.</string>
     <string name="home_you">You</string>
     <string name="home_you_lower">you</string>
@@ -51,13 +53,6 @@
     <string name="home_delete_unavailable">This server can\'t delete rooms yet.</string>
     <string name="home_delete_failed">Couldn\'t delete the room. Try again.</string>
     <string name="home_agent_working">agent working</string>
-    <string name="home_ask_hint">What are we solving?</string>
-    <string name="home_ask_send">Find where it goes</string>
-    <string name="home_route_title">Where to send it?</string>
-    <string name="home_route_your_message">Your message</string>
-    <string name="home_route_send_to">Send to</string>
-    <string name="home_route_main">Main conversation</string>
-    <string name="home_route_new">New room: %1$s</string>
     <string name="home_new_room_question">What is it and who\'s in it?</string>
     <string name="home_new_room_hint">E.g.: launch the Android app with ana@company.com</string>
     <string name="home_new_room_footer">The room gets a title, invites who you mention and turns on your Claude.</string>
@@ -93,7 +88,8 @@
     <string name="inbox_filter_ask">Asks</string>
     <string name="inbox_filter_review">Reviews</string>
     <string name="inbox_filter_mention">Mentions</string>
-    <string name="inbox_empty">Nothing waiting on you.</string>
+    <string name="inbox_empty">All caught up.</string>
+    <string name="inbox_empty_help">When someone needs you, it shows up here.</string>
     <string name="inbox_reply">Reply</string>
     <string name="inbox_resolve">Resolve</string>
     <string name="inbox_approve">Approve</string>
