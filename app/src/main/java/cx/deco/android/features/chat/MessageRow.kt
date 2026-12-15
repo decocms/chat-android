@@ -1,6 +1,10 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.ChatImages
+import cx.deco.android.core.ui.LocalChatOrigin
+import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
@@ -320,6 +324,20 @@ private fun FullRow(
 /** The author's face; a tap opens the person's card (profile.person-card). An agent's is its tile. */
 @Composable
 private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, size: Dp) {
+    if (message.isBot) {
+        val name = authorName(state, message)
+        val room = LocalRichEnv.current.roomId
+        val url = LocalChatOrigin.current?.let { ChatImages.bot(it, room, message) }
+        Box(
+            Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(MaterialTheme.colorScheme.surfaceVariant)
+                .testTag(A11y.Chat.avatar(message.id)).semantics { contentDescription = name },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("⚡", fontSize = (size.value * 0.5f).sp)
+            if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+        }
+        return
+    }
     val name = state.displayName(message.author)
     Box(
         Modifier.size(size).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
@@ -340,14 +358,17 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
         Text(
             authorName(state, message),
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-            color = if (message.isAgent) agentNameColor(message) else MaterialTheme.colorScheme.onSurface,
+            color = if (message.isAgent && !message.isBot) agentNameColor(message) else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
         )
         // "14:21 · via Decochat for Android" (SentVia): an agent's model joins it when the name line shows the
         // agent's @name instead (authorName). With it, name and time share the line.
-        val via = SentVia.line(message.sentVia, message.via.takeIf { message.isAgent && message.agentName != null })
+        if (message.isBot) {
+            Text("BOT", Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val via = if (message.isBot) null else SentVia.line(message.sentVia, message.via.takeIf { message.isAgent && message.agentName != null })
         Text(
             if (via == null) RelativeTime.clock(message.ts) else "${RelativeTime.clock(message.ts)} · $via",
             (if (via == null) Modifier else Modifier.weight(1f, fill = false)).alignByBaseline(),

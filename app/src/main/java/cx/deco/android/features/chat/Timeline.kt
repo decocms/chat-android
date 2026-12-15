@@ -66,7 +66,7 @@ object Timeline {
     private fun head(message: Message) = message.text.substringBefore('\n')
 
     /** Drawn as one discreet line, not a message (chat.notices, chat.call-lines). */
-    fun isNotice(message: Message) = message.quiet || message.tag in setOf("reminder", "issue", "call")
+    fun isNotice(message: Message) = (message.quiet && !message.isBot) || message.tag in setOf("reminder", "issue", "call")
 
     /** @vibe's routine lines stay out of the chat, as on the web. */
     fun isHidden(message: Message, me: String?): Boolean {

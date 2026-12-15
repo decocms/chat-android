@@ -235,11 +235,14 @@ data class Message(
     @SerialName("private_to") val privateTo: String? = null,
     /** Where its author wrote it ("android", "ios", "cli"…: [SentVia]); only when they show it. Not [via]. */
     @SerialName("sent_via") val sentVia: String? = null,
+    @SerialName("agent_kind") val agentKind: String? = null,
+    @SerialName("agent_id") val agentId: String? = null,
 ) {
     @Serializable
     data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null)
 
     val isAgent: Boolean get() = kind == "agent"
+    val isBot: Boolean get() = isAgent && (agentKind == "webhook" || agentKind == "channel")
 }
 
 /** A thread ("epic" on the wire) with its tasks. */
