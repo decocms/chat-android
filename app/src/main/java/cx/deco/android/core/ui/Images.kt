@@ -27,6 +27,17 @@ object ChatImages {
         origin.newBuilder().addPathSegments("api/avatar").addPathSegment(email)
             .addQueryParameter("v", version.toLong().toString()).build().toString()
 
+    /** Match shared/avatar.ts. A channel bot's id comes from its synthetic address. */
+    fun bot(origin: HttpUrl, roomId: String, message: cx.deco.android.core.chat.Message): String? {
+        if (!message.isBot || roomId.isBlank()) return null
+        val webhook = message.agentKind == "webhook"
+        val id = if (webhook) message.agentId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]+")) }
+            else Regex("""bot-([0-9a-f]{16})@channel\.invalid""").matchEntire(message.author)?.groupValues?.get(1)
+        if (id == null) return null
+        return origin.newBuilder().addPathSegments("api/books").addPathSegment(roomId)
+            .addPathSegment(if (webhook) "hook-avatar" else "bot-avatar").addPathSegment(id).build().toString()
+    }
+
     /** A room's icon (`Book.iconPath`). */
     fun roomIcon(origin: HttpUrl, roomId: String, version: Double): String =
         origin.newBuilder().addPathSegments("api/books").addPathSegment(roomId).addPathSegment("icon")

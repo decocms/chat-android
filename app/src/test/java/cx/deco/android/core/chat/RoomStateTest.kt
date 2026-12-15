@@ -4,8 +4,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 class RoomStateTest {
+    @Test fun botsHaveTheirOwnIdentityEvenWhenNotificationsAreSilent() {
+        val hook = ChatJson.decodeFromString<Message>(
+            """{"id":7,"kind":"agent","agent_kind":"webhook","agent_id":"a_42","agent_name":"GitHub","author":"hook-42@webhook.invalid","quiet":true}"""
+        )
+        assertEquals("GitHub", RoomState().name(hook) { _, _ -> error("synthetic owner") })
+        assertTrue(!cx.deco.android.features.chat.Timeline.isNotice(hook))
+        assertTrue(cx.deco.android.features.chat.Timeline.isNotice(hook.copy(agentKind = null)))
+        val origin = "https://example.org".toHttpUrl()
+        val images = cx.deco.android.core.ui.ChatImages
+        assertEquals("https://example.org/api/books/room/hook-avatar/a_42", images.bot(origin, "room", hook))
+        assertNull(images.bot(origin, "room", hook.copy(agentId = "..")))
+        val channel = hook.copy(agentKind = "channel", author = "bot-0123456789abcdef@channel.invalid")
+        assertEquals("https://example.org/api/books/room/bot-avatar/0123456789abcdef", images.bot(origin, "room", channel))
+        assertNull(images.bot(origin, "room", channel.copy(author = "ana@x")))
+    }
+
     private fun msg(id: Long, thread: String = MAIN_THREAD, author: String = "ana@x") = Message(id = id, thread = thread, author = author, text = "m$id")
 
     private val snapshot = RoomSnapshot(
