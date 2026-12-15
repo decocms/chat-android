@@ -301,6 +301,8 @@ class HomeModel(
         return done
     }
 
+    suspend fun openSmartInbox(): String? = attempt { api.smartInbox() }?.value
+
     // DMs (dms.requests, dms.new-message)
 
     /** "Aceitar": the DM opens; returns its id. */

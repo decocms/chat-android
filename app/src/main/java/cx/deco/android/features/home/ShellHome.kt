@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -119,6 +120,23 @@ fun ShellHome(
                     text = { Text(label(stringResource(R.string.shell_tab_dms), dmNews), maxLines = 1) },
                     modifier = Modifier.testTag(A11y.Rail.TAB_DMS),
                 )
+            }
+            if (me != null && tab == ShellHomeTab.Inbox) {
+                var opening by remember(me.email) { mutableStateOf(false) }
+                if (opening) {
+                    LaunchedEffect(me.email) {
+                        try {
+                            model.openSmartInbox()?.let { onOpenRoom(it, null) }
+                        } finally {
+                            opening = false
+                        }
+                    }
+                }
+                OutlinedButton(
+                    onClick = { opening = true },
+                    enabled = !opening,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).testTag(A11y.Inbox.OPEN_ROOM),
+                ) { Text(stringResource(R.string.shell_open_smart_inbox)) }
             }
             when {
                 // Not loaded yet, or /api/me failed with nothing to show: say so (with a retry), not "nothing here".
