@@ -100,7 +100,7 @@ class GalleryActivity : ComponentActivity() {
                     }
                     Text("Gallery · home rows", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
-                    HomeRows()
+                    // Synthetic webhook sample only.
                     Text("Gallery · chat.receipts", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
                     Receipts()
@@ -124,7 +124,7 @@ private fun sampleRoom(): RoomState {
                 members = listOf("dex@deco.cx", "ana@deco.cx", "gui@deco.cx", "rui@deco.cx"),
                 names = mapOf("dex@deco.cx" to "Dex", "ana@deco.cx" to "Ana", "gui@deco.cx" to "Gui", "rui@deco.cx" to "Rui"),
                 messages = listOf(
-                    m(1, "ana@deco.cx", "Bom dia! Subi a nova versão do onboarding.", 50.0),
+                    m(1, "hook-sample@webhook.invalid", "PR #42", 50.0, kind = "agent", name = "SampleHook").copy(agentKind = "webhook", quiet = true),
                     m(2, "dex@deco.cx", "Valeu, vou olhar agora.", 40.0, reactions = mapOf("👍" to listOf("ana@deco.cx", "gui@deco.cx"))),
                     m(3, "dex@deco.cx", "Claude, revisa o PR #42 e me diz o que falta.", 39.0),
                     m(4, "dex@deco.cx", "Revisei: falta o teste do fluxo de convite.", 30.0, kind = "agent", name = "claude-2"),
@@ -242,7 +242,7 @@ private fun phoneRoom(): RoomState {
                 members = listOf("dex@deco.cx", "ana@deco.cx", "gui@deco.cx", "rui@deco.cx"),
                 names = mapOf("dex@deco.cx" to "Dex", "ana@deco.cx" to "Ana", "gui@deco.cx" to "Gui", "rui@deco.cx" to "Rui"),
                 messages = listOf(
-                    m(1, "ana@deco.cx", "Bom dia! Subi a nova versão do onboarding.", 50.0),
+                    m(1, "hook-sample@webhook.invalid", "PR #42", 50.0, kind = "agent", name = "SampleHook").copy(agentKind = "webhook", quiet = true),
                     m(2, "ana@deco.cx", "Dá uma olhada quando puder", 49.0),
                     m(3, "dex@deco.cx", "Valeu, vou olhar agora.", 40.0, reactions = mapOf("👍" to listOf("ana@deco.cx", "gui@deco.cx", "dex@deco.cx"), "🎉" to listOf("rui@deco.cx"))),
                     m(4, "dex@deco.cx", "Claude, revisa o PR #42 e me diz o que falta.", 39.0),
