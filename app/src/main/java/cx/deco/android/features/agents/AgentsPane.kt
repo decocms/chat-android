@@ -56,6 +56,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -506,7 +507,7 @@ internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier, 
                         val date = java.util.Date(pace.out)
                         val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(date)
                         if (meter.kind == Agents.MeterKind.Week) {
-                            val day = java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(date)
+                            val day = java.text.SimpleDateFormat("EEEE", LocalConfiguration.current.locales[0]).format(date)
                             stringResource(R.string.agents_pace_week, day, time)
                         } else stringResource(R.string.agents_pace_out, time)
                     }
