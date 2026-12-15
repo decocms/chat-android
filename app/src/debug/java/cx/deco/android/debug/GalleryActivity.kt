@@ -1,6 +1,17 @@
 package cx.deco.android.debug
 
 import cx.deco.android.deco
+import cx.deco.android.features.home.HomeModel
+import cx.deco.android.features.home.ShellHome
+import cx.deco.android.features.home.ShellHomeTab
+import cx.deco.android.features.home.SocketRoomCommands
+import cx.deco.android.features.home.OnboardingStore
+import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.core.chat.ChatRealtime
+import cx.deco.android.core.chat.MeRepository
+import androidx.lifecycle.lifecycleScope
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.ResponseBody.Companion.toResponseBody
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -70,6 +81,29 @@ class GalleryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val forceDark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
+        if (intent.getBooleanExtra("inboxTest", false)) {
+            val origin = "https://fixture.invalid/".toHttpUrl()
+            val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                val body = when (request.url.encodedPath) {
+                    "/api/me" -> """{"email":"sample@example.test","name":"Sample"}"""
+                    "/api/smart-inbox" -> """{"id":"si0123456789abcdef0123"}"""
+                    else -> "{}"
+                }
+                okhttp3.Response.Builder().request(request).code(200).message("OK")
+                    .protocol(okhttp3.Protocol.HTTP_1_1).body(body.toResponseBody()).build()
+            }.build()
+            val api = ChatApi(origin, client)
+            val live = ChatRealtime(origin, client, { "sample" })
+            val home = HomeModel(MeRepository(api, live, lifecycleScope), api, SocketRoomCommands(live),
+                object : OnboardingStore { override var done = true })
+            setContent {
+                DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) {
+                    ShellHome(home, ShellHomeTab.Inbox, { _, _ -> }, {})
+                }
+            }
+            return
+        }
         setContent {
             DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) {
                 // The app's screens sit in a Scaffold/Surface that sets the text colour; the gallery has none.
