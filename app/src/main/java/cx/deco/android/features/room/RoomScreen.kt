@@ -90,6 +90,7 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.features.chat.ChatPane
@@ -188,7 +189,8 @@ fun RoomScreen(
     val book = me?.books?.firstOrNull { it.id == roomId }
     val isDm = book?.isDM == true
     val roomTitle = state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
-    val panes = RoomPanes.available(state, isDm)
+    val isSmartInbox = isSmartInboxId(roomId)
+    val panes = RoomPanes.available(state, isDm, isSmartInbox = isSmartInbox)
     // inbox.workspace: once the room (not just its copy on the device) has the thread, open what the item is about.
     LaunchedEffect(workspaceDone, state.loaded, state.cached, thread) {
         if (workspaceDone || !state.loaded || state.cached || thread != (threadId ?: MAIN_THREAD)) return@LaunchedEffect
@@ -337,7 +339,7 @@ fun RoomScreen(
                             if (over != null) {
                                 PaneBody(over, scope)
                             } else {
-                                if (RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
+                                if (!isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
                                     StartCard(
                                         state, me?.email,
                                         onAgents = { model.openPane("agents") },

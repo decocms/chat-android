@@ -127,6 +127,13 @@ class RoomShellTest {
         assertEquals("https://chat.decocms.com/b/r1?t=a", RoomShell.threadLink("https://chat.decocms.com/", "r1", "a"))
     }
 
+    @Test fun personalInboxHidesPeopleButKeepsDocAndAgents() {
+        val panes = RoomPanes.available(state, isDm = false, isSmartInbox = true)
+        assertFalse(PeoplePane in panes)
+        assertTrue(RoomPanes.byId("agents")!! in panes)
+        assertTrue(RoomPanes.byId("doc")!! in panes)
+    }
+
     @Test fun peopleIsNotInADmAndDocShowsTasks() {
         assertFalse(PeoplePane in RoomPanes.available(state, isDm = true))
         assertTrue(PeoplePane in RoomPanes.available(state, isDm = false))

@@ -184,6 +184,10 @@ object RoomPanes {
     fun byId(id: String?): RoomPane? = all.firstOrNull { it.id == id }
 
     /** What the bar and ⋮ offer in this room right now. */
-    fun available(state: RoomState, isDm: Boolean, panes: List<RoomPane> = all): List<RoomPane> =
-        panes.filter { it.available(state, isDm) }
+    fun available(
+        state: RoomState,
+        isDm: Boolean,
+        panes: List<RoomPane> = all,
+        isSmartInbox: Boolean = false,
+    ): List<RoomPane> = panes.filter { !(isSmartInbox && it === PeoplePane) && it.available(state, isDm) }
 }

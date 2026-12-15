@@ -80,6 +80,7 @@ object A11y {
     /** Esperando você. */
     object Inbox {
         const val LIST = "inbox.list"
+        const val OPEN_ROOM = "inbox.openRoom"
         const val FILTER = "inbox.filter"
         const val UNDO = "inbox.undo"
         const val EMPTY = "inbox.empty"

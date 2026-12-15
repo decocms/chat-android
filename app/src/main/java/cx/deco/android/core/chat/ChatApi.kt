@@ -91,6 +91,13 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
     suspend fun inbox(): Inbox = decode(get(url("api/inbox")))
 
+    // Opening runs the server's daily review. Never prefetch or cache this room id.
+    suspend fun smartInbox(): String {
+        val id = decode<SmartInboxResult>(send("POST", url("api/smart-inbox"), json {})).id
+        if (!isSmartInboxId(id)) throw ApiException(502, "HTTP 502")
+        return id
+    }
+
     /** `ref`: m<msg>, t<task>, a / b<msg>, e<epic>, r<msg>, d<msg> (a mention). */
     suspend fun resolveWait(bookId: String, ref: String) {
         send("POST", url("api/waits/resolve"), json { put("book_id", bookId); put("ref", ref) })
@@ -596,6 +603,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class IconResult(val icon: Double? = null)
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
     @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
+    @Serializable private data class SmartInboxResult(val id: String)
     @Serializable private data class ConnectResult(val id: String? = null)
     @Serializable private data class ConnectedResult(val connected: Boolean = false)
     @Serializable private data class ClaudeResult(@kotlinx.serialization.SerialName("claude_on") val claudeOn: Boolean = false)
@@ -662,6 +670,9 @@ data class Connection(
     @Serializable
     data class Tool(val name: String, val description: String? = null)
 }
+
+private val smartInboxId = Regex("si[0-9a-f]{20}")
+internal fun isSmartInboxId(id: String): Boolean = smartInboxId.matches(id)
 
 /** Parameters for a socket command, built like a JSON object. */
 fun params(build: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}): JsonObject = buildJsonObject(build)

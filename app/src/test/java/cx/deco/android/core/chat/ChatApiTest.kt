@@ -42,6 +42,20 @@ class ChatApiTest {
         assertEquals("b1:m3", me.waits.single().id)
     }
 
+    @Test fun smartInboxPostsOnEveryOpenAndRejectsOtherRoomIds() = runBlocking {
+        val id = "si0123456789abcdef0123"
+        repeat(2) {
+            ok("""{"id":"$id"}""")
+            assertEquals(id, api.smartInbox())
+            val request = server.takeRequest()
+            assertEquals("POST", request.method)
+            assertEquals("/api/smart-inbox", request.url.encodedPath)
+            assertEquals("{}", request.body!!.utf8())
+        }
+        ok("""{"id":"ordinary-room"}""")
+        assertTrue(runCatching { api.smartInbox() }.exceptionOrNull() is ApiException)
+    }
+
     @Test fun writesGoWhereTheServerExpects() = runBlocking {
         ok(); ok(); ok(); ok("""{"handle":"dex"}"""); ok("""{"on":false}"""); ok("""{"on":true}""")
         api.resolveWait("b1", "t9")
