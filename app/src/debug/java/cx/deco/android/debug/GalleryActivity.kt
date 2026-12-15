@@ -100,7 +100,8 @@ class GalleryActivity : ComponentActivity() {
                     }
                     Text("Gallery · home rows", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
-                    HomeRows()
+                    val now = System.currentTimeMillis() / 1000.0
+                    cx.deco.android.features.agents.Limits(null, Modifier.padding(16.dp), cx.deco.android.core.chat.PlanUsage(now*1000, short = cx.deco.android.core.chat.PlanUsage.Window(50.0,now+9000), week = cx.deco.android.core.chat.PlanUsage.Window(20.0,now+302400)))
                     Text("Gallery · chat.receipts", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
                     HorizontalDivider()
                     Receipts()
