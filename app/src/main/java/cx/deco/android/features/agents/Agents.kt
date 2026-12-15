@@ -4,6 +4,7 @@ import cx.deco.android.core.chat.AgentsRoom
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomAgent
 import cx.deco.android.core.chat.RoomAgentRow
+import cx.deco.android.core.chat.PlanUsage
 import cx.deco.android.core.chat.RoomMachine
 import cx.deco.android.core.chat.RoomState
 
@@ -116,6 +117,7 @@ object Agents {
         val persona: String? = null,
         /** [persona] is a room agent's id (`a_…`, `/api/books/:id/room-agents`), not a persona's. */
         val roomAgent: Boolean = false,
+        val usage: PlanUsage? = null,
     )
 
     /**
@@ -191,6 +193,7 @@ object Agents {
                 context = process?.context,
                 persona = a.id,
                 roomAgent = true,
+                usage = a.usage,
             )
         }
         val processes = rows.mapNotNull { it.process }.toSet()
@@ -291,15 +294,43 @@ object Agents {
     enum class MeterKind { Context, FiveHour, Week }
 
     /** One bar of the context card: [percent] used, [resetAt] in epoch seconds (null for the context). */
-    data class Meter(val kind: MeterKind, val percent: Double, val resetAt: Double?)
+    data class Meter(val kind: MeterKind, val percent: Double, val resetAt: Double?, val pace: Pace? = null)
+    data class Pace(val fraction: Double, val left: Int? = null, val out: Long? = null)
 
-    /** Contexto, Sessão de 5h and Semana, each only when known and not reset yet. */
-    fun meters(context: RoomAgent.Context?, nowSeconds: Double = System.currentTimeMillis() / 1000.0): List<Meter> {
-        context ?: return emptyList()
+    // web planPace.ts uses the reading time, not the time the card opens.
+    private fun projection(week: Boolean, pct: Double, reset: Double, at: Double, now: Double): Pace? {
+        val length = if (week) 604800.0 else 18000.0
+        val elapsed = at - (reset - length)
+        if (elapsed < (if (week) 86400 else 3600) || elapsed >= length || reset <= now ||
+            kotlin.math.abs(now - at) > 3600 || pct >= 100) return null
+        val fraction = elapsed / length
+        val end = pct / fraction
+        if (end > 105) {
+            val out = reset - length + elapsed * 100 / pct
+            if (out <= now) return null
+            val step = if (week) 3600L else 600L
+            val rounded = Math.round(out / step) * step
+            return Pace(fraction, out = (if (rounded > now) rounded else rounded + step) * 1000)
+        }
+        if (end >= 95) return Pace(fraction)
+        val step = if (fraction < 0.5) 5 else 1
+        return Pace(fraction, left = Math.round((100 - end) / step).toInt() * step)
+    }
+
+    fun meters(context: RoomAgent.Context?, nowSeconds: Double = System.currentTimeMillis() / 1000.0, usage: PlanUsage? = null): List<Meter> {
+        val at = usage?.at?.div(1000)
+        val stale = at != null && listOfNotNull(usage?.short, usage?.week).any { it.reset > 0 && it.reset <= at }
+        fun window(kind: MeterKind, key: String, reading: PlanUsage.Window?): Meter? {
+            if (reading == null) return context?.limits?.get(key)?.takeIf { it.r > nowSeconds }?.let { Meter(kind, it.p, it.r) }
+            if (reading.reset > 0 && reading.reset <= nowSeconds) return null
+            val pct = reading.pct.coerceIn(0.0, 100.0)
+            val pace = if (at == null || stale) null else projection(kind == MeterKind.Week, pct, reading.reset, at, nowSeconds)
+            return Meter(kind, pct, reading.reset.takeIf { it > 0 }, pace)
+        }
         return listOfNotNull(
-            context.percent?.let { Meter(MeterKind.Context, it.toDouble(), null) },
-            context.limits?.get("five_hour")?.takeIf { it.r > nowSeconds }?.let { Meter(MeterKind.FiveHour, it.p, it.r) },
-            context.limits?.get("seven_day")?.takeIf { it.r > nowSeconds }?.let { Meter(MeterKind.Week, it.p, it.r) },
+            context?.percent?.let { Meter(MeterKind.Context, it.toDouble(), null) },
+            window(MeterKind.FiveHour, "five_hour", usage?.short),
+            window(MeterKind.Week, "seven_day", usage?.week),
         )
     }
 

@@ -60,7 +60,19 @@ data class RoomAgentRow(
     val working: Boolean = false,
     /** The connection that runs it now ([RoomAgent.agentId]), when one does. */
     val process: String? = null,
+    val usage: PlanUsage? = null,
 )
+
+/** Only the numeric windows of this runner's reading, never its account details. */
+@Serializable
+data class PlanUsage(
+    val at: Double? = null,
+    @SerialName("five_hour") val short: Window? = null,
+    @SerialName("seven_day") val week: Window? = null,
+) {
+    @Serializable
+    data class Window(val pct: Double, @SerialName("resets_at") val reset: Double)
+}
 
 /** One of your agents (src/personas.ts): its name is its @ in every room. */
 @Serializable

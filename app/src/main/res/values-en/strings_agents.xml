@@ -143,4 +143,8 @@
     <string name="agents_wiz_cloud_sub">24/7 · about US$0.13/h</string>
     <string name="agents_wiz_cloud_body">Your Claude running in the cloud, one machine per room. It runs on your freestyle.sh; paused, only the disk.</string>
     <string name="agents_wiz_set_up">Set up</string>
+    <string name="agents_pace_left">At this pace, about %1$d%% will be left</string>
+    <string name="agents_pace_on">On pace</string>
+    <string name="agents_pace_out">At this pace, it runs out at %1$s</string>
+    <string name="agents_pace_week">At this pace, it runs out %1$s at %2$s</string>
 </resources>

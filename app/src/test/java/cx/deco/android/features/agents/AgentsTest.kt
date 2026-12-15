@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import cx.deco.android.core.chat.PlanUsage
 
 class AgentsTest {
     private val now = 1_800_000_000_000L
@@ -244,5 +245,20 @@ class AgentsTest {
         )
         assertEquals("Codex", Agents.kindName("codex"))
         assertEquals("other", Agents.kindName("other"))
+    }
+
+    @Test fun planProjectionUsesTheReadingAndRejectsResetOrStaleWindows() {
+        val t = now / 1000.0
+        val window = PlanUsage.Window(20.0, t + 9000)
+        val sample = PlanUsage(now.toDouble(), short = window)
+        fun pace(u: PlanUsage) = Agents.meters(null, t, u).single().pace
+        assertEquals(Agents.Pace(0.5, left = 60), pace(sample))
+        assertEquals(Agents.Pace(0.5), pace(sample.copy(short = window.copy(pct = 50.0))))
+        assertTrue(pace(sample.copy(short = window.copy(pct = 80.0)))!!.out!! > now)
+        assertNull(pace(sample.copy(at = now - 3600001.0)))
+        assertNull(pace(sample.copy(week = PlanUsage.Window(3.0, t - 10))))
+        assertNull(pace(sample.copy(short = window.copy(reset = t + 17000))))
+        assertNull(pace(sample.copy(short = window.copy(pct = 100.0))))
+        assertEquals(60, pace(PlanUsage(now.toDouble(), week = window.copy(reset = t + 302400)))?.left)
     }
 }

@@ -154,4 +154,8 @@
     <string name="agents_wiz_cloud_sub">24h · cerca de US$0,13/h</string>
     <string name="agents_wiz_cloud_body">Seu Claude rodando na nuvem, com uma máquina por sala. Roda no seu freestyle.sh; pausado, só o disco.</string>
     <string name="agents_wiz_set_up">Configurar</string>
+    <string name="agents_pace_left">No ritmo atual, sobra cerca de %1$d%%</string>
+    <string name="agents_pace_on">No ritmo</string>
+    <string name="agents_pace_out">No ritmo atual, acaba às %1$s</string>
+    <string name="agents_pace_week">No ritmo atual, acaba %1$s às %2$s</string>
 </resources>

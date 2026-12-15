@@ -12,6 +12,8 @@ import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -376,7 +378,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
                 }
             }
         }
-        Limits(row.context, Modifier.padding(top = Spacing.xs))
+        Limits(row.context, Modifier.padding(top = Spacing.xs), row.usage)
     }
     if (renaming && row.persona != null) {
         RenameDialog(row.name, onDismiss = { renaming = false }, onSave = { name -> model.rename(row, name) { renaming = false } })
@@ -456,8 +458,8 @@ private fun OtherRow(agent: RoomAgent, state: RoomState) {
 
 /** agents.context: Contexto, Sessão de 5h and Semana, with when they reset (iOS `AgentLimits`). */
 @Composable
-internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier) {
-    val meters = Agents.meters(context)
+internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier, usage: cx.deco.android.core.chat.PlanUsage? = null) {
+    val meters = Agents.meters(context, usage = usage)
     if (meters.isEmpty()) return
     Column(modifier.testTag(A11y.Agents.LIMITS), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         meters.forEach { meter ->
@@ -473,6 +475,7 @@ internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier) 
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.width(84.dp),
                 )
+                val marker = MaterialTheme.colorScheme.onSurface
                 LinearProgressIndicator(
                     progress = { (meter.percent / 100).toFloat().coerceIn(0f, 1f) },
                     color = when (Agents.tone(meter.percent)) {
@@ -480,7 +483,13 @@ internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier) 
                         Agents.Tone.Warn -> WARN
                         Agents.Tone.Ok -> ONLINE
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).drawWithContent {
+                        drawContent()
+                        meter.pace?.let {
+                            val x = size.width * it.fraction.toFloat()
+                            drawLine(marker, Offset(x, -2.dp.toPx()), Offset(x, size.height + 2.dp.toPx()), 2.dp.toPx())
+                        }
+                    },
                 )
                 val percent = meter.percent.toInt()
                 Text(
@@ -489,6 +498,21 @@ internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier) 
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            meter.pace?.let { pace ->
+                val text = when {
+                    pace.left != null -> stringResource(R.string.agents_pace_left, pace.left)
+                    pace.out != null -> {
+                        val date = java.util.Date(pace.out)
+                        val time = android.text.format.DateFormat.getTimeFormat(LocalContext.current).format(date)
+                        if (meter.kind == Agents.MeterKind.Week) {
+                            val day = java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(date)
+                            stringResource(R.string.agents_pace_week, day, time)
+                        } else stringResource(R.string.agents_pace_out, time)
+                    }
+                    else -> stringResource(R.string.agents_pace_on)
+                }
+                Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
