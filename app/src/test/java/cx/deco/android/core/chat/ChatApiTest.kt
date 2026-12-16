@@ -26,6 +26,19 @@ class ChatApiTest {
 
     private fun ok(body: String = "{}") = server.enqueue(MockResponse.Builder().code(200).body(body).build())
 
+    @Test fun roomAudioChecksResponseTypeAndNeverFollowsRedirects() = runBlocking {
+        val id = "0123456789abcdef"
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "audio/mpeg; x=1").body("song").build())
+        assertEquals("song", api.roomAudio("room1", id).second.decodeToString())
+        assertEquals("/api/books/room1/files/$id", server.takeRequest().url.encodedPath)
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "text/html").body("x").build())
+        assertTrue(runCatching { api.roomAudio("room1", id) }.isFailure)
+        server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/other").build())
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "audio/mpeg").body("other").build())
+        assertTrue(runCatching { api.roomAudio("room1", id) }.isFailure)
+        assertEquals(3, server.requestCount)
+    }
+
     @Test fun meDecodesRoomsWaitsAndUnknownFields() = runBlocking {
         ok(
             """{"v":"x","email":"dex@deco.cx","name":null,"avatar":null,"dm":"dmself","folders":[],

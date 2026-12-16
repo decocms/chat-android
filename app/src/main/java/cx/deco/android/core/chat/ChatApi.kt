@@ -431,6 +431,23 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     }
 
     /** A room file's bytes (images, the viewer, a card's JSON). */
+    /** The response, not the potentially partial file list, decides the type and byte limit. */
+    suspend fun roomAudio(bookId: String, fileId: String): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
+        require(fileId.matches(Regex("[a-f0-9]{16}")))
+        val request = Request.Builder().url(url("api/books", bookId, "files", fileId)).build()
+        val client = http.newBuilder().followRedirects(false).followSslRedirects(false)
+            .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("audio unavailable")
+            val mime = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+            if (mime !in setOf("audio/mp4", "audio/x-m4a", "audio/m4a", "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/aac", "audio/x-aac", "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac")) throw IOException("not an audio file")
+            val limit = 25L * 1024 * 1024
+            val source = response.body.source()
+            if (response.body.contentLength() > limit || source.request(limit + 1)) throw IOException("file over 25 MB")
+            mime to source.readByteArray()
+        }
+    }
+
     suspend fun file(bookId: String, fileId: String): ByteArray = get(url("api/books", bookId, "files", fileId))
 
     // Room files that are more than files

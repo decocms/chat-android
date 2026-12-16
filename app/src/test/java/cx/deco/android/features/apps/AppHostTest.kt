@@ -45,6 +45,7 @@ class AppHostTest {
         val calls = mutableListOf<Triple<String, String, JsonElement>>()
         val links = mutableListOf<String>()
         val contexts = mutableListOf<String>()
+        override suspend fun roomAudio(fileId: String) = "audio/mpeg" to byteArrayOf(0, 1, 2)
         override suspend fun roomFile(fileId: String) = "<!DOCTYPE html><p>$fileId</p>"
         override suspend fun appUI(connection: String, tool: String) = "<p>$tool</p>"
         override suspend fun callTool(connection: String, name: String, arguments: JsonElement): JsonElement {
@@ -212,6 +213,17 @@ class AppHostTest {
         assertEquals(listOf("3 tarefas"), env.contexts)
         assertEquals("fullscreen", answer(9)["result"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
         assertNotNull(answer(11)["error"])
+    }
+
+    @Test fun roomAudioReturnsMetadataAndBinarySeparately() = runTest {
+        val h = host()
+        h.receive(rpc(14, "tools/call", """{"name":"deco_chat_file","arguments":{"file_id":"0123456789abcdef"}}"""))
+        h.receive(rpc(15, "tools/call", """{"name":"deco_chat_file","arguments":{"file_id":"../other"}}"""))
+        advanceUntilIdle()
+        val result = answer(14)["result"]!!.jsonObject
+        assertEquals("AAEC", result["_decoAudioBase64"]!!.jsonPrimitive.content)
+        assertEquals("3", result["structuredContent"]!!.jsonObject["size"]!!.jsonPrimitive.content)
+        assertEquals("true", answer(15)["result"]!!.jsonObject["isError"]!!.jsonPrimitive.content)
     }
 
     @Test fun roomAppsListTheRoomTools() = runTest {

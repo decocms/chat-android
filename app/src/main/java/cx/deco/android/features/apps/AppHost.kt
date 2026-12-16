@@ -17,6 +17,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -58,6 +60,7 @@ interface AppEnv {
     val theme: String
     /** "pt-BR" or "en-US". */
     val locale: String
+    suspend fun roomAudio(fileId: String): Pair<String, ByteArray>
     suspend fun roomFile(fileId: String): String
     suspend fun appUI(connection: String, tool: String): String
     suspend fun callTool(connection: String, name: String, arguments: JsonElement): JsonElement
@@ -226,7 +229,21 @@ class AppHost(
         "ping" -> JsonObject(emptyMap())
         "tools/list" -> buildJsonObject {
             putJsonArray("tools") {
-                if (source is AppSource.Room) ROOM_TOOLS.forEach { name -> addJsonObject { put("name", name); putJsonObject("inputSchema") { put("type", "object") } } }
+                if (source is AppSource.Room) ROOM_TOOLS.forEach { name ->
+                    addJsonObject {
+                        put("name", name)
+                        putJsonObject("inputSchema") {
+                            put("type", "object")
+                            if (name == "deco_chat_file") {
+                                putJsonObject("properties") {
+                                    putJsonObject("file_id") { put("type", "string"); put("pattern", "^[a-f0-9]{16}$") }
+                                }
+                                put("required", JsonArray(listOf(JsonPrimitive("file_id"))))
+                            }
+                        }
+                        if (name == "deco_chat_file") putJsonObject("annotations") { put("readOnlyHint", true) }
+                    }
+                }
             }
         }
         "tools/call" -> {
@@ -296,9 +313,25 @@ class AppHost(
 
     // Room tools (what a room app can do, as the web's tools.ts)
 
+    private val audio = Mutex()
+
     private suspend fun roomTool(name: String, args: JsonObject): JsonElement {
         fun str(key: String) = args[key]?.jsonPrimitive?.contentOrNull
         return when (name) {
+            "deco_chat_file" -> audio.withLock {
+                val id = (args["file_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (id == null || !id.matches(Regex("[a-f0-9]{16}"))) return@withLock toolError("invalid file_id")
+                try {
+                    val (type, bytes) = env.roomAudio(id)
+                    val info = buildJsonObject { put("file_id", id); put("type", type); put("size", bytes.size) }
+                    val encoded = java.util.Base64.getEncoder().encodeToString(bytes)
+                    JsonObject(textResult(info) + ("_decoAudioBase64" to JsonPrimitive(encoded)))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    toolError("audio unavailable")
+                }
+            }
             "deco_chat_read" -> textResult(roomRead(str("thread"), args["limit"]?.jsonPrimitive?.intOrNull ?: 50))
             "deco_chat_post" -> {
                 val text = str("text").orEmpty()
@@ -412,7 +445,7 @@ class AppHost(
         }
 
         val ROOM_TOOLS = listOf(
-            "deco_chat_read", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
+            "deco_chat_read", "deco_chat_file", "deco_chat_post", "deco_chat_add_task", "deco_chat_task_status",
             "deco_chat_connections", "deco_chat_call_connection",
         )
 
@@ -439,7 +472,21 @@ class AppHost(
         const val SHIM = "(function(){if(window.__decoDeliver)return;" +
             "var native=window.postMessage.bind(window);" +
             "window.postMessage=function(m){try{decoHost.post(JSON.stringify(m));}catch(e){}};" +
-            "window.__decoDeliver=function(json){native(JSON.parse(json),'*');};})();"
+            """function unpack(m){
+  const r=m&&m.result;
+  if(r&&typeof r._decoAudioBase64==='string'&&r.structuredContent){
+    const s=r._decoAudioBase64, parts=[];
+    delete r._decoAudioBase64;
+    for(let i=0;i<s.length;i+=131072){
+      const raw=atob(s.slice(i,i+131072)), bytes=new Uint8Array(raw.length);
+      for(let j=0;j<raw.length;j++)bytes[j]=raw.charCodeAt(j);
+      parts.push(bytes);
+    }
+    r.structuredContent.blob=new Blob(parts,{type:r.structuredContent.type});
+  }
+  return m;
+}""" +
+            "window.__decoDeliver=function(json){native(unpack(JSON.parse(json)),'*');};})();"
 
         /**
          * For an app drawn inline (an embed, an app in the doc): reports the page's height as
