@@ -66,6 +66,12 @@ class RoomSearchModelTest {
             model.toggleFrom("a@test.com")
             assertEquals("", withTimeout(5000) { model.state.first { it.searched && !it.loading } }.term)
 
+            // One character is not words (the server ignores it): still a person-only search.
+            model.setQuery(" a ")
+            server.takeRequest(5, TimeUnit.SECONDS) // the person-only search above
+            assertEquals("a", server.takeRequest(5, TimeUnit.SECONDS)?.url?.queryParameter("q"))
+            assertEquals("", withTimeout(5000) { model.state.first { it.searched && !it.loading } }.term)
+
             model.setQuery(" %1\$s {q} <b>“x” ")
             assertEquals("%1\$s {q} <b>“x”", withTimeout(5000) { model.state.first { it.searched && !it.loading && it.term.isNotEmpty() } }.term)
 

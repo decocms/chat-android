@@ -63,7 +63,10 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
         val searched: Boolean = false,
         val loading: Boolean = false,
         val error: String? = null,
-        /** The trimmed words of the search that came back: "Nada encontrado para “…”" says it until the next answer. */
+        /**
+         * The trimmed words (2+ characters; the server ignores less) of the search that came back:
+         * "Nada encontrado para “…”" says them until the next answer. Empty = a person-only search.
+         */
         val term: String = "",
     ) {
         /** The server needs 2+ characters or a person. */
@@ -101,7 +104,7 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
             try {
                 val result = api.roomSearch(roomId, s.query.trim(), s.from, before)
                 _state.update {
-                    it.copy(hits = if (reset) result.messages else it.hits + result.messages, more = result.more, searched = true, loading = false, term = s.query.trim())
+                    it.copy(hits = if (reset) result.messages else it.hits + result.messages, more = result.more, searched = true, loading = false, term = s.query.trim().takeIf { it.length >= 2 }.orEmpty())
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
