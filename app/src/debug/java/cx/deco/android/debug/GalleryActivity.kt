@@ -287,7 +287,13 @@ private fun phoneRoom(): RoomState {
 /** The room's chat on a phone, drawn like ChatPane's list (oldest first here, not reversed) over the composer. */
 @Composable
 private fun PhoneRoom() {
-    val state = remember { phoneRoom() }
+    // Keep the answered, mentioned and waiting rows together above the fold in both themes.
+    val state = remember {
+        val room = phoneRoom()
+        room.copy(byId = room.byId.filterKeys { it in setOf(1L, 3L, 6L, 7L) }.mapValues { (_, m) ->
+            m.copy(replyTo = null, files = emptyList(), reactions = emptyMap())
+        }, epics = emptyList(), acks = emptyList(), receipts = emptyList())
+    }
     val model = remember { ChatModel(GalleryRoom(state)) }
     val ui by model.ui.collectAsState()
     val footers = remember { Footers.of(state, MAIN_THREAD, NOW) }
