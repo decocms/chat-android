@@ -228,7 +228,7 @@ private val InboxKind.label: Int
     }
 
 @Composable
-private fun InboxRow(
+internal fun InboxRow(
     item: InboxItem,
     replying: Boolean,
     onOpen: () -> Unit,

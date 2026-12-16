@@ -78,7 +78,14 @@ class GalleryActivity : ComponentActivity() {
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    if (intent.getBooleanExtra("room", false)) {
+                    if (intent.getBooleanExtra("priority", false)) {
+                        for (ref in listOf("b1", "m2", "u3")) {
+                            cx.deco.android.features.home.InboxRow(
+                                cx.deco.android.features.home.InboxItem.Wait(Me.Wait(bookId = "a", room = "Design", ref = ref, text = "Can you review this?")),
+                                false, {}, {}, {}, {}, {},
+                            )
+                        }
+                    } else if (intent.getBooleanExtra("room", false)) {
                         // room-shell.phone-layout: a room's timeline, its working card and its composer.
                         androidx.compose.runtime.CompositionLocalProvider(
                             // The audio card downloads through the app's api (only when tapped).
