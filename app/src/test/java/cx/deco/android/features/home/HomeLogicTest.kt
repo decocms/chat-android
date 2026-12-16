@@ -9,6 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeLogicTest {
+    @Test
+    fun priorityFollowsTheRequestRatherThanTheInboxFilter() {
+        fun priority(ref: String) = InboxItem.Wait(Me.Wait(bookId = "room", ref = ref)).requestPriority
+        for (ref in listOf("a1", "b2")) assertEquals(RequestPriority.High, priority(ref))
+        for (ref in listOf("m3", "t4")) assertEquals(RequestPriority.Medium, priority(ref))
+        for (ref in listOf("e5", "u6", "r7", "")) assertNull(priority(ref))
+    }
+
     private val me = Me(
         email = "dex@x",
         dm = "self",
