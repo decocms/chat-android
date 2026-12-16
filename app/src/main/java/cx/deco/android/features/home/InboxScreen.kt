@@ -252,7 +252,21 @@ private fun InboxRow(
                 modifier = Modifier.width(IconSize.lg),
             )
             Column(Modifier.weight(1f)) {
-                Text(item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    item.requestPriority?.let { priority ->
+                        val high = priority == RequestPriority.High
+                        val tint = if (high) DecoColors.destructive else DecoColors.warning
+                        Text(
+                            stringResource(if (high) R.string.inbox_priority_high else R.string.inbox_priority_medium),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.background(tint.copy(alpha = 0.18f), CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
                 item.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
                 Text(stripMarkdownForPreview(item.text), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }

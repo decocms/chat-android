@@ -120,4 +120,6 @@
         <item quantity="one">%d esperando você</item>
         <item quantity="other">%d esperando você</item>
     </plurals>
+    <string name="inbox_priority_high">Alta</string>
+    <string name="inbox_priority_medium">Média</string>
 </resources>
