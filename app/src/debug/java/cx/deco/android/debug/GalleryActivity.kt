@@ -1,6 +1,9 @@
 package cx.deco.android.debug
 
 import cx.deco.android.deco
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.ResponseBody.Companion.toResponseBody
+import androidx.lifecycle.lifecycleScope
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -70,6 +73,21 @@ class GalleryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val forceDark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val http = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val body = when (chain.request().url.encodedPath) {
+                "/api/me" -> """{"email":"dex@x","waits":[{"book_id":"room1","room":"Sala","ref":"a77","thread":"ep1","text":"Revisar o plano","ts":1}]}"""
+                "/api/agents" -> if (calls.getAndIncrement() == 0) """{"agents":[]}""" else """{"agents":[{"id":"g1","client":"Claude","connected_at":1}]}"""
+                else -> "{}"
+            }
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK").body(body.toResponseBody()).build()
+        }.build()
+        val origin = "https://example.invalid/".toHttpUrl()
+        val api = cx.deco.android.core.chat.ChatApi(origin, http)
+        val rt = cx.deco.android.core.chat.ChatRealtime(origin, http, token = { "tok" })
+        val me = cx.deco.android.core.chat.MeRepository(api, rt, lifecycleScope)
+        val center = cx.deco.android.features.account.UserCenterModel(api, rt, me)
         setContent {
             DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) {
                 // The app's screens sit in a Scaffold/Surface that sets the text colour; the gallery has none.
@@ -78,32 +96,9 @@ class GalleryActivity : ComponentActivity() {
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    if (intent.getBooleanExtra("room", false)) {
-                        // room-shell.phone-layout: a room's timeline, its working card and its composer.
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            // The audio card downloads through the app's api (only when tapped).
-                            cx.deco.android.core.LocalAppContainer provides this@GalleryActivity.deco,
-                            // A sample: its audio card asks the server for a file that is not there and shows ▶ again.
-                            cx.deco.android.features.chat.LocalRichEnv provides cx.deco.android.features.chat.RichEnv(
-                                roomId = "gallery",
-                                context = cx.deco.android.features.chat.richContext(remember { phoneRoom() }, "gallery"),
-                            ),
-                        ) { PhoneRoom() }
-                        return@Column
-                    }
-                    intent.getStringExtra("delete")?.let { mode ->
-                        // navigation.room-delete: the room menu (yours / someone else's) and "Apagar sala"'s confirm.
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            cx.deco.android.core.LocalAppContainer provides this@GalleryActivity.deco,
-                        ) { DeleteRoom(mode) }
-                        return@Column
-                    }
-                    Text("Gallery · home rows", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
-                    HorizontalDivider()
-                    HomeRows()
-                    Text("Gallery · chat.receipts", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
-                    HorizontalDivider()
-                    Receipts()
+                    androidx.compose.runtime.LaunchedEffect(Unit) { me.load() }
+                    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { center.onResume() }
+                    cx.deco.android.features.account.UserCenterBox(center, { _, _, _ -> })
                 }
                 }
             }
