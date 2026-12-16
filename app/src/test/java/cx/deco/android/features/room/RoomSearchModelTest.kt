@@ -72,6 +72,15 @@ class RoomSearchModelTest {
             assertEquals("a", server.takeRequest(5, TimeUnit.SECONDS)?.url?.queryParameter("q"))
             assertEquals("", withTimeout(5000) { model.state.first { it.searched && !it.loading } }.term)
 
+            // Nor are one-letter words: "a b" is still person only.
+            model.setQuery(" a b ")
+            assertEquals("a b", server.takeRequest(5, TimeUnit.SECONDS)?.url?.queryParameter("q"))
+            assertEquals("", withTimeout(5000) { model.state.first { it.searched && !it.loading } }.term)
+
+            // One word of 2+ letters makes them words, and the whole trimmed text is the term.
+            model.setQuery(" a bc ")
+            assertEquals("a bc", withTimeout(5000) { model.state.first { it.searched && !it.loading && it.term.isNotEmpty() } }.term)
+
             model.setQuery(" %1\$s {q} <b>“x” ")
             assertEquals("%1\$s {q} <b>“x”", withTimeout(5000) { model.state.first { it.searched && !it.loading && it.term.isNotEmpty() } }.term)
 
