@@ -141,11 +141,12 @@ fun MessageRow(
     actions: RowActions,
     footer: Footers.Footer? = null,
     above: Dp = 0.dp,
+    attention: RowAttention? = null,
 ) {
     when {
         message.tag == "call" -> CallLine(message, state)
         Timeline.isNotice(message) -> NoticeLine(message, runs, above)
-        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, above)
+        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, above, attention)
     }
 }
 
@@ -181,6 +182,7 @@ private fun FullRow(
     actions: RowActions,
     footer: Footers.Footer?,
     above: Dp,
+    attention: RowAttention?,
 ) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -188,7 +190,12 @@ private fun FullRow(
     val max = with(density) { 90.dp.toPx() }
     var drag by remember { mutableFloatStateOf(0f) }
     val shown by animateFloatAsState(drag, label = "swipe")
-    val highlight = if (focused) focusColor() else Color.Transparent
+    val highlight = when {
+        focused -> focusColor()
+        attention == RowAttention.Wait -> DecoColors.warning.copy(alpha = 0.13f)
+        attention == RowAttention.Mention -> Color(0xFF6F5FE0).copy(alpha = 0.13f)
+        else -> Color.Transparent
+    }
     // The chips already there when the row first drew: only a chip that comes later pops (web #760).
     val firstReactions = remember(message.id) { message.reactions.keys.toSet() }
     val reacted = message.reactions.isNotEmpty()
