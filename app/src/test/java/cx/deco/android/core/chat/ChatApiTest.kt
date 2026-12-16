@@ -56,6 +56,23 @@ class ChatApiTest {
         assertTrue(runCatching { api.smartInbox() }.exceptionOrNull() is ApiException)
     }
 
+    @Test fun inboxAgentsReadsYourAgentsUsageAndComputers() = runBlocking {
+        ok(
+            """{"claude_on":true,"agents":[],"mine":[{"id":"a_1","name":"claude","kind":"claude","machine":"m1","machine_name":"Mac",
+            "online":true,"on":false,"listening":true,"working":null,"usage":{"five_hour":{"pct":12,"resets_at":10},"seven_day":{"pct":30.5,"resets_at":20}}}],
+            "machines":[{"id":"m1","name":"Mac","kind":"herdr-app","online":true,"on":true,"kinds":{"claude":"2"}}]}""",
+        )
+        val data = api.inboxAgents("si0123456789abcdef0123")
+        assertEquals("/api/books/si0123456789abcdef0123/agents", server.takeRequest().url.encodedPath)
+        val agent = data.mine.single()
+        assertEquals(false, agent.on)
+        assertEquals(30.5, agent.usage!!.sevenDay!!.pct, 0.0)
+        assertEquals(20.0, agent.usage!!.sevenDay!!.resetsAt, 0.0)
+        assertEquals("m1", data.machines.single().id)
+        ok("""{"mine":null}""")
+        assertTrue(api.inboxAgents("si0123456789abcdef0123").mine.isEmpty())
+    }
+
     @Test fun writesGoWhereTheServerExpects() = runBlocking {
         ok(); ok(); ok(); ok("""{"handle":"dex"}"""); ok("""{"on":false}"""); ok("""{"on":true}""")
         api.resolveWait("b1", "t9")
