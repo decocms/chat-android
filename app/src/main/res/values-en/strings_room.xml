@@ -112,6 +112,7 @@
     <string name="search_dm_field">Search the conversation</string>
     <string name="search_filter_person">Filter by person</string>
     <string name="search_empty">Nothing found in this room</string>
+    <string name="search_empty_term">Nothing found for “%1$s”</string>
     <string name="search_more">Show more</string>
     <string name="search_main">main</string>
 </resources>
