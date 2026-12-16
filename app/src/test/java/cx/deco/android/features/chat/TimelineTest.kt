@@ -15,6 +15,27 @@ import org.junit.Test
 import java.time.ZoneOffset
 
 class TimelineTest {
+    @Test
+    fun answersArePersonalAndConfinedToTheirThread() {
+        val reader = "ana@x"
+        val ask = Message(id = 1, author = "bia@x", text = "@ana pode ver?")
+        val rows = listOf(
+            ask, Message(id = 2, author = reader), ask.copy(id = 3),
+            ask.copy(id = 4, reactions = mapOf("ok" to listOf(reader))),
+            ask.copy(id = 5, reactions = mapOf("ok" to listOf("$reader#agent"))),
+            ask.copy(id = 6, author = reader, kind = "agent"),
+            ask.copy(id = 7, author = reader, thread = "elsewhere"),
+            ask.copy(id = 10, text = "[@ana](https://chat.decocms.com/u/abc)"),
+            ask.copy(id = 8, deleted = true), ask.copy(id = 9, text = "`@ana`"),
+        )
+        val waits = listOf("m3", "m4").map { cx.deco.android.core.chat.Me.Wait(bookId = "r", ref = it) } +
+            cx.deco.android.core.chat.Me.Wait(bookId = "other", ref = "m5")
+        fun marks(sending: String?) = unansweredRows(rows, reader, MAIN_THREAD, "r", waits, RichContext(me = setOf("ana")), sending)
+        assertEquals(mapOf(3L to RowAttention.Wait, 5L to RowAttention.Mention, 10L to RowAttention.Mention), marks(null))
+        assertEquals(marks(null), marks("elsewhere"))
+        assertEquals(emptyMap<Long, RowAttention>(), marks(MAIN_THREAD))
+    }
+
     private val day = 1_764_590_400_000.0 // 2025-12-01T12:00Z
     private val min = 60_000.0
     private fun m(id: Long, author: String = "ana@x", ts: Double = day + id * min, text: String = "m$id", tag: String? = null, kind: String? = null, replyTo: Long? = null) =
