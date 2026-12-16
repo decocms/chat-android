@@ -8,8 +8,11 @@ import kotlinx.serialization.Serializable
 
 /**
  * One system notification to show: what the server would have pushed
- * (src/book.ts `notify`: a DM, a mention, someone waiting on your answer,
- * your agent asking), found by comparing two looks at /api/me + /api/inbox.
+ * (src/book.ts `notify`, shared/threadForYou.ts `unreadWaitTargets`: a DM, a
+ * mention, @room, a reply to your message, a reminder, your agent asking),
+ * found by comparing two looks at /api/me + /api/inbox. Taking part in a
+ * thread or someone waiting on your answer without naming you is no notice
+ * (decocms/chat#1325).
  */
 data class Notice(
     val kind: Kind,
@@ -22,7 +25,8 @@ data class Notice(
     val thread: String? = null,
     val messageId: Long? = null,
 ) {
-    enum class Kind { Dm, Mention, Ask, Agent, Review }
+    /** Message: a conversation that became unread for you (a `u` wait: the server's push), or an answer to yours (r). */
+    enum class Kind { Dm, Mention, Message, Agent }
 
     /** One notification per room, replaced by the next (the web's tag `vb-<room>`). */
     val tag: String get() = "vb-$roomId"
@@ -60,9 +64,10 @@ object Notices {
         if (before == null) return emptyList()
         val out = mutableListOf<Notice>()
         val waits = (me.waits + inbox?.waits.orEmpty()).distinctBy { it.id }
+        val dms = me.books.filter { it.isDM }.mapTo(HashSet()) { it.id }
         for (wait in waits.sortedBy { it.ts }) {
             if (wait.id in before.waits) continue
-            out += notice(wait) ?: continue
+            out += notice(wait, wait.bookId in dms) ?: continue
         }
         for (m in inbox?.mentions.orEmpty().sortedBy { it.ts }) {
             if ("${m.bookId}:${m.ref}" in before.mentions) continue
@@ -85,15 +90,21 @@ object Notices {
         return out.reversed().distinctBy { it.roomId }.take(MAX).reversed()
     }
 
-    /** A wait's ref: m<msg> an ask, r<msg> an answer to yours, a/b<msg> your agent, t<task> a review, e<epic> your thread. */
-    private fun notice(wait: Me.Wait): Notice? {
+    /**
+     * A wait's ref: u<thread> the conversation became unread for you, r<msg> an answer to yours, a/b<msg> your agent
+     * asks. The server writes a `u` wait exactly where it pushes: a mention (your own agent's too), @room, a reply to
+     * your message, a person's DM line, a reminder. Not news: m<msg> (someone waits on your answer: the server pushes
+     * no ask), t<task> (a review), e<epic> (your thread), a `u` wait with no author (a task in review, or your agent's
+     * ask, told by its a/b wait) and a DM's `u` wait (the DM's own notice says it).
+     */
+    private fun notice(wait: Me.Wait, dm: Boolean): Notice? {
         val kind = when (wait.ref.firstOrNull()) {
-            'm', 'r' -> Notice.Kind.Ask
+            'u' -> if (dm || wait.author.isNullOrEmpty()) return null else Notice.Kind.Message
+            'r' -> Notice.Kind.Message
             'a', 'b' -> Notice.Kind.Agent
-            't' -> Notice.Kind.Review
-            else -> return null // e<epic>: a thread of yours, not news.
+            else -> return null
         }
-        val msg = if (kind == Notice.Kind.Review) null else wait.ref.drop(1).toLongOrNull()
+        val msg = if (wait.ref.startsWith("u")) null else wait.ref.drop(1).toLongOrNull()
         return Notice(
             kind, wait.bookId,
             who = if (kind == Notice.Kind.Agent) null else wait.authorName ?: wait.author?.takeIf { it.isNotEmpty() },

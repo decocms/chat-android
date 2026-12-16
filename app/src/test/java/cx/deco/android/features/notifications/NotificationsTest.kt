@@ -56,47 +56,66 @@ class ChimeTest {
 class NoticesTest {
     private val me = "dex@deco.cx"
 
-    private fun wait(book: String, ref: String, ts: Double = 1.0) = Me.Wait(
-        bookId = book, room = "Produto", ref = ref, thread = "e1", author = "ana@deco.cx", authorName = "Ana", text = "pode olhar?", ts = ts,
+    private fun wait(book: String, ref: String, ts: Double = 1.0, author: String = "ana@deco.cx") = Me.Wait(
+        bookId = book, room = "Produto", ref = ref, thread = "e1", author = author, authorName = "Ana".takeIf { author.isNotEmpty() }, text = "pode olhar?", ts = ts,
     )
 
     private fun dm(id: String, lastHuman: Long, read: Long, by: String = "ana@deco.cx") =
         Book(id = id, dm = true, lastHumanId = lastHuman, readId = read, lastBy = by, lastByName = "Ana", lastText = "oi", peerName = "Ana")
 
     @Test fun firstLookOnlySetsTheBaseline() {
-        val now = Me(email = me, waits = listOf(wait("r1", "m5")), books = listOf(dm("d1", 3, 1)))
+        val now = Me(email = me, waits = listOf(wait("r1", "ue1")), books = listOf(dm("d1", 3, 1)))
         assertTrue(Notices.new(null, now, null).isEmpty())
     }
 
     @Test fun newWaitsMentionsAndDms() {
-        val before = Seen(waits = setOf("r1:m5"), dms = mapOf("d1" to 3))
+        val before = Seen(waits = setOf("r1:ue1"), dms = mapOf("d1" to 3))
         val now = Me(
             email = me,
-            waits = listOf(wait("r1", "m5"), wait("r2", "m9"), wait("r3", "a12")),
+            waits = listOf(wait("r1", "ue1"), wait("r2", "ue1"), wait("r3", "a12"), wait("r5", "r30")),
             books = listOf(dm("d1", 3, 1), dm("d2", 7, 6)),
         )
         val inbox = Inbox(mentions = listOf(Inbox.Mention(bookId = "r4", room = "Vendas", msgId = 40, thread = "main", authorName = "Bia", text = "@dex olha")))
         val got = Notices.new(before, now, inbox)
-        assertEquals(listOf("r2", "r3", "r4", "d2"), got.map { it.roomId })
-        val ask = got[0]
-        assertEquals(Notice.Kind.Ask, ask.kind)
-        assertEquals("Ana", ask.who)
-        assertEquals(9L, ask.messageId)
-        assertEquals("e1", ask.thread)
+        assertEquals(listOf("r2", "r3", "r5", "r4", "d2"), got.map { it.roomId })
+        val unread = got[0]
+        assertEquals(Notice.Kind.Message, unread.kind)
+        assertEquals("Ana", unread.who)
+        assertNull(unread.messageId)
+        assertEquals("e1", unread.thread)
         val agent = got[1]
         assertEquals(Notice.Kind.Agent, agent.kind)
         assertNull(agent.who)
         assertEquals(12L, agent.messageId)
-        assertEquals(Notice.Kind.Mention, got[2].kind)
-        assertEquals(40L, got[2].messageId)
-        val direct = got[3]
+        val answer = got[2]
+        assertEquals(Notice.Kind.Message, answer.kind)
+        assertEquals(30L, answer.messageId)
+        assertEquals(Notice.Kind.Mention, got[3].kind)
+        assertEquals(40L, got[3].messageId)
+        val direct = got[4]
         assertEquals(Notice.Kind.Dm, direct.kind)
         assertNull(direct.room)
         assertEquals(7L, direct.messageId)
     }
 
+    /** decocms/chat#1325: only what is addressed to you notifies, as the server's push. */
+    @Test fun onlyWhatIsAddressedToYou() {
+        val now = Me(
+            email = me,
+            waits = listOf(
+                wait("r1", "m5"), // someone waits on your answer, without naming you: the server pushes no ask
+                wait("r2", "t9"), // a task to review
+                wait("r3", "e3"), // your open thread
+                wait("r4", "ue4", author = ""), // a task in review made the thread unread: no author, no push
+                wait("d1", "umain"), // a DM's unread: the DM's own notice says it
+            ),
+            books = listOf(dm("d1", 3, 3)),
+        )
+        assertTrue(Notices.new(Seen(), now, null).isEmpty())
+    }
+
     @Test fun nothingTwiceAndNotYourOwn() {
-        val now = Me(email = me, waits = listOf(wait("r1", "m5"), wait("r1", "e3")), books = listOf(dm("d1", 4, 1, by = me), dm("d2", 5, 5)))
+        val now = Me(email = me, waits = listOf(wait("r1", "ue1"), wait("r1", "e3")), books = listOf(dm("d1", 4, 1, by = me), dm("d2", 5, 5)))
         val seen = Seen.of(now, null)
         assertTrue(Notices.new(seen, now, null).isEmpty())
         // Your own message in a DM (from another device), an already read DM, your open thread (e…): no notice.
@@ -105,7 +124,7 @@ class NoticesTest {
     }
 
     @Test fun onePerRoomNewestWins() {
-        val now = Me(email = me, waits = listOf(wait("r1", "m5", ts = 1.0), wait("r1", "m6", ts = 2.0)))
+        val now = Me(email = me, waits = listOf(wait("r1", "a5", ts = 1.0), wait("r1", "a6", ts = 2.0)))
         val got = Notices.new(Seen(), now, null)
         assertEquals(1, got.size)
         assertEquals(6L, got.single().messageId)
