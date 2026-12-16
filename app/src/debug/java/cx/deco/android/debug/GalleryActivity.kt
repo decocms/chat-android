@@ -132,11 +132,11 @@ private fun sampleRoom(): RoomState {
                 members = listOf("dex@deco.cx", "ana@deco.cx", "gui@deco.cx", "rui@deco.cx"),
                 names = mapOf("dex@deco.cx" to "Dex", "ana@deco.cx" to "Ana", "gui@deco.cx" to "Gui", "rui@deco.cx" to "Rui"),
                 messages = listOf(
-                    m(1, "ana@deco.cx", "@dex Já respondido", 50.0),
+                    m(1, "ana@deco.cx", "Bom dia! Subi a nova versão do onboarding.", 50.0),
                     m(2, "dex@deco.cx", "Valeu, vou olhar agora.", 40.0, reactions = mapOf("👍" to listOf("ana@deco.cx", "gui@deco.cx"))),
                     m(3, "dex@deco.cx", "Claude, revisa o PR #42 e me diz o que falta.", 39.0),
                     m(4, "dex@deco.cx", "Revisei: falta o teste do fluxo de convite.", 30.0, kind = "agent", name = "claude-2"),
-                    m(5, "gui@deco.cx", "@dex Pode revisar?", 5.0),
+                    m(5, "gui@deco.cx", "Fechado, eu escrevo o teste.", 5.0),
                 ),
                 acks = listOf(
                     Ack(3, "dex@deco.cx", "Claude", "done", NOW - 30 * MIN, name = "claude-2"),
@@ -170,7 +170,7 @@ private fun HomeRows() {
         Book("r5", "Suporte", updatedAt = NOW - 20 * MIN, lastHumanId = 400, readId = 1, lastByName = "Caio", lastText = "Fila zerada?", tint = "orange"),
         Book("r1", "Produto", updatedAt = NOW - 3 * MIN, lastHumanId = 9, readId = 5, lastByName = "Ana", lastText = "Subi a nova versão do onboarding", tint = "purple"),
         Book("r2", "Infra", updatedAt = NOW - 90 * MIN, lastAgentId = 4, readId = 3, lastByName = "claude", lastText = "Deploy feito ✅", lastAgent = true),
-        Book("d1", "", dm = true, peerName = "Gui", members = "dex@deco.cx,gui@deco.cx", updatedAt = NOW - 26 * 60 * MIN, lastByName = "Gui", lastText = "@dex Pode revisar?"),
+        Book("d1", "", dm = true, peerName = "Gui", members = "dex@deco.cx,gui@deco.cx", updatedAt = NOW - 26 * 60 * MIN, lastByName = "Gui", lastText = "Fechado, eu escrevo o teste."),
     )
     for (book in books) RoomRow(book, me, setOf("gui@deco.cx"), NOW)
 }
@@ -187,7 +187,7 @@ private fun DeleteRoom(mode: String) {
     val theirs = Book("r2", "Infra", updatedAt = NOW - 90 * MIN, lastAgentId = 4, readId = 3, lastByName = "claude",
         lastText = "Deploy feito ✅", lastAgent = true, owner = "ana@deco.cx")
     val dm = Book("d1", "", dm = true, peerName = "Gui", members = "dex@deco.cx,gui@deco.cx", updatedAt = NOW - 26 * 60 * MIN,
-        lastByName = "Gui", lastText = "@dex Pode revisar?")
+        lastByName = "Gui", lastText = "Fechado, eu escrevo o teste.")
     Text("Gallery · Apagar sala", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
     HorizontalDivider()
     for (book in listOf(yours, theirs, dm)) {
