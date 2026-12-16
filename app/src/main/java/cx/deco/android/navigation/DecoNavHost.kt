@@ -59,7 +59,6 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.features.home.EditRoomSheet
 import cx.deco.android.features.home.NewMessageSheet
 import cx.deco.android.features.home.NewRoomSheet
-import cx.deco.android.features.home.ShellHomeTab
 import cx.deco.android.features.room.RoomScreen
 import cx.deco.android.designsystem.Motion
 import kotlinx.coroutines.Dispatchers
@@ -170,9 +169,8 @@ fun DecoNavHost(
             is AppLink.Room -> open(Room(target.roomId, target.thread, target.message, target.pane, target.file), ShellNav.From.Outside)
             is AppLink.Home -> {
                 nav.popBackStack(Home, inclusive = false)
-                // With nothing selected the shell shows the Inbox (or the tab Dex picked: HOME).
+                // With nothing selected the shell shows the home on Threads (what waits on you).
                 shell.home()
-                if (target.inbox && HOME != ShellHomeTab.Inbox) nav.navigate(Inbox)
             }
             AppLink.Archived -> nav.navigate(Archived) { popUpTo(Home) { inclusive = false } }
             AppLink.Settings -> nav.navigate(Settings) { popUpTo(Home) { inclusive = false } }

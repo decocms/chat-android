@@ -15,8 +15,4 @@
     <string name="rail_folder_closed">fechada</string>
     <string name="rail_show">Mostrar as salas</string>
     <string name="rail_hide">Ocultar as salas</string>
-    <string name="shell_open_smart_inbox">Abrir minha Inbox</string>
-    <string name="shell_tab_inbox">Esperando você</string>
-    <string name="shell_tab_dms">Mensagens</string>
-    <string name="shell_dms_empty">Nenhuma conversa direta ainda.</string>
 </resources>

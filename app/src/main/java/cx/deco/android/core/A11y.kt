@@ -77,10 +77,31 @@ object A11y {
         fun askReply(id: String) = "home.askReply.$id"
     }
 
+    /** The phone's bar at the foot: Inbox · Threads · Salas (iOS A11y.Tabs). */
+    object Tabs {
+        const val BAR = "tabs.bar"
+        fun tab(id: String) = "tabs.$id"
+        /** Salas: the list, its search and "Não lidas". */
+        const val ROOMS = "tabs.rooms.list"
+        const val ROOMS_SEARCH = "tabs.rooms.search"
+        const val ROOMS_UNREAD = "tabs.rooms.unread"
+    }
+
+    /** "Seus agents" of the Inbox: Agents and Uso e ritmo (iOS A11y.InboxAgents). */
+    object InboxAgents {
+        const val TABS = "inboxAgents.tabs"
+        const val LIST = "inboxAgents.list"
+        fun tab(id: String) = "inboxAgents.tab.$id"
+        fun agent(id: String) = "inboxAgents.agent.$id"
+        fun toggle(id: String) = "inboxAgents.toggle.$id"
+        fun ligar(name: String) = "inboxAgents.ligar.$name"
+        fun usage(key: String) = "inboxAgents.usage.$key"
+        fun pace(key: String) = "inboxAgents.pace.$key"
+    }
+
     /** Esperando você. */
     object Inbox {
         const val LIST = "inbox.list"
-        const val OPEN_ROOM = "inbox.openRoom"
         const val FILTER = "inbox.filter"
         const val UNDO = "inbox.undo"
         const val EMPTY = "inbox.empty"
@@ -597,11 +618,8 @@ object A11y {
         /** The rail over a full-screen thread, and the scrim that closes it. */
         const val PEEK = "rail.peek"
         const val SCRIM = "rail.scrim"
-        /** The main area with nothing selected, and its tabs. */
+        /** The main area with nothing selected (its tabs: [Tabs]). */
         const val HOME = "shell.home"
-        const val TAB_INBOX = "shell.tabInbox"
-        const val TAB_DMS = "shell.tabDms"
-        const val DMS = "shell.dms"
         const val ROOM = "shell.room"
         fun room(id: String) = "rail.room.$id"
         fun dm(id: String) = "rail.dm.$id"
