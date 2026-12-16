@@ -33,9 +33,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
@@ -104,7 +104,7 @@ fun InboxScreen(
  * Tudo / Pedidos / Revisões / Menções. Each item answers inline, resolves with
  * a 5 s undo, and a task in review is approved or sent back from here.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun InboxList(
     model: HomeModel,
@@ -137,16 +137,16 @@ fun InboxList(
             LazyColumn(Modifier.fillMaxSize().testTag(A11y.Inbox.LIST)) {
                 header()
                 item(key = "filter") {
-                    SingleChoiceSegmentedButtonRow(
+                    FlowRow(
                         Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Inbox.FILTER),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     ) {
-                        InboxKind.entries.forEachIndexed { i, k ->
-                            SegmentedButton(
+                        InboxKind.entries.forEach { k ->
+                            FilterChip(
                                 selected = kind == k,
                                 onClick = { kind = k },
-                                shape = SegmentedButtonDefaults.itemShape(i, InboxKind.entries.size),
-                                icon = {},
-                            ) { Text(stringResource(k.label), maxLines = 1) }
+                                label = { Text(stringResource(k.label)) },
+                            )
                         }
                     }
                 }
