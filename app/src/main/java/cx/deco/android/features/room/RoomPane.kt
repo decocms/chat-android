@@ -166,6 +166,8 @@ object RoomPanes {
         DocPane,
         // Track B
         PeoplePane,
+        // Your Inbox's "Seus agents", where other rooms have Pessoas (decocms/chat #1238)
+        cx.deco.android.features.home.InboxAgentsPane,
         RoomSearchPane,
         // Track G (agents/sandboxes)
         cx.deco.android.features.agents.AgentsPane,
@@ -183,11 +185,13 @@ object RoomPanes {
 
     fun byId(id: String?): RoomPane? = all.firstOrNull { it.id == id }
 
-    /** What the bar and ⋮ offer in this room right now. */
+    /** What the bar and ⋮ offer in this room right now. Your Inbox has "Seus agents" instead of Pessoas. */
     fun available(
         state: RoomState,
         isDm: Boolean,
         panes: List<RoomPane> = all,
         isSmartInbox: Boolean = false,
-    ): List<RoomPane> = panes.filter { !(isSmartInbox && it === PeoplePane) && it.available(state, isDm) }
+    ): List<RoomPane> = panes.filter {
+        (if (isSmartInbox) it !== PeoplePane else it !== cx.deco.android.features.home.InboxAgentsPane) && it.available(state, isDm)
+    }
 }

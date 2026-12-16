@@ -311,6 +311,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** The whole `GET /api/books/:id/agents`: your switch, everyone's agents, your machines and agents. */
     suspend fun agentsRoom(bookId: String): AgentsRoom = decode(get(url("api/books", bookId, "agents")))
 
+    /** "Seus agents" of the Inbox: the same answer, read for your agents' switches and plan usage ([InboxAgents]). */
+    suspend fun inboxAgents(bookId: String): InboxAgents = decode(get(url("api/books", bookId, "agents")))
+
     /** "Ligar / Desligar agent" (agents.toggle): your seats here; returns the new state. */
     suspend fun setClaude(bookId: String, on: Boolean): Boolean =
         decode<ClaudeResult>(send("POST", url("api/books", bookId, "claude"), json { put("on", on) })).claudeOn

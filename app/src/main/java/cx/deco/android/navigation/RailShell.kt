@@ -14,10 +14,16 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -25,6 +31,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,6 +43,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -48,14 +57,19 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.RailLayout
 import cx.deco.android.designsystem.Motion
 import cx.deco.android.features.home.HomeModel
 import cx.deco.android.features.home.InboxItem
+import cx.deco.android.features.home.PhoneTab
+import cx.deco.android.features.home.PhoneTabStore
+import cx.deco.android.features.home.PhoneTabsBar
+import cx.deco.android.features.home.inboxItems
 import cx.deco.android.features.home.RailColumn
 import cx.deco.android.features.home.ShellHome
-import cx.deco.android.features.home.ShellHomeTab
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 /**
  * navigation.rail on the phone (Discord's layout; spec in thread a890039d): the rail beside the
@@ -96,6 +110,44 @@ fun RailShell(
     var peek by rememberSaveable { mutableStateOf(false) }
     val routes = remember { mutableMapOf<String, Room>() }
     current?.let { routes[it.roomId] = it }
+
+    // The bar at the foot (Inbox · Threads · Salas, decocms/chat #1238): the home shows Threads or Salas, the last one
+    // picked kept on this device. The cube or a `/?inbox` link ([ShellModel.homeAsked]) goes back to Threads.
+    val context = LocalContext.current
+    var tab by rememberSaveable { mutableStateOf(PhoneTabStore.load(context)) }
+    var asked by rememberSaveable { mutableLongStateOf(homeAsked) }
+    LaunchedEffect(homeAsked) {
+        if (homeAsked != asked) {
+            asked = homeAsked
+            tab = PhoneTab.Threads
+        }
+    }
+    val inboxOpen = current != null && isSmartInboxId(current.roomId)
+    val me by homeModel.me.collectAsStateWithLifecycle()
+    val inbox by homeModel.inbox.collectAsStateWithLifecycle()
+    val resolving by homeModel.resolving.collectAsStateWithLifecycle()
+    val threadsCount = inboxItems(me.me, inbox, setOfNotNull(resolving?.id)).size
+    val scope = rememberCoroutineScope()
+    var openingInbox by remember { mutableStateOf(false) }
+    val pickTab: (PhoneTab) -> Unit = { picked ->
+        if (picked == PhoneTab.Inbox) {
+            // Every open asks the server for your Inbox room (made on the first open), which also runs the day's review.
+            if (!openingInbox) {
+                openingInbox = true
+                scope.launch {
+                    try {
+                        homeModel.openSmartInbox()?.let { onOpenRoom(Room(it), ShellNav.From.Rail) }
+                    } finally {
+                        openingInbox = false
+                    }
+                }
+            }
+        } else {
+            tab = picked
+            PhoneTabStore.save(context, picked)
+            if (current != null) shellModel.close()
+        }
+    }
 
     // A room past the last few used closes: its ViewModels, its saved UI state and its route all go.
     SideEffect {
@@ -138,36 +190,43 @@ fun RailShell(
             AnimatedVisibility(visible = railShown, enter = Motion.sideIn, exit = Motion.sideOut, label = "rail") {
                 rail(Modifier)
             }
-            Box(
-                Modifier.weight(1f).fillMaxHeight()
-                    .edgePull(enabled = !railShown && !peek) { peek = true },
-            ) {
-                AnimatedContent(
-                    targetState = current?.roomId,
-                    transitionSpec = Motion.crossfade(),
-                    contentKey = { it },
-                    label = "shell",
-                ) { id ->
-                    if (id == null) {
-                        ShellHome(
-                            model = homeModel,
-                            start = HOME,
-                            ask = homeAsked,
-                            onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
-                            onOpenItem = onOpenItem,
-                            userCenter = userCenter,
-                        )
-                    } else {
-                        val route = shell.room?.takeIf { it.roomId == id } ?: routes[id] ?: Room(id)
-                        CompositionLocalProvider(LocalViewModelStoreOwner provides shellModel.stores.owner(id)) {
-                            holder.SaveableStateProvider(id) {
-                                Box(Modifier.fillMaxSize().testTag(A11y.Rail.ROOM)) {
-                                    room(route, railBeside) { thread, paneOpen -> focus = id to ShellNav.focused(thread, paneOpen) }
+            // The bar sits under the home and under your Inbox room (not under the keyboard: the composer rides it).
+            @OptIn(ExperimentalLayoutApi::class)
+            val barShown = (current == null || inboxOpen) && !WindowInsets.isImeVisible
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Box(
+                    Modifier.weight(1f).fillMaxWidth()
+                        .then(if (barShown) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier)
+                        .edgePull(enabled = !railShown && !peek) { peek = true },
+                ) {
+                    AnimatedContent(
+                        targetState = current?.roomId,
+                        transitionSpec = Motion.crossfade(),
+                        contentKey = { it },
+                        label = "shell",
+                    ) { id ->
+                        if (id == null) {
+                            ShellHome(
+                                model = homeModel,
+                                tab = tab,
+                                onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
+                                onOpenItem = onOpenItem,
+                                onEdit = onEdit,
+                                userCenter = userCenter,
+                            )
+                        } else {
+                            val route = shell.room?.takeIf { it.roomId == id } ?: routes[id] ?: Room(id)
+                            CompositionLocalProvider(LocalViewModelStoreOwner provides shellModel.stores.owner(id)) {
+                                holder.SaveableStateProvider(id) {
+                                    Box(Modifier.fillMaxSize().testTag(A11y.Rail.ROOM)) {
+                                        room(route, railBeside) { thread, paneOpen -> focus = id to ShellNav.focused(thread, paneOpen) }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                if (barShown) PhoneTabsBar(current = if (inboxOpen) PhoneTab.Inbox else tab, threads = threadsCount, onPick = pickTab)
             }
         }
 
@@ -194,12 +253,6 @@ fun RailShell(
         }
     }
 }
-
-/**
- * The tab the main area opens on with nothing selected. Dex picks it in thread a890039d (Inbox,
- * DMs, or a home of your own); changing it is this one line.
- */
-val HOME = ShellHomeTab.Inbox
 
 /**
  * A drag to the right that starts at the left edge (just past the system's own back-gesture zone)
