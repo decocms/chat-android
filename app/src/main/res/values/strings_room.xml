@@ -113,6 +113,7 @@
     <string name="search_dm_field">Buscar na conversa</string>
     <string name="search_filter_person">Filtrar por pessoa</string>
     <string name="search_empty">Nada encontrado nesta sala</string>
+    <string name="search_empty_term">Nada encontrado para “%1$s”</string>
     <string name="search_more">Mostrar mais</string>
     <string name="search_main">principal</string>
 </resources>

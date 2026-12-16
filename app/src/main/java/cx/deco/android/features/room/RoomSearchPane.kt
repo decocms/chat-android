@@ -63,6 +63,11 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
         val searched: Boolean = false,
         val loading: Boolean = false,
         val error: String? = null,
+        /**
+         * The [searchTerm] of the search that came back: "Nada encontrado para “…”" says it until the
+         * next answer. Empty = a person-only search.
+         */
+        val term: String = "",
     ) {
         /** The server needs 2+ characters or a person. */
         val searchable: Boolean get() = query.trim().length >= 2 || from != null
@@ -99,7 +104,7 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
             try {
                 val result = api.roomSearch(roomId, s.query.trim(), s.from, before)
                 _state.update {
-                    it.copy(hits = if (reset) result.messages else it.hits + result.messages, more = result.more, searched = true, loading = false)
+                    it.copy(hits = if (reset) result.messages else it.hits + result.messages, more = result.more, searched = true, loading = false, term = searchTerm(s.query))
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -163,8 +168,10 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
             if (search.searched && search.hits.isEmpty() && !search.loading) {
                 item(key = "empty") {
                     Text(
-                        stringResource(R.string.search_empty),
+                        if (search.term.isEmpty()) stringResource(R.string.search_empty) else stringResource(R.string.search_empty_term, search.term),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(Spacing.xl).testTag(A11y.Pane.SEARCH_EMPTY),
                     )
                 }
@@ -201,6 +208,12 @@ object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_r
         }
     }
 }
+
+/**
+ * What "Nada encontrado para “…”" shows: the whole trimmed text when it has a word of 2+ characters
+ * (the server's rule, web `searchActive`), else "" (person only: "a", "a b").
+ */
+fun searchTerm(query: String): String = query.trim().takeIf { text -> text.split(Regex("\\s+")).any { it.length >= 2 } }.orEmpty()
 
 /** The searched words in bold, case-insensitive. */
 fun highlight(text: String, query: String): AnnotatedString {
