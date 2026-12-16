@@ -49,6 +49,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
@@ -203,6 +205,9 @@ fun OnboardingView(model: HomeModel, modifier: Modifier = Modifier, opened: (Str
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(step) { if (step == 2) model.waitForAgent() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (step == 2) scope.launch { model.resumeAgentWait() }
+    }
 
     fun next() {
         if (step < 3) step++ else model.finishOnboarding()

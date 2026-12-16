@@ -56,6 +56,7 @@ import cx.deco.android.core.chat.params
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.designsystem.DecoColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -86,12 +87,13 @@ class UserCenterModel(private val api: ChatApi, private val realtime: ChatRealti
     val state: StateFlow<State> = _state.asStateFlow()
     val account: StateFlow<MeRepository.State> = me.state
 
-    init {
-        refresh()
-    }
+    private var check: Job? = null
 
-    fun refresh() {
-        viewModelScope.launch {
+    /** A first agent can connect outside the app while Home is in the background. */
+    fun onResume() {
+        if (state.value.agentConnected == true) return
+        check?.cancel()
+        check = viewModelScope.launch {
             val connected = try {
                 api.grants().isNotEmpty()
             } catch (e: CancellationException) {

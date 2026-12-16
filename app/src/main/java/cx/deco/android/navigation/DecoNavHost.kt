@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -229,9 +231,14 @@ fun DecoNavHost(
             val ready = home.me.collectAsStateWithLifecycle().value.me
             val onboarded by home.onboardingDone.collectAsStateWithLifecycle()
             var sheet by remember { mutableStateOf<ShellSheet?>(null) }
+            // Observe Home once. The user center row can leave the lazy list on scroll.
+            val center: UserCenterModel = viewModel { UserCenterModel(container.api, container.realtime, container.me) }
+            if (ready != null && (ready.books.isNotEmpty() || onboarded)) {
+                LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { center.onResume() }
+            }
             val userCenter: @Composable () -> Unit = {
                 UserCenterBox(
-                    model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
+                    model = center,
                     onOpen = { roomId, thread, messageId -> openRoom3(open, roomId, thread, messageId) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )

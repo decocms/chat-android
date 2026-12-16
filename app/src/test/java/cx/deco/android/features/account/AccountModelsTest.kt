@@ -277,12 +277,25 @@ class AccountModelsTest {
         until("missing") { model.state.value == ProfileModel.State.Missing }
     }
 
+    @Test fun returningHomeFindsTheFirstAgentWithoutPollingAgain() = runBlocking {
+        routes["/api/agents"] = json("""{"agents":[]}""")
+        val model = main.model { UserCenterModel(api, realtime, me) }
+        model.onResume()
+        until("empty agent list") { model.state.value.agentConnected == false }
+        routes["/api/agents"] = json("""{"agents":[{"id":"g1","client":"Claude","connected_at":1}]}""")
+        model.onResume()
+        until("agent connected elsewhere") { model.state.value.agentConnected == true }
+        model.onResume()
+        assertEquals(2, requests.count { it.url.encodedPath == "/api/agents" })
+    }
+
     @Test fun approveAnswersOverAPeekSocketAndReadsMeAgain() = runBlocking {
         routes["/api/agents"] = json("""{"agents":[]}""")
         val ask = Me.Wait(bookId = "room1", room = "Sala", ref = "a77", thread = "ep1", text = "⏸ Seu Claude pede", ts = 1.0,
             about = """{"options":["Aprovar","Negar"]}""")
         routes["/api/me"] = json("""{"email":"dex@x","waits":[]}""")
         val model = main.model { UserCenterModel(api, realtime, me) }
+        model.onResume()
         until("agent state") { model.state.value.agentConnected == false }
         val before = requests.count { it.url.encodedPath == "/api/me" }
         model.approve(ask)

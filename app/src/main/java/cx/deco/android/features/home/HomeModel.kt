@@ -335,12 +335,22 @@ class HomeModel(
 
     /** Polls every [everyMs], at most [times] (as the web), until a Claude shows up. */
     suspend fun waitForAgent(everyMs: Long = 4_000, times: Int = 150) {
+        if (_agentConnected.value == true) return
+        _agentConnected.value = null
         repeat(times) {
             if (quiet { api.agentsConnected() } == true) {
                 _agentConnected.value = true
                 return
             }
             delay(everyMs)
+        }
+        _agentConnected.value = false
+    }
+
+    /** A single check on return after the bounded onboarding poll ends. */
+    suspend fun resumeAgentWait() {
+        if (_agentConnected.value == false && quiet { api.agentsConnected() } == true) {
+            _agentConnected.value = true
         }
     }
 

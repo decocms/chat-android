@@ -53,6 +53,7 @@ class HomeModelTest {
     @Volatile private var meBody = """{"email":"dex@x","books":[
         {"id":"b1","title":"Sala","updated_at":2,"last_human_id":5,"read_id":1}],
         "waits":[{"book_id":"b1","ref":"m5","thread":"e1","ts":3}]}"""
+    @Volatile private var grantsBody = """{"agents":[]}"""
     @Volatile private var connectBody = """{"ok":true}"""
     /** `DELETE /api/books/:id`'s answer; a 200 also takes the room out of /api/me, as the server does. */
     @Volatile private var deleteCode = 200
@@ -85,6 +86,7 @@ class HomeModelTest {
                     }
                     return when (path) {
                         "/api/me" -> MockResponse.Builder().body(meBody).build()
+                        "/api/agents" -> MockResponse.Builder().body(grantsBody).build()
                         "/api/friends" -> MockResponse.Builder().body(connectBody).build()
                         "/guide" -> MockResponse.Builder().code(302).addHeader("Location", "/b/g1").build()
                         else -> MockResponse.Builder().body("{}").build()
@@ -108,6 +110,18 @@ class HomeModelTest {
         server.close()
         main.shutdown()
         assertTrue("model thread drained", main.awaitTermination(5, TimeUnit.SECONDS))
+    }
+
+    @Test fun resumeChecksOnceAfterTheAgentWaitEnds() = runBlocking {
+        val (home, _) = model()
+        home.resumeAgentWait()
+        home.waitForAgent(everyMs = 0, times = 2)
+        assertEquals(false, home.agentConnected.value)
+        grantsBody = """{"agents":[{"id":"g1","client":"Claude","connected_at":1}]}"""
+        home.resumeAgentWait()
+        assertEquals(true, home.agentConnected.value)
+        home.resumeAgentWait()
+        assertEquals(3, requests.count { it.url.encodedPath == "/api/agents" })
     }
 
     private fun model(forget: (String) -> Unit = {}): Pair<HomeModel, MeRepository> {
