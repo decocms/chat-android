@@ -299,7 +299,7 @@ private fun PhoneRoom() {
     val footers = remember { Footers.of(state, MAIN_THREAD, NOW) }
     val actions = RowActions({}, {}, {}, {}, {}, {}, { _, _ -> }, {})
     val marks = cx.deco.android.features.chat.unansweredRows(
-        state.messages(MAIN_THREAD), state.me, MAIN_THREAD, "gallery", listOf(Me.Wait(bookId = "gallery", ref = "m7")),
+         state.messages(MAIN_THREAD) + state.byId.getValue(3L).copy(id = 99L, deleted = true), state.me, MAIN_THREAD, "gallery", listOf(Me.Wait(bookId = "gallery", ref = "m7")),
         cx.deco.android.features.chat.richContext(state, "gallery"), null,
     )
     val items = remember { Timeline.build(state.messages(MAIN_THREAD), state.me) }

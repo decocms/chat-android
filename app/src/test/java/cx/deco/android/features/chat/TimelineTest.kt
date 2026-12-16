@@ -27,6 +27,8 @@ class TimelineTest {
             ask.copy(id = 7, author = reader, thread = "elsewhere"),
             ask.copy(id = 10, text = "[@ana](https://chat.decocms.com/u/abc)"),
             ask.copy(id = 8, deleted = true), ask.copy(id = 9, text = "`@ana`"),
+            Message(id = 11, author = reader, deleted = true),
+            Message(id = 0, author = reader),
         )
         val waits = listOf("m3", "m4").map { cx.deco.android.core.chat.Me.Wait(bookId = "r", ref = it) } +
             cx.deco.android.core.chat.Me.Wait(bookId = "other", ref = "m5")

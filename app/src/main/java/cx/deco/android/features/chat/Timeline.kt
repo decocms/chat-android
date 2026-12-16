@@ -251,12 +251,12 @@ fun unansweredRows(
     val pending = waits.filter { it.bookId == room && it.ref.startsWith("m") }.mapTo(mutableSetOf()) { it.ref }
     val result = mutableMapOf<Long, RowAttention>()
     for (line in messages.asReversed()) {
-        if (line.thread != thread) continue
+        if (line.thread != thread || line.deleted || line.id <= 0) continue
         if (line.author == reader) {
             if (line.kind.isNullOrEmpty()) break
             continue
         }
-        if (line.deleted || line.id <= 0 || line.reactions.values.any { reader in it }) continue
+        if (line.reactions.values.any { reader in it }) continue
         if ("m${line.id}" in pending) {
             result[line.id] = RowAttention.Wait
         } else if ('@' in line.text && InlineMarkdown.parse(line.text, context).any { span ->
