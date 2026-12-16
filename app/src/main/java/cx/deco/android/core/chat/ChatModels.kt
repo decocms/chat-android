@@ -265,6 +265,11 @@ data class Epic(
     @Serializable(with = FlexBool::class) val archived: Boolean = false,
     /** chat.production: deployed ("live") or verified in production. */
     val prod: Production? = null,
+    /**
+     * room-sidebar.kill-thread: who may delete it (emails, lowercase; decocms/chat shared/threadKill.ts `wireKillers`).
+     * Absent = only its [owner] (ThreadActions.canKill).
+     */
+    @SerialName("can_kill") val canKill: List<String>? = null,
 ) {
     @Serializable
     data class Production(val stage: String = "", val note: String? = null, val at: Double? = null)

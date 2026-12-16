@@ -32,9 +32,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -251,6 +253,8 @@ fun ThreadsList(
                     copy(context, RoomShell.threadLink(origin, roomId, epic.id))
                     model.notify(R.string.link_copied)
                 },
+                canKill = ThreadActions.canKill(epic, state.me),
+                onKill = { model.kill(epic.id, ThreadActions.VIA_MENU) },
             )
         }
         if (hidden > 0 || (expanded && rows.size > 10)) {
@@ -340,6 +344,8 @@ private fun EpicRow(
     onStatus: (String) -> Unit,
     onMove: (up: Boolean) -> Unit,
     onCopyLink: () -> Unit,
+    canKill: Boolean,
+    onKill: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val status = epic.displayStatus
@@ -425,6 +431,18 @@ private fun EpicRow(
                 leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
                 onClick = { menu = false; onCopyLink() },
             )
+            // room-sidebar.kill-thread: last, after a divider, in red; only for who may (ThreadActions.canKill).
+            if (canKill) {
+                HorizontalDivider()
+                val danger = MaterialTheme.colorScheme.error
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_kill)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_delete), contentDescription = null) },
+                    onClick = { menu = false; onKill() },
+                    colors = MenuDefaults.itemColors(textColor = danger, leadingIconColor = danger),
+                    modifier = Modifier.testTag(A11y.Room.killThread(epic.id)),
+                )
+            }
         }
     }
 }

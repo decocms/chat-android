@@ -7,11 +7,13 @@ import cx.deco.android.R
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +21,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -43,6 +47,8 @@ class RoomModel(
      * settles, and when the room closes; a room lost is dropped). Null = nothing kept (tests).
      */
     private val persist: ((RoomState) -> Unit)? = null,
+    /** room-sidebar.kill-thread: how long "Desfazer" is offered (shorter in tests). */
+    private val killUndoMs: Long = ThreadActions.KILL_UNDO_MS,
     newSession: (CoroutineScope) -> RoomSession,
 ) : ViewModel() {
     val session: RoomSession = newSession(viewModelScope)
@@ -64,8 +70,26 @@ class RoomModel(
     private val _notice = MutableStateFlow<Notice?>(null)
     val notice: StateFlow<Notice?> = _notice.asStateFlow()
 
-    /** A short message: a string resource with an argument, or the server's own words. */
-    data class Notice(@param:StringRes val res: Int? = null, val arg: String? = null, val text: String? = null, val id: Long = System.nanoTime())
+    /**
+     * A short message: a string resource with an argument, or the server's own words. [action] = a button on it
+     * ("Desfazer"): shown until the model clears the notice, not for the usual snackbar time.
+     */
+    data class Notice(
+        @param:StringRes val res: Int? = null,
+        val arg: String? = null,
+        val text: String? = null,
+        val id: Long = System.nanoTime(),
+        val action: Action? = null,
+    ) {
+        data class Action(@param:StringRes val label: Int, val run: () -> Unit)
+    }
+
+    private val _drawn = MutableStateFlow(ThreadActions.Drawn())
+    /** Thread deletes and renames drawn before the room answers (ThreadActions.Drawn); the screen draws [shown]. */
+    val drawn: StateFlow<ThreadActions.Drawn> = _drawn.asStateFlow()
+
+    /** The room as drawn: its copy with the thread changes still in flight over it. */
+    fun shown(state: RoomState = session.state.value): RoomState = _drawn.value.over(state)
 
     init {
         session.start(foreground)
@@ -156,6 +180,83 @@ class RoomModel(
         session.command("epic.status", params { put("id", epic); put("status", status); put("via", "menu") })
     }
 
+    /**
+     * room-sidebar.kill-thread: "Deletar thread", no confirmation. The row leaves at once, the open thread goes back
+     * to main, `epic.kill` goes with [via] ("menu" = the row's menu, "header" = the open thread's ⋮), and the notice
+     * offers "Desfazer" for [killUndoMs]. Refused (or never sent): the row comes back with the error instead.
+     */
+    fun kill(epic: String, via: String) {
+        val state = shown()
+        val thread = state.epic(epic) ?: return
+        if (!ThreadActions.canKill(thread, state.me)) return
+        _drawn.update { it.copy(killed = it.killed + epic) }
+        if (session.thread.value == epic) {
+            open(MAIN_THREAD)
+            history.remove(epic)
+            _previous.value = history.lastOrNull()
+        }
+        val notice = Notice(res = R.string.thread_killed, action = Notice.Action(R.string.thread_undo) { undoKill(epic) })
+        _notice.value = notice
+        viewModelScope.launch {
+            delay(killUndoMs)
+            clearNotice(notice)
+        }
+        viewModelScope.launch {
+            val sent = attempt { session.command("epic.kill", params { put("id", epic); put("via", via) }) }
+            if (sent) {
+                // The room's copy drops it with its answer; until then (or a lost answer) it stays hidden.
+                withTimeoutOrNull(CONFIRM_MS) { session.state.first { it.epic(epic) == null } }
+            } else if (_drawn.value.killed.contains(epic)) {
+                notify(R.string.thread_kill_failed)
+            }
+            _drawn.update { it.copy(killed = it.killed - epic) }
+        }
+    }
+
+    /** "Desfazer" on "Thread deletada": `epic.restore`; the thread comes back when the room sends its list. */
+    private fun undoKill(epic: String) {
+        _notice.value?.takeIf { it.action != null && it.res == R.string.thread_killed }?.let(::clearNotice)
+        _drawn.update { it.copy(killed = it.killed - epic) }
+        viewModelScope.launch {
+            val sent = attempt { session.command("epic.restore", params { put("id", epic) }) }
+            notify(if (sent) R.string.thread_restored else R.string.thread_restore_failed)
+        }
+    }
+
+    /**
+     * room-shell.rename-thread: `epic.rename` with the title trimmed ([ThreadActions.renamedTitle]); nothing is sent
+     * when there is nothing to save. [from] = the title the dialog opened with (default: the one drawn now). The new
+     * title shows at once; refused, the old one comes back with the error.
+     */
+    fun rename(epic: String, draft: String, from: String? = null) {
+        val state = shown()
+        val drawnTitle = state.epic(epic)?.title ?: return
+        if (!ThreadActions.canRename(state, epic)) return
+        val title = ThreadActions.renamedTitle(draft, from ?: drawnTitle)?.take(ThreadActions.MAX_TITLE) ?: return
+        _drawn.update { it.copy(titles = it.titles + (epic to title)) }
+        viewModelScope.launch {
+            val sent = attempt { session.command("epic.rename", params { put("id", epic); put("title", title) }) }
+            if (sent) {
+                withTimeoutOrNull(CONFIRM_MS) { session.state.first { s -> s.epic(epic).let { it == null || it.title == title } } }
+            } else {
+                notify(R.string.thread_rename_failed)
+            }
+            _drawn.update { d -> if (d.titles[epic] == title) d.copy(titles = d.titles - epic) else d }
+        }
+    }
+
+    /** The web's optimistic outcome (web/features/optimistic classify): false = surely not done; an unanswered one may have landed. */
+    private suspend fun attempt(block: suspend () -> Unit): Boolean = try {
+        block()
+        true
+    } catch (_: SocketException.Unconfirmed) {
+        true
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
     /** room-sidebar.reorder: the room's thread order, for everyone. */
     fun reorder(ids: List<String>, settled: () -> Unit = {}) = run(ok = R.string.threads_order_updated) {
         try {
@@ -206,5 +307,7 @@ class RoomModel(
     private companion object {
         const val SAVE_AFTER_MS = 1_000L
         const val HISTORY = 50
+        /** How long a change answered (or lost) stays drawn without the room's copy showing it (web CONFIRM_MS). */
+        const val CONFIRM_MS = 10_000L
     }
 }

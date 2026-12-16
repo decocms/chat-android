@@ -52,9 +52,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -179,7 +182,10 @@ fun RoomScreen(
     LaunchedEffect(model, messageId, asked) { if (messageId != null) model.session.focus.value = messageId }
     // call.persist: the "Na call" strip or Atender asked for this room's stage.
     cx.deco.android.features.call.StageRequests(roomId) { model.openPane(it) }
-    val state by model.session.state.collectAsStateWithLifecycle()
+    val roomState by model.session.state.collectAsStateWithLifecycle()
+    // room-sidebar.kill-thread / room-shell.rename-thread: deletes and renames in flight drawn over the room's copy.
+    val drawn by model.drawn.collectAsStateWithLifecycle()
+    val state = remember(roomState, drawn) { drawn.over(roomState) }
     val thread by model.session.thread.collectAsStateWithLifecycle()
     val connected by model.session.connected.collectAsStateWithLifecycle()
     val paneId by model.pane.collectAsStateWithLifecycle()
@@ -215,9 +221,21 @@ fun RoomScreen(
 
     LaunchedEffect(notice) {
         val n = notice ?: return@LaunchedEffect
-        snackbar.showSnackbar(n.text ?: resources.getString(n.res ?: return@LaunchedEffect, n.arg))
-        model.clearNotice(n)
+        val text = n.text ?: resources.getString(n.res ?: return@LaunchedEffect, n.arg)
+        val action = n.action
+        if (action == null) {
+            snackbar.showSnackbar(text)
+            model.clearNotice(n)
+        } else {
+            // "Thread deletada · Desfazer": up until the model clears it (ThreadActions.KILL_UNDO_MS), which cancels this.
+            val result = snackbar.showSnackbar(text, actionLabel = resources.getString(action.label), duration = SnackbarDuration.Indefinite)
+            if (result == SnackbarResult.ActionPerformed) action.run()
+        }
     }
+    // room-shell.rename-thread: the dialog closes without saving when the thread changes or renaming is no longer allowed.
+    var renaming by rememberSaveable(thread) { mutableStateOf(false) }
+    val renamable = ThreadActions.canRename(state, thread)
+    LaunchedEffect(renamable) { if (!renamable) renaming = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag(A11y.Room.ROOT)) {
         val layout = RoomShell.layout(maxWidth.value.toInt(), paneOpen = pane != null)
@@ -303,6 +321,10 @@ fun RoomScreen(
                                     onPane = model::togglePane,
                                     onThreads = { showThreads = true },
                                     onSwitchRoom = { showSwitcher = true },
+                                    renamable = renamable,
+                                    killable = renamable && state.epic(thread)?.let { ThreadActions.canKill(it, state.me) } == true,
+                                    onRename = { renaming = true },
+                                    onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
                                     fit = RoomShell.barIcons(
                                         widthDp,
                                         back = backShown,
@@ -313,7 +335,8 @@ fun RoomScreen(
                         },
                     )
                 },
-                snackbarHost = { SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
+                // The threads sheet covers the room: while it is open, the notice shows in it instead.
+                snackbarHost = { if (!(showThreads && !layout.sidebar)) SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
             ) { padding ->
                 val lost = state.lost
                 if (lost != null) {
@@ -416,11 +439,24 @@ fun RoomScreen(
 
             if (showThreads && !layout.sidebar) {
                 DecoSheet(onDismiss = { showThreads = false }) {
-                    ThreadsList(model, state, roomTitle, thread, me, onOpen = {
-                        model.open(it)
-                        close()
-                    }, sidebar = false)
+                    Box {
+                        ThreadsList(model, state, roomTitle, thread, me, onOpen = {
+                            model.open(it)
+                            close()
+                        }, sidebar = false)
+                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).testTag(A11y.Room.NOTICE))
+                    }
                 }
+            }
+
+            val renamed = state.epic(thread)
+            if (renaming && renamable && renamed != null) {
+                val from = remember(thread) { renamed.title }
+                RenameThreadDialog(
+                    shown = from,
+                    onSave = { draft -> renaming = false; model.rename(thread, draft, from) },
+                    onDismiss = { renaming = false },
+                )
             }
         }
     }
@@ -597,6 +633,10 @@ private fun BarButtons(
     onPane: (String) -> Unit,
     onThreads: () -> Unit,
     onSwitchRoom: () -> Unit,
+    renamable: Boolean = false,
+    killable: Boolean = false,
+    onRename: () -> Unit = {},
+    onKill: () -> Unit = {},
     fit: Int = Int.MAX_VALUE,
 ) {
     // RoomShell.barIcons: on a narrow bar the panes past [fit] go into ⋮, so the title stays readable.
@@ -629,6 +669,27 @@ private fun BarButtons(
         // Unread in another thread: Home's purple dot (unreadColor), on the corner outside the round clip.
         if (unreadElsewhere && threadsItem) DecoDot(unreadColor(), Modifier.align(Alignment.TopEnd))
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            // room-shell.rename-thread / room-sidebar.kill-thread: the open thread's own items on top, as the web's
+            // phone ⋮ (RoomHeader): "Deletar thread" only with "Renomear thread", then a divider.
+            if (renamable) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_rename)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_edit), contentDescription = null) },
+                    onClick = { menu = false; onRename() },
+                    modifier = Modifier.testTag(A11y.Room.RENAME_THREAD),
+                )
+                if (killable) {
+                    val danger = MaterialTheme.colorScheme.error
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.thread_kill)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_delete), contentDescription = null) },
+                        onClick = { menu = false; onKill() },
+                        colors = MenuDefaults.itemColors(textColor = danger, leadingIconColor = danger),
+                        modifier = Modifier.testTag(A11y.Room.KILL_THREAD),
+                    )
+                }
+                HorizontalDivider()
+            }
             if (threadsItem) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.room_threads)) },
