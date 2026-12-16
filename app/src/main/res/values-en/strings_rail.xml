@@ -14,8 +14,4 @@
     <string name="rail_folder_closed">closed</string>
     <string name="rail_show">Show rooms</string>
     <string name="rail_hide">Hide rooms</string>
-    <string name="shell_open_smart_inbox">Open my Inbox</string>
-    <string name="shell_tab_inbox">Waiting on you</string>
-    <string name="shell_tab_dms">Messages</string>
-    <string name="shell_dms_empty">No direct conversations yet.</string>
 </resources>

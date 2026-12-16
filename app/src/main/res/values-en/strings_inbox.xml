@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="inbox_tab_inbox">Inbox</string>
+    <string name="inbox_tab_threads">Threads</string>
+    <string name="inbox_tab_rooms">Rooms</string>
+    <string name="inbox_rooms_search">Search</string>
+    <string name="inbox_rooms_clear">Clear search</string>
+    <string name="inbox_rooms_unread">Unread</string>
+    <string name="inbox_rooms_empty">No rooms yet.</string>
+    <string name="inbox_rooms_no_match">No room with that name.</string>
+    <string name="inbox_rooms_all_read">All read.</string>
+    <string name="inbox_agents_title">Your agents</string>
+    <string name="inbox_agents_tab_agents">Agents</string>
+    <string name="inbox_agents_tab_usage">Usage and pace</string>
+    <string name="inbox_agents_switch">%1$s in this room</string>
+    <string name="inbox_agents_none">None of your agents is in this room yet.</string>
+    <string name="inbox_agents_plan_hint">Off in this room uses no plan.</string>
+    <string name="inbox_agents_state_off">off in this room · uses no plan</string>
+    <string name="inbox_agents_state_busy">busy</string>
+    <string name="inbox_agents_state_free">free</string>
+    <string name="inbox_agents_state_offline">offline</string>
+    <string name="inbox_agents_ligar_header">Turn on an agent</string>
+    <string name="inbox_agents_ligar">Turn on as @%1$s</string>
+    <string name="inbox_agents_ligar_footer">It joins with the name it already has on that machine.</string>
+    <string name="inbox_agents_ligar_none">None of your computers has the deco.chat app open. Open the app on a computer to turn an agent on.</string>
+    <string name="inbox_agents_ligar_failed">Didn\'t turn on. Try again.</string>
+    <string name="inbox_usage_title">This week\'s usage</string>
+    <string name="inbox_usage_none">None of your agents has a plan reading yet.</string>
+    <string name="inbox_usage_week">%1$d%% of the week</string>
+    <string name="inbox_usage_no_data">no data</string>
+    <string name="inbox_usage_expected">Expected today: %1$d%%.</string>
+    <string name="inbox_usage_renews">Renews %1$s.</string>
+    <string name="inbox_usage_early">too early to tell the pace</string>
+    <string name="inbox_usage_left">at this pace, %1$d%% left</string>
+    <string name="inbox_usage_out">at this pace, runs out %1$s</string>
+    <string name="inbox_usage_five">5-hour window: %1$d%% used</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O Inbox novo (decocms/chat #1238): a barra Inbox · Threads · Salas e "Seus agents" da sala Inbox. -->
+<resources>
+    <string name="inbox_tab_inbox">Inbox</string>
+    <string name="inbox_tab_threads">Threads</string>
+    <string name="inbox_tab_rooms">Salas</string>
+    <string name="inbox_rooms_search">Buscar</string>
+    <string name="inbox_rooms_clear">Limpar busca</string>
+    <string name="inbox_rooms_unread">Não lidas</string>
+    <string name="inbox_rooms_empty">Nenhuma sala ainda.</string>
+    <string name="inbox_rooms_no_match">Nenhuma sala com esse nome.</string>
+    <string name="inbox_rooms_all_read">Tudo lido.</string>
+    <string name="inbox_agents_title">Seus agents</string>
+    <string name="inbox_agents_tab_agents">Agents</string>
+    <string name="inbox_agents_tab_usage">Uso e ritmo</string>
+    <string name="inbox_agents_switch">%1$s nesta sala</string>
+    <string name="inbox_agents_none">Nenhum agent seu nesta sala ainda.</string>
+    <string name="inbox_agents_plan_hint">Desligado nesta sala não gasta plano.</string>
+    <string name="inbox_agents_state_off">desligado nesta sala · não gasta plano</string>
+    <string name="inbox_agents_state_busy">ocupado</string>
+    <string name="inbox_agents_state_free">livre</string>
+    <string name="inbox_agents_state_offline">offline</string>
+    <string name="inbox_agents_ligar_header">Ligar agent</string>
+    <string name="inbox_agents_ligar">Ligar como @%1$s</string>
+    <string name="inbox_agents_ligar_footer">Ele entra com o nome que já tem nesta máquina.</string>
+    <string name="inbox_agents_ligar_none">Nenhum computador seu com o app do deco.chat aberto. Abra o app no computador para ligar um agent.</string>
+    <string name="inbox_agents_ligar_failed">Não ligou. Tente de novo.</string>
+    <string name="inbox_usage_title">Uso da semana</string>
+    <string name="inbox_usage_none">Nenhum agent seu com leitura de plano ainda.</string>
+    <string name="inbox_usage_week">%1$d%% da semana</string>
+    <string name="inbox_usage_no_data">sem dado</string>
+    <string name="inbox_usage_expected">Esperado hoje: %1$d%%.</string>
+    <string name="inbox_usage_renews">Renova %1$s.</string>
+    <string name="inbox_usage_early">cedo pra saber o ritmo</string>
+    <string name="inbox_usage_left">no ritmo atual, sobra %1$d%%</string>
+    <string name="inbox_usage_out">no ritmo atual, acaba %1$s</string>
+    <string name="inbox_usage_five">Janela de 5h: %1$d%% usado</string>
+</resources>

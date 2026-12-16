@@ -132,6 +132,9 @@ class RoomShellTest {
         assertFalse(PeoplePane in panes)
         assertTrue(RoomPanes.byId("agents")!! in panes)
         assertTrue(RoomPanes.byId("doc")!! in panes)
+        // "Seus agents" in the bar where other rooms have Pessoas, and only there.
+        assertTrue(cx.deco.android.features.home.InboxAgentsPane in panes)
+        assertFalse(cx.deco.android.features.home.InboxAgentsPane in RoomPanes.available(state, isDm = false))
     }
 
     @Test fun peopleIsNotInADmAndDocShowsTasks() {

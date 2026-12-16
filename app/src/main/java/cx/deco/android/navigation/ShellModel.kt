@@ -34,6 +34,11 @@ class ShellModel(private val clock: () -> Long = System::currentTimeMillis) : Vi
         _homeAsked.value = tick()
     }
 
+    /** Back to the home without asking for its first tab (the bar's Threads or Salas, from your Inbox room). */
+    fun close() {
+        _shell.value = ShellNav.home()
+    }
+
     /** A room deleted for everyone ([ShellNav.without]): if it was on screen, the Inbox on its first tab. */
     fun forget(roomId: String) {
         val open = _shell.value.room?.roomId == roomId

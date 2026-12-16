@@ -4,6 +4,7 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Inbox
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.isSmartInboxId
 import java.text.Normalizer
 import java.util.Locale
 
@@ -121,7 +122,8 @@ fun inboxItems(me: Me?, inbox: Inbox?, hidden: Set<String> = emptySet()): List<I
         val taskIds = tasks.mapTo(HashSet()) { it.id }
         inbox.waits.map(InboxItem::Wait).filter { it.id !in taskIds } + inbox.mentions.map(InboxItem::Mention) + tasks
     }
-    return all.filter { it.id !in hidden }.sortedByDescending { it.ts }
+    // Your Inbox room's own threads are not "for you" elsewhere: it is where you read the others (web threadInbox.ts).
+    return all.filter { it.id !in hidden && !isSmartInboxId(it.bookId) }.sortedByDescending { it.ts }
 }
 
 /** The inbox's segmented filter: Tudo / Pedidos / Revisões / Menções. */
