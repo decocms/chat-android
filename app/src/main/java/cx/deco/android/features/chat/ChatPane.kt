@@ -549,7 +549,7 @@ fun copy(context: Context, text: String) {
     clipboard.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
 }
 
-private fun messageActions(
+internal fun messageActions(
     message: Message,
     model: ChatModel,
     state: RoomState,
@@ -568,16 +568,22 @@ private fun messageActions(
     add(MessageAction(R.drawable.ic_chat_reply, R.string.chat_action_reply, A11y.Chat.ACTION_REPLY, run = onReply))
     add(MessageAction(R.drawable.ic_chat_copy, R.string.chat_action_copy, A11y.Chat.ACTION_COPY) { copy(context, message.text); copied() })
     add(MessageAction(R.drawable.ic_chat_link, R.string.chat_action_link, A11y.Chat.ACTION_LINK) { copy(context, "$origin/b/$roomId#m${message.id}"); copied() })
-    if (thread == MAIN_THREAD && state.epics.none { it.fromMsg == message.id } && !message.deleted) {
+    val started = MessageMenu.threadOf(state, message)
+    if (started != null) {
+        // A message with a thread offers "Abrir thread" instead (web Message.svelte, Gimenes #5068).
+        add(MessageAction(R.drawable.ic_chat_thread, R.string.chat_action_open_thread, A11y.Chat.ACTION_OPEN_THREAD) { model.open(started) })
+    } else if (MessageMenu.canCreateThread(state, message, thread)) {
         add(MessageAction(R.drawable.ic_chat_thread, R.string.chat_action_thread, A11y.Chat.ACTION_THREAD) { model.createThread(message, newThreadTitle) })
     }
     add(MessageAction(R.drawable.ic_chat_select, R.string.chat_action_select, A11y.Chat.ACTION_SELECT, run = onSelect))
     if (!message.deleted) add(MessageAction(R.drawable.ic_chat_forward, R.string.chat_action_forward, A11y.Chat.ACTION_FORWARD, run = onForward))
-    if (message.edited || message.deleted) {
+    if (MessageMenu.canSeeHistory(state, message)) {
         add(MessageAction(R.drawable.ic_chat_history, R.string.chat_action_history, A11y.Interactive.ACTION_HISTORY) { model.askHistory(message) })
     }
-    if (model.isMine(message) && !message.deleted) {
+    if (MessageMenu.canEdit(state, message)) {
         add(MessageAction(R.drawable.ic_chat_edit, R.string.chat_action_edit, A11y.Chat.ACTION_EDIT, run = onEdit))
+    }
+    if (MessageMenu.canDelete(state, message)) {
         add(MessageAction(R.drawable.ic_chat_delete, R.string.chat_action_delete, A11y.Chat.ACTION_DELETE, destructive = true, run = onDelete))
     }
 }

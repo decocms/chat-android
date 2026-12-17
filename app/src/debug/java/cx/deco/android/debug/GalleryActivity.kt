@@ -82,6 +82,11 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { InboxGallery(this, mode) } }
             return
         }
+        // chat.message-actions and polls as the web (`--es menu owner|thread|member|poll`): MenuGallery.
+        intent.getStringExtra("menu")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { MenuGallery(mode) } }
+            return
+        }
         setContent {
             DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) {
                 // The app's screens sit in a Scaffold/Surface that sets the text colour; the gallery has none.

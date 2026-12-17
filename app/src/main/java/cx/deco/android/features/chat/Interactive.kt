@@ -200,12 +200,32 @@ private fun PollView(poll: Poll, state: RoomState) {
         }
         when {
             poll.closed -> Text(stringResource(R.string.chat_poll_closed), style = MaterialTheme.typography.labelSmall, color = muted)
-            poll.author == state.me || poll.author == "ai" -> TextButton(
-                onClick = { model.closePoll(poll.id) },
-                modifier = Modifier.testTag(A11y.Interactive.closePoll(poll.id)),
-            ) { Text(stringResource(R.string.chat_poll_close)) }
+            poll.author == state.me || poll.author == "ai" -> {
+                // Asks first, as the web's ConfirmDialog ("Encerrar a votação?"): closing cannot be undone.
+                var confirming by remember(poll.id) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { confirming = true },
+                    modifier = Modifier.testTag(A11y.Interactive.closePoll(poll.id)),
+                ) { Text(stringResource(R.string.chat_poll_close)) }
+                if (confirming) PollCloseDialog(onConfirm = { confirming = false; model.closePoll(poll.id) }, onDismiss = { confirming = false })
+            }
         }
     }
+}
+
+/** "Encerrar a votação?" with Confirmar / Cancelar (web PollView.svelte ConfirmDialog). */
+@Composable
+internal fun PollCloseDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.chat_poll_close_title)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(A11y.Interactive.CLOSE_POLL_CONFIRM)) {
+                Text(stringResource(R.string.chat_poll_close_confirm))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_poll_close_cancel)) } },
+    )
 }
 
 /**

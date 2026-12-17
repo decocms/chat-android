@@ -7,6 +7,8 @@ package cx.deco.android.core.chat
  */
 data class RoomState(
     val title: String = "",
+    /** Who owns the room (the state's `book.owner`): may delete any message and see its history. */
+    val owner: String? = null,
     val me: String? = null,
     val names: Map<String, String> = emptyMap(),
     val avatars: Map<String, Double> = emptyMap(),
@@ -137,6 +139,7 @@ data class RoomState(
             val incoming = PrivateAsks.visible(who, s.messages, if (replace) emptyMap() else byId)
             copy(
                 title = s.book?.title?.takeIf { it.isNotEmpty() } ?: title,
+                owner = s.book?.owner?.takeIf { it.isNotEmpty() } ?: owner,
                 me = s.me ?: me,
                 names = s.names ?: names,
                 avatars = s.avatars ?: avatars,

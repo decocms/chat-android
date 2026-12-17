@@ -359,7 +359,7 @@ data class RoomSnapshot(
     val transcriptOff: Boolean? = null,
 ) {
     @Serializable
-    data class BookInfo(val title: String? = null)
+    data class BookInfo(val title: String? = null, val owner: String? = null)
 }
 
 /** A file in a room (shared/room.ts AttachmentSchema). */

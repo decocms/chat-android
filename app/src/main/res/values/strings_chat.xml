@@ -138,4 +138,8 @@
     <string name="chat_dictate_listening">Ouvindo… toque em parar quando terminar.</string>
     <string name="chat_quote_remove">Remover trecho</string>
     <string name="chat_app_drafted">O texto do app está no compositor.</string>
+    <string name="chat_action_open_thread">Abrir thread</string>
+    <string name="chat_poll_close_title">Encerrar a votação?</string>
+    <string name="chat_poll_close_confirm">Confirmar</string>
+    <string name="chat_poll_close_cancel">Cancelar</string>
 </resources>
