@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   carAppOn, carAppRefusal, codeFromRelease, fitNotes, generateNotes, latestMainCode, noteLine, parseArgs, parseBool, parseFrom, parseNotes,
-  onlyReviewRefusal, parseRollout, plannedRelease, prTitlesFromLog, reviewQuery, tagForCode, trackReleases, NOTES_LIMIT,
+  onlyHoldRefusal, onlyReviewRefusal, parseRollout, Play, plannedRelease, prTitlesFromLog, reviewQuery, tagForCode, trackReleases, NOTES_LIMIT,
 } from "./play.mjs";
 
 test("args", () => {
@@ -156,4 +156,52 @@ test("changes not sent for review: the option and the validate/commit query", ()
   assert.equal(reviewQuery(false), "");
   assert.equal(onlyReviewRefusal("POST x:validate: HTTP 400: Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true."), true);
   assert.equal(onlyReviewRefusal("POST x:validate: HTTP 400: Release in track targeting no countries"), false);
+});
+
+const REJECTED = "HTTP 400: Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true.";
+const AUTOMATIC = "HTTP 400: Changes are sent for review automatically. The query parameter changesNotSentForReview must not be set.";
+
+/** A Play whose API answers `refuse(step)`: a message to fail with, or nothing. `steps` is what was called. */
+function fakePlay(notSentForReview, refuse) {
+  const play = new Play("token");
+  const steps = [];
+  play.edit = "1";
+  play.notSentForReview = notSentForReview;
+  play.call = async (_method, url) => {
+    const step = url.replace(/^.*edits\/1:?/, "");
+    steps.push(step);
+    const message = refuse(step);
+    if (message) throw new Error(message);
+    return {};
+  };
+  return { play, steps };
+}
+
+test("sent by default; held when Play says an update is rejected, at validate or at commit", async () => {
+  const ok = fakePlay(false, () => null);
+  await ok.play.finish(false);
+  assert.deepEqual(ok.steps, ["validate", "commit"]);
+  assert.equal(ok.play.notSentForReview, false);
+
+  const atValidate = fakePlay(false, (s) => (s === "validate" ? REJECTED : null));
+  await atValidate.play.finish(false);
+  assert.deepEqual(atValidate.steps, ["validate", "commit?changesNotSentForReview=true"]);
+  assert.equal(atValidate.play.notSentForReview, true);
+
+  const atCommit = fakePlay(false, (s) => (s === "commit" ? REJECTED : null));
+  await atCommit.play.finish(false);
+  assert.deepEqual(atCommit.steps, ["validate", "commit", "commit?changesNotSentForReview=true"]);
+  assert.equal(atCommit.play.notSentForReview, true);
+});
+
+test("told to hold and Play only sends by itself: fails, never sends; other refusals fail too", async () => {
+  assert.equal(onlyHoldRefusal(AUTOMATIC), true);
+  assert.equal(onlyHoldRefusal(REJECTED), false);
+  const held = fakePlay(true, (s) => (s.startsWith("commit") ? AUTOMATIC : null));
+  await assert.rejects(held.play.finish(false), /--changes-not-sent-for-review false/);
+  assert.deepEqual(held.steps, ["validate", "commit?changesNotSentForReview=true"]);
+
+  const other = fakePlay(false, (s) => (s === "commit" ? "HTTP 400: Release in track targeting no countries" : null));
+  await assert.rejects(other.play.finish(false), /no countries/);
+  assert.deepEqual(other.steps, ["validate", "commit"]);
 });

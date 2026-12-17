@@ -18,7 +18,9 @@
 // --changes-not-sent-for-review: commit with changesNotSentForReview=true (edits:validate takes no such
 // parameter, and its only complaint then, "Changes cannot be sent for review automatically", is let
 // through; commit validates again). Play requires it while an update was rejected: the edit is
-// committed, and someone sends it for review in Play Console › Publishing overview.
+// committed, and someone sends it for review in Play Console › Publishing overview. Without the option,
+// that refusal makes the script commit this way by itself. With it, and no rejected update, Play refuses
+// the parameter ("must not be set"): the run fails and says so, as it never sends what it was told to hold.
 // What changed is printed and appended to $GITHUB_STEP_SUMMARY when set.
 
 import { createSign } from "node:crypto";
@@ -67,6 +69,11 @@ export function reviewQuery(notSentForReview) {
 /** edits:validate's answer when Play will not send changes for review by itself (an update was rejected). */
 export function onlyReviewRefusal(message) {
   return /cannot be sent for review automatically/i.test(String(message || ""));
+}
+
+/** edits:commit's answer to changesNotSentForReview=true when no update is rejected: it only sends by itself. */
+export function onlyHoldRefusal(message) {
+  return /changesNotSentForReview must not be set/i.test(String(message || ""));
 }
 
 /**
@@ -335,7 +342,7 @@ async function tokenOnce() {
   return json.access_token;
 }
 
-class Play {
+export class Play {
   constructor(token) { this.token = token; }
 
   async call(method, url, { body, file, timeout = 60_000 } = {}) {
@@ -384,22 +391,38 @@ class Play {
     this.edit = null;
   }
 
+  /** Play will not send the changes for review by itself: commit them held, for a person to send. */
+  hold(step) {
+    console.log(`${step}: Play will not send these changes for review by itself (an update was rejected); `
+      + "committing with changesNotSentForReview=true");
+    this.notSentForReview = true;
+  }
+
   /** validate, then commit or (dry run) delete. */
   async finish(dryRun) {
     try {
       await this.validate();
       console.log("edits:validate passed");
     } catch (e) {
-      if (!(this.notSentForReview && onlyReviewRefusal(e.message))) throw e;
-      console.log("edits:validate: Play will not send these changes for review by itself (expected with "
-        + "--changes-not-sent-for-review); the commit validates the edit again");
+      if (!onlyReviewRefusal(e.message)) throw e;
+      this.hold("edits:validate");
     }
     if (dryRun) { await this.discard(); console.log("dry run: edit deleted, nothing committed"); return; }
-    await this.commit();
+    try {
+      await this.commit();
+    } catch (e) {
+      if (this.notSentForReview && onlyHoldRefusal(e.message)) {
+        throw new Error(`${e.message} Play holds changes only while an update is rejected: run again with `
+          + "--changes-not-sent-for-review false (promote.yml: untick changes_not_sent_for_review).");
+      }
+      if (this.notSentForReview || !onlyReviewRefusal(e.message)) throw e;
+      this.hold("edits:commit");
+      await this.commit();
+    }
     this.edit = null;
     console.log("edit committed");
     if (this.notSentForReview) {
-      console.log("changes not sent for review: send them in Play Console › Publishing overview › Send changes for review");
+      console.log("::warning::changes not sent for review: send them in Play Console › Publishing overview › Send changes for review");
     }
   }
 }
