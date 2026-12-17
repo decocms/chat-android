@@ -75,13 +75,16 @@ object Mentions {
         return last.takeIf { it.startsWith("@") || it.startsWith("#") }
     }
 
-    /** People of the room matching `@q` by name or handle. */
+    /** People of the room that `@q` names, ranked as the web's @ list ([MentionRank]): a piece of a handle finds the
+     *  person, the start of a handle first. */
     fun people(state: RoomState, token: String): List<String> {
         if (!token.startsWith("@")) return emptyList()
-        val q = token.drop(1).lowercase()
-        return state.members.filter { email ->
-            q.isEmpty() || state.displayName(email).lowercase().contains(q) || (state.handles[email] ?: email).lowercase().contains(q)
-        }.take(8)
+        return MentionRank.people(
+            token.drop(1),
+            state.members,
+            handle = { state.handles[it] ?: it.substringBefore('@') },
+            name = { state.displayName(it) },
+        ).take(8)
     }
 
     /** Threads of the room matching `#q`. */
