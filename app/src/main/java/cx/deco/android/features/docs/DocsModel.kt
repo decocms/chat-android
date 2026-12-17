@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Decision
 import cx.deco.android.core.chat.DocVersion
+import cx.deco.android.core.chat.DocVersionText
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Message
@@ -121,6 +122,9 @@ object DocRules {
      * "Ver na conversa": the doc's own thread (the room's doc is the main one) at the newest message up to the version's
      * [msgId], the chat at that moment (web `DocumentVersions.chat`). Null without a msgId.
      */
+    fun openedVersion(version: DocVersionText?, id: Long, key: String): DocVersionText? =
+        version?.takeIf { it.id == id && it.epic == key }
+
     fun versionInChat(messages: List<Message>, epic: String, msgId: Long?): Pair<String, Long>? {
         msgId ?: return null
         val thread = epic.ifEmpty { MAIN_THREAD }
@@ -157,6 +161,8 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
         val roomDoc: Boolean = false,
         /** The old version shown above the doc (its id); null = only the current one. */
         val opened: Long? = null,
+        /** The doc [opened] belongs to: another thread's doc on screen closes it (web: `docVersionOpen.epic === key`). */
+        val openedKey: String? = null,
         val saving: Boolean = false,
         /** documents.edit: the shared (Yjs) editor; false = it was refused, the plain text editor instead. */
         val live: Boolean = true,
@@ -236,12 +242,15 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
 
     fun hideVersions() = _ui.update { it.copy(versions = false) }
 
-    fun open(version: Long, onError: (String) -> Unit) {
-        _ui.update { it.copy(opened = version, versions = false) }
+    fun open(version: Long, key: String, onError: (String) -> Unit) {
+        _ui.update { it.copy(opened = version, openedKey = key, versions = false) }
         send(listOf(DocCommands.version(version)), onError)
     }
 
-    fun closeVersion() = _ui.update { it.copy(opened = null) }
+    fun closeVersion() = _ui.update { it.copy(opened = null, openedKey = null) }
+
+    /** The doc on screen is now [key]: a version opened from another doc closes, so "Restaurar" never writes it here. */
+    fun showing(key: String) = _ui.update { if (it.openedKey == null || it.openedKey == key) it else it.copy(opened = null, openedKey = null) }
 
     /** "Restaurar": the old text becomes the doc again (a new version). */
     fun restore(key: String, text: String, onError: (String) -> Unit) {

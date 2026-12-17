@@ -1,6 +1,7 @@
 package cx.deco.android.features.docs
 
 import cx.deco.android.core.chat.DocVersion
+import cx.deco.android.core.chat.DocVersionText
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Message
 import org.junit.Assert.assertEquals
@@ -38,5 +39,14 @@ class DocVersionsTest {
         assertEquals("e1" to 2L, DocRules.versionInChat(messages, "e1", 2))
         // An older server without msg_id: no button.
         assertNull(DocRules.versionInChat(messages, "e1", null))
+    }
+
+    /** Review of #94: the room's last `docVersion` counts only for the doc on screen (web: `docVersionOpen.epic === key`). */
+    @Test fun anOpenedVersionShowsOnlyOverItsOwnDoc() {
+        val v = DocVersionText(3, "e1", "# antes", listOf("ana@x"), 5.0)
+        assertEquals(v, DocRules.openedVersion(v, 3, "e1"))
+        assertNull(DocRules.openedVersion(v, 3, "e2"))
+        assertNull(DocRules.openedVersion(v, 4, "e1"))
+        assertNull(DocRules.openedVersion(null, 3, "e1"))
     }
 }
