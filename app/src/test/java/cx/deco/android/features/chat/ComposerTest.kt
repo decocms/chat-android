@@ -39,7 +39,8 @@ class ComposerTest {
         assertNull(Mentions.token("oi gui"))
         assertNull(Mentions.token("@gui "))
         assertEquals(listOf("gui@deco.cx"), Mentions.people(state, "@rod"))
-        assertEquals(3, Mentions.people(state, "@").size)
+        // You (dex@x) are not in your own @ list, as on the web.
+        assertEquals(listOf("gui@deco.cx", "rafael@deco.cx"), Mentions.people(state, "@"))
         assertEquals(listOf("e1"), Mentions.threads(state, "#").map { it.id })
         assertEquals("@gui ", Mentions.handle(state, "gui@deco.cx"))
         assertEquals("@rafael ", Mentions.handle(state, "rafael@deco.cx"))
