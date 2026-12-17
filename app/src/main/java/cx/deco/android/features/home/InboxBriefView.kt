@@ -463,7 +463,6 @@ private fun Triage(
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun EndLine(state: InboxBriefModel.State, onBack: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -476,22 +475,24 @@ private fun EndLine(state: InboxBriefModel.State, onBack: () -> Unit) {
         if (left > 0) stringResource(R.string.brief_end_left, left) else null,
     ).joinToString(", ")
     val line = listOf(parts, stringResource(R.string.brief_end_next)).filter { it.isNotEmpty() }.joinToString(" · ")
-    FlowRow(
-        Modifier.testTag(A11y.Brief.END),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.xs), tint = DecoColors.success)
-        Text(
-            stringResource(if (left > 0) R.string.brief_triage_end else R.string.brief_all_clear),
-            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
-        )
-        Text("· $line", style = MaterialTheme.typography.bodyMedium, color = muted)
-        Text(
-            stringResource(R.string.brief_back),
-            Modifier.clickable(onClick = onBack).testTag(A11y.Brief.BACK),
-            style = MaterialTheme.typography.bodyMedium.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-            color = muted,
-        )
+    val title = stringResource(if (left > 0) R.string.brief_triage_end else R.string.brief_all_clear)
+    Row(Modifier.testTag(A11y.Brief.END), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.padding(top = 3.dp).size(IconSize.xs), tint = DecoColors.success)
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)) { append(title) }
+                    append(" · $line")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+            )
+            Text(
+                stringResource(R.string.brief_back),
+                Modifier.clickable(onClick = onBack).testTag(A11y.Brief.BACK),
+                style = MaterialTheme.typography.bodyMedium.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
+                color = muted,
+            )
+        }
     }
 }
