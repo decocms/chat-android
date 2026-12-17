@@ -102,3 +102,14 @@ class FilesModelTest {
         assertEquals(2, text.getLinkAnnotations(0, text.length).size)
     }
 }
+
+class FilesPinTest {
+    @Test fun aFileIsPinnedOnlyByAFilePinWithItsId() {
+        val pins = listOf(
+            cx.deco.android.core.chat.Pin("p1", kind = "link", ref = "f1"),
+            cx.deco.android.core.chat.Pin("p2", kind = "file", ref = "f2"),
+        )
+        assertEquals("p2", FilesModel.pinOf(pins, "f2")?.id)
+        org.junit.Assert.assertNull(FilesModel.pinOf(pins, "f1"))
+    }
+}

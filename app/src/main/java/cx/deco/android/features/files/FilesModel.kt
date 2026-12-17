@@ -8,6 +8,10 @@ import cx.deco.android.core.chat.Attachment
  * `web/app/panels.ts` (fileKind); iOS: `FilesPane.kind/folderOf/grouped`.
  */
 object FilesModel {
+    /** The pin that puts [fileId] in Fixados, if any (web Files.svelte: `kind == "file" && ref == file.id`). */
+    fun pinOf(pins: List<cx.deco.android.core.chat.Pin>, fileId: String): cx.deco.android.core.chat.Pin? =
+        pins.firstOrNull { it.kind == "file" && it.ref == fileId }
+
     /** The tabs in their order; only those with files show (plus Tudo). */
     val kinds = listOf("all", "img", "md", "txt", "html", "pdf", "audio", "other")
 

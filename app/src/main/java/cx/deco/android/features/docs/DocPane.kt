@@ -4,6 +4,13 @@ import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import cx.deco.android.core.ui.ControlSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +63,6 @@ import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.EmptyState
 import cx.deco.android.core.ui.LoadingState
-import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.features.room.PaneSlot
 import cx.deco.android.features.room.RoomPane
 import cx.deco.android.features.room.RoomPaneScope
@@ -87,7 +93,13 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
         val ui by model.ui.collectAsStateWithLifecycle()
         val key = DocRules.docKey(thread, ui.roomDoc)
         // Read on open, and again after a reconnect (the room's `doc` events say when it goes stale).
-        LaunchedEffect(key, connected) { if (connected) model.fetch(key) {} }
+        LaunchedEffect(key, connected) {
+            if (connected) {
+                model.fetch(key) {}
+                // The header's "Ao vivo" / "vN" pill shows once the doc has versions (web: the picker asks on open).
+                model.fetchVersions(key) {}
+            }
+        }
 
         if (ui.editing && ui.live) {
             // documents.edit: the shared editor; others editing now show with their cursors.
@@ -144,10 +156,12 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
             ui.unsaved?.let { text -> Unsaved(text, onUse = { model.useUnsaved(key, room::notify) }, onDiscard = model::discardUnsaved) }
             ui.opened?.let { opened ->
                 val restored = stringResource(R.string.doc_restored)
-                OldVersion(opened, state, room, onRestore = { text ->
+                OldVersion(opened, key, state, onRestore = { text ->
                     model.restore(key, text, room::notify)
                     room.notify(restored)
-                }, onClose = model::closeVersion)
+                }, onChat = { thread, msg -> room.openThread(thread, msg) }, onClose = model::closeVersion) { text ->
+                    DocRich(state, room) { DocMarkdownText(text) }
+                }
                 Text(stringResource(R.string.doc_current_live), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             when {
@@ -159,7 +173,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
 
         if (ui.versions) {
             DecoSheet(onDismiss = model::hideVersions) {
-                VersionsList(state.docVersions[key], state, onCurrent = { model.closeVersion(); close() }, onOpen = { model.open(it.id, room::notify) })
+                VersionsList(state.docVersions[key], state, ui.opened, onCurrent = { model.closeVersion(); close() }, onOpen = { model.open(it.id, room::notify) })
             }
         }
 
@@ -205,6 +219,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
             )
             return
         }
+        VersionPill(state.docVersions[key].orEmpty(), ui.opened, onClick = { model.showVersions(key, room::notify) })
         var menu by remember { mutableStateOf(false) }
         Box {
             PaneAction.Icon(R.drawable.ic_room_more, stringResource(R.string.doc_menu), onClick = { menu = true }, modifier = Modifier.testTag(A11y.Doc.MENU))
@@ -291,39 +306,111 @@ private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneS
     }
 }
 
-/** documents.versions: one old version, read-only, above the current doc. */
+/**
+ * documents.versions: the picker in the header (web `DocumentVersions` "picker"): "Ao vivo", or "vN" while an old one
+ * is open; a tap lists them. Only once the doc has versions, as the web.
+ */
 @Composable
-private fun OldVersion(id: Long, state: RoomState, room: RoomPaneScope, onRestore: (String) -> Unit, onClose: () -> Unit) {
+internal fun VersionPill(versions: List<DocVersion>, opened: Long?, onClick: () -> Unit) {
+    if (versions.isEmpty()) return
+    val number = opened?.let { DocRules.versionNumber(versions, it) }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.padding(end = Spacing.xs).height(ControlSize.chip).testTag(A11y.Doc.VERSION_PILL),
+    ) {
+        Row(Modifier.padding(horizontal = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (number != null) "v$number" else stringResource(R.string.doc_live),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(" ⌄", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Who wrote a version, named as the web does (Claude, editor ao vivo, tarefas, people's names). */
+@Composable
+private fun versionBy(by: List<String>, state: RoomState): String = DocRules.versionBy(
+    by, state::displayName,
+    agent = "Claude",
+    live = stringResource(R.string.doc_by_live),
+    tasks = stringResource(R.string.doc_by_tasks),
+)
+
+/**
+ * documents.versions: one old version, read-only, above the current doc, with "Ver na conversa" (the doc's thread at
+ * that moment), "Restaurar" (asks first: the current doc becomes a version too) and "Voltar ao atual".
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun OldVersion(
+    id: Long,
+    key: String,
+    state: RoomState,
+    onRestore: (String) -> Unit,
+    onChat: (String, Long) -> Unit,
+    onClose: () -> Unit,
+    /** Debug gallery: the confirmation already open. */
+    confirmFirst: Boolean = false,
+    body: @Composable (String) -> Unit,
+) {
     val version = state.docVersion?.takeIf { it.id == id }
+    var confirming by remember(id) { mutableStateOf(confirmFirst) }
     Column(
-        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape).padding(Spacing.lg).testTag(A11y.Doc.OLD_VERSION),
+        Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), Radius.cardShape)
+            .padding(Spacing.lg).testTag(A11y.Doc.OLD_VERSION),
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         if (version == null) {
             CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             return@Column
         }
+        val versions = state.docVersions[key].orEmpty()
+        val number = DocRules.versionNumber(versions, version.id) ?: versions.size.coerceAtLeast(1)
         Text(
-            stringResource(R.string.doc_version_label, version.id.toInt(), when_(version.ts), version.by.joinToString(", ") { state.displayName(it) }),
+            stringResource(R.string.doc_version_label, number, when_(version.ts), versionBy(version.by, state)),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.SemiBold,
         )
-        DocRich(state, room) { DocMarkdownText(version.text) }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            TextButton(onClick = { onRestore(version.text) }, modifier = Modifier.testTag(A11y.Doc.RESTORE)) { Text(stringResource(R.string.doc_restore)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            val target = DocRules.versionInChat(state.messages(key.ifEmpty { MAIN_THREAD }), key, version.msgId)
+            if (target != null) {
+                TextButton(onClick = { onChat(target.first, target.second) }, modifier = Modifier.testTag(A11y.Doc.IN_CHAT)) {
+                    Text(stringResource(R.string.doc_in_chat))
+                }
+            }
+            Button(onClick = { confirming = true }, modifier = Modifier.testTag(A11y.Doc.RESTORE)) { Text(stringResource(R.string.doc_restore)) }
             TextButton(onClick = onClose, modifier = Modifier.testTag(A11y.Doc.CURRENT)) { Text(stringResource(R.string.doc_back_current)) }
         }
+        body(version.text)
+    }
+    if (confirming && version != null) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            text = { Text(stringResource(R.string.doc_restore_confirm)) },
+            confirmButton = {
+                TextButton(onClick = { confirming = false; onRestore(version.text) }, modifier = Modifier.testTag(A11y.Doc.RESTORE_CONFIRM)) {
+                    Text(stringResource(R.string.doc_restore))
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.doc_cancel)) } },
+        )
     }
 }
 
 @Composable
-private fun VersionsList(versions: List<DocVersion>?, state: RoomState, onCurrent: () -> Unit, onOpen: (DocVersion) -> Unit) {
+internal fun VersionsList(versions: List<DocVersion>?, state: RoomState, opened: Long?, onCurrent: () -> Unit, onOpen: (DocVersion) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(bottom = Spacing.xxxl)) {
         Text(stringResource(R.string.doc_versions), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md))
         Text(
             stringResource(R.string.doc_current_live),
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onCurrent).padding(horizontal = Spacing.screen, vertical = Spacing.lg),
+            fontWeight = if (opened == null) FontWeight.SemiBold else null,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onCurrent).padding(horizontal = Spacing.screen, vertical = Spacing.lg)
+                .testTag(A11y.Doc.LIVE),
         )
         HorizontalDivider()
         when {
@@ -331,18 +418,23 @@ private fun VersionsList(versions: List<DocVersion>?, state: RoomState, onCurren
             versions.isEmpty() -> Text(stringResource(R.string.doc_versions_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(Spacing.xl))
             else -> LazyColumn {
                 uniqueItems(versions, key = { it.id }) { v ->
-                    Column(Modifier.fillMaxWidth().clickable { onOpen(v) }.padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Doc.version(v.id))) {
-                        Text(when_(v.ts))
-                        Text(
-                            v.by.joinToString(", ") { state.displayName(it) },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    // "v3 · 16/12, 14:05 · Ana, Claude", the web's line.
+                    Text(
+                        "v${DocRules.versionNumber(versions, v.id)} · ${when_(v.ts)} · ${versionBy(v.by, state)}",
+                        fontWeight = if (opened == v.id) FontWeight.SemiBold else null,
+                        modifier = Modifier.fillMaxWidth().clickable { onOpen(v) }.padding(horizontal = Spacing.screen, vertical = Spacing.lg)
+                            .testTag(A11y.Doc.version(v.id)),
+                    )
                 }
             }
         }
     }
 }
 
-private fun when_(ts: Double): String = "${RelativeTime.day(ts)}, ${RelativeTime.clock(ts)}"
+/** "15/12, 10:46", as the web's version line (`day: 2-digit, month: 2-digit, hour, minute`). */
+private fun when_(ts: Double): String {
+    val locale = java.util.Locale.getDefault()
+    val pattern = if (locale.language == "en") "MM/dd, h:mm a" else "dd/MM, HH:mm"
+    return java.time.Instant.ofEpochMilli(ts.toLong()).atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
+}

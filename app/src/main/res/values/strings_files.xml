@@ -2,7 +2,7 @@
 <!-- Track F: Arquivos, Fixados, Apps (features/files, pins, apps). -->
 <resources>
     <string name="files_upload">Enviar arquivo</string>
-    <string name="files_empty">Nenhum arquivo ainda.</string>
+    <string name="files_empty">Nenhum arquivo ainda. Peça pro seu Claude subir nesta sala capturas de tela do que você já fez.</string>
     <string name="files_in_thread">Nesta thread</string>
     <string name="files_all_folders">Todas as pastas</string>
     <string name="files_back">Voltar</string>
@@ -93,4 +93,5 @@
         <item quantity="one">%d tool</item>
         <item quantity="other">%d tools</item>
     </plurals>
+    <string name="files_is_pinned">Fixado na lateral</string>
 </resources>

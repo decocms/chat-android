@@ -122,7 +122,7 @@ class RoomEventTest {
         val old = RoomEvent.parse(
             """{"method":"docVersion","params":{"id":4,"epic":"e1","text":"# antes","by":["a@b.c"],"msg_id":9,"ts":1700000000000}}""",
         ) as RoomEvent.DocVersionOpened
-        assertEquals(DocVersionText(4, "e1", "# antes", listOf("a@b.c"), 1.7e12), old.version)
+        assertEquals(DocVersionText(4, "e1", "# antes", listOf("a@b.c"), 1.7e12, msgId = 9), old.version)
     }
 
     @Test fun decisionsCarryKindMessageAndVia() {

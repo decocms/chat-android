@@ -64,7 +64,7 @@ import kotlinx.serialization.json.JsonObject
  * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
- * chat's summary of the day, [BriefGallery]).
+ * chat's summary of the day, [BriefGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -72,6 +72,11 @@ class GalleryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val forceDark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
+        // The parity sweep's screens (doc versions, files, reminders, message menu, polls): ParityGallery.
+        intent.getStringExtra("parity")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ParityGallery(mode) } }
+            return
+        }
         // The new Inbox (decocms/chat #1238): the bar, Salas and "Seus agents", full screen (they scroll themselves).
         // chat's summary of the day in the smart Inbox (decocms/chat #1355): [BriefGallery].
         intent.getStringExtra("brief")?.let { mode ->

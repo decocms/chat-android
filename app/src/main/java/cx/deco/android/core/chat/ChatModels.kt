@@ -415,7 +415,15 @@ data class DocVersion(
 )
 
 /** One old version's text (the answer to doc.version); [epic] is "" for the room's doc. */
-data class DocVersionText(val id: Long, val epic: String, val text: String, val by: List<String>, val ts: Double)
+data class DocVersionText(
+    val id: Long,
+    val epic: String,
+    val text: String,
+    val by: List<String>,
+    val ts: Double,
+    /** The doc's thread's last message when it was saved ("Ver na conversa"); null from an older server. */
+    val msgId: Long? = null,
+)
 
 @Serializable
 data class Reminder(
