@@ -115,4 +115,16 @@
     <string name="search_empty_term">Nothing found for “%1$s”</string>
     <string name="search_more">Show more</string>
     <string name="search_main">main</string>
+    <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
+    <string name="thread_kill">Delete thread</string>
+    <string name="thread_killed">Thread deleted</string>
+    <string name="thread_undo">Undo</string>
+    <string name="thread_restored">Thread restored</string>
+    <string name="thread_restore_failed">Couldn\'t undo. Try again.</string>
+    <string name="thread_kill_failed">Couldn\'t delete the thread. Try again.</string>
+    <string name="thread_rename">Rename thread</string>
+    <string name="thread_rename_field">Thread name</string>
+    <string name="thread_rename_cancel">Cancel</string>
+    <string name="thread_rename_save">Save</string>
+    <string name="thread_rename_failed">Couldn\'t rename the thread. Try again.</string>
 </resources>
