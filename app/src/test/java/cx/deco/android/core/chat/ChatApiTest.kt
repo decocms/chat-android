@@ -73,6 +73,25 @@ class ChatApiTest {
         assertTrue(api.inboxAgents("si0123456789abcdef0123").mine.isEmpty())
     }
 
+    @Test fun inboxBriefActionsUseTheWebRoutes() = runBlocking {
+        ok(); ok(); ok()
+        api.threadDone("b1", "ep 1")
+        api.resolveWaits(listOf(Triple("b1", "a7", "ep1"), Triple("b2", "m3", null)))
+        api.snoozeBrief("b1", "ep1", 1_700_000_000_000)
+        val done = server.takeRequest()
+        assertEquals("POST", done.method)
+        assertEquals("/api/books/b1/threads/ep%201/done", done.url.encodedPath)
+        val many = server.takeRequest()
+        assertEquals("/api/waits/resolve-many", many.url.encodedPath)
+        assertEquals(
+            """{"items":[{"book_id":"b1","ref":"a7","thread":"ep1"},{"book_id":"b2","ref":"m3"}]}""",
+            many.body!!.utf8(),
+        )
+        val snooze = server.takeRequest()
+        assertEquals("/api/smart-inbox/snooze", snooze.url.encodedPath)
+        assertEquals("""{"book_id":"b1","thread":"ep1","until":1700000000000}""", snooze.body!!.utf8())
+    }
+
     @Test fun writesGoWhereTheServerExpects() = runBlocking {
         ok(); ok(); ok(); ok("""{"handle":"dex"}"""); ok("""{"on":false}"""); ok("""{"on":true}""")
         api.resolveWait("b1", "t9")
