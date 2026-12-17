@@ -51,13 +51,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun setAvatar(jpeg: ByteArray): Double =
         decode<AvatarResult>(send("POST", url("api/me/avatar"), jpeg.toRequestBody(JPEG))).avatar
 
-    suspend fun setReadReceipts(on: Boolean): Boolean =
-        decode<OnResult>(send("POST", url("api/me/read-receipts"), json { put("on", on) })).on
-
-    /** "Mostrar de onde envio minhas mensagens" ([SentVia]). */
-    suspend fun setShowMessageVia(on: Boolean): Boolean =
-        decode<OnResult>(send("POST", url("api/me/message-via"), json { put("on", on) })).on
-
     suspend fun setHandle(handle: String): String =
         decode<HandleResult>(send("POST", url("api/me/handle"), json { put("handle", handle) })).handle
 
@@ -598,7 +591,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
     @Serializable private data class LoginsResult(val logins: List<Login> = emptyList())
     @Serializable private data class AvatarResult(val avatar: Double)
-    @Serializable private data class OnResult(val on: Boolean)
     @Serializable private data class HandleResult(val handle: String)
     @Serializable private data class ArchivedResult(val books: List<ArchivedRoom> = emptyList())
     @Serializable private data class JoinResult(val member: Boolean? = null)

@@ -29,6 +29,7 @@ class ChatApiTest {
     @Test fun meDecodesRoomsWaitsAndUnknownFields() = runBlocking {
         ok(
             """{"v":"x","email":"dex@deco.cx","name":null,"avatar":null,"dm":"dmself","folders":[],
+            "read_receipts":false,"show_message_via":false,
             "books":[{"id":"b1","title":"Sala","updated_at":5,"last_human_id":3,"last_agent_id":0,"read_id":1,"dm":null,"icon":2,"new_field":true}],
             "waits":[{"book_id":"b1","room":"Sala","ref":"m3","thread":"main","topic":null,"author":"a@x","author_name":"Ana","text":"?","ts":9}],
             "invites":[],"requests":[],"sent":[],"people":[],"friends":[]}""",
@@ -74,13 +75,11 @@ class ChatApiTest {
     }
 
     @Test fun writesGoWhereTheServerExpects() = runBlocking {
-        ok(); ok(); ok(); ok("""{"handle":"dex"}"""); ok("""{"on":false}"""); ok("""{"on":true}""")
+        ok(); ok(); ok(); ok("""{"handle":"dex"}""")
         api.resolveWait("b1", "t9")
         api.markRead("b1")
         api.setArchived("b1", true)
         assertEquals("dex", api.setHandle("Dex"))
-        assertEquals(false, api.setReadReceipts(false))
-        assertEquals(true, api.setShowMessageVia(true))
 
         val resolve = server.takeRequest()
         assertEquals("POST /api/waits/resolve", "${resolve.method} ${resolve.url.encodedPath}")
@@ -91,10 +90,6 @@ class ChatApiTest {
         assertEquals("/api/books/b1/archive", archive.url.encodedPath)
         assertTrue(archive.body!!.utf8().contains("\"archived\":true"))
         assertEquals("/api/me/handle", server.takeRequest().url.encodedPath)
-        assertEquals("/api/me/read-receipts", server.takeRequest().url.encodedPath)
-        val via = server.takeRequest()
-        assertEquals("/api/me/message-via", via.url.encodedPath)
-        assertEquals("{\"on\":true}", via.body!!.utf8())
     }
 
     @Test fun inboxSearchAndProfile() = runBlocking {

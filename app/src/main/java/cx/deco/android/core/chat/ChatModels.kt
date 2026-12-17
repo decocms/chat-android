@@ -48,10 +48,6 @@ data class Me(
     /** Your photo's version, for /api/avatar (null = none). */
     val avatar: Double? = null,
     val books: List<Book> = emptyList(),
-    /** Read receipts in DMs; on unless turned off. */
-    @SerialName("read_receipts") val readReceipts: Boolean? = null,
-    /** "Mostrar de onde envio minhas mensagens" ([SentVia]); off unless turned on (absent from older servers). */
-    @SerialName("show_message_via") val showMessageVia: Boolean? = null,
     val invites: List<Invite> = emptyList(),
     /** Your self-DM ("Você"). */
     val dm: String? = null,

@@ -65,7 +65,7 @@ class AccountModelsTest {
             }
             start()
         }
-        routes["/api/me"] = json("""{"email":"dex@x","name":"Dex","read_receipts":true}""")
+        routes["/api/me"] = json("""{"email":"dex@x","name":"Dex"}""")
         api = ChatApi(server.url("/"), OkHttpClient())
         realtime = ChatRealtime(server.url("/"), OkHttpClient(), token = { "tok" }, backoff = RoomSocket.Backoff(50, 200))
         me = MeRepository(api, realtime, scope)
@@ -182,40 +182,6 @@ class AccountModelsTest {
         model.saveHandle("taken")
         until("failed") { model.state.value.notice is SettingsModel.Notice.Failed }
         assertEquals("Alguém já usa esse @.", (model.state.value.notice as SettingsModel.Notice.Failed).message)
-    }
-
-    @Test fun readReceiptsFlipAndRevertWhenRefused() = runBlocking {
-        routes["POST /api/me/read-receipts"] = json("""{"error":"no"}""", 500)
-        me.load()
-        val model = main.model { SettingsModel(api, me) }
-        model.setReadReceipts(false)
-        until("failed") { model.state.value.notice is SettingsModel.Notice.Failed }
-        assertNull("back to what /api/me says", model.state.value.readReceipts)
-        assertTrue(model.readReceipts(me.state.value.me))
-
-        routes["POST /api/me/read-receipts"] = json("""{"on":false}""")
-        model.setReadReceipts(false)
-        until("saved") { model.state.value.notice == SettingsModel.Notice.Saved }
-        assertFalse(model.readReceipts(me.state.value.me))
-        assertTrue(posted("/api/me/read-receipts").last().body!!.utf8().contains("\"on\":false"))
-    }
-
-    @Test fun showMessageViaIsOffUntilTurnedOnAndRevertsWhenRefused() = runBlocking {
-        me.load()
-        val model = main.model { SettingsModel(api, me) }
-        assertFalse("off unless /api/me says on", model.showMessageVia(me.state.value.me))
-
-        routes["POST /api/me/message-via"] = json("""{"error":"no"}""", 500)
-        model.setShowMessageVia(true)
-        until("failed") { model.state.value.notice is SettingsModel.Notice.Failed }
-        assertNull("back to what /api/me says", model.state.value.showMessageVia)
-        assertFalse(model.showMessageVia(me.state.value.me))
-
-        routes["POST /api/me/message-via"] = json("""{"on":true}""")
-        model.setShowMessageVia(true)
-        until("saved") { model.state.value.notice == SettingsModel.Notice.Saved }
-        assertTrue(model.showMessageVia(me.state.value.me))
-        assertTrue(posted("/api/me/message-via").last().body!!.utf8().contains("\"on\":true"))
     }
 
     @Test fun nameTooLongIsRefusedLocally() = runBlocking {
