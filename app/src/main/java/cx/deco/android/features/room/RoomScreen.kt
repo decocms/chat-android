@@ -7,8 +7,6 @@ import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
-import cx.deco.android.core.ui.DecoDot
-import cx.deco.android.features.home.unreadColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -317,7 +315,6 @@ fun RoomScreen(
                                     labels = layout.paneBeside,
                                     isDm = isDm,
                                     threadsItem = !layout.sidebar,
-                                    unreadElsewhere = (state.unreadThreads - thread).isNotEmpty(),
                                     onPane = model::togglePane,
                                     onThreads = { showThreads = true },
                                     onSwitchRoom = { showSwitcher = true },
@@ -629,7 +626,6 @@ private fun BarButtons(
     labels: Boolean,
     isDm: Boolean = false,
     threadsItem: Boolean,
-    unreadElsewhere: Boolean,
     onPane: (String) -> Unit,
     onThreads: () -> Unit,
     onSwitchRoom: () -> Unit,
@@ -666,8 +662,6 @@ private fun BarButtons(
         IconButton(onClick = { menu = true }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.MORE)) {
             Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.room_more), modifier = Modifier.size(IconSize.md))
         }
-        // Unread in another thread: Home's purple dot (unreadColor), on the corner outside the round clip.
-        if (unreadElsewhere && threadsItem) DecoDot(unreadColor(), Modifier.align(Alignment.TopEnd))
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             // room-shell.rename-thread / room-sidebar.kill-thread: the open thread's own items on top, as the web's
             // phone ⋮ (RoomHeader): "Deletar thread" only with "Renomear thread", then a divider.

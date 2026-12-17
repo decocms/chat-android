@@ -33,6 +33,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,7 +51,6 @@ import cx.deco.android.designsystem.RoomColors
 import cx.deco.android.designsystem.decoDark
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
-import cx.deco.android.core.ui.DecoDot
 import cx.deco.android.core.ui.IconSize
 
 /**
@@ -63,6 +63,8 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
     val you = stringResource(R.string.home_you)
     val title = roomTitle(book, me, you).ifBlank { stringResource(R.string.home_untitled) }
     val unread = book.unread != Book.Unread.None
+    // Only agents wrote: no mark, the title's bold says it (web waits/badge.ts) and a screen reader hears it there.
+    val agentNews = stringResource(R.string.nav_new_agent).takeIf { book.unread == Book.Unread.Agent }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val waits = me?.waitCount(book.id) ?: 0
     Row(
@@ -96,7 +98,7 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
                     fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { agentNews?.let { stateDescription = it } },
                 )
                 Spacer(Modifier.width(6.dp))
                 // With news the time takes the badge's colour (web ChatRowEnd).
@@ -178,7 +180,7 @@ fun CallMark(book: Book) {
     )
 }
 
-/** The end of the row (web ChatRowEnd): "@" when something asks you here, then the unread count (a dot when only agents wrote). */
+/** The end of the row (web ChatRowEnd): "@" when something asks you here, then the unread count ([badge]). */
 @Composable
 private fun Marks(book: Book, mentions: Boolean) {
     val color = unreadColor()
@@ -195,23 +197,15 @@ private fun Marks(book: Book, mentions: Boolean) {
             description = label,
         )
     }
-    when (val unread = book.unread) {
-        Book.Unread.None -> Unit
-        is Book.Unread.Human -> {
-            val label = pluralStringResource(R.plurals.nav_unread_cd, unread.count.toInt().coerceAtMost(999), unread.count.toInt())
-            DecoBadge(
-                unread.count,
-                color,
-                Modifier.testTag(A11y.Home.unread(book.id)),
-                contentColor = MaterialTheme.colorScheme.background,
-                description = label,
-            )
-        }
-        Book.Unread.Agent -> {
-            val label = stringResource(R.string.nav_new_agent)
-            // web `m-[5px] size-2.5`: the dot keeps the badge's 20 so rows line up.
-            DecoDot(color, Modifier.padding(5.dp).testTag(A11y.Home.unread(book.id)), description = label)
-        }
+    book.unread.badge?.let { count ->
+        val label = pluralStringResource(R.plurals.nav_unread_cd, count.toInt().coerceAtMost(999), count.toInt())
+        DecoBadge(
+            count,
+            color,
+            Modifier.testTag(A11y.Home.unread(book.id)),
+            contentColor = MaterialTheme.colorScheme.background,
+            description = label,
+        )
     }
 }
 

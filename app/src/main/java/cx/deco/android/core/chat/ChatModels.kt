@@ -159,14 +159,17 @@ data class Book(
         data object None : Unread
         /** A person wrote: a count pill. */
         data class Human(val count: Long) : Unread
-        /** Only agents wrote: a dot. */
+        /** Only agents wrote: the title's bold, no mark. */
         data object Agent : Unread
+
+        /** The number a row (or a closed folder) shows; null: no mark at all (web waits/badge.ts: a number, bold, or nothing). */
+        val badge: Long? get() = (this as? Human)?.count
     }
 
     /** The web's `unread()` (web/features/home/model.ts). */
     val unread: Unread
         get() = when {
-            // web unreadCount: what people wrote since you read (at least 1); agents' lines alone are a dot.
+            // web unreadCount: what people wrote since you read (at least 1); agents' lines alone have no number.
             lastHumanId > readId -> Unread.Human(maxOf(1, lastHumanId - readId))
             lastAgentId > readId -> Unread.Agent
             else -> Unread.None

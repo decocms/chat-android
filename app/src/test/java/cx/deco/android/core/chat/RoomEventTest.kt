@@ -65,6 +65,8 @@ class RoomEventTest {
         assertEquals("Oi pessoal", book.preview(me = "dex@deco.cx", you = "você"))
         assertEquals("Ana: Oi pessoal", book.copy(dm = false).preview(me = "dex@deco.cx", you = "você"))
         assertEquals(Book.Unread.Agent, book.copy(readId = 10).unread)
+        assertEquals(2L, book.unread.badge)
+        assertNull("only agents wrote: a bold title, no mark", book.copy(readId = 10).unread.badge)
         assertEquals(Book.Unread.None, book.withRead().unread)
     }
 

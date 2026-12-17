@@ -83,8 +83,6 @@ import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
-import cx.deco.android.core.ui.DecoDot
-import cx.deco.android.features.home.unreadColor
 import cx.deco.android.designsystem.DecoColors
 
 /**
@@ -495,7 +493,6 @@ private fun ThreadRow(
             }
         }
         if (waits > 0) DecoBadge(waits, WAIT_YELLOW, Modifier.testTag(A11y.Room.threadWaits(id)), contentColor = Color.Black, size = BadgeSize.sm)
-        if (unread) DecoDot(unreadColor())
         trailing?.invoke()
     }
 }
