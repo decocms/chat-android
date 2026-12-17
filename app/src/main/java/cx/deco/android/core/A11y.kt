@@ -292,6 +292,10 @@ object A11y {
         const val OLD_VERSION = "doc.oldVersion"
         const val RESTORE = "doc.restore"
         const val CURRENT = "doc.current"
+        const val RESTORE_CONFIRM = "doc.restoreConfirm"
+        const val IN_CHAT = "doc.inChat"
+        const val VERSION_PILL = "doc.versionPill"
+        const val LIVE = "doc.live"
         const val EMPTY = "doc.empty"
         fun app(name: String) = "doc.app.$name"
         fun appSize(size: String) = "doc.appSize.$size"
@@ -458,6 +462,8 @@ object A11y {
         fun versions(name: String) = "files.versions.$name"
         fun version(id: String) = "files.version.$id"
         fun threadFile(id: String) = "files.threadFile.$id"
+        fun pinFile(id: String) = "files.pinFile.$id"
+        fun pinned(id: String) = "files.pinned.$id"
         /** A file row in Arquivos (`pane.file.<id>`). */
         fun file(id: String) = "pane.file.$id"
         /** A pin in Fixados (`pane.pin.<id>`). */

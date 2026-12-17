@@ -71,4 +71,9 @@
     <string name="doc_unsaved_use">Usar</string>
     <string name="doc_unsaved_copy">Copiar</string>
     <string name="doc_unsaved_discard">Descartar</string>
+    <string name="doc_live">Ao vivo</string>
+    <string name="doc_in_chat">Ver na conversa</string>
+    <string name="doc_restore_confirm">Restaurar esta versão? O doc atual vira uma versão também, nada se perde.</string>
+    <string name="doc_by_live">editor ao vivo</string>
+    <string name="doc_by_tasks">tarefas</string>
 </resources>

@@ -138,6 +138,7 @@ sealed interface RoomEvent {
                         text = str("text").orEmpty(),
                         by = decodeOr(p["by"], emptyList()),
                         ts = (p["ts"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+                        msgId = long("msg_id"),
                     ),
                 )
                 "online" -> Online(decode(p["online"] ?: return null))
