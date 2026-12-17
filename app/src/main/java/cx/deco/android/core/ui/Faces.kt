@@ -122,6 +122,8 @@ fun AgentFace(
     modifier: Modifier = Modifier,
     photoVersion: Double? = null,
     size: Dp = AvatarSize.message,
+    /** The person's face in the corner; off where the tile is too small for it (a reply's quote line). */
+    badge: Boolean = true,
 ) {
     val kind = AgentKind.of(via)
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
@@ -134,7 +136,7 @@ fun AgentFace(
         ) {
             Text("✻", color = AgentColors.onTile(kind, dark), fontWeight = FontWeight.Bold, style = glyph((20 * scale).sp))
         }
-        Avatar(
+        if (badge) Avatar(
             email, name,
             Modifier.align(Alignment.BottomEnd).offset(out, out)
                 .border(BadgeSize.ring * scale.coerceAtLeast(0.75f), MaterialTheme.colorScheme.background, CircleShape),

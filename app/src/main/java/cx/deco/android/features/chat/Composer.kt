@@ -61,6 +61,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.quotePreview
 import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.designsystem.DecoColors
 
@@ -158,7 +159,7 @@ fun Composer(
                 val original = state.message(id)
                 Bar(
                     title = stringResource(R.string.chat_replying_to, original?.let { authorName(state, it) } ?: ""),
-                    text = stripMarkdownForPreview(original?.text.orEmpty()),
+                    text = quotePreview(original?.text.orEmpty()),
                     close = stringResource(R.string.chat_cancel_reply),
                     tag = A11y.Chat.REPLY_BAR,
                 ) { model.reply(null) }

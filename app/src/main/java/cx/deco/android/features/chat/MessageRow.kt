@@ -101,6 +101,7 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.SentVia
+import cx.deco.android.core.chat.quotePreview
 import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.core.ui.Avatar
@@ -321,6 +322,15 @@ private fun FullRow(
     }
 }
 
+/** Whose face a reply's quote line shows: an agent's line its agent tile, anyone else's (a bot's too) their face. */
+enum class QuoteFace {
+    Agent, Person;
+
+    companion object {
+        fun of(message: Message): QuoteFace = if (message.isAgent && !message.isBot) Agent else Person
+    }
+}
+
 /** The author's face; a tap opens the person's card (profile.person-card). An agent's is its tile. */
 @Composable
 private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, size: Dp) {
@@ -485,10 +495,18 @@ private fun QuoteLine(state: RoomState, message: Message, id: Long, actions: Row
         horizontalArrangement = Arrangement.spacedBy(RoomLayout.parts),
     ) {
         if (original != null) {
-            Avatar(original.author, state.displayName(original.author), size = AvatarSize.xs, photoVersion = state.avatars[original.author], isAgent = false)
-            Text("@" + authorName(state, original), style = small, color = muted, maxLines = 1)
+            val name = state.displayName(original.author)
+            when (QuoteFace.of(original)) {
+                // An agent's line quotes the agent (its tile, its name in its colour), not its person (Valls).
+                QuoteFace.Agent -> AgentFace(original.author, name, original.via ?: original.agentName, size = AvatarSize.xs, badge = false)
+                QuoteFace.Person -> Avatar(original.author, name, size = AvatarSize.xs, photoVersion = state.avatars[original.author], isAgent = false)
+            }
             Text(
-                stripMarkdownForPreview(original.text),
+                "@" + authorName(state, original), style = small, maxLines = 1,
+                color = if (QuoteFace.of(original) == QuoteFace.Agent) agentNameColor(original) else muted,
+            )
+            Text(
+                quotePreview(original.text),
                 style = small.copy(fontWeight = FontWeight.Normal), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         } else {
