@@ -35,6 +35,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -251,6 +255,13 @@ fun RailShell(
             }
             BackHandler(enabled = peek) { peek = false }
         }
+        // "Excluir pasta" from the rail: "<Nome> excluída · Desfazer", over whatever is open.
+        val folderNotice = remember { androidx.compose.material3.SnackbarHostState() }
+        cx.deco.android.features.home.FolderDeletedNotice(homeModel, folderNotice)
+        androidx.compose.material3.SnackbarHost(
+            folderNotice,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp),
+        )
     }
 }
 

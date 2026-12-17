@@ -64,7 +64,8 @@ import kotlinx.serialization.json.JsonObject
  * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
- * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery]).
+ * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
+ * `--es folders on`: rename, move, new and delete folders, [FolderGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -81,6 +82,11 @@ class GalleryActivity : ComponentActivity() {
         // Pessoas, design "B" (decocms/chat#1374): [TeamGallery].
         intent.getStringExtra("team")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { TeamGallery(mode) } }
+            return
+        }
+        // navigation.folders: the home in "Minha ordem" over a fake server that keeps what it is told, [FolderGallery].
+        if (intent.hasExtra("folders")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { FolderGallery(this) } }
             return
         }
         intent.getStringExtra("inbox")?.let { mode ->

@@ -50,6 +50,34 @@ class RailTest {
         assertEquals(listOf(item("e"), item("a"), folder("fx", "c", "d")), Rail.place(shape, "e", 0))
     }
 
+    @Test fun deletingAFolderPutsItsRoomsInItsPlaceInOrderAndUndoRegroupsThem() {
+        val shape = listOf(item("a"), folder("fx", "c", "d", "e"), item("b"))
+        val dissolved = Rail.dissolve(shape, "fx")
+        assertEquals(listOf(item("a"), item("c"), item("d"), item("e"), item("b")), dissolved)
+        assertEquals(shape, Rail.regroup(dissolved, "fx", listOf("c", "d", "e")))
+        // A room moved meanwhile stays where it went; the rest go back, where the first of them stands.
+        val moved = listOf(item("a"), item("d"), item("b"), folder("fy", "c", "z"), item("e"))
+        assertEquals(listOf(item("a"), folder("fx", "d", "e"), item("b"), folder("fy", "c", "z")), Rail.regroup(moved, "fx", listOf("c", "d", "e")))
+        // Nothing left alone, or the folder is back already: nothing changes.
+        assertEquals(shape, Rail.regroup(shape, "fx", listOf("c", "d", "e")))
+    }
+
+    @Test fun aFolderNameIsOneLineOfAtMost40AndBlankIsNone() {
+        assertEquals("Clientes novos", Rail.folderName("  Clientes\n  novos "))
+        assertEquals("a".repeat(40), Rail.folderName("a".repeat(60)))
+        assertEquals("Q1 a", Rail.folderName("<Q1> \"a\""))
+        assertEquals(null, Rail.folderName("   "))
+        assertEquals(null, Rail.folderName(null))
+    }
+
+    @Test fun aNewFolderTakesTheFirstColourNoFolderHasThenGoesRound() {
+        assertEquals("blue", Rail.nextTint(emptyList()))
+        assertEquals("yellow", Rail.nextTint(listOf(Me.Folder("f1", tint = "blue"), Me.Folder("f2", tint = "green"), Me.Folder("f3"))))
+        val all = cx.deco.android.core.ui.Tint.entries.mapIndexed { i, t -> Me.Folder("f$i", tint = t.id) }
+        assertEquals("blue", Rail.nextTint(all))
+        assertEquals("green", Rail.nextTint(all + Me.Folder("f9", tint = "blue")))
+    }
+
     @Test fun theNewRailIsDrawnAtOnce() {
         val shape = listOf(folder("fn", "new"), item("a"), folder("fx", "c", "d"), item("lost"))
         val next = Rail.applied(me, shape)

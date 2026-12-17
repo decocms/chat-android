@@ -5,6 +5,7 @@ import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.ChatRealtime
 import cx.deco.android.core.chat.Inbox
+import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.chat.RoomSocket
 import kotlinx.coroutines.CoroutineScope
@@ -154,8 +155,94 @@ class HomeModelTest {
         assertEquals("""[{"room":"b1"},{"folder":"$folder","rooms":["b2"]}]""", body["items"].toString())
 
         main.submit { model.saveFolder(folder, " Clientes ", "green") }.get()
-        until("folder saved") { posted("/api/rail/folders/$folder").isNotEmpty() }
-        assertEquals("""{"name":"Clientes","tint":"green"}""", posted("/api/rail/folders/$folder").single().body!!.utf8())
+        until("folder saved") { posted("/api/rail/folders/$folder").size == 2 }
+        assertEquals("""{"name":"Clientes","tint":"green"}""", posted("/api/rail/folders/$folder")[1].body!!.utf8())
+    }
+
+    private fun railBody(i: Int) = ChatJson.parseToJsonElement(posted("/api/rail")[i].body!!.utf8()).jsonObject["items"].toString()
+
+    @Test fun aNewFolderIsNamedAfterItsRoomInTheNextColourAndItsNameFieldOpens() = runBlocking {
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"A","position":0},{"id":"b2","title":"Marketing","position":2,"rail_folder":"fold00000001"},
+            {"id":"b3","title":"C","position":3,"rail_folder":"fold00000001"},{"id":"b4","title":"D","position":4}],
+            "folders":[{"id":"fold00000001","name":"Clientes","tint":"blue","position":1}]}"""
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        val id = main.submit<String> { model.newFolder("b4") }.get()
+        val drawn = repo.state.value.me!!.folders.first { it.id == id }
+        assertEquals("D", drawn.name)
+        assertEquals("green", drawn.tint)
+        assertEquals(id, model.naming.value?.id)
+        until("named") { posted("/api/rail/folders/$id").isNotEmpty() }
+        assertEquals("""{"name":"D","tint":"green"}""", posted("/api/rail/folders/$id").single().body!!.utf8())
+
+        // Done with nothing typed: the room's name stays, nothing more is sent.
+        main.submit { model.finishNewFolder("  ") }.get()
+        assertNull(model.naming.value)
+        delay(100)
+        assertEquals(1, posted("/api/rail/folders/$id").size)
+    }
+
+    @Test fun aNewFolderTypedNameIsSavedAndCancelTakesTheFolderBack() = runBlocking {
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"A","position":0},{"id":"b2","title":"B","position":1}]}"""
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        val id = main.submit<String> { model.newFolder("b2") }.get()
+        main.submit { model.finishNewFolder(" Vendas ") }.get()
+        until("renamed") { posted("/api/rail/folders/$id").size == 2 }
+        assertEquals("""{"name":"Vendas","tint":"blue"}""", posted("/api/rail/folders/$id")[1].body!!.utf8())
+
+        // The server keeps it (this fake's /api/me is fixed): b2 in the folder.
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"A","position":0},{"id":"b2","title":"B","position":2,"rail_folder":"$id"}],
+            "folders":[{"id":"$id","name":"Vendas","tint":"blue","position":1}]}"""
+        main.submit { model.refresh() }.get()
+        until("reloaded") { repo.state.value.me!!.folders.isNotEmpty() }
+        val other = main.submit<String> { model.newFolder("b1") }.get()
+        main.submit { model.cancelNewFolder() }.get()
+        assertNull(model.naming.value)
+        assertEquals(null, repo.state.value.me!!.books.first { it.id == "b1" }.railFolder)
+        until("cancel saved") { posted("/api/rail").size == 3 }
+        // In order: the create, then the rail as it was before it.
+        assertTrue(railBody(1).contains(other))
+        assertEquals("""[{"room":"b1"},{"folder":"$id","rooms":["b2"]}]""", railBody(2))
+    }
+
+    @Test fun deletingAFolderFreesItsRoomsInPlaceAndUndoBringsItBackWithItsNameAndColour() = runBlocking {
+        meBody = """{"email":"dex@x","books":[{"id":"b1","title":"A","position":0},{"id":"b2","title":"B","position":2,"rail_folder":"fold00000001"},
+            {"id":"b3","title":"C","position":3,"rail_folder":"fold00000001"},{"id":"b4","title":"D","position":4}],
+            "folders":[{"id":"fold00000001","name":"Clientes","tint":"pink","position":1}]}"""
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        val said = Collections.synchronizedList(mutableListOf<HomeModel.DeletedFolder>())
+        val listen = scope.launch(start = CoroutineStart.UNDISPATCHED) { model.folderDeleted.collect { said += it } }
+        main.submit { model.deleteFolder("fold00000001") }.get()
+        assertTrue(repo.state.value.me!!.folders.isEmpty())
+        assertEquals(listOf("b1", "b2", "b3", "b4"), Rail.shape(Rail.entries(repo.state.value.me)).map { it.id })
+        until("said") { said.isNotEmpty() }
+        assertEquals("Clientes", said.single().folder.name)
+        until("saved") { posted("/api/rail").isNotEmpty() }
+        assertEquals("""[{"room":"b1"},{"room":"b2"},{"room":"b3"},{"room":"b4"}]""", railBody(0))
+
+        main.submit { model.undoDeleteFolder(said.single()) }.get()
+        assertEquals(Me.Folder("fold00000001", "Clientes", "pink", 1.0), repo.state.value.me!!.folders.single())
+        until("undone") { posted("/api/rail/folders/fold00000001").isNotEmpty() }
+        assertEquals("""[{"room":"b1"},{"folder":"fold00000001","rooms":["b2","b3"]},{"room":"b4"}]""", railBody(1))
+        assertEquals("""{"name":"Clientes","tint":"pink"}""", posted("/api/rail/folders/fold00000001").single().body!!.utf8())
+        listen.cancel()
+    }
+
+    @Test fun renameKeepsTheColourAndTintKeepsTheName() = runBlocking {
+        meBody = """{"email":"dex@x","books":[{"id":"b2","title":"B","position":2,"rail_folder":"fold00000001"},{"id":"b3","title":"C","position":3,"rail_folder":"fold00000001"}],
+            "folders":[{"id":"fold00000001","name":"Clientes","tint":"pink","position":1}]}"""
+        val (model, repo) = model()
+        until("loaded") { repo.state.value.me != null }
+        main.submit { model.renameFolder("fold00000001", "   ") }.get()
+        main.submit { model.renameFolder("fold00000001", "Clientes 2026") }.get()
+        assertEquals("Clientes 2026", repo.state.value.me!!.folders.single().name)
+        until("renamed") { posted("/api/rail/folders/fold00000001").isNotEmpty() }
+        main.submit { model.setFolderTint("fold00000001", "blue") }.get()
+        until("tinted") { posted("/api/rail/folders/fold00000001").size == 2 }
+        val sent = posted("/api/rail/folders/fold00000001").map { it.body!!.utf8() }
+        assertEquals(listOf("""{"name":"Clientes 2026","tint":"pink"}""", """{"name":"Clientes 2026","tint":"blue"}"""), sent)
     }
 
     @Test fun resolveWaitsForTheUndoWindowThenDropsTheWait() = runBlocking {
