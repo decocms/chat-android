@@ -9,13 +9,17 @@ import java.text.Normalizer
  * 3 the start of the email before the @, or of a word of it or of the @handle (`claude` in `jdoe-claude`); 4 anywhere
  * in the @handle, the name or the email before the @, only from [SUBSTRING_MIN] typed characters. Case and accents
  * never count, and `.`, `_` and `-` in a handle are optional. The email's domain never counts, so a company's domain
- * does not match all of its people.
+ * does not match all of its people. What is typed keeps only [a-z0-9._-] after NFD and U+0300-U+036F go: a letter
+ * with no decomposition (`ø`, `ł`, `ß`, Cyrillic, CJK) is dropped. Nothing typed ranks every row 0; typed text that
+ * folds to nothing (`@李`) matches no row.
  */
 object MentionRank {
-    /** A substring match needs at least this many typed characters; one character matches only at a start. */
+    /** A substring match needs at least this many typed characters, not counting `.`, `_` and `-`; one character
+     *  matches only at a start (`@a-` is one character). */
     const val SUBSTRING_MIN = 2
 
-    private val marks = Regex("\\p{Mn}+")
+    /** The combining marks the web strips (U+0300-U+036F), not every nonspacing mark. */
+    private val marks = Regex("[\\u0300-\\u036f]+")
     private val notTag = Regex("[^a-z0-9._-]")
     private val separators = Regex("[._-]")
 
@@ -30,7 +34,8 @@ object MentionRank {
 
     private fun Char.isTagWord() = this in 'a'..'z' || this in '0'..'9'
 
-    /** [query] at the start of a word of [text]: at its start or after a character that is not [a-z0-9]. */
+    /** [query] at the start of a word of [text]: at its start or after a character that is not [a-z0-9] (ASCII only,
+     *  as the web: `ren` starts a word in "Søren"). */
     fun wordStart(text: String, query: String): Boolean {
         if (query.isEmpty()) return false
         val value = loose(text)
@@ -44,7 +49,7 @@ object MentionRank {
 
     fun rank(typed: String, handle: String, names: List<String>, email: String): Int? {
         val query = fold(typed)
-        if (query.isEmpty()) return 0
+        if (query.isEmpty()) return if (typed.isBlank()) 0 else null
         val tag = fold(handle)
         val tight = compact(query).ifEmpty { query }
         val words = names.filter { it.isNotEmpty() }
@@ -53,15 +58,22 @@ object MentionRank {
         if (tag.startsWith(query) || compact(tag).startsWith(tight)) return 1
         if (words.any { wordStart(it, query) }) return 2
         if (wordStart(tag, query) || wordStart(local, query)) return 3
-        if (query.length >= SUBSTRING_MIN &&
+        if (compact(query).length >= SUBSTRING_MIN &&
             (compact(tag).contains(tight) || fold(local).contains(query) || words.any { fold(it).contains(query) })
         ) return 4
         return null
     }
 
-    /** The emails of [members] that [typed] names, best first; a tie keeps the members' order. */
-    fun people(typed: String, members: List<String>, handle: (String) -> String, name: (String) -> String): List<String> =
-        members.mapIndexedNotNull { index, email ->
+    /** The emails of [members] but [me] that [typed] names, best first; a tie keeps the members' order (the web's
+     *  list has no row for you). */
+    fun people(
+        typed: String,
+        members: List<String>,
+        me: String?,
+        handle: (String) -> String,
+        name: (String) -> String,
+    ): List<String> =
+        members.filter { it != me }.mapIndexedNotNull { index, email ->
             rank(typed, handle(email), listOf(name(email)), email)?.let { Triple(it, index, email) }
         }.sortedWith(compareBy({ it.first }, { it.second })).map { it.third }
 }

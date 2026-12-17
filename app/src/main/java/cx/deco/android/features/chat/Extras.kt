@@ -82,6 +82,7 @@ object Mentions {
         return MentionRank.people(
             token.drop(1),
             state.members,
+            me = state.me,
             handle = { state.handles[it] ?: it.substringBefore('@') },
             name = { state.displayName(it) },
         ).take(8)
