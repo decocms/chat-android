@@ -94,6 +94,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
         val key = DocRules.docKey(thread, ui.roomDoc)
         // Read on open, and again after a reconnect (the room's `doc` events say when it goes stale).
         LaunchedEffect(key, connected) {
+            model.showing(key)
             if (connected) {
                 model.fetch(key) {}
                 // The header's "Ao vivo" / "vN" pill shows once the doc has versions (web: the picker asks on open).
@@ -173,7 +174,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
 
         if (ui.versions) {
             DecoSheet(onDismiss = model::hideVersions) {
-                VersionsList(state.docVersions[key], state, ui.opened, onCurrent = { model.closeVersion(); close() }, onOpen = { model.open(it.id, room::notify) })
+                VersionsList(state.docVersions[key], state, ui.opened, onCurrent = { model.closeVersion(); close() }, onOpen = { model.open(it.id, key, room::notify) })
             }
         }
 
@@ -357,7 +358,7 @@ internal fun OldVersion(
     confirmFirst: Boolean = false,
     body: @Composable (String) -> Unit,
 ) {
-    val version = state.docVersion?.takeIf { it.id == id }
+    val version = DocRules.openedVersion(state.docVersion, id, key)
     var confirming by remember(id) { mutableStateOf(confirmFirst) }
     Column(
         Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape)

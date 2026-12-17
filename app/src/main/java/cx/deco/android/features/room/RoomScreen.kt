@@ -244,7 +244,7 @@ fun RoomScreen(
         val actions = remember(model) {
             object : RoomActions {
                 override fun openThread(thread: String, messageId: Long?) {
-                    model.open(thread)
+                    model.openAt(thread, messageId)
                     if (compact) model.closePane()
                 }
                 override fun openRoom(roomId: String, thread: String?) = onOpenRoom(roomId, thread)

@@ -123,6 +123,19 @@ class RoomModelTest {
         m.session.stop()
     }
 
+    /** Review of #94: "Ver na conversa" (and Decisões, Busca, Agents) opens the thread at the message, not at its end. */
+    @Test fun openingAThreadAtAMessageScrollsTheChatThere() = runBlocking {
+        val m = model()
+        until("state") { m.session.state.value.loaded }
+        m.openAt("e1", 42)
+        assertEquals("e1", m.session.thread.value)
+        assertEquals(42L, m.session.focus.value)
+        m.openAt("e2", null)
+        assertEquals("e2", m.session.thread.value)
+        assertEquals(42L, m.session.focus.value)
+        m.session.stop()
+    }
+
     @Test fun backWalksTheThreadsOpenedBeforeAndMainForgetsThem() = runBlocking {
         val m = model()
         until("state") { m.session.state.value.loaded }

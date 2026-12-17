@@ -104,14 +104,27 @@ class DocsModelTest {
         assertTrue(errors.isEmpty())
     }
 
+    /** Review of #94: a version opened on thread A's doc must not sit (and be restored) over thread B's doc. */
+    @Test fun anotherDocOnScreenClosesTheOpenedVersion() = runBlocking {
+        val session = session()
+        val model = model(session)
+        until("connected") { session.connected.value }
+        model.open(3, "e1") {}
+        model.showing("e2")
+        assertNull(model.ui.value.opened)
+        assertNull(model.ui.value.openedKey)
+    }
+
     @Test fun versionsListAndOneOpensAboveTheDoc() = runBlocking {
         val session = session()
         val model = model(session)
         until("connected") { session.connected.value }
         model.showVersions("e1") {}
         until("versions") { session.state.value.docVersions["e1"]?.size == 1 }
-        model.open(3) {}
+        model.open(3, "e1") {}
         assertFalse(model.ui.value.versions)
+        assertEquals(3L, model.ui.value.opened)
+        model.showing("e1")
         assertEquals(3L, model.ui.value.opened)
         until("old text") { session.state.value.docVersion?.text == "# antes" }
         model.restore("e1", "# antes") {}
