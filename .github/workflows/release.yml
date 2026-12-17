@@ -287,10 +287,10 @@ jobs:
           STATUS: ${{ steps.gate.outputs.status }}
           CODE: ${{ needs.release.outputs.code }}
           NAME: ${{ needs.release.outputs.name }}
-          # changesNotSentForReview: Play requires it while an update is rejected ("Changes cannot be sent for
-          # review automatically"); the edit is committed and Dex sends it in Play Console › Publishing overview.
-          # Repo variable PLAY_CHANGES_NOT_SENT_FOR_REVIEW=false goes back to sending automatically.
-          NOT_SENT: ${{ vars.PLAY_CHANGES_NOT_SENT_FOR_REVIEW || 'true' }}
+          # Sent for review automatically. While an update is rejected Play refuses that, and play.mjs commits the
+          # edit held by itself (a warning on the run): Dex sends it in Play Console › Publishing overview.
+          # Repo variable PLAY_CHANGES_NOT_SENT_FOR_REVIEW=true always holds; Play refuses it with no rejected update.
+          NOT_SENT: ${{ vars.PLAY_CHANGES_NOT_SENT_FOR_REVIEW || 'false' }}
         run: >-
           node scripts/play.mjs publish --aab dist/deco-chat-android.aab --mapping dist/mapping.txt
           --version-code "$CODE" --tracks "$TRACKS" --status "$STATUS" --name "$NAME ($CODE)"
