@@ -300,6 +300,26 @@ class ConversationTest {
     }
 
     /**
+     * A new @mention or reply while the thread is still unread (decocms/chat pushes it with `again: "1"`): it sounds,
+     * and it joins the messages already in the notification instead of starting it over.
+     */
+    @Test fun aPushWhileStillUnreadAddsToTheConversation() {
+        val store = ConversationStore(now = { 1764800300000L })
+        val key = ConversationKey("r1", "e1")
+        val tagged = newPayload + ("tag" to "vb-r1-e1")
+        store.add(PushMessage.parse(tagged)!!)
+        val again = PushMessage.parse(tagged + ("msg" to "20") + ("ts" to "1764800100000") + ("again" to "1"))!!
+        assertFalse(again.firstUnread)
+        val added = store.add(again)!!
+        assertTrue(added.fresh)
+        assertTrue(PushPolicy.alerts(added.fresh, again.silent))
+        assertEquals(listOf(9L, 20L), added.conversation.messages.map { it.id })
+        assertEquals(listOf(9L, 20L), store.get(key)!!.messages.map { it.id })
+        // Without `again` the same push starts the conversation over (the thread had been read).
+        assertTrue(PushMessage.parse(tagged + ("again" to "0"))!!.firstUnread)
+    }
+
+    /**
      * Starting over keeps what came after the new message: your reply written after it (its push was late).
      * An older server's per-message pushes (the room's tag) only add, as before.
      */
