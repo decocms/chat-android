@@ -63,7 +63,8 @@ import kotlinx.serialization.json.JsonObject
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
  * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
- * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]).
+ * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
+ * chat's summary of the day, [BriefGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -72,6 +73,11 @@ class GalleryActivity : ComponentActivity() {
         enableEdgeToEdge()
         val forceDark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
         // The new Inbox (decocms/chat #1238): the bar, Salas and "Seus agents", full screen (they scroll themselves).
+        // chat's summary of the day in the smart Inbox (decocms/chat #1355): [BriefGallery].
+        intent.getStringExtra("brief")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { BriefGallery(this, mode) } }
+            return
+        }
         intent.getStringExtra("inbox")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { InboxGallery(this, mode) } }
             return

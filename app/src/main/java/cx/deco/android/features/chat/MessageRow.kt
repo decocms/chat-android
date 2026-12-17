@@ -98,7 +98,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.InboxBrief
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.isSmartInboxId
+import cx.deco.android.features.home.InboxBriefView
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.stripMarkdownForPreview
@@ -426,6 +429,16 @@ private fun Body(state: RoomState, message: Message, actions: RowActions) {
             Text(thinking(state.typing[message.id]), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+            // chat's summary of the day in your smart Inbox (decocms/chat #1355): drawn from its card's state, with its
+            // own greeting, in place of the plain card and the text. Elsewhere (or not a brief): the plain card.
+            val room = LocalRichEnv.current.roomId
+            val brief = remember(message.card, room) {
+                if (message.author == "ai" && isSmartInboxId(room)) InboxBrief.of(message.card) else null
+            }
+            if (brief != null) {
+                InboxBriefView(message, brief, room)
+                return@Column
+            }
             InteractiveTop(message, state)
             // An agent has no bubble (room-shell.phone-layout): it reads as a person; its tile and its name's colour say it.
             if (message.text.isNotEmpty()) MarkdownText(message.text)

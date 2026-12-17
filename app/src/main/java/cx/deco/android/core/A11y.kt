@@ -510,6 +510,34 @@ object A11y {
         fun emoji(emoji: String) = "emoji.$emoji"
     }
 
+    /** chat's summary of the day in the smart Inbox (decocms/chat #1355; web data-brief-*). */
+    object Brief {
+        fun root(message: Long) = "brief.$message"
+        fun need(key: String) = "brief.need.$key"
+        const val NEEDS_MORE = "brief.needsMore"
+        const val DONE_PROOFS = "brief.doneProofs"
+        const val CONCLUDE = "brief.conclude"
+        fun stuck(key: String) = "brief.stuck.$key"
+        fun remind(key: String) = "brief.remind.$key"
+        const val REMIND_CANCEL = "brief.remindCancel"
+        const val REMIND_SEND = "brief.remindSend"
+        const val TRIAGE = "brief.triage"
+        fun card(key: String) = "brief.card.$key"
+        const val PROGRESS = "brief.progress"
+        const val ACT_CONCLUDE = "brief.act.conclude"
+        const val ACT_SNOOZE = "brief.act.snooze"
+        const val ACT_REPLY = "brief.act.reply"
+        const val ACT_NEXT = "brief.act.next"
+        const val ACT_STOP = "brief.act.stop"
+        const val RECEIPTS = "brief.receipts"
+        const val END = "brief.end"
+        const val BACK = "brief.back"
+        const val UNDO = "brief.undo"
+        const val ERROR = "brief.error"
+        /** Outside the Inbox: "N precisam de você · Abrir Inbox". */
+        const val INBOX_SHORTCUT = "inbox.shortcut"
+    }
+
     object Interactive {
         const val CONFIRM = "interactive.confirm"
         const val HISTORY = "interactive.history"

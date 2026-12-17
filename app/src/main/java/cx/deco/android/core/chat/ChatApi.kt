@@ -103,6 +103,31 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/waits/resolve"), json { put("book_id", bookId); put("ref", ref) })
     }
 
+    /** Many waits at once (`POST /api/waits/resolve-many`, at most 200): `Triple(book, ref, thread)`, thread null = main. */
+    suspend fun resolveWaits(items: List<Triple<String, String, String?>>) {
+        send("POST", url("api/waits/resolve-many"), json {
+            putJsonArray("items") {
+                items.forEach { (book, ref, thread) ->
+                    add(buildJsonObject {
+                        put("book_id", book)
+                        put("ref", ref)
+                        if (thread != null) put("thread", thread)
+                    })
+                }
+            }
+        })
+    }
+
+    /** "Marcar como feita" of a thread (`POST /api/books/:id/threads/:epic/done`). */
+    suspend fun threadDone(bookId: String, epic: String) {
+        send("POST", url("api/books", bookId, "threads", epic, "done"), json {})
+    }
+
+    /** "Adiar" in chat's summary of the smart Inbox: the row is hidden until [untilMs] (`POST /api/smart-inbox/snooze`). */
+    suspend fun snoozeBrief(bookId: String, thread: String, untilMs: Long) {
+        send("POST", url("api/smart-inbox/snooze"), json { put("book_id", bookId); put("thread", thread); put("until", untilMs) })
+    }
+
     /**
      * navigation.reorder / folders: your whole rail in order, each item a room
      * alone (`folder` null) or a folder with its rooms (POST /api/rail).

@@ -277,36 +277,11 @@ class AccountModelsTest {
         until("missing") { model.state.value == ProfileModel.State.Missing }
     }
 
-    @Test fun approveAnswersOverAPeekSocketAndReadsMeAgain() = runBlocking {
+    @Test fun userCenterKnowsWhetherAClaudeIsConnected() = runBlocking {
         routes["/api/agents"] = json("""{"agents":[]}""")
-        val ask = Me.Wait(bookId = "room1", room = "Sala", ref = "a77", thread = "ep1", text = "⏸ Seu Claude pede", ts = 1.0,
-            about = """{"options":["Aprovar","Negar"]}""")
-        routes["/api/me"] = json("""{"email":"dex@x","waits":[]}""")
-        val model = main.model { UserCenterModel(api, realtime, me) }
+        val model = main.model { UserCenterModel(api, me) }
         until("agent state") { model.state.value.agentConnected == false }
-        val before = requests.count { it.url.encodedPath == "/api/me" }
-        model.approve(ask)
-        until("sent") { frames.isNotEmpty() }
-        until("done") { model.state.value.busy == null }
-        assertNull(model.state.value.failed)
-        val upgrade = requests.first { it.url.encodedPath == "/ws/room1" }
-        assertEquals("1", upgrade.url.queryParameter("peek"))
-        assertEquals("ep1", upgrade.url.queryParameter("t"))
-        val frame = ChatJson.parseToJsonElement(frames.single()).jsonObject
-        assertEquals("msg", frame["method"]!!.jsonPrimitive.content)
-        val params = frame["params"]!!.jsonObject
-        assertEquals("Aprovar", params["text"]!!.jsonPrimitive.content)
-        assertEquals(77L, params["reply_to"]!!.jsonPrimitive.long)
-        assertEquals("ep1", params["thread"]!!.jsonPrimitive.content)
-        assertEquals("android", params["sent_via"]!!.jsonPrimitive.content)
-        until("/api/me read again") { requests.count { it.url.encodedPath == "/api/me" } > before }
-    }
-
-    @Test fun approveIsOnlyForPermissions() = runBlocking {
-        val model = main.model { UserCenterModel(api, realtime, me) }
-        model.approve(Me.Wait(bookId = "room1", ref = "a7", about = """{"options":["Sim","Não"]}"""))
-        delay(200)
-        assertTrue(frames.isEmpty())
+        // It answers nothing itself any more: the Inbox's summary is where the asks are answered (decocms/chat #1355).
         assertTrue(requests.none { it.url.encodedPath.startsWith("/ws/") })
     }
 }
