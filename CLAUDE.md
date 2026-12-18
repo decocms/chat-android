@@ -223,8 +223,11 @@ features/home/             Home (rooms list, chips, search, room menu, sheets), 
                            `inbox_brief` state (core/chat/InboxBrief.kt) drawn by MessageRow, Concluir/Adiar with 5 s of
                            Desfazer, Lembrar after a confirm, the triage; debug `--es brief summary|remind|triage|end|shortcut`
 features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
-                           (the pane registry), ThreadsList (tablet sidebar), PeoplePane,
-                           RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession
+                           (the pane registry), ThreadsList (tablet sidebar; a phone room opens it from ⋮ › Threads, first item, in a
+                           sheet, main view or thread), PeoplePane, RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession.
+                           A phone's thread (deco.chat msgs 3266, 3268, 3272, 3279, 3283): the foot bar is five direct
+                           actions, Doc · Apps · Chat · Link · Chamada (ThreadBar); the top bar ← title · Busca · ⋮
+                           (ThreadMenu: Threads, Renomear, Matar, Equipe, Arquivos, Lembretes, the rest; rows ≥ 44)
 features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (composer state, commands; JVM-tested
                            with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText
                            (blocks, inline spans, chips, mentions), Interactive + CardSpec (choices, polls,

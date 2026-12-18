@@ -188,6 +188,8 @@ object ControlSize {
     val button = 40.dp
     /** A one-line field (web phone search `h-11`). */
     val field = 44.dp
+    /** A row of a menu (the thread's ⋮ on a phone: at least 44 tall, deco.chat msg 3266). */
+    val menuItem = 44.dp
 }
 
 /**
