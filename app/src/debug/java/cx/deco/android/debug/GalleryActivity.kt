@@ -61,7 +61,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
- * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true]`;
+ * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true] [--ez mentions true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
@@ -114,6 +114,21 @@ class GalleryActivity : ComponentActivity() {
                         ) { PhoneRoom() }
                         return@Column
                     }
+                    if (intent.getBooleanExtra("mentions", false)) {
+                        // decocms/chat#1404: @room, @sala and @todos draw purple, as your own mention; @ana stays plain.
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            cx.deco.android.features.chat.LocalRichEnv provides cx.deco.android.features.chat.RichEnv(
+                                context = cx.deco.android.features.chat.RichContext(me = setOf("dex")),
+                            ),
+                        ) {
+                            Text("Gallery · @room mentions", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                            HorizontalDivider()
+                            Column(Modifier.padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                                for (text in MENTION_SAMPLES) cx.deco.android.features.chat.MarkdownText(text)
+                            }
+                        }
+                        return@Column
+                    }
                     intent.getStringExtra("delete")?.let { mode ->
                         // navigation.room-delete: the room menu (yours / someone else's) and "Apagar sala"'s confirm.
                         androidx.compose.runtime.CompositionLocalProvider(
@@ -133,6 +148,13 @@ class GalleryActivity : ComponentActivity() {
         }
     }
 }
+
+private val MENTION_SAMPLES = listOf(
+    "@room o deploy da API nova saiu, podem testar?",
+    "Bom dia @sala, a call começa às 10h.",
+    "@todos revisem o PR antes do almoço.",
+    "@dex olha isso (sua menção); @ana (outra pessoa).",
+)
 
 private const val NOW = 1_764_590_400_000L
 private const val MIN = 60_000.0
