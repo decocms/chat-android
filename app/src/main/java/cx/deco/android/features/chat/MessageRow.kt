@@ -126,6 +126,8 @@ class RowActions(
     val onLongPress: (Message) -> Unit,
     val onReact: (Message, String) -> Unit,
     val onToggleSelected: (Long) -> Unit,
+    /** A broadcast's "Marcar como feito" / "Ciente" from its thread card (ChatModel.markBroadcastDone); false: refused. */
+    val onBroadcastDone: (suspend (String) -> Boolean)? = null,
 )
 
 /** "claude-2 de Gui" for an agent, the person's name otherwise. */
@@ -268,6 +270,7 @@ private fun FullRow(
                     ThreadCard(
                         info,
                         onOpen = { actions.onThread(info.epic.id) },
+                        onBroadcastDone = actions.onBroadcastDone?.let { done -> { done(info.epic.id) } },
                         onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) },
                         face = { Avatar(owner, state.displayName(owner), size = THREAD_FACE, photoVersion = state.avatars[owner]) },
                     )
