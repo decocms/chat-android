@@ -25,6 +25,8 @@
     <string name="brief_verb_decide">decidir</string>
     <string name="brief_verb_approve">aprovar</string>
     <string name="brief_verb_review">revisar</string>
+    <string name="brief_verb_do">fazer</string>
+    <string name="brief_verb_confirm">confirmar</string>
     <string name="brief_verb_reply">responder</string>
     <string name="brief_more">+%1$d mais</string>
     <string name="brief_less">Mostrar menos</string>

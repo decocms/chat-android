@@ -68,7 +68,8 @@ val InboxItem.requestPriority: RequestPriority?
         is InboxItem.Mention -> null
         is InboxItem.Wait -> when (ref.firstOrNull()) {
             'a', 'b' -> RequestPriority.High
-            'm', 't' -> RequestPriority.Medium
+            // c: a broadcast to mark done or read (decocms/chat#1381), a person's ask.
+            'm', 't', 'c' -> RequestPriority.Medium
             else -> null
         }
     }
