@@ -21,6 +21,8 @@
     <string name="brief_verb_decide">decide</string>
     <string name="brief_verb_approve">approve</string>
     <string name="brief_verb_review">review</string>
+    <string name="brief_verb_do">do</string>
+    <string name="brief_verb_confirm">confirm</string>
     <string name="brief_verb_reply">reply</string>
     <string name="brief_more">+%1$d more</string>
     <string name="brief_less">Show less</string>

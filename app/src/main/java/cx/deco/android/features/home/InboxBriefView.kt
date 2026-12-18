@@ -172,6 +172,9 @@ private fun verb(verb: String) = stringResource(
         "decide" -> R.string.brief_verb_decide
         "approve" -> R.string.brief_verb_approve
         "review" -> R.string.brief_verb_review
+        // A broadcast: "do" to mark it done (Feito), "confirm" to mark it read (Ciente), decocms/chat#1381.
+        "do" -> R.string.brief_verb_do
+        "confirm" -> R.string.brief_verb_confirm
         else -> R.string.brief_verb_reply
     },
 )
