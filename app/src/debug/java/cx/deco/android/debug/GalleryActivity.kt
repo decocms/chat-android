@@ -95,6 +95,11 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { InboxGallery(this, mode) } }
             return
         }
+        // reminders.edit: Lembretes, one with an error (`--ez reminders true`): RemindersGallery.
+        if (intent.getBooleanExtra("reminders", false)) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { RemindersGallery() } }
+            return
+        }
         setContent {
             DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) {
                 // The app's screens sit in a Scaffold/Surface that sets the text colour; the gallery has none.
