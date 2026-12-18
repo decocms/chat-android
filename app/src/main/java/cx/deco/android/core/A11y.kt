@@ -130,6 +130,11 @@ object A11y {
         const val DM_FACE = "room.dmFace"
         /** In a room's thread: the room's name before the thread's title on the bar (room-shell.phone-header). */
         const val CRUMB = "room.crumb"
+        /** On a phone, in a room's thread: the full-width title, the room over the thread's title (room-shell.thread-bar). */
+        const val THREAD_CRUMB = "room.threadCrumb"
+        /** On a phone, in a room's thread: the bar at the foot, Doc · Apps · Chat · Busca · Mais (room-shell.thread-bar). */
+        const val THREAD_BAR = "room.threadBar"
+        fun threadBarItem(id: String) = "room.threadBar.$id"
         const val START = "room.start"
         const val START_CLOSE = "room.startClose"
         const val WELCOME = "room.welcome"
