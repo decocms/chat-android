@@ -90,7 +90,7 @@ object FileDownload {
 
 /** A file under a message (chat.attachments): images as a preview, audio with a player, the rest as a card. */
 @Composable
-fun FileChip(file: Message.File, actions: RowActions) {
+fun FileChip(file: Message.File, actions: RowActions, interactive: Boolean = true) {
     val room = LocalRichEnv.current.roomId
     when {
         file.type.startsWith("image/") -> AsyncImage(
@@ -101,11 +101,11 @@ fun FileChip(file: Message.File, actions: RowActions) {
                 .clip(Radius.controlShape)
                 .border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
-                .clickable { actions.onFile(file) }.testTag(A11y.Chat.file(file.id)),
+                .clickable(enabled = interactive) { actions.onFile(file) }.testTag(A11y.Chat.file(file.id)),
             contentScale = ContentScale.Crop,
         )
-        file.type.startsWith("audio/") -> AudioChip(file, room)
-        else -> FileCard(file) { actions.onFile(file) }
+        file.type.startsWith("audio/") -> AudioChip(file, room, interactive)
+        else -> FileCard(file, enabled = interactive) { actions.onFile(file) }
     }
 }
 
@@ -114,12 +114,18 @@ fun FileChip(file: Message.File, actions: RowActions) {
  * icon on a 40 tile (corner 10), the name (15) over its kind (14, gray).
  */
 @Composable
-private fun FileCard(file: Message.File, detail: String? = null, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun FileCard(
+    file: Message.File,
+    detail: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
     val shape = RoundedCornerShape(RoomLayout.fileCorner)
     Row(
         Modifier.widthIn(max = RoomLayout.fileMax).fillMaxWidth().clip(shape).background(RoomColors.card(dark))
-            .clickable(onClick = onClick).padding(Spacing.sm).padding(end = Spacing.xs).testTag(A11y.Chat.file(file.id)),
+            .clickable(enabled = enabled, onClick = onClick).padding(Spacing.sm).padding(end = Spacing.xs).testTag(A11y.Chat.file(file.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
@@ -158,7 +164,7 @@ private fun kindOf(file: Message.File): String =
  * it, ❚❚ pauses; while it plays the gray line shows where it is ("0:12 / 1:05"). [AudioPlayback] holds the rules.
  */
 @Composable
-private fun AudioChip(file: Message.File, room: String) {
+private fun AudioChip(file: Message.File, room: String, interactive: Boolean) {
     val context = LocalContext.current
     val api = LocalAppContainer.current.api
     val scope = rememberCoroutineScope()
@@ -166,6 +172,7 @@ private fun AudioChip(file: Message.File, room: String) {
         AudioPlayback(scope) { MediaPlayerAudio.open(FileDownload.local(context, api, room, file.id, file.name)) }
     }
     DisposableEffect(playback) { onDispose { playback.release() } }
+    LaunchedEffect(playback, interactive) { playback.setAvailable(interactive) }
     val phase = playback.phase
     var position by remember(file.id) { mutableIntStateOf(0) }
     LaunchedEffect(playback, phase) {
@@ -183,12 +190,12 @@ private fun AudioChip(file: Message.File, room: String) {
     } else {
         null
     }
-    FileCard(file, detail = progress, trailing = {
+    FileCard(file, detail = progress, enabled = interactive, trailing = {
         Box(Modifier.size(TouchSize.min), contentAlignment = Alignment.Center) {
             if (phase == AudioPlayback.Phase.Loading) {
                 CircularProgressIndicator(Modifier.size(IconSize.md), strokeWidth = 2.dp)
             } else {
-                IconButton(onClick = playback::toggle, modifier = Modifier.semantics { contentDescription = label }.testTag(A11y.Chat.audio(file.id))) {
+                IconButton(onClick = playback::toggle, enabled = interactive, modifier = Modifier.semantics { contentDescription = label }.testTag(A11y.Chat.audio(file.id))) {
                     Icon(painterResource(if (playing) R.drawable.ic_chat_pause else R.drawable.ic_chat_play), null)
                 }
             }
