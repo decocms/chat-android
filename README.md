@@ -33,7 +33,6 @@ Needs JDK 17+ and the Android SDK (API 37). Android Studio brings both.
 
 ```bash
 make build        # ./gradlew assembleDebug
-make test         # unit tests
 make lint         # Android lint
 make loop         # install on the running emulator, launch, screenshot to artifacts/screen.png
 ```
@@ -84,7 +83,7 @@ A staged rollout, afterwards:
 - `release_notes`: empty = the PR titles merged since the previous production release
   (pt-BR and en-US, 500 characters each); or `-f release_notes="pt-BR: … en-US: …"`.
 - The run's summary says what changed (track before / after). The script is
-  `scripts/play.mjs` (Node, stdlib only; `node --test scripts/*.test.mjs`); it also runs
+  `scripts/play.mjs` (Node, stdlib only); it also runs
   locally with `PLAY_SERVICE_ACCOUNT_FILE=<key.json> node scripts/play.mjs tracks`.
 - A Play track needs countries/regions before its first release; production's are set once
   in Play Console › Production › Countries/regions (the API cannot set them).
@@ -139,7 +138,6 @@ app/src/main/java/cx/deco/android/
     room/        a room: chat, threads, panes
     account/     settings, profile
   navigation/    routes and the NavHost
-app/src/test/    unit tests
 ```
 
 ## Backend

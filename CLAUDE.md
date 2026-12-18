@@ -69,7 +69,6 @@ You can see this app. Use that.
 
 ```bash
 make build       # ./gradlew assembleDebug
-make test        # unit tests
 make lint        # Android lint
 make run         # install on the running emulator/device and relaunch
 make screenshot  # artifacts/screen.png — then Read that file
@@ -102,16 +101,6 @@ A change you have not looked at is not finished.
 - A test that would still pass with the feature removed is worse than none; break
   it on purpose once to confirm it bites.
 - `make loop` + read the screenshot.
-
-## Tests that touch coroutines
-
-Use `testing/MainDispatcherRule` (`@get:Rule val main = MainDispatcherRule()`), never
-`Dispatchers.setMain`/`resetMain` by hand: create models with `main.model { XModel(…) }`,
-app scopes with `main.scope()`, and stop sessions with `main.onEnd { … }`. When the test
-ends the rule clears the models, cancels the scopes and waits for all of it before Main
-goes. A coroutine still running after `resetMain` resumes on a Main that is gone, and the
-*next* `runTest` (any class) fails with `UncaughtExceptionsBeforeTest`: that was the
-flaky CI. ViewModel/scope work that outlives the test fails that test, by name.
 
 ## Releasing
 
