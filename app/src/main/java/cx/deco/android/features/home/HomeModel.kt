@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.put
 
@@ -206,14 +208,51 @@ class HomeModel(
     /** A new order or folders: drawn at once, saved whole (POST /api/rail), the server's copy after. */
     fun saveRail(shape: List<Rail.Item>) {
         if (shape == railShape()) return
-        change({ Rail.applied(it, shape) }) { api.saveRail(shape.map { it.folder to it.rooms }) }
+        railChange({ Rail.applied(it, shape) }) { api.saveRail(shape.wire()) }
     }
 
-    /** "Mover ▸ Nova pasta": the new folder opens, so its room stays in sight. */
-    fun newFolder(room: String) {
+    /** A folder just made by "Nova pasta…": its name field is open, and "cancel" puts the rail back as [before]. */
+    data class NewFolder(val id: String, val room: String, val roomName: String, val before: List<Rail.Item>)
+
+    private val _naming = MutableStateFlow<NewFolder?>(null)
+    /** The new folder whose name is being typed (its row shows the field, empty, the room's name as the hint). */
+    val naming: StateFlow<NewFolder?> = _naming.asStateFlow()
+
+    /**
+     * "Mover para pasta › Nova pasta…": a folder with this room, open, in the next colour, named after the room
+     * from the start (never an unnamed "Pasta", even if the app goes before the name is typed); its name field
+     * opens ([naming]). Returns the folder's id.
+     */
+    fun newFolder(room: String): String {
+        _naming.value?.let { finishNewFolder("") }
+        val me = repo.state.value.me
+        val before = railShape()
         val id = Rail.newFolderId()
-        toggleFolder(id)
-        saveRail(Rail.newFolder(railShape(), room, id))
+        val roomName = Rail.folderName(me?.books?.firstOrNull { it.id == room }?.title) ?: Rail.folderName(room)!!
+        val tint = Rail.nextTint(me?.folders.orEmpty())
+        val shape = Rail.newFolder(before, room, id)
+        if (id !in _openFolders.value) toggleFolder(id)
+        railChange({ Rail.applied(it, shape).withFolder(Me.Folder(id, roomName, tint)) }) {
+            api.saveRail(shape.wire())
+            api.setRailFolder(id, roomName, tint)
+        }
+        _naming.value = NewFolder(id, room, roomName, before)
+        return id
+    }
+
+    /** The new folder's name typed: blank keeps the room's name. */
+    fun finishNewFolder(typed: String) {
+        val made = _naming.value ?: return
+        _naming.value = null
+        val name = Rail.folderName(typed) ?: return
+        if (name != made.roomName) renameFolder(made.id, name)
+    }
+
+    /** The new folder's name cancelled: the folder goes, its room back where it was. */
+    fun cancelNewFolder() {
+        val made = _naming.value ?: return
+        _naming.value = null
+        railChange({ Rail.applied(it, made.before) }) { api.saveRail(made.before.wire()) }
     }
 
     /** "Marcar pasta como lida": every room in it. */
@@ -224,11 +263,81 @@ class HomeModel(
         change({ me -> me.copy(books = me.books.map { if (it.id in ids) it.withRead() else it }) }) { unread.forEach { api.markRead(it.id) } }
     }
 
-    /** "Configurações da pasta…": its name (blank = "Pasta") and colour. */
+    private fun folder(id: String): Me.Folder? = repo.state.value.me?.folders?.firstOrNull { it.id == id }
+
+    /** "Renomear pasta": a blank name changes nothing (the field just closes). Its colour stays. */
+    fun renameFolder(id: String, raw: String) {
+        val name = Rail.folderName(raw) ?: return
+        val folder = folder(id) ?: return
+        if (name == folder.name) return
+        saveFolder(id, name, folder.tint)
+    }
+
+    /** "Cor da pasta": its name stays. */
+    fun setFolderTint(id: String, tint: String?) {
+        val folder = folder(id) ?: return
+        if (tint == folder.tint) return
+        saveFolder(id, folder.name.orEmpty(), tint)
+    }
+
+    /** Its name (blank = none) and colour, both (POST /api/rail/folders/:id sets the two). */
     fun saveFolder(id: String, name: String, tint: String?) {
-        val clean = name.trim().ifEmpty { null }
-        change({ me -> me.copy(folders = me.folders.map { if (it.id == id) it.copy(name = clean, tint = tint) else it }) }) {
+        val clean = Rail.folderName(name)
+        railChange({ me -> me.copy(folders = me.folders.map { if (it.id == id) it.copy(name = clean, tint = tint) else it }) }) {
             api.setRailFolder(id, clean, tint)
+        }
+    }
+
+    /** A folder deleted by "Excluir pasta", while its "Desfazer" shows: what it was, and its rooms in order. */
+    data class DeletedFolder(val folder: Me.Folder, val rooms: List<String>)
+
+    private val _folderDeleted = MutableSharedFlow<DeletedFolder>(extraBufferCapacity = 4)
+    /** "<Nome> excluída · Desfazer": said once per delete (a snackbar). */
+    val folderDeleted: SharedFlow<DeletedFolder> = _folderDeleted.asSharedFlow()
+
+    /**
+     * "Excluir pasta": its rooms go back on the rail where it was, in the same order, and the folder goes (the
+     * server deletes a folder left out of `POST /api/rail`). No room is touched otherwise. No confirm: [undoDeleteFolder].
+     */
+    fun deleteFolder(id: String) {
+        val folder = folder(id) ?: return
+        val before = railShape()
+        val rooms = before.firstOrNull { it.folder == id }?.rooms ?: return
+        val shape = Rail.dissolve(before, id)
+        railChange({ Rail.applied(it, shape) }) { api.saveRail(shape.wire()) }
+        if (id in _openFolders.value) toggleFolder(id)
+        _folderDeleted.tryEmit(DeletedFolder(folder, rooms))
+    }
+
+    /** "Desfazer": the folder comes back with its id, name, colour and rooms, where its first room stands now. */
+    fun undoDeleteFolder(deleted: DeletedFolder) {
+        val id = deleted.folder.id
+        val shape = Rail.regroup(railShape(), id, deleted.rooms)
+        if (shape.none { it.folder == id }) return
+        railChange({ Rail.applied(it, shape).withFolder(deleted.folder) }) {
+            api.saveRail(shape.wire())
+            api.setRailFolder(id, deleted.folder.name, deleted.folder.tint)
+        }
+    }
+
+    private fun List<Rail.Item>.wire() = map { it.folder to it.rooms }
+
+    private fun Me.withFolder(folder: Me.Folder) =
+        copy(folders = folders.map { if (it.id == folder.id) folder.copy(position = it.position) else it })
+
+    /**
+     * Rail writes go one at a time, each with its own read of /api/me after it, in the order they were asked:
+     * a new folder's create and its cancel, or a delete and its undo, never cross on the way to the server.
+     */
+    private val railWrites = Mutex()
+
+    private fun railChange(local: (Me) -> Me, write: suspend () -> Unit) {
+        repo.update(local)
+        viewModelScope.launch {
+            railWrites.withLock {
+                attempt { write() }
+                quiet { repo.load() }
+            }
         }
     }
 
