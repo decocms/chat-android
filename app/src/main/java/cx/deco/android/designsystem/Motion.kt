@@ -67,6 +67,8 @@ object Motion {
 
     /** A new message coming into the chat (web #754): the same as a notice arriving in the user center. */
     const val ARRIVE = 360
+    /** The long-message fold uses the web duration in both directions. */
+    const val MESSAGE_FOLD = 320
     /** What is left of a motion with "reduce motion" on: a short fade (web `motion-reduce`). */
     const val REDUCED = 140
 
@@ -82,6 +84,7 @@ object Motion {
     fun <T> collapse(): FiniteAnimationSpec<T> = tween(COLLAPSE, easing = EaseOut)
     fun <T> enter(): FiniteAnimationSpec<T> = tween(ENTER, easing = EaseDrawer)
     fun <T> exit(): FiniteAnimationSpec<T> = tween(EXIT, easing = EaseDrawer)
+    fun <T> messageFold(): FiniteAnimationSpec<T> = tween(MESSAGE_FOLD, easing = CubicBezierEasing(0.22f, 0.78f, 0.23f, 1f))
 
     /** How far the screen underneath drifts while another covers it (iOS push: about a third). */
     private const val UNDER = 4

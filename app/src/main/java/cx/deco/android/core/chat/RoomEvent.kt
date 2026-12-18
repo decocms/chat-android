@@ -8,6 +8,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
 /**
@@ -80,7 +81,8 @@ sealed interface RoomEvent {
     /** /ws-me: a DM's call rings you ([from] until [until]); no [from] = that room's ring stopped. */
     data class Ring(val book: String, val from: String?, val until: Double?, val name: String?, val avatar: Double?) : RoomEvent
     /** The answer to a command sent with an id: null = ok, else the refusal. */
-    data class Reply(val id: String, val error: String?) : RoomEvent
+    /** The answer to a command sent with an id: null = ok, else the refusal and its JSON-RPC code (when it had one). */
+    data class Reply(val id: String, val error: String?, val code: Int? = null) : RoomEvent
 
     companion object {
         /** One JSON-RPC 2.0 text frame → an event, or null for what the app ignores. */
@@ -96,7 +98,8 @@ sealed interface RoomEvent {
             if (id != null && method == null) {
                 val error = frame["error"]?.takeIf { it !is JsonNull }
                 val message = (error as? JsonObject)?.get("message").stringOrNull()
-                return Reply(id, if (error == null) null else message ?: "recusado")
+                val code = ((error as? JsonObject)?.get("code") as? JsonPrimitive)?.intOrNull
+                return Reply(id, if (error == null) null else message ?: "recusado", code)
             }
             method ?: return null
             val p = frame["params"] as? JsonObject ?: JsonObject(emptyMap())

@@ -156,6 +156,8 @@ data class InlineSpan(
     /** An @mention; [mine] = it names you. */
     val mention: Boolean = false,
     val mine: Boolean = false,
+    /** @room, @sala or @todos: it calls everyone, purple like your own mention (decocms/chat#1404). */
+    val room: Boolean = false,
 )
 
 /**
@@ -191,6 +193,8 @@ data class ChatLink(val roomId: String, val thread: String? = null, val message:
 /** Inline Markdown → spans: bold, italics, code, strike, links, bare URLs, chips, @mentions. */
 object InlineMarkdown {
     private val bareUrl = Regex("""https?://[^\s<>()\[\]]+[^\s<>()\[\].,;:!?'"]""")
+    /** @room, @sala, @todos: everyone (decocms/chat shared/refs/resolve.ts ROOM_TAGS). */
+    val ROOM_TAGS = setOf("room", "sala", "todos")
     private val mention = Regex("""(?<![\w@])@[A-Za-z0-9][A-Za-z0-9._-]*""")
 
     fun parse(text: String, context: RichContext = RichContext(), hosts: Set<String> = setOf("chat.decocms.com")): List<InlineSpan> {
@@ -244,7 +248,7 @@ object InlineMarkdown {
         for (m in mention.findAll(span.text)) {
             if (m.range.first > last) out += span.copy(text = span.text.substring(last, m.range.first))
             val name = m.value.drop(1).trimEnd('.').lowercase()
-            out += span.copy(text = m.value, mention = true, mine = name in context.me)
+            out += span.copy(text = m.value, mention = true, mine = name in context.me, room = name in ROOM_TAGS)
             last = m.range.last + 1
         }
         if (last < span.text.length) out += span.copy(text = span.text.substring(last))

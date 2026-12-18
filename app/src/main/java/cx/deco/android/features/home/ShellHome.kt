@@ -129,6 +129,7 @@ private fun RoomList(model: HomeModel, onEdit: (Book) -> Unit, header: LazyListS
     var query by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var moveFor by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     val you = stringResource(R.string.home_you)
     val rooms = homeRooms(me)
@@ -199,6 +200,8 @@ private fun RoomList(model: HomeModel, onEdit: (Book) -> Unit, header: LazyListS
                         onEdit = { onEdit(book) },
                         onArchive = { confirm = Confirm.Archive(book) },
                         onLeave = { confirm = Confirm.Leave(book) },
+                        onMove = if (book.isDM) null else ({ moveFor = book.id }),
+                        noFolders = me?.folders.isNullOrEmpty(),
                         you = me?.email,
                         onDelete = { confirm = Confirm.Delete(book) },
                     )
@@ -207,4 +210,5 @@ private fun RoomList(model: HomeModel, onEdit: (Book) -> Unit, header: LazyListS
         }
     }
     confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }
+    MoveToFolderHost(model, moveFor, onDismiss = { moveFor = null }, inline = false)
 }

@@ -41,7 +41,9 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import coil3.compose.AsyncImage
 import cx.deco.android.core.LocalRoomSession
+import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.Epic
+import cx.deco.android.features.chat.broadcastThreadLine
 import cx.deco.android.core.chat.ThreadFile
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.ChatImages
@@ -50,13 +52,20 @@ import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.core.ui.RelativeTime
 
 /** What a thread card says (room-sidebar.thread-cards): pure, for the timeline and tests. */
-data class ThreadCardInfo(val epic: Epic, val replies: Int, val lastTs: Double?, val files: List<ThreadFile> = emptyList()) {
+data class ThreadCardInfo(
+    val epic: Epic,
+    val replies: Int,
+    val lastTs: Double?,
+    val files: List<ThreadFile> = emptyList(),
+    /** Your email: a broadcast's card says whether the button is yours. */
+    val me: String? = null,
+) {
     companion object {
         /** The thread made from [messageId], if any. */
         fun of(state: RoomState, messageId: Long): ThreadCardInfo? {
             val epic = state.epics.firstOrNull { it.fromMsg == messageId && !it.archived } ?: return null
             val loaded = state.messages(epic.id)
-            return ThreadCardInfo(epic, state.counts[epic.id] ?: loaded.size, loaded.lastOrNull()?.ts, treeFiles(state, epic.id))
+            return ThreadCardInfo(epic, state.counts[epic.id] ?: loaded.size, loaded.lastOrNull()?.ts, treeFiles(state, epic.id), state.me)
         }
 
         /**
@@ -188,15 +197,27 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable ()
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
             Text(epic.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // A broadcast's thread (in a DM, this card is the way into it): "Comunicado · prazo … · pendente" on a line
+            // of its own; its "concluído" and task count are that line's (web ThreadCards).
+            val broadcast = Broadcast.card(epic, info.me)
+            if (broadcast != null) {
+                Text(
+                    broadcastThreadLine(broadcast),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                    color = muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             val done = stringResource(R.string.thread_card_done)
             val parts = buildList {
-                if (epic.tasks.isNotEmpty()) add(stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size))
+                if (epic.tasks.isNotEmpty() && broadcast == null) add(stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size))
                 add(pluralStringResource(R.plurals.thread_card_replies, info.replies, info.replies))
                 info.lastTs?.let { add(RelativeTime.relative(it)) }
             }
             Text(
                 buildAnnotatedString {
-                    if (epic.isDone) {
+                    if (epic.isDone && broadcast == null) {
                         withStyle(SpanStyle(color = ONLINE)) { append(done) }
                         append(" · ")
                     }

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="brief_morning">Good morning</string>
+    <string name="brief_afternoon">Good afternoon</string>
+    <string name="brief_evening">Good evening</string>
+    <string name="brief_and">and</string>
+    <string name="brief_none">Nothing is waiting on you now.</string>
+    <plurals name="brief_needs">
+        <item quantity="one">%1$d needs you</item>
+        <item quantity="other">%1$d need you</item>
+    </plurals>
+    <plurals name="brief_done">
+        <item quantity="one">%1$d looks done</item>
+        <item quantity="other">%1$d look done</item>
+    </plurals>
+    <plurals name="brief_stuck">
+        <item quantity="one">%1$d is stuck</item>
+        <item quantity="other">%1$d are stuck</item>
+    </plurals>
+    <string name="brief_needs_title">Needs you</string>
+    <string name="brief_verb_decide">decide</string>
+    <string name="brief_verb_approve">approve</string>
+    <string name="brief_verb_review">review</string>
+    <string name="brief_verb_do">do</string>
+    <string name="brief_verb_confirm">confirm</string>
+    <string name="brief_verb_reply">reply</string>
+    <string name="brief_more">+%1$d more</string>
+    <string name="brief_less">Show less</string>
+    <plurals name="brief_proof_delivered">
+        <item quantity="one">%1$d delivered by the agent</item>
+        <item quantity="other">%1$d delivered by the agent</item>
+    </plurals>
+    <string name="brief_proof_tasks_count">%1$d with all tasks done</string>
+    <string name="brief_proof_said_count">%1$d “ready to close”</string>
+    <string name="brief_proof_tasks">tasks done</string>
+    <string name="brief_proof_delivered_one">delivered by the agent</string>
+    <string name="brief_conclude">Complete %1$d</string>
+    <string name="brief_stuck_since">stuck %1$s</string>
+    <string name="brief_waits">waiting on %1$s</string>
+    <string name="brief_you">you: %1$s</string>
+    <string name="brief_remind">Remind %1$s</string>
+    <string name="brief_remind_text">%1$s could you take a look here?</string>
+    <string name="brief_remind_preview">Send in the thread:</string>
+    <string name="brief_cancel">Cancel</string>
+    <string name="brief_send">Send</string>
+    <string name="brief_triage">Triage now</string>
+    <plurals name="brief_triage_items">
+        <item quantity="one">%1$d item · about %2$d min</item>
+        <item quantity="other">%1$d items · about %2$d min</item>
+    </plurals>
+    <string name="brief_of">%1$d of %2$d</string>
+    <string name="brief_act_conclude">Complete</string>
+    <string name="brief_act_snooze">Snooze</string>
+    <string name="brief_act_reply">Reply</string>
+    <string name="brief_act_next">Next</string>
+    <string name="brief_act_stop">Stop</string>
+    <string name="brief_did_done">completed</string>
+    <string name="brief_did_batch">in a batch</string>
+    <plurals name="brief_did_batch_title">
+        <item quantity="one">%1$d completed</item>
+        <item quantity="other">%1$d completed</item>
+    </plurals>
+    <string name="brief_did_snoozed">snoozed until tomorrow</string>
+    <string name="brief_did_replied">replying</string>
+    <string name="brief_did_reminded">reminded %1$s</string>
+    <string name="brief_undo_done_one">Completed</string>
+    <string name="brief_undo_snoozed">Snoozed until tomorrow</string>
+    <string name="brief_undo">Undo</string>
+    <string name="brief_failed">That did not work. Try again.</string>
+    <string name="brief_all_clear">All caught up</string>
+    <string name="brief_triage_end">End of triage</string>
+    <plurals name="brief_end_done">
+        <item quantity="one">%1$d completed</item>
+        <item quantity="other">%1$d completed</item>
+    </plurals>
+    <plurals name="brief_end_snoozed">
+        <item quantity="one">%1$d snoozed</item>
+        <item quantity="other">%1$d snoozed</item>
+    </plurals>
+    <plurals name="brief_end_replied">
+        <item quantity="one">%1$d replied</item>
+        <item quantity="other">%1$d replied</item>
+    </plurals>
+    <string name="brief_end_left">%1$d for later</string>
+    <string name="brief_end_next">next summary tomorrow</string>
+    <string name="brief_back">back to the summary</string>
+    <plurals name="inbox_shortcut_needs">
+        <item quantity="one">%1$d needs you</item>
+        <item quantity="other">%1$d need you</item>
+    </plurals>
+    <string name="inbox_shortcut_open">Open Inbox</string>
+</resources>

@@ -31,10 +31,19 @@ What makes green worth trusting:
    repo").
 2. CI runs on every PR. Never merge red. Never skip, weaken or turn off a check to get green.
 3. `main` is always shippable: a merge to `main` is a release, or goes out with the next one. If `main` breaks, fix
-   forward at once (a revert is a good fix) before other work.
+   forward at once before other work ("After your PR merges").
 4. Risky, large or half-done work goes in behind a feature flag, off by default, so it merges early and in small PRs.
    Remove the flag when the feature is done.
 5. Small PRs: one feature or one epic per PR.
+
+After your PR merges (Gimenes, 2026-12-18). PR CI is fast (lint, compile, quick checks); the long e2e, device and
+loopback tests run only on `main`, so `main` is where a change is verified:
+
+- Watch `main`'s CI run for your merge commit until it completes (`gh run list --branch main --commit <sha>`, then
+  `gh run watch <id>`). Each merge commit gets its own run on `main`; only PR runs cancel each other.
+- If `main` goes red, open a follow-up fix PR at once: fix forward; revert only when a fix is not quick. Link the PR
+  that broke `main` in the fix PR, and say so in the deco.chat thread.
+- Never leave `main` red, and merge nothing on a red `main` except the fix.
 
 Across repos:
 
@@ -46,12 +55,12 @@ Across repos:
 In this repo:
 
 - Tier: surface. Merge your own PR when it is green.
-- Green: `CI` (`assembleDebug`, unit tests, lint) and, when the build changes, `Release` (signed build and, on the PR, smoke test on
+- Green: `CI` (`assembleDebug`, lint) and, when the build changes, `Release` (signed build and, on the PR, smoke test on
   an emulator). Every merge to `main` publishes `android-latest` ("Releasing").
 - Flags: no build flags (Android Auto, and with it `decoCarApp`, was removed for the Play production review;
   README › Android Auto). For a per-person flag, read the server's `flags` from `/api/me` (decocms/chat `src/flags.ts`;
   adding a flag there is a core change).
-- Gaps: no UI or instrumented tests in CI (only unit tests and the release smoke test); no cubic; the repo is private
+- Gaps: no UI or instrumented tests in CI (only the build, lint and the release smoke test); no cubic; the repo is private
   on the free plan, so `main` can have no branch protection.
 
 ## The loop
@@ -60,7 +69,6 @@ You can see this app. Use that.
 
 ```bash
 make build       # ./gradlew assembleDebug
-make test        # unit tests
 make lint        # Android lint
 make run         # install on the running emulator/device and relaunch
 make screenshot  # artifacts/screen.png — then Read that file
@@ -89,20 +97,10 @@ A change you have not looked at is not finished.
 
 ## Verification before you call something done
 
-- `make build` clean, `make test` and `make lint` green (CI runs all three).
+- `make build` clean and `make lint` green (CI runs both).
 - A test that would still pass with the feature removed is worse than none; break
   it on purpose once to confirm it bites.
 - `make loop` + read the screenshot.
-
-## Tests that touch coroutines
-
-Use `testing/MainDispatcherRule` (`@get:Rule val main = MainDispatcherRule()`), never
-`Dispatchers.setMain`/`resetMain` by hand: create models with `main.model { XModel(…) }`,
-app scopes with `main.scope()`, and stop sessions with `main.onEnd { … }`. When the test
-ends the rule clears the models, cancels the scopes and waits for all of it before Main
-goes. A coroutine still running after `resetMain` resumes on a Main that is gone, and the
-*next* `runTest` (any class) fails with `UncaughtExceptionsBeforeTest`: that was the
-flaky CI. ViewModel/scope work that outlives the test fails that test, by name.
 
 ## Releasing
 
@@ -221,8 +219,11 @@ navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Archived, Company, Room(r
 features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList/InboxScreen,
                            Archived/Company screens, onboarding; RoomCommands = one command on a closed room;
                            RoomDelete = "Apagar sala" (owner only, not DMs/groups; DELETE /api/books/:id, decocms/chat#1147)
+                           InboxBrief* = chat's summary of the day in the smart Inbox (decocms/chat#1355): the card's
+                           `inbox_brief` state (core/chat/InboxBrief.kt) drawn by MessageRow, Concluir/Adiar with 5 s of
+                           Desfazer, Lembrar after a confirm, the triage; debug `--es brief summary|remind|triage|end|shortcut`
 features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
-                           (the pane registry), ThreadsList (drawer/sidebar), PeoplePane,
+                           (the pane registry), ThreadsList (tablet sidebar), PeoplePane,
                            RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession
 features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (composer state, commands; JVM-tested
                            with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText

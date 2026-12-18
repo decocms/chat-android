@@ -7,6 +7,7 @@ import cx.deco.android.R
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.features.chat.AppDraft
 import cx.deco.android.features.chat.ComposerInbox
 import java.util.Locale
@@ -30,6 +31,7 @@ class RoomAppEnv(
     override val thread: String get() = session.thread.value
     override val theme = if (dark) "dark" else "light"
     override val locale = if (Locale.getDefault().language == "en") "en-US" else "pt-BR"
+    override suspend fun roomAudio(fileId: String) = api.roomAudio(roomId, fileId)
     override suspend fun roomFile(fileId: String) = api.file(roomId, fileId).decodeToString()
     override suspend fun appUI(connection: String, tool: String) = api.appUI(roomId, connection, tool)
     override suspend fun callTool(connection: String, name: String, arguments: JsonElement) = api.callTool(roomId, connection, name, arguments)
@@ -40,7 +42,7 @@ class RoomAppEnv(
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    override val canCompose: Boolean get() = true
+    override val canCompose: Boolean get() = !isChatChannelId(roomId)
 
     override fun compose(draft: AppDraft): Boolean = ComposerInbox.send(roomId, thread, draft).also { if (it) drafted() }
 

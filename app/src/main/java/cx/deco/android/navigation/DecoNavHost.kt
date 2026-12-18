@@ -229,8 +229,9 @@ fun DecoNavHost(
             var sheet by remember { mutableStateOf<ShellSheet?>(null) }
             val userCenter: @Composable () -> Unit = {
                 UserCenterBox(
-                    model = viewModel { UserCenterModel(container.api, container.realtime, container.me) },
-                    onOpen = { roomId, thread, messageId -> openRoom3(open, roomId, thread, messageId) },
+                    model = viewModel { UserCenterModel(container.api, container.me) },
+                    // "N precisam de você · Abrir Inbox": the smart Inbox, as the bar's Inbox tab opens it.
+                    onOpenInbox = { scope.launch { home.openSmartInbox()?.let { open(Room(it), ShellNav.From.Rail) } } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
@@ -316,9 +317,6 @@ private sealed interface ShellSheet {
     data object NewMessage : ShellSheet
     data class Edit(val book: Book) : ShellSheet
 }
-
-private fun openRoom3(open: (Room, ShellNav.From) -> Unit, roomId: String, thread: String?, messageId: Long?) =
-    open(Room(roomId, thread, messageId), ShellNav.From.Inside)
 
 /**
  * A room in the shell: the chat's links leave through the shell, a room you are not in yet asks

@@ -150,6 +150,7 @@ fun HomeScreen(
     LaunchedEffect(model) { model.reappeared() }
     LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(it) } }
     LaunchedEffect(model) { model.deleted.collect { onRoomDeleted(it) } }
+    FolderDeletedNotice(model, snackbar)
 
     val me = state.me
     val ready = me != null
@@ -425,6 +426,7 @@ private fun RoomList(
     val now = System.currentTimeMillis()
     val scope = rememberCoroutineScope()
     var menuFor by remember { mutableStateOf<String?>(null) }
+    var moveFor by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = model::refresh, modifier = Modifier.fillMaxSize()) {
@@ -468,6 +470,8 @@ private fun RoomList(
                             onEdit = { onEdit(book) },
                             onArchive = { confirm = Confirm.Archive(book) },
                             onLeave = { confirm = Confirm.Leave(book) },
+                            onMove = if (book.isDM) null else ({ moveFor = book.id }),
+                            noFolders = me?.folders.isNullOrEmpty(),
                             you = me?.email,
                             onDelete = { confirm = Confirm.Delete(book) },
                         )
@@ -516,6 +520,7 @@ private fun RoomList(
     }
 
     confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }
+    MoveToFolderHost(model, moveFor, onDismiss = { moveFor = null }, inline = false)
 }
 
 /** "Arquivar" / "Sair da sala" / "Apagar sala" ask first (navigation.leave-archive, navigation.room-delete). */
@@ -605,8 +610,12 @@ internal fun RoomMenu(
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onLeave: () -> Unit,
-    /** navigation.reorder: "Mover…" (Minha ordem); null = not offered. */
+    /** navigation.folders: "Mover para pasta" (every room but a DM, in any list); null = not offered. */
     onMove: (() -> Unit)? = null,
+    /** navigation.reorder: "Reordenar" (Minha ordem, when it can move); null = not offered. */
+    onReorder: (() -> Unit)? = null,
+    /** "Mover para pasta" says "Você ainda não tem pastas" under it. */
+    noFolders: Boolean = false,
     /** Your email: "Apagar sala" shows only to the room's owner ([RoomDelete.offered]). */
     you: String? = null,
     onDelete: () -> Unit = {},
@@ -631,17 +640,32 @@ internal fun RoomMenu(
             },
             modifier = Modifier.testTag(A11y.Home.COPY_LINK),
         )
-        if (!book.isDM) {
+        if (!book.isDM && !book.isChatChannel) {
             DropdownMenuItem(text = { Text(stringResource(R.string.home_edit_room)) }, onClick = { onDismiss(); onEdit() },
                 modifier = Modifier.testTag(A11y.Home.EDIT))
         }
         if (onMove != null && !book.isDM) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.nav_move)) }, onClick = { onDismiss(); onMove() },
-                modifier = Modifier.testTag(A11y.Nav.MOVE))
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(stringResource(R.string.nav_move))
+                        if (noFolders) {
+                            Text(stringResource(R.string.nav_no_folders), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                onClick = { onDismiss(); onMove() },
+                modifier = Modifier.testTag(A11y.Nav.MOVE),
+            )
+        }
+        if (onReorder != null && !book.isDM) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.nav_reorder)) }, onClick = { onDismiss(); onReorder() },
+                modifier = Modifier.testTag(A11y.Nav.REORDER))
         }
         DropdownMenuItem(text = { Text(stringResource(R.string.home_archive)) }, onClick = { onDismiss(); onArchive() },
             modifier = Modifier.testTag(A11y.Home.ARCHIVE))
-        if (!book.isDM) {
+        if (!book.isDM && !book.isChatChannel) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_leave), color = DecoColors.destructive) },
                 onClick = { onDismiss(); onLeave() },

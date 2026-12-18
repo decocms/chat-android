@@ -3,17 +3,21 @@
 <resources>
     <string name="room_main_conversation">Conversa principal</string>
     <string name="room_reconnecting">reconectando…</string>
-    <string name="room_presence_online">%1$d online · %2$d pessoas</string>
-    <string name="room_presence_people">%1$d pessoas</string>
-    <string name="room_presence_alone">só você</string>
+    <string name="room_presence_online">%1$d online</string>
+    <plurals name="room_presence_agents">
+        <item quantity="one">%1$d agente</item>
+        <item quantity="other">%1$d agentes</item>
+    </plurals>
+    <plurals name="room_presence_agents_working">
+        <item quantity="one">%1$d agente trabalhando</item>
+        <item quantity="other">%1$d agentes trabalhando</item>
+    </plurals>
+    <string name="room_presence_names_more">%1$s e mais %2$d</string>
     <string name="room_presence_dm_online">online</string>
-    <string name="room_thread_subtitle">%1$s · %2$d de %3$d tarefas</string>
-    <string name="room_open_threads">Trocar de conversa</string>
     <string name="room_back_to_chat">Voltar para o chat</string>
-    <string name="room_back_to_main">Voltar para a conversa principal</string>
+    <string name="room_back_to_main">Voltar pra sala principal</string>
     <string name="room_more">Mais opções</string>
     <string name="room_close_pane">Fechar painel</string>
-    <string name="room_threads">Threads</string>
     <string name="room_cancel">Cancelar</string>
     <string name="room_loading">Carregando a sala</string>
     <string name="room_lost_removed">Você foi removido desta sala.</string>
@@ -25,7 +29,7 @@
     <string name="room_tasks_count">%1$d/%2$d tarefas</string>
     <string name="pane_doc">Doc</string>
     <string name="pane_tasks">Tarefas</string>
-    <string name="pane_people">Pessoas</string>
+    <string name="pane_people">Equipe</string>
     <string name="pane_agents">Agents</string>
     <string name="pane_sandboxes">Agents na nuvem</string>
     <string name="pane_files">Arquivos</string>
@@ -66,9 +70,9 @@
     </plurals>
     <string name="thread_card_done">✓ concluído</string>
     <string name="link_copied">Link copiado</string>
-    <string name="suggestions_title">Sugestões do @vibe</string>
-    <string name="suggestion_badge">sugestão do @vibe</string>
-    <string name="suggestion_heading">O @vibe sugere uma thread</string>
+    <string name="suggestions_title">Sugestões do chat</string>
+    <string name="suggestion_badge">sugestão do chat</string>
+    <string name="suggestion_heading">O chat sugere uma thread</string>
     <string name="suggestion_accept">Pedir pro meu agent</string>
     <string name="suggestion_dismiss">Descartar</string>
     <string name="suggestion_asked">Pedido enviado pro seu agent</string>
@@ -106,9 +110,18 @@
     <string name="agent_listening">ouvindo</string>
     <string name="agent_off">desligado</string>
     <string name="agent_seen">visto %1$s</string>
-    <string name="agent_context">%1$d%% de contexto</string>
-    <string name="agent_details">Ver contexto e limites</string>
-    <string name="agent_no_context">Ainda não informou o contexto</string>
+    <string name="agent_working">trabalhando</string>
+    <string name="agent_offline">offline</string>
+    <string name="team_agents_of">Agents de %1$s</string>
+    <string name="team_no_usage">Sem uso informado</string>
+    <string name="team_usage">Uso</string>
+    <string name="team_usage_5h">5h</string>
+    <string name="team_usage_week">Semana</string>
+    <string name="team_resets">renova %1$s</string>
+    <string name="team_pace_left">No ritmo atual, sobra cerca de %1$d%%</string>
+    <string name="team_pace_on">No ritmo</string>
+    <string name="team_pace_out">No ritmo atual, acaba %1$s</string>
+    <string name="team_context">Contexto</string>
     <string name="search_field">Buscar em %1$s</string>
     <string name="search_dm_field">Buscar na conversa</string>
     <string name="search_filter_person">Filtrar por pessoa</string>
@@ -117,7 +130,7 @@
     <string name="search_more">Mostrar mais</string>
     <string name="search_main">principal</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Deletar thread</string>
+    <string name="thread_kill">Matar thread</string>
     <string name="thread_killed">Thread deletada</string>
     <string name="thread_undo">Desfazer</string>
     <string name="thread_restored">Thread de volta</string>
@@ -128,4 +141,10 @@
     <string name="thread_rename_cancel">Cancelar</string>
     <string name="thread_rename_save">Salvar</string>
     <string name="thread_rename_failed">Não deu pra renomear a thread. Tente de novo.</string>
+    <!-- room-shell.thread-bar (decocms/chat #1452): the thread's bar at the foot of a phone. -->
+    <string name="thread_bar">Barra da thread</string>
+    <string name="thread_bar_apps">Apps</string>
+    <string name="thread_bar_chat">Chat</string>
+    <string name="thread_bar_search">Busca</string>
+    <string name="thread_bar_more">Mais</string>
 </resources>

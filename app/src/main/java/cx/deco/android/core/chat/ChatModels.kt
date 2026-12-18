@@ -48,10 +48,6 @@ data class Me(
     /** Your photo's version, for /api/avatar (null = none). */
     val avatar: Double? = null,
     val books: List<Book> = emptyList(),
-    /** Read receipts in DMs; on unless turned off. */
-    @SerialName("read_receipts") val readReceipts: Boolean? = null,
-    /** "Mostrar de onde envio minhas mensagens" ([SentVia]); off unless turned on (absent from older servers). */
-    @SerialName("show_message_via") val showMessageVia: Boolean? = null,
     val invites: List<Invite> = emptyList(),
     /** Your self-DM ("Você"). */
     val dm: String? = null,
@@ -67,6 +63,11 @@ data class Me(
     val people: List<Person> = emptyList(),
     /** Your folders on the rail (navigation.folders); each room names its own ([Book.railFolder]). */
     val folders: List<Folder> = emptyList(),
+    /**
+     * Your notification level (decocms/chat shared/schemas.ts NotificationLevel: "mentions", "activity", "verbose");
+     * null from an older server = "mentions". A thread's badge reads it ([cx.deco.android.core.ui.StateBadge]).
+     */
+    @SerialName("notification_level") val notificationLevel: String? = null,
 ) {
     /** A folder of yours on the rail: only you see it. */
     @Serializable
@@ -148,6 +149,7 @@ data class Book(
     @SerialName("in_call") val inCall: String? = null,
 ) {
     val isDM: Boolean get() = dm
+    val isChatChannel: Boolean get() = isChatChannelId(id)
 
     /** Who is in the room's call (navigation.room-badges' green speaker); empty = no call. */
     val callNames: List<String>
@@ -181,15 +183,15 @@ data class Book(
     val iconPath: String? get() = icon?.let { "/api/books/$id/icon?v=${it.toLong()}" }
 
     /**
-     * The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
+     * The list's second line, as the web's lastLine(): "Claude: …", "chat: …",
      * "você: …" or the first name; a DM leaves the name out. [you] is the
      * localized "você".
      */
     fun preview(me: String, you: String): String? {
         val text = lastText?.let(::stripMarkdownForPreview)?.takeIf { it.isNotEmpty() } ?: return summary
-        if (isDM && !lastAgent) return text
+        if (isChatChannel || (isDM && !lastAgent)) return text
         val who = when {
-            lastBy == "ai" -> "@vibe"
+            lastBy == "ai" -> CHAT_NAME
             lastAgent -> "Claude"
             lastBy == me -> you
             else -> (lastByName ?: lastBy ?: "").trim().split(' ').firstOrNull().orEmpty()
@@ -199,6 +201,9 @@ data class Book(
 
     fun withRead(): Book = copy(readId = maxOf(lastHumanId, lastAgentId))
 }
+
+@Serializable
+data class RoomAppShare(val url: String, val token: String)
 
 /** One message (shared/room.ts `MessageSchema`). */
 @Serializable
@@ -273,7 +278,15 @@ data class Epic(
      * Absent = only its [owner] (ThreadActions.canKill).
      */
     @SerialName("can_kill") val canKill: List<String>? = null,
+    /**
+     * A broadcast's thread in a DM, as the wire has it (decocms/chat shared/room.ts `broadcast`); read it through
+     * [broadcast]. Kept raw so a value of the wrong shape never fails the room.
+     */
+    @SerialName("broadcast") val broadcastJson: kotlinx.serialization.json.JsonElement? = null,
 ) {
+    /** A broadcast's thread ([Broadcast]): its mode, due day and sender; null for any other thread. */
+    val broadcast: Broadcast? get() = Broadcast.of(broadcastJson)
+
     @Serializable
     data class Production(val stage: String = "", val note: String? = null, val at: Double? = null)
 

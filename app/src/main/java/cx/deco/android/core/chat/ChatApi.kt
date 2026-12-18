@@ -51,13 +51,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun setAvatar(jpeg: ByteArray): Double =
         decode<AvatarResult>(send("POST", url("api/me/avatar"), jpeg.toRequestBody(JPEG))).avatar
 
-    suspend fun setReadReceipts(on: Boolean): Boolean =
-        decode<OnResult>(send("POST", url("api/me/read-receipts"), json { put("on", on) })).on
-
-    /** "Mostrar de onde envio minhas mensagens" ([SentVia]). */
-    suspend fun setShowMessageVia(on: Boolean): Boolean =
-        decode<OnResult>(send("POST", url("api/me/message-via"), json { put("on", on) })).on
-
     suspend fun setHandle(handle: String): String =
         decode<HandleResult>(send("POST", url("api/me/handle"), json { put("handle", handle) })).handle
 
@@ -101,6 +94,31 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** `ref`: m<msg>, t<task>, a / b<msg>, e<epic>, r<msg>, d<msg> (a mention). */
     suspend fun resolveWait(bookId: String, ref: String) {
         send("POST", url("api/waits/resolve"), json { put("book_id", bookId); put("ref", ref) })
+    }
+
+    /** Many waits at once (`POST /api/waits/resolve-many`, at most 200): `Triple(book, ref, thread)`, thread null = main. */
+    suspend fun resolveWaits(items: List<Triple<String, String, String?>>) {
+        send("POST", url("api/waits/resolve-many"), json {
+            putJsonArray("items") {
+                items.forEach { (book, ref, thread) ->
+                    add(buildJsonObject {
+                        put("book_id", book)
+                        put("ref", ref)
+                        if (thread != null) put("thread", thread)
+                    })
+                }
+            }
+        })
+    }
+
+    /** "Marcar como feita" of a thread (`POST /api/books/:id/threads/:epic/done`). */
+    suspend fun threadDone(bookId: String, epic: String) {
+        send("POST", url("api/books", bookId, "threads", epic, "done"), json {})
+    }
+
+    /** "Adiar" in chat's summary of the smart Inbox: the row is hidden until [untilMs] (`POST /api/smart-inbox/snooze`). */
+    suspend fun snoozeBrief(bookId: String, thread: String, untilMs: Long) {
+        send("POST", url("api/smart-inbox/snooze"), json { put("book_id", bookId); put("thread", thread); put("until", untilMs) })
     }
 
     /**
@@ -433,6 +451,23 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         return decode(call(request))
     }
 
+    /** The response, not the potentially partial file list, decides the type and byte limit. */
+    suspend fun roomAudio(bookId: String, fileId: String): Pair<String, ByteArray> = withContext(Dispatchers.IO) {
+        require(fileId.matches(Regex("[a-f0-9]{16}")))
+        val request = Request.Builder().url(url("api/books", bookId, "files", fileId)).build()
+        val client = http.newBuilder().followRedirects(false).followSslRedirects(false)
+            .callTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("audio unavailable")
+            val mime = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+            if (mime !in setOf("audio/mp4", "audio/x-m4a", "audio/m4a", "audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/wave", "audio/aac", "audio/x-aac", "audio/ogg", "audio/webm", "audio/flac", "audio/x-flac")) throw IOException("not an audio file")
+            val limit = 25L * 1024 * 1024
+            val source = response.body.source()
+            if (response.body.contentLength() > limit || source.request(limit + 1)) throw IOException("file over 25 MB")
+            mime to source.readByteArray()
+        }
+    }
+
     /** A room file's bytes (images, the viewer, a card's JSON). */
     suspend fun file(bookId: String, fileId: String): ByteArray = get(url("api/books", bookId, "files", fileId))
 
@@ -480,6 +515,17 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
     suspend fun connections(bookId: String): List<Connection> =
         decode<ConnectionsResult>(get(url("api/books", bookId, "connections"))).connections
+
+    suspend fun roomAppShare(bookId: String, fileId: String): RoomAppShare? =
+        decode<RoomAppShareState>(get(url("api/share").newBuilder()
+            .addQueryParameter("book", bookId).addQueryParameter("fid", fileId).build())).link
+
+    suspend fun publishRoomApp(bookId: String, fileId: String): RoomAppShare =
+        decode(send("POST", url("api/share"), json { put("book", bookId); put("fid", fileId) }))
+
+    suspend fun revokeRoomAppShare(token: String) {
+        call(Request.Builder().url(url("api/share", token)).delete().build())
+    }
 
     /** Connects an MCP server by URL; [scope] "me" or "room". The new connection, and whether it needs its own sign-in first. */
     suspend fun connect(bookId: String, serverUrl: String, scope: String, title: String?): Pair<Connection?, Boolean> {
@@ -596,9 +642,10 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         }
     }
 
+    @Serializable private data class RoomAppShareState(val link: RoomAppShare?)
+
     @Serializable private data class LoginsResult(val logins: List<Login> = emptyList())
     @Serializable private data class AvatarResult(val avatar: Double)
-    @Serializable private data class OnResult(val on: Boolean)
     @Serializable private data class HandleResult(val handle: String)
     @Serializable private data class ArchivedResult(val books: List<ArchivedRoom> = emptyList())
     @Serializable private data class JoinResult(val member: Boolean? = null)

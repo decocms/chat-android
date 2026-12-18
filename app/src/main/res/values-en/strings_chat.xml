@@ -50,6 +50,10 @@
     <string name="chat_cant_open">Couldn\'t open %1$s.</string>
     <string name="chat_too_long">Message too long (max %1$d characters).</string>
     <string name="chat_offline">Not connected to the room. Your draft stays here.</string>
+    <string name="chat_refused_delete">You can only delete your messages and your agents\' messages.</string>
+    <string name="chat_refused_edit">You can only edit your own messages.</string>
+    <string name="chat_refused_thread">Other people already wrote in this thread: it can\'t be deleted.</string>
+    <string name="chat_refused_gone">This message no longer exists.</string>
     <string name="chat_copied">Copied</string>
     <string name="chat_too_many_files">Up to 10 files per message.</string>
     <string name="chat_too_big">%1$s is over %2$d MB.</string>
@@ -138,4 +142,6 @@
     <string name="chat_dictate_listening">Listening… tap stop when you are done.</string>
     <string name="chat_quote_remove">Remove excerpt</string>
     <string name="chat_app_drafted">The app\'s text is in the composer.</string>
+    <string name="chat_expand_message">Expand message</string>
+    <string name="chat_collapse_message">Collapse message</string>
 </resources>

@@ -105,6 +105,38 @@ object Rail {
         return rest.take(at) + Item(null, listOf(room)) + rest.drop(at)
     }
 
+    /** "Excluir pasta": its rooms stand alone where it was, in their order. Nothing else moves. */
+    fun dissolve(shape: List<Item>, folder: String): List<Item> =
+        shape.flatMap { if (it.folder == folder) it.rooms.map { r -> Item(null, listOf(r)) } else listOf(it) }
+
+    /**
+     * "Desfazer" of [dissolve]: [rooms] (in their order) go back into [folder], where the first of them stands.
+     * A room no longer alone on the rail (moved meanwhile, or gone) stays where it is now.
+     */
+    fun regroup(shape: List<Item>, folder: String, rooms: List<String>): List<Item> {
+        val alone = shape.filter { it.folder == null }.map { it.rooms.single() }.toSet()
+        val back = rooms.filter { it in alone }
+        if (back.isEmpty() || shape.any { it.folder == folder }) return shape
+        val at = shape.indexOfFirst { it.folder == null && it.rooms.single() in back }
+        val rest = shape.filterNot { it.folder == null && it.rooms.single() in back }
+        val before = shape.take(at).count { !(it.folder == null && it.rooms.single() in back) }
+        return rest.take(before) + Item(folder, back) + rest.drop(before)
+    }
+
+    /** The most a folder's name holds (decocms/chat src/railFolders.ts `folderName`). */
+    const val NAME_MAX = 40
+
+    /** A folder's name as the server keeps it: one line, no markup characters, at most [NAME_MAX]; blank = null. */
+    fun folderName(raw: String?): String? =
+        raw.orEmpty().replace(Regex("\\s+"), " ").replace(Regex("[<>\"\\p{Cntrl}]"), "").trim().take(NAME_MAX).trim().ifEmpty { null }
+
+    /** A new folder's colour: the first of the palette none of your folders has, else round the palette again. */
+    fun nextTint(folders: List<Me.Folder>): String {
+        val palette = cx.deco.android.core.ui.Tint.entries
+        val used = folders.mapNotNull { it.tint }.toSet()
+        return (palette.firstOrNull { it.id !in used } ?: palette[folders.size % palette.size]).id
+    }
+
     private fun after(shape: List<Item>, rest: List<Item>, folder: String): Int {
         val at = rootIndex(shape, folder)
         return if (rest.size < shape.size) at else at + 1

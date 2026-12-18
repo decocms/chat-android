@@ -6,7 +6,6 @@ import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Grant
 import cx.deco.android.core.chat.Login
-import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -33,10 +32,6 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
     data class State(
         val handle: String? = null,
         val isPublic: Boolean = false,
-        /** null until /api/me says; on unless turned off. */
-        val readReceipts: Boolean? = null,
-        /** "Mostrar de onde envio minhas mensagens": null until /api/me says; off unless turned on. */
-        val showMessageVia: Boolean? = null,
         /** null = loading. */
         val logins: List<Login>? = null,
         val loginsFailed: Boolean = false,
@@ -114,24 +109,6 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         }
     }
 
-    fun setReadReceipts(on: Boolean) {
-        val before = _state.value.readReceipts
-        _state.update { it.copy(readReceipts = on) }
-        save(onError = { _state.update { it.copy(readReceipts = before) } }) {
-            val saved = api.setReadReceipts(on)
-            _state.update { it.copy(readReceipts = saved) }
-        }
-    }
-
-    fun setShowMessageVia(on: Boolean) {
-        val before = _state.value.showMessageVia
-        _state.update { it.copy(showMessageVia = on) }
-        save(onError = { _state.update { it.copy(showMessageVia = before) } }) {
-            val saved = api.setShowMessageVia(on)
-            _state.update { it.copy(showMessageVia = saved) }
-        }
-    }
-
     /** [jpeg] already squared and under 1 MB (null = the image could not be read). */
     fun uploadPhoto(jpeg: ByteArray?) {
         if (jpeg == null) return notice(Notice.BadImage)
@@ -185,12 +162,6 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
             }
         }
     }
-
-    /** The account's read receipts: the local choice while one is on its way, else /api/me's. */
-    fun readReceipts(me: Me?): Boolean = _state.value.readReceipts ?: me?.readReceipts ?: true
-
-    /** Whether your messages say where you sent them from: the local choice while one is on its way, else /api/me's. */
-    fun showMessageVia(me: Me?): Boolean = _state.value.showMessageVia ?: me?.showMessageVia ?: false
 
     private fun notice(notice: Notice) = _state.update { it.copy(notice = notice) }
 

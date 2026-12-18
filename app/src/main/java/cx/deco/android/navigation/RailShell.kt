@@ -35,6 +35,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -65,6 +69,7 @@ import cx.deco.android.features.home.InboxItem
 import cx.deco.android.features.home.PhoneTab
 import cx.deco.android.features.home.PhoneTabStore
 import cx.deco.android.features.home.PhoneTabsBar
+import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.features.home.inboxItems
 import cx.deco.android.features.home.RailColumn
 import cx.deco.android.features.home.ShellHome
@@ -106,6 +111,8 @@ fun RailShell(
     val current = shell.room
     // The room on screen says where it is; a report from a room that is leaving doesn't count.
     var focus by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    // room-shell.thread-bar: the room on screen and its thread; in a thread of your Inbox the foot bar is the thread's.
+    var focusThread by remember { mutableStateOf<Pair<String, String>?>(null) }
     val focused = focus?.takeIf { it.first == current?.roomId }?.second ?: false
     var peek by rememberSaveable { mutableStateOf(false) }
     val routes = remember { mutableMapOf<String, Room>() }
@@ -192,7 +199,10 @@ fun RailShell(
             }
             // The bar sits under the home and under your Inbox room (not under the keyboard: the composer rides it).
             @OptIn(ExperimentalLayoutApi::class)
-            val barShown = (current == null || inboxOpen) && !WindowInsets.isImeVisible
+            // On a phone a thread of your Inbox has the thread's bar (RoomScreen, as the web's AppShell `smartPhoneRoom`).
+            val inboxMain = focusThread?.takeIf { it.first == current?.roomId }?.second.let { it == null || it == MAIN_THREAD } ||
+                widthDp >= cx.deco.android.features.room.RoomShell.PANE_DP + cx.deco.android.features.room.RoomShell.MIN_CHAT_DP
+            val barShown = (current == null || (inboxOpen && inboxMain)) && !WindowInsets.isImeVisible
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth()
@@ -219,7 +229,10 @@ fun RailShell(
                             CompositionLocalProvider(LocalViewModelStoreOwner provides shellModel.stores.owner(id)) {
                                 holder.SaveableStateProvider(id) {
                                     Box(Modifier.fillMaxSize().testTag(A11y.Rail.ROOM)) {
-                                        room(route, railBeside) { thread, paneOpen -> focus = id to ShellNav.focused(thread, paneOpen) }
+                                        room(route, railBeside) { thread, paneOpen ->
+                                            focus = id to ShellNav.focused(thread, paneOpen)
+                                            focusThread = id to thread
+                                        }
                                     }
                                 }
                             }
@@ -251,6 +264,13 @@ fun RailShell(
             }
             BackHandler(enabled = peek) { peek = false }
         }
+        // "Excluir pasta" from the rail: "<Nome> excluída · Desfazer", over whatever is open.
+        val folderNotice = remember { androidx.compose.material3.SnackbarHostState() }
+        cx.deco.android.features.home.FolderDeletedNotice(homeModel, folderNotice)
+        androidx.compose.material3.SnackbarHost(
+            folderNotice,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 64.dp),
+        )
     }
 }
 

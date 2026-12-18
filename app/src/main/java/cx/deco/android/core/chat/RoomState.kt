@@ -98,10 +98,12 @@ data class RoomState(
 
     fun hasOlder(thread: String): Boolean = thread !in complete
 
-    fun displayName(email: String): String = names[email] ?: email.substringBefore('@')
+    fun displayName(email: String): String =
+        if (email == "ai") CHAT_NAME else names[email] ?: email.substringBefore('@')
 
     /** "claude-2 de Gui" for an agent ([of] is the localized "%1$s de %2$s"), the person's name otherwise. */
     fun name(message: Message, of: (agent: String, person: String) -> String): String {
+        if (message.author == "ai") return CHAT_NAME
         if (message.isBot) return message.agentName?.takeIf { it.isNotBlank() } ?: "Bot"
         val person = displayName(message.author)
         return if (message.isAgent) of(message.agentName ?: message.via ?: "agent", person) else person
@@ -119,7 +121,7 @@ data class RoomState(
         receipts.filter { it.person == true && it.read >= message.id && it.email != message.author && it.email != me }
             .map { displayName(it.email) }
 
-    /** Threads as the drawer shows them: parents, each followed by its sub-threads, with their depth. */
+    /** Threads as the sidebar shows them: parents, each followed by its sub-threads, with their depth. */
     fun nested(list: List<Epic>): List<Pair<Epic, Int>> {
         val ids = list.map { it.id }.toSet()
         fun children(of: String?, depth: Int): List<Pair<Epic, Int>> =

@@ -1,8 +1,10 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.stackedMessages
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.SideEffect
@@ -45,10 +47,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -69,6 +73,7 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.features.files.FileViewer
@@ -107,6 +112,7 @@ import cx.deco.android.designsystem.DecoColors
  */
 @Composable
 fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
+    val receiveOnly = isChatChannelId(roomId)
     val session = LocalRoomSession.current ?: return
     val container = LocalAppContainer.current
     val model: ChatModel = viewModel(key = "chat:$roomId") { ChatModel(SessionRoom(session, container.api)) }
@@ -185,14 +191,24 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val reduced = cx.deco.android.designsystem.rememberReducedMotion()
     val footers = remember(state, thread, now) { Footers.of(state, thread, now) }
 
+    var revealTarget by rememberSaveable(roomId) { mutableStateOf<Long?>(null) }
+    var revealRequest by rememberSaveable(roomId) { mutableStateOf(0) }
     val currentItems by rememberUpdatedState(items)
     fun indexOf(id: Long) = currentItems.indexOfFirst { it is TimelineItem.Line && it.message.id == id }
 
     fun scrollTo(id: Long) {
         val index = indexOf(id)
         if (index < 0) return
+        revealTarget = id
+        val request = revealRequest + 1
+        revealRequest = request
         scope.launch {
-            listState.animateScrollToItem(index)
+            withFrameNanos { }
+            if (revealRequest != request) return@launch
+            val latestIndex = indexOf(id)
+            if (latestIndex < 0) return@launch
+            if (reduced) listState.scrollToItem(latestIndex)
+            else listState.animateScrollToItem(latestIndex)
             lit = id
             delay(2_500)
             if (lit == id) lit = null
@@ -205,7 +221,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
      */
     fun openFile(file: Message.File) {
         val attachment = state.files.firstOrNull { it.id == file.id } ?: Attachment(file.id, file.name, file.type)
-        if (roomActions != null && FilesModel.readsBeside(attachment)) {
+        if (!receiveOnly && roomActions != null && FilesModel.readsBeside(attachment)) {
             FilesPane.openBeside(roomId, attachment)
             roomActions.openPane(FilesPane.id)
         } else {
@@ -234,6 +250,12 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val stableOnLink = remember { { url: String -> latestOnLink(url) } }
     val rich = remember(state.me, state.names, state.handles, state.files, state.epics, state.title, roomId) {
         RichEnv(roomId = roomId, context = richContext(state, roomId), hosts = hosts, onLink = stableOnLink)
+    }
+
+    val account by container.me.state.collectAsStateWithLifecycle()
+    val waits = account.me?.takeIf { it.email == state.me }?.waits.orEmpty()
+    val attention = remember(messages, state.me, thread, roomId, waits, rich.context.me, ui.sendingThread) {
+        unansweredRows(messages, state.me, thread, roomId, waits, rich.context, ui.sendingThread)
     }
 
     // Older pages as the top comes near (chat.scroll-history).
@@ -266,9 +288,9 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         }
     }
 
-    val rowActions = remember(model, navigator) {
+    val rowActions = remember(model, navigator, receiveOnly) {
         RowActions(
-            onReply = { model.reply(it.id); runCatching { composerFocus.requestFocus() } },
+            onReply = if (receiveOnly) null else ({ model.reply(it.id); runCatching { composerFocus.requestFocus() } }),
             onQuote = { scrollTo(it) },
             onPerson = { person = it },
             onThread = { model.open(it) },
@@ -318,6 +340,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         state.epic(thread)?.prod?.let { prod ->
                             item(key = "prod") { ProductionBanner(prod, state.epic(thread)!!, messages, state.me) }
                         }
+                        // A done broadcast names its recipient (web broadcastDoneLine); the list is reversed, so it is
+                        // drawn above the deploy's card.
+                        state.epic(thread)?.takeIf { thread != MAIN_THREAD && Broadcast.doneBy(it) != null }?.let { epic ->
+                            item(key = "broadcast-end") { BroadcastDoneLine(state, epic) }
+                        }
                         if (messages.isEmpty()) {
                             item(key = "empty") {
                                 Text(
@@ -352,17 +379,24 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                             grouped = item.grouped,
                                             runs = item.runs,
                                             focused = lit == id,
+                                            attention = attention[id],
                                             selecting = ui.selecting,
                                             selected = id in ui.selected,
                                             now = now,
                                             actions = rowActions,
                                             footer = footers[id],
                                             above = hung,
+                                            revealRequest = if (revealTarget == id) revealRequest else 0,
                                         )
                                     }
                                 }
                             }
                             }
+                        }
+                        // A broadcast's thread (web BroadcastCard): what it asks of whom, and its recipient's
+                        // Feito/Ciente, above its lines.
+                        state.epic(thread)?.takeIf { it.broadcast != null && thread != MAIN_THREAD }?.let { epic ->
+                            item(key = "broadcast-card") { BroadcastCard(state, epic) { model.markBroadcastDone(thread) } }
                         }
                         if (state.hasOlder(thread)) {
                             item(key = "older") {
@@ -383,6 +417,13 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         model.notify(ChatNotice.Copied)
                     },
                     onForward = { forwarding = model.selection() },
+                )
+            } else if (receiveOnly) {
+                Text(
+                    stringResource(R.string.chat_receive_only),
+                    Modifier.fillMaxWidth().padding(Spacing.lg),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
                 val origin = container.api.origin.toString().trimEnd('/')
@@ -439,7 +480,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             actions = messageActions(message, model, state, thread, context, origin.toString().trimEnd('/'), roomId,
                 onEdit = { model.startEditing(message); runCatching { composerFocus.requestFocus() } },
                 onDelete = { deleting = message },
-                onReply = { rowActions.onReply(message) },
+                onReply = rowActions.onReply?.let { reply -> { reply(message) } },
                 newThreadTitle = stringResource(R.string.chat_new_thread),
                 copied = { model.notify(ChatNotice.Copied) },
                 onSelect = { model.startSelecting(message.id) },
@@ -559,25 +600,27 @@ private fun messageActions(
     roomId: String,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onReply: () -> Unit,
+    onReply: (() -> Unit)?,
     newThreadTitle: String,
     copied: () -> Unit,
     onSelect: () -> Unit,
     onForward: () -> Unit,
 ): List<MessageAction> = buildList {
-    add(MessageAction(R.drawable.ic_chat_reply, R.string.chat_action_reply, A11y.Chat.ACTION_REPLY, run = onReply))
+    if (onReply != null) add(MessageAction(R.drawable.ic_chat_reply, R.string.chat_action_reply, A11y.Chat.ACTION_REPLY, run = onReply))
     add(MessageAction(R.drawable.ic_chat_copy, R.string.chat_action_copy, A11y.Chat.ACTION_COPY) { copy(context, message.text); copied() })
     add(MessageAction(R.drawable.ic_chat_link, R.string.chat_action_link, A11y.Chat.ACTION_LINK) { copy(context, "$origin/b/$roomId#m${message.id}"); copied() })
-    if (thread == MAIN_THREAD && state.epics.none { it.fromMsg == message.id } && !message.deleted) {
+    if (onReply != null && thread == MAIN_THREAD && state.epics.none { it.fromMsg == message.id } && !message.deleted) {
         add(MessageAction(R.drawable.ic_chat_thread, R.string.chat_action_thread, A11y.Chat.ACTION_THREAD) { model.createThread(message, newThreadTitle) })
     }
     add(MessageAction(R.drawable.ic_chat_select, R.string.chat_action_select, A11y.Chat.ACTION_SELECT, run = onSelect))
     if (!message.deleted) add(MessageAction(R.drawable.ic_chat_forward, R.string.chat_action_forward, A11y.Chat.ACTION_FORWARD, run = onForward))
-    if (message.edited || message.deleted) {
+    if (onReply != null && (message.edited || message.deleted)) {
         add(MessageAction(R.drawable.ic_chat_history, R.string.chat_action_history, A11y.Interactive.ACTION_HISTORY) { model.askHistory(message) })
     }
-    if (model.isMine(message) && !message.deleted) {
+    if (onReply != null && model.isMine(message) && !message.deleted) {
         add(MessageAction(R.drawable.ic_chat_edit, R.string.chat_action_edit, A11y.Chat.ACTION_EDIT, run = onEdit))
+    }
+    if (onReply != null && model.canDelete(message)) {
         add(MessageAction(R.drawable.ic_chat_delete, R.string.chat_action_delete, A11y.Chat.ACTION_DELETE, destructive = true, run = onDelete))
     }
 }

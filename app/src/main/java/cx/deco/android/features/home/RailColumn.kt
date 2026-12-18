@@ -123,7 +123,9 @@ fun RailColumn(
     var menuFor by remember { mutableStateOf<String?>(null) }
     var moveFor by remember { mutableStateOf<String?>(null) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
-    var folderSettings by remember { mutableStateOf<Me.Folder?>(null) }
+    var folderTint by remember { mutableStateOf<Me.Folder?>(null) }
+    var renaming by remember { mutableStateOf<Me.Folder?>(null) }
+    var reorderFor by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     @Composable
@@ -137,20 +139,12 @@ fun RailColumn(
             onArchive = { confirm = Confirm.Archive(book) },
             onLeave = { confirm = Confirm.Leave(book) },
             onMove = if (book.isDM) null else ({ moveFor = book.id }),
+            onReorder = if (!book.isDM && canReorder(shape, book.id)) ({ reorderFor = book.id }) else null,
+            noFolders = me?.folders.isNullOrEmpty(),
             you = me?.email,
             onDelete = { confirm = Confirm.Delete(book) },
         )
-        if (!book.isDM) {
-            MoveMenu(
-                expanded = moveFor == book.id,
-                room = book.id,
-                shape = shape,
-                folders = entries.filterIsInstance<Rail.Entry.Folder>(),
-                onDismiss = { moveFor = null },
-                onShape = model::saveRail,
-                onNewFolder = { model.newFolder(book.id) },
-            )
-        }
+        if (!book.isDM) ReorderMenu(reorderFor == book.id, book.id, shape, onDismiss = { reorderFor = null }, onShape = model::saveRail)
     }
 
     @Composable
@@ -206,14 +200,15 @@ fun RailColumn(
                             ) { book -> Room(book) }
                             FolderMenu(
                                 expanded = folderMenu == entry.id,
-                                canUp = Rail.canStep(shape, entry.id, -1),
-                                canDown = Rail.canStep(shape, entry.id, 1),
                                 onDismiss = { folderMenu = null },
+                                onRename = { renaming = entry.folder },
+                                onColor = { folderTint = entry.folder },
                                 onRead = { model.markFolderRead(entry.rooms) },
-                                onSettings = { folderSettings = entry.folder },
-                                onStep = { model.saveRail(Rail.step(shape, entry.id, it)) },
+                                onReorder = if (canReorder(shape, entry.id)) ({ reorderFor = entry.id }) else null,
                                 onCloseAll = model::closeFolders,
+                                onDelete = { model.deleteFolder(entry.id) },
                             )
+                            ReorderMenu(reorderFor == entry.id, entry.id, shape, onDismiss = { reorderFor = null }, onShape = model::saveRail)
                         }
                     }
                 }
@@ -242,12 +237,20 @@ fun RailColumn(
     }
 
     confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }
-    folderSettings?.let { folder ->
-        FolderSettingsDialog(folder, onDismiss = { folderSettings = null }) { name, tint ->
-            folderSettings = null
-            model.saveFolder(folder.id, name, tint)
+    folderTint?.let { folder ->
+        FolderTintDialog(folder, onDismiss = { folderTint = null }) { tint ->
+            folderTint = null
+            model.setFolderTint(folder.id, tint)
         }
     }
+    renaming?.let { folder ->
+        FolderNameDialog(folder.name.orEmpty(), hint = null, onDismiss = { renaming = null }) { typed ->
+            renaming = null
+            model.renameFolder(folder.id, typed)
+        }
+    }
+    MoveToFolderHost(model, moveFor, onDismiss = { moveFor = null }, inline = false)
+
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package cx.deco.android.core.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import cx.deco.android.designsystem.decoDark
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -26,7 +28,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import cx.deco.android.R
 import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.designsystem.AgentColors
 import cx.deco.android.designsystem.AgentKind
 import cx.deco.android.designsystem.DecoColors
@@ -75,6 +79,15 @@ fun Avatar(
     }
 }
 
+@Composable
+fun ChatMark(size: Dp, modifier: Modifier = Modifier) {
+    Image(
+        painterResource(if (decoDark()) R.drawable.rail_cube_dark else R.drawable.rail_cube_light),
+        contentDescription = null,
+        modifier = modifier.size(size),
+    )
+}
+
 /**
  * A room's own icon when it has one (as the web's rail), else its initial on a
  * soft square in its tint (or a colour from its id). iOS `RoomIcon`.
@@ -86,6 +99,10 @@ fun RoomIcon(room: Book, modifier: Modifier = Modifier, size: Dp = 40.dp) =
 /** [corner]: the square's corner; a quarter of [size] unless a place asks for its own (the room's top bar: 11). */
 @Composable
 fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, corner: Dp = size / 4) {
+    if (isChatChannelId(roomId)) {
+        ChatMark(size, modifier)
+        return
+    }
     val color = Tint.color(tint) ?: avatarColor(roomId)
     val shape = RoundedCornerShape(corner)
     // Dark: the letter a step lighter and the square a little stronger, or a blue "D" on a 20% blue over near-black

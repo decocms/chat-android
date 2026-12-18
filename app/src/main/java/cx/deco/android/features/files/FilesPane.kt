@@ -64,6 +64,9 @@ import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.isChatChannelId
+import cx.deco.android.features.apps.AppsModel
+import cx.deco.android.features.apps.AppShareButton
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.params
@@ -105,15 +108,16 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
         }
         LaunchedEffect(message) { message?.let { room.notify(it); model.clearMessage() } }
 
+        val pin: ((Attachment) -> Unit)? = if (isChatChannelId(room.roomId)) null else { file -> model.pin(file) }
         val reading = ui.reading
         if (reading != null) {
             BackHandler { model.read(null) }
-            FileReader(room.roomId, reading, state.files, onBack = { model.read(null) }, onExpand = { model.view(reading) }, onPin = model::pin, modifier = modifier)
+            FileReader(room.roomId, reading, state.files, onBack = { model.read(null) }, onExpand = { model.view(reading) }, onPin = pin, modifier = modifier)
         } else {
             FilesList(room.roomId, state.files, state.epic(thread)?.files.orEmpty(), ui, model, { state.displayName(it) }, modifier)
         }
         ui.viewing?.let { file ->
-            FileViewer(room.roomId, file, state.files, onClose = { model.view(null) }, onPin = model::pin)
+            FileViewer(room.roomId, file, state.files, onClose = { model.view(null) }, onPin = pin)
         }
     }
 
@@ -127,6 +131,7 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
     /** Enviar arquivo (files.upload): the system picker, several at once. */
     @Composable
     override fun Actions(room: RoomPaneScope) {
+        if (isChatChannelId(room.roomId)) return
         val model = filesModel(room)
         val ui by model.ui.collectAsStateWithLifecycle()
         val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> model.upload(uris) }
@@ -181,7 +186,8 @@ class FilesPaneModel(
     fun view(file: Attachment?) = _ui.update { it.copy(viewing = file) }
 
     /** A file row: text-like files read in the pane, the rest full screen. */
-    fun open(file: Attachment) = if (FilesModel.readsBeside(file)) read(file) else view(file)
+    fun open(file: Attachment) =
+        if (FilesModel.readsBeside(file) && !(isChatChannelId(roomId) && AppsModel.roomAppName(file) != null)) read(file) else view(file)
 
     /** "Fixar na lateral" (pins.add-remove): the file in Fixados. */
     fun pin(file: Attachment) = viewModelScope.launch {
@@ -352,7 +358,7 @@ private fun FileReader(
     files: List<Attachment>,
     onBack: () -> Unit,
     onExpand: () -> Unit,
-    onPin: (Attachment) -> Unit,
+    onPin: ((Attachment) -> Unit)?,
     modifier: Modifier,
 ) {
     var current by remember(file) { mutableStateOf(file) }
@@ -363,6 +369,7 @@ private fun FileReader(
             }
             Text(FilesModel.baseName(current.name), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             VersionPicker(FilesModel.versions(files, current.name), current) { current = it }
+            if (AppsModel.shareableRoomApp(current)) AppShareButton(room, current.id)
             FileMenu(room, current, onPin, onExpand = onExpand)
         }
         HorizontalDivider()

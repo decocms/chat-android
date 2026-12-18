@@ -52,7 +52,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.KeyboardOptions
@@ -78,6 +83,14 @@ fun noticeText(notice: ChatNotice): String = when (notice) {
     ChatNotice.MicBlocked -> stringResource(R.string.chat_mic_blocked)
     ChatNotice.DictationStopped -> stringResource(R.string.chat_dictation_stopped)
     is ChatNotice.Failed -> notice.reason
+    is ChatNotice.Refused -> stringResource(
+        when (notice.why) {
+            MessageRefusal.DeleteNotYours -> R.string.chat_refused_delete
+            MessageRefusal.EditNotYours -> R.string.chat_refused_edit
+            MessageRefusal.ThreadNotYours -> R.string.chat_refused_thread
+            MessageRefusal.Gone -> R.string.chat_refused_gone
+        },
+    )
 }
 
 /** Slots the later parts of the composer fill (suggestions, attachments, extra buttons). */
@@ -115,6 +128,18 @@ fun Composer(
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
     var focused by remember { mutableStateOf(false) }
     val field = RoundedCornerShape(RoomLayout.fieldCorner)
+    val mentionColor = MaterialTheme.colorScheme.primary
+    val mentionTint = remember(mentionColor) {
+        VisualTransformation { text ->
+            val annotated = buildAnnotatedString {
+                append(text)
+                Mentions.officialSpans(text.text).forEach { range ->
+                    addStyle(SpanStyle(color = mentionColor, fontWeight = FontWeight.Medium), range.first, range.last + 1)
+                }
+            }
+            TransformedText(annotated, OffsetMapping.Identity)
+        }
+    }
     Column(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
             .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom),
@@ -187,6 +212,7 @@ fun Composer(
                             .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(A11y.Room.COMPOSER),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                        visualTransformation = mentionTint,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     )
                 }

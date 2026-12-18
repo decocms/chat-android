@@ -2,9 +2,9 @@ package cx.deco.android.core.chat
 
 /**
  * "Enviada via" (decocms/chat `feat/sent-via`, like "Twitter for iPhone"): every `msg` this app sends says
- * where it was written ([ANDROID], [ANDROID_AUTO] for a voice reply from the car). The server keeps it on
- * the message ([Message.sentVia]) only when the author turned on "Mostrar de onde envio minhas mensagens"
- * (`/api/me` `show_message_via`); the row shows it after the time: "14:21 · via Decochat for Android".
+ * where it was written ([ANDROID], [ANDROID_AUTO] for a voice reply from the car). The server keeps known
+ * sources on new messages ([Message.sentVia]). The row shows the stored source after the time:
+ * "14:21 · via Decochat for Android".
  */
 object SentVia {
     const val ANDROID = "android"
@@ -12,8 +12,8 @@ object SentVia {
 
     /** The server's values and their labels (product names: not translated). Anything else shows nothing. */
     private val LABELS = mapOf(
-        "web" to "Decochat for Web",
-        "pwa" to "Decochat Web App",
+        "web" to "Decochat Web",
+        "pwa" to "Decochat Web",
         "ios" to "Decochat for iOS",
         "android" to "Decochat for Android",
         "android-auto" to "Decochat for Android Auto",

@@ -128,6 +128,13 @@ object A11y {
         const val ROOT = "room.root"
         const val BACK = "room.back"
         const val DM_FACE = "room.dmFace"
+        /** In a room's thread: the room's name before the thread's title on the bar (room-shell.phone-header). */
+        const val CRUMB = "room.crumb"
+        /** On a phone, in a room's thread: the full-width title, the room over the thread's title (room-shell.thread-bar). */
+        const val THREAD_CRUMB = "room.threadCrumb"
+        /** On a phone, in a room's thread: the bar at the foot, Doc · Apps · Chat · Busca · Mais (room-shell.thread-bar). */
+        const val THREAD_BAR = "room.threadBar"
+        fun threadBarItem(id: String) = "room.threadBar.$id"
         const val START = "room.start"
         const val START_CLOSE = "room.startClose"
         const val WELCOME = "room.welcome"
@@ -154,6 +161,7 @@ object A11y {
         const val SUGGESTION_DISMISS = "room.suggestionDismiss"
         const val MORE_THREADS = "room.moreThreads"
         /** room-shell.rename-thread / room-sidebar.kill-thread: the open thread's ⋮ items and the rename dialog. */
+        const val COPY_THREAD_LINK = "room.copyThreadLink"
         const val RENAME_THREAD = "room.renameThread"
         const val KILL_THREAD = "room.killThread"
         const val RENAME_FIELD = "room.renameField"
@@ -229,6 +237,7 @@ object A11y {
         const val INVITE = "pane.invite"
         const val ORG_OPEN = "pane.orgOpen"
         const val CONFIRM_REMOVE = "pane.confirmRemove"
+        const val TEAM_USAGE = "pane.teamUsage"
         const val CONFIRM_CANCEL_INVITE = "pane.confirmCancelInvite"
         const val CONFIRM_DECLINE = "pane.confirmDecline"
         const val SEARCH_FIELD = "pane.searchField"
@@ -253,8 +262,13 @@ object A11y {
         fun guestMenu(email: String) = "pane.guestMenu.$email"
         fun allow(email: String) = "pane.allow.$email"
         fun decline(email: String) = "pane.decline.$email"
-        fun agent(id: String) = "pane.agent.$id"
-        fun agentBar(id: String) = "pane.agentBar.$id"
+        /** A person's agent chip in Pessoas and the sheet it opens (design "B"; chat-ios A11y.Pane). */
+        fun teamChip(email: String) = "pane.teamChip.$email"
+        fun teamSheet(email: String) = "pane.teamSheet.$email"
+        fun teamLead(key: String) = "pane.teamLead.$key"
+        fun teamAgent(key: String) = "pane.teamAgent.$key"
+        fun teamStatus(key: String) = "pane.teamStatus.$key"
+        fun teamPace(window: String) = "pane.teamPace.$window"
         fun searchPerson(email: String) = "pane.searchPerson.$email"
         fun searchHit(id: Long) = "pane.searchHit.$id"
         fun decision(id: Long) = "pane.decision.$id"
@@ -430,8 +444,6 @@ object A11y {
         const val NOTIFICATIONS_HINT = "account.notificationsHint"
         const val NOTIFICATIONS_HELP = "account.notificationsHelp"
         const val NOTIFICATIONS_SETTINGS = "account.notificationsSettings"
-        const val READ_RECEIPTS = "account.readReceipts"
-        const val MESSAGE_VIA = "account.messageVia"
         const val LOGINS = "account.logins"
         const val PROFILE = "account.profile"
         const val LOCK = "account.lock"
@@ -455,6 +467,11 @@ object A11y {
 
     /** The conversation (features/chat). Tag strings match chat-ios `A11y.Room` / `Interactive` / `Forward`. */
     object Chat {
+        /** A broadcast's thread (core/chat/Broadcast.kt): its card on top, its Feito/Ciente button, done, the end line. */
+        const val BROADCAST_CARD = "room.broadcast.card"
+        const val BROADCAST_DONE = "room.broadcast.done"
+        const val BROADCAST_DONE_MARK = "room.broadcast.doneMark"
+        const val BROADCAST_END = "room.broadcast.end"
         const val SEND_ERROR = "room.sendError"
         const val OLDER = "room.older"
         const val REPLY_BAR = "room.replyBar"
@@ -500,6 +517,7 @@ object A11y {
         /** ▶ / ❚❚ on an audio file's card. */
         fun audio(id: String) = "room.audio.$id"
         fun message(id: Long) = "room.message.$id"
+        fun messageFold(id: Long) = "room.messageFold.$id"
         fun quote(id: Long) = "room.quote.$id"
         fun avatar(id: Long) = "room.avatar.$id"
         /** chat.receipts: the faces under a message, and the "Visto por" list they open. */
@@ -508,6 +526,34 @@ object A11y {
         fun reaction(id: Long, emoji: String) = "room.reaction.$id.$emoji"
         fun quickReaction(emoji: String) = "room.quickReaction.$emoji"
         fun emoji(emoji: String) = "emoji.$emoji"
+    }
+
+    /** chat's summary of the day in the smart Inbox (decocms/chat #1355; web data-brief-*). */
+    object Brief {
+        fun root(message: Long) = "brief.$message"
+        fun need(key: String) = "brief.need.$key"
+        const val NEEDS_MORE = "brief.needsMore"
+        const val DONE_PROOFS = "brief.doneProofs"
+        const val CONCLUDE = "brief.conclude"
+        fun stuck(key: String) = "brief.stuck.$key"
+        fun remind(key: String) = "brief.remind.$key"
+        const val REMIND_CANCEL = "brief.remindCancel"
+        const val REMIND_SEND = "brief.remindSend"
+        const val TRIAGE = "brief.triage"
+        fun card(key: String) = "brief.card.$key"
+        const val PROGRESS = "brief.progress"
+        const val ACT_CONCLUDE = "brief.act.conclude"
+        const val ACT_SNOOZE = "brief.act.snooze"
+        const val ACT_REPLY = "brief.act.reply"
+        const val ACT_NEXT = "brief.act.next"
+        const val ACT_STOP = "brief.act.stop"
+        const val RECEIPTS = "brief.receipts"
+        const val END = "brief.end"
+        const val BACK = "brief.back"
+        const val UNDO = "brief.undo"
+        const val ERROR = "brief.error"
+        /** Outside the Inbox: "N precisam de você · Abrir Inbox". */
+        const val INBOX_SHORTCUT = "inbox.shortcut"
     }
 
     object Interactive {
@@ -602,6 +648,15 @@ object A11y {
         const val FOLDER_NAME = "nav.folderName"
         const val FOLDER_SAVE = "nav.folderSave"
         const val FOLDERS_CLOSE = "nav.foldersClose"
+        const val FOLDER_RENAME = "nav.folderRename"
+        const val FOLDER_DELETE = "nav.folderDelete"
+        const val FOLDER_NAME_CANCEL = "nav.folderNameCancel"
+        const val FOLDER_TINTS = "nav.folderTints"
+        const val REORDER = "nav.reorder"
+        const val MOVE_SHEET = "nav.moveSheet"
+        const val MOVE_CANCEL = "nav.moveCancel"
+        const val NO_FOLDERS = "nav.noFolders"
+        fun folderMore(id: String) = "nav.folderMore.$id"
         const val RAIL = "nav.rail"
         fun call(id: String) = "nav.call.$id"
         fun mention(id: String) = "nav.mention.$id"

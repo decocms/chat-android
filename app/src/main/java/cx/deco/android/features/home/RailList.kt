@@ -129,7 +129,10 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
     var menuFor by remember { mutableStateOf<String?>(null) }
     var moveFor by remember { mutableStateOf<String?>(null) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
-    var folderSettings by remember { mutableStateOf<Me.Folder?>(null) }
+    var folderTint by remember { mutableStateOf<Me.Folder?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var reorderFor by remember { mutableStateOf<String?>(null) }
+    val naming by model.naming.collectAsStateWithLifecycle()
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
@@ -184,22 +187,38 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
             ) {
                 when (row) {
                     is RailRow.Folder -> {
+                        val new = naming?.takeIf { it.id == id }
+                        val editing = new != null || renaming == id
                         FolderRow(
                             row.entry, row.open, me,
                             handle = drag,
+                            onMore = { folderMenu = id },
+                            editing = if (!editing) null else ({ m ->
+                                FolderNameField(
+                                    initial = if (new != null) "" else row.entry.folder.name.orEmpty(),
+                                    hint = new?.roomName ?: stringResource(R.string.nav_folder_name),
+                                    onDone = { typed ->
+                                        if (new != null) model.finishNewFolder(typed) else model.renameFolder(id, typed)
+                                        renaming = null
+                                    },
+                                    onCancel = { if (new != null) model.cancelNewFolder() else renaming = null },
+                                    modifier = m,
+                                )
+                            }),
                             modifier = Modifier.combinedClickable(onClick = { model.toggleFolder(id) }, onLongClick = { folderMenu = id })
                                 .testTag(A11y.Nav.folder(id)),
                         )
                         FolderMenu(
                             expanded = folderMenu == id,
-                            canUp = Rail.canStep(shape, id, -1),
-                            canDown = Rail.canStep(shape, id, 1),
                             onDismiss = { folderMenu = null },
+                            onRename = { model.finishNewFolder(""); renaming = id },
+                            onColor = { folderTint = row.entry.folder },
                             onRead = { model.markFolderRead(row.entry.rooms) },
-                            onSettings = { folderSettings = row.entry.folder },
-                            onStep = { model.saveRail(Rail.step(shape, id, it)) },
+                            onReorder = if (canReorder(shape, id)) ({ reorderFor = id }) else null,
                             onCloseAll = model::closeFolders,
+                            onDelete = { model.deleteFolder(id) },
                         )
+                        ReorderMenu(reorderFor == id, id, shape, onDismiss = { reorderFor = null }, onShape = model::saveRail)
                     }
                     is RailRow.Room -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,18 +240,12 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
                             onArchive = { confirm = Confirm.Archive(row.book) },
                             onLeave = { confirm = Confirm.Leave(row.book) },
                             onMove = { moveFor = id },
+                            onReorder = if (canReorder(shape, id)) ({ reorderFor = id }) else null,
+                            noFolders = me?.folders.isNullOrEmpty(),
                             you = me?.email,
                             onDelete = { confirm = Confirm.Delete(row.book) },
                         )
-                        MoveMenu(
-                            expanded = moveFor == id,
-                            room = id,
-                            shape = shape,
-                            folders = entries.filterIsInstance<Rail.Entry.Folder>(),
-                            onDismiss = { moveFor = null },
-                            onShape = model::saveRail,
-                            onNewFolder = { model.newFolder(id) },
-                        )
+                        ReorderMenu(reorderFor == id, id, shape, onDismiss = { reorderFor = null }, onShape = model::saveRail)
                     }
                 }
             }
@@ -264,12 +277,13 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
     }
 
     confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }
-    folderSettings?.let { folder ->
-        FolderSettingsDialog(folder, onDismiss = { folderSettings = null }) { name, tint ->
-            folderSettings = null
-            model.saveFolder(folder.id, name, tint)
+    folderTint?.let { folder ->
+        FolderTintDialog(folder, onDismiss = { folderTint = null }) { tint ->
+            folderTint = null
+            model.setFolderTint(folder.id, tint)
         }
     }
+    MoveToFolderHost(model, moveFor, onDismiss = { moveFor = null }, inline = true)
 }
 
 @Composable
@@ -282,25 +296,43 @@ private fun DragHandle(id: String, drag: Modifier) {
     )
 }
 
-/** A folder's header: its colour, name and how many rooms; closed, its rooms' marks summed (navigation.room-badges). */
+/**
+ * A folder's header: its colour, name and how many rooms; closed, its rooms' marks summed (navigation.room-badges);
+ * ⋮ for its menu. [editing]: the name field in place of the name (Renomear pasta, a new folder), with its hint below.
+ */
 @Composable
-private fun FolderRow(entry: Rail.Entry.Folder, open: Boolean, me: Me?, handle: Modifier, modifier: Modifier) {
+private fun FolderRow(
+    entry: Rail.Entry.Folder,
+    open: Boolean,
+    me: Me?,
+    handle: Modifier,
+    onMore: () -> Unit,
+    editing: (@Composable (Modifier) -> Unit)?,
+    modifier: Modifier,
+) {
     val folder = entry.folder
-    val tint = Tint.color(folder.tint) ?: MaterialTheme.colorScheme.onSurfaceVariant
     val signals = Rail.signals(me, entry.rooms)
+    if (editing != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FolderTile(folder.tint, 48.dp)
+                Spacer(Modifier.width(12.dp))
+                editing(Modifier.weight(1f))
+            }
+            FolderNameHint(Modifier.padding(start = 60.dp, top = Spacing.sm))
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            modifier.weight(1f).padding(horizontal = Spacing.screen, vertical = 10.dp),
+            modifier.weight(1f).padding(start = Spacing.screen, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(48.dp).clip(Radius.cardShape).background(tint.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(R.drawable.ic_nav_folder), contentDescription = null, tint = tint) }
+            FolderTile(folder.tint, 48.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    folder.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.nav_folder),
+                    folderLabel(folder),
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (!open && signals.unread != Book.Unread.None) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1,
@@ -317,9 +349,16 @@ private fun FolderRow(entry: Rail.Entry.Folder, open: Boolean, me: Me?, handle: 
                 painterResource(R.drawable.ic_room_chevron_down),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(if (open) 180f else 0f),
+                modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(if (open) 0f else -90f),
             )
         }
+        Icon(
+            painterResource(R.drawable.ic_room_more),
+            contentDescription = stringResource(R.string.nav_folder_more),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp).size(40.dp).clip(CircleShape).clickable(onClick = onMore).padding(10.dp)
+                .testTag(A11y.Nav.folderMore(folder.id)),
+        )
         Icon(
             painterResource(R.drawable.ic_nav_drag),
             contentDescription = stringResource(R.string.nav_drag),
@@ -343,97 +382,4 @@ private fun FolderMarks(signals: Rail.Signals) {
         if (signals.waits > 0) WaitBadge(signals.waits)
         signals.unread.badge?.let { DecoBadge(it, unreadColor(), contentColor = MaterialTheme.colorScheme.background) }
     }
-}
-
-/** The folder's menu (web FolderMenu): mark read, settings, move, close all. */
-@Composable
-internal fun FolderMenu(
-    expanded: Boolean,
-    canUp: Boolean,
-    canDown: Boolean,
-    onDismiss: () -> Unit,
-    onRead: () -> Unit,
-    onSettings: () -> Unit,
-    onStep: (Int) -> Unit,
-    onCloseAll: () -> Unit,
-) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text(stringResource(R.string.nav_folder_read)) }, onClick = { onDismiss(); onRead() },
-            modifier = Modifier.testTag(A11y.Nav.FOLDER_READ))
-        DropdownMenuItem(text = { Text(stringResource(R.string.nav_folder_settings)) }, onClick = { onDismiss(); onSettings() },
-            modifier = Modifier.testTag(A11y.Nav.FOLDER_SETTINGS))
-        if (canUp) DropdownMenuItem(text = { Text(stringResource(R.string.nav_move_up)) }, onClick = { onDismiss(); onStep(-1) })
-        if (canDown) DropdownMenuItem(text = { Text(stringResource(R.string.nav_move_down)) }, onClick = { onDismiss(); onStep(1) })
-        HorizontalDivider()
-        DropdownMenuItem(text = { Text(stringResource(R.string.nav_folders_close)) }, onClick = { onDismiss(); onCloseAll() },
-            modifier = Modifier.testTag(A11y.Nav.FOLDERS_CLOSE))
-    }
-}
-
-/** The room menu's "Mover…" (web RoomMenu ▸ Mover): up, down, into a folder, a new folder, out of its folder. */
-@Composable
-internal fun MoveMenu(
-    expanded: Boolean,
-    room: String,
-    shape: List<Rail.Item>,
-    folders: List<Rail.Entry.Folder>,
-    onDismiss: () -> Unit,
-    onShape: (List<Rail.Item>) -> Unit,
-    onNewFolder: () -> Unit,
-) {
-    val current = Rail.folderOf(shape, room)
-    val unnamed = stringResource(R.string.nav_folder)
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (Rail.canStep(shape, room, -1)) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.nav_move_up)) }, onClick = { onDismiss(); onShape(Rail.step(shape, room, -1)) },
-                modifier = Modifier.testTag(A11y.Nav.MOVE_UP))
-        }
-        if (Rail.canStep(shape, room, 1)) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.nav_move_down)) }, onClick = { onDismiss(); onShape(Rail.step(shape, room, 1)) },
-                modifier = Modifier.testTag(A11y.Nav.MOVE_DOWN))
-        }
-        HorizontalDivider()
-        DropdownMenuItem(text = { Text(stringResource(R.string.nav_new_folder)) }, onClick = { onDismiss(); onNewFolder() },
-            modifier = Modifier.testTag(A11y.Nav.NEW_FOLDER))
-        folders.filter { it.id != current }.forEach { f ->
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.nav_to_folder, f.folder.name?.takeIf { it.isNotBlank() } ?: unnamed)) },
-                onClick = { onDismiss(); onShape(Rail.moveToFolder(shape, room, f.id)) },
-                modifier = Modifier.testTag(A11y.Nav.toFolder(f.id)),
-            )
-        }
-        if (current != null) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.nav_take_out)) }, onClick = { onDismiss(); onShape(Rail.takeOut(shape, room)) },
-                modifier = Modifier.testTag(A11y.Nav.TAKE_OUT))
-        }
-    }
-}
-
-/** "Configurações da pasta": its name and colour (web FolderSettings). */
-@Composable
-internal fun FolderSettingsDialog(folder: Me.Folder, onDismiss: () -> Unit, onSave: (String, String?) -> Unit) {
-    var name by remember { mutableStateOf(folder.name.orEmpty()) }
-    var tint by remember { mutableStateOf(folder.tint) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.nav_folder_settings).trimEnd('…')) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it.take(40) },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.nav_folder_name)) },
-                    placeholder = { Text(stringResource(R.string.nav_folder)) },
-                    modifier = Modifier.fillMaxWidth().testTag(A11y.Nav.FOLDER_NAME),
-                )
-                Text(stringResource(R.string.nav_folder_color), style = MaterialTheme.typography.labelLarge)
-                TintPicker(tint, { tint = it })
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(name, tint) }, modifier = Modifier.testTag(A11y.Nav.FOLDER_SAVE)) { Text(stringResource(R.string.nav_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.nav_cancel)) } },
-    )
 }

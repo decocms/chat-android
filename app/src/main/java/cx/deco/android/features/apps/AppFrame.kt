@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -53,7 +54,14 @@ import cx.deco.android.core.ui.LoadingState
  * state. [reload] makes a new web view (the app starts over).
  */
 @Composable
-fun AppFrame(host: AppHost, reload: Int, onReload: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AppFrame(
+    host: AppHost,
+    reload: Int,
+    onReload: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    share: @Composable () -> Unit = {},
+) {
     val context = LocalContext.current
     val html by host.html.collectAsStateWithLifecycle()
     val error by host.error.collectAsStateWithLifecycle()
@@ -70,6 +78,7 @@ fun AppFrame(host: AppHost, reload: Int, onReload: () -> Unit, onBack: () -> Uni
                 Icon(painterResource(R.drawable.ic_files_chevron_left), contentDescription = stringResource(R.string.apps_back))
             }
             Text(host.source.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (!fullscreen) share()
             IconButton(onClick = onReload, modifier = Modifier.testTag(A11y.Apps.RELOAD)) {
                 Icon(painterResource(R.drawable.ic_files_reload), contentDescription = stringResource(R.string.files_reload))
             }
@@ -93,6 +102,7 @@ fun AppFrame(host: AppHost, reload: Int, onReload: () -> Unit, onBack: () -> Uni
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(host.source.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                        share()
                         TextButton(onClick = { host.setFullscreen(false) }, modifier = Modifier.testTag(A11y.Apps.CLOSE_FULL)) {
                             Text(stringResource(R.string.apps_exit_fullscreen))
                         }
@@ -126,12 +136,32 @@ private fun ConsentDialog(consent: AppHost.Consent) {
 
 /** Shows a web view made elsewhere, taking it from wherever it was (inline ↔ full screen). */
 @Composable
-internal fun WebHost(web: WebView, modifier: Modifier) {
+internal fun WebHost(web: WebView, modifier: Modifier, interactive: Boolean = true) {
     AndroidView(
         factory = { (web.parent as? ViewGroup)?.removeView(web); web },
+        update = { setInlineWebInteraction(it, interactive) },
         modifier = modifier.testTag(A11y.Apps.WEB),
         onRelease = { (it.parent as? ViewGroup)?.removeView(it) },
     )
+}
+
+/** AndroidView has a native focus and accessibility tree as well as its Compose bounds. */
+@SuppressLint("ClickableViewAccessibility") // The touch listener only consumes input to a disabled WebView.
+internal fun setInlineWebInteraction(web: WebView, interactive: Boolean) {
+    val hidden = web.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    if (hidden == !interactive) return
+    web.importantForAccessibility = if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    web.isFocusable = interactive
+    web.isFocusableInTouchMode = interactive
+    web.setOnTouchListener(if (interactive) null else View.OnTouchListener { _, _ -> true })
+    if (interactive) {
+        web.onResume()
+    } else {
+        web.clearFocus()
+        web.evaluateJavascript("document.querySelectorAll('audio,video').forEach(media => media.pause())", null)
+        web.onPause()
+    }
 }
 
 /** The app's web view and its bridge to [AppHost]. iOS: `AppWebView` (WKWebView + script message handler). */

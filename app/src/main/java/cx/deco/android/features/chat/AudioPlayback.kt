@@ -41,6 +41,8 @@ class AudioPlayback(private val scope: CoroutineScope, private val open: suspend
     /** Whether it reached the end: the next play starts over. */
     private var ended = false
     private var released = false
+    private var available = true
+    private var playWhenLoaded = false
     private var player: Player? = null
 
     val playing: Boolean get() = phase == Phase.Playing
@@ -49,7 +51,7 @@ class AudioPlayback(private val scope: CoroutineScope, private val open: suspend
 
     /** ▶ / ❚❚: the one action of the card. */
     fun toggle() {
-        if (released) return
+        if (released || !available) return
         when (phase) {
             Phase.Loading -> Unit
             Phase.Playing -> {
@@ -63,6 +65,17 @@ class AudioPlayback(private val scope: CoroutineScope, private val open: suspend
         }
     }
 
+    /** Preserve the playhead and cancel pending autoplay when the fold covers the controls. */
+    fun setAvailable(value: Boolean) {
+        available = value
+        if (value) return
+        playWhenLoaded = false
+        if (playing) {
+            player?.pause()
+            phase = Phase.Paused
+        }
+    }
+
     private fun play(current: Player) {
         if (ended) {
             current.seekTo(0)
@@ -73,6 +86,7 @@ class AudioPlayback(private val scope: CoroutineScope, private val open: suspend
     }
 
     private fun load() {
+        playWhenLoaded = true
         phase = Phase.Loading
         scope.launch {
             val opened = try {
@@ -92,7 +106,7 @@ class AudioPlayback(private val scope: CoroutineScope, private val open: suspend
                         ended = true
                         if (!released) phase = Phase.Paused
                     }
-                    play(opened)
+                    if (playWhenLoaded) play(opened) else phase = Phase.Paused
                 }
             }
         }

@@ -3,17 +3,21 @@
 <resources>
     <string name="room_main_conversation">Main conversation</string>
     <string name="room_reconnecting">reconnecting…</string>
-    <string name="room_presence_online">%1$d online · %2$d people</string>
-    <string name="room_presence_people">%1$d people</string>
-    <string name="room_presence_alone">just you</string>
+    <string name="room_presence_online">%1$d online</string>
+    <plurals name="room_presence_agents">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <plurals name="room_presence_agents_working">
+        <item quantity="one">%1$d agent working</item>
+        <item quantity="other">%1$d agents working</item>
+    </plurals>
+    <string name="room_presence_names_more">%1$s and %2$d more</string>
     <string name="room_presence_dm_online">online</string>
-    <string name="room_thread_subtitle">%1$s · %2$d of %3$d tasks</string>
-    <string name="room_open_threads">Switch conversation</string>
     <string name="room_back_to_chat">Back to the chat</string>
-    <string name="room_back_to_main">Back to the main conversation</string>
+    <string name="room_back_to_main">Back to the main room</string>
     <string name="room_more">More options</string>
     <string name="room_close_pane">Close pane</string>
-    <string name="room_threads">Threads</string>
     <string name="room_cancel">Cancel</string>
     <string name="room_loading">Loading the room</string>
     <string name="room_lost_removed">You were removed from this room.</string>
@@ -25,7 +29,7 @@
     <string name="room_tasks_count">%1$d/%2$d tasks</string>
     <string name="pane_doc">Doc</string>
     <string name="pane_tasks">Tasks</string>
-    <string name="pane_people">People</string>
+    <string name="pane_people">Team</string>
     <string name="pane_agents">Agents</string>
     <string name="pane_sandboxes">Cloud agents</string>
     <string name="pane_files">Files</string>
@@ -65,9 +69,9 @@
     </plurals>
     <string name="thread_card_done">✓ done</string>
     <string name="link_copied">Link copied</string>
-    <string name="suggestions_title">@vibe suggestions</string>
-    <string name="suggestion_badge">suggested by @vibe</string>
-    <string name="suggestion_heading">@vibe suggests a thread</string>
+    <string name="suggestions_title">chat suggestions</string>
+    <string name="suggestion_badge">suggested by chat</string>
+    <string name="suggestion_heading">chat suggests a thread</string>
     <string name="suggestion_accept">Ask my agent</string>
     <string name="suggestion_dismiss">Dismiss</string>
     <string name="suggestion_asked">Sent to your agent</string>
@@ -105,9 +109,18 @@
     <string name="agent_listening">listening</string>
     <string name="agent_off">off</string>
     <string name="agent_seen">seen %1$s</string>
-    <string name="agent_context">%1$d%% context</string>
-    <string name="agent_details">See context and limits</string>
-    <string name="agent_no_context">No context reported yet</string>
+    <string name="agent_working">working</string>
+    <string name="agent_offline">offline</string>
+    <string name="team_agents_of">%1$s\'s agents</string>
+    <string name="team_no_usage">No usage reported</string>
+    <string name="team_usage">Usage</string>
+    <string name="team_usage_5h">5h</string>
+    <string name="team_usage_week">Week</string>
+    <string name="team_resets">resets %1$s</string>
+    <string name="team_pace_left">At this pace, about %1$d%% will be left</string>
+    <string name="team_pace_on">On pace</string>
+    <string name="team_pace_out">At this pace, it runs out %1$s</string>
+    <string name="team_context">Context</string>
     <string name="search_field">Search %1$s</string>
     <string name="search_dm_field">Search the conversation</string>
     <string name="search_filter_person">Filter by person</string>
@@ -116,7 +129,7 @@
     <string name="search_more">Show more</string>
     <string name="search_main">main</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Delete thread</string>
+    <string name="thread_kill">Kill thread</string>
     <string name="thread_killed">Thread deleted</string>
     <string name="thread_undo">Undo</string>
     <string name="thread_restored">Thread restored</string>
@@ -127,4 +140,10 @@
     <string name="thread_rename_cancel">Cancel</string>
     <string name="thread_rename_save">Save</string>
     <string name="thread_rename_failed">Couldn\'t rename the thread. Try again.</string>
+    <!-- room-shell.thread-bar (decocms/chat #1452): the thread's bar at the foot of a phone. -->
+    <string name="thread_bar">Thread bar</string>
+    <string name="thread_bar_apps">Apps</string>
+    <string name="thread_bar_chat">Chat</string>
+    <string name="thread_bar_search">Search</string>
+    <string name="thread_bar_more">More</string>
 </resources>

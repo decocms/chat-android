@@ -18,7 +18,8 @@ import kotlin.coroutines.resumeWithException
 /**
  * One push from the server (decocms/chat `src/fcm.ts`): a data-only FCM message whose
  * values are all strings — `title`, `body`, `url` (/b/<room>?t=<thread>#m<msg>), `tag`
- * (vb-<room>), `book`, `thread`, `msg`. The app draws it, so the tap opens the Room route.
+ * (vb-<room>), `book`, `thread`, `msg`, and `again` ("1": the conversation was already unread).
+ * The app draws it, so the tap opens the Room route.
  * The server's test push (`POST /api/push/test`) has no room (`url` "/"): [link] is null
  * and the tap opens the app.
  *
@@ -64,7 +65,8 @@ data class PushMessage(
      * on that change, never again while it stays unread, and tags the push per conversation (`vb-<room>-<thread>`);
      * an older server pushed every message under the room's tag (`vb-<room>`). So whatever the device kept of that
      * conversation from before was read since, here or elsewhere: the notification starts over from this message
-     * ([ConversationStore.add]).
+     * ([ConversationStore.add]). Since decocms/chat #1377 a new @mention or reply also pushes while the
+     * conversation stays unread, with `again: "1"`: that one is not first, so it joins the messages already there.
      */
     val firstUnread: Boolean = false,
 ) {
@@ -140,7 +142,7 @@ data class PushMessage(
                 dm = dm,
                 silent = data["silent"].let { it == "1" || it.equals("true", ignoreCase = true) },
                 structured = structured,
-                firstUnread = book != null && tag == conversationTag(book, thread ?: MAIN_THREAD),
+                firstUnread = book != null && data["again"] != "1" && tag == conversationTag(book, thread ?: MAIN_THREAD),
             )
         }
 

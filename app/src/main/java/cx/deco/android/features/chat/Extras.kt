@@ -70,18 +70,33 @@ import cx.deco.android.core.ui.Avatar
 
 /** composer.mentions: the word being typed when it starts with @ or #, and what it offers. */
 object Mentions {
+    private val mention = Regex("""(?:^|[\s(*~"'“|>\[])@([\p{L}\p{M}\p{N}._-]+)""")
+
+    /** The official mention and its supported alias, local styling only. */
+    fun officialSpans(draft: String): List<IntRange> = mention.findAll(draft).mapNotNull { match ->
+        val tag = match.groups[1] ?: return@mapNotNull null
+        val handle = tag.value.trimEnd('.', '-')
+        if (handle.equals("chat", ignoreCase = true) || handle.equals("ai", ignoreCase = true)) {
+            (tag.range.first - 1) until (tag.range.first + handle.length)
+        } else null
+    }.toList()
+
     fun token(draft: String): String? {
         val last = draft.substringAfterLast(' ').substringAfterLast('\n')
         return last.takeIf { it.startsWith("@") || it.startsWith("#") }
     }
 
-    /** People of the room matching `@q` by name or handle. */
+    /** People of the room that `@q` names, ranked as the web's @ list ([MentionRank]): a piece of a handle finds the
+     *  person, the start of a handle first. */
     fun people(state: RoomState, token: String): List<String> {
         if (!token.startsWith("@")) return emptyList()
-        val q = token.drop(1).lowercase()
-        return state.members.filter { email ->
-            q.isEmpty() || state.displayName(email).lowercase().contains(q) || (state.handles[email] ?: email).lowercase().contains(q)
-        }.take(8)
+        return MentionRank.people(
+            token.drop(1),
+            state.members,
+            me = state.me,
+            handle = { state.handles[it] ?: it.substringBefore('@') },
+            name = { state.displayName(it) },
+        ).take(8)
     }
 
     /** Threads of the room matching `#q`. */

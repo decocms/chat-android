@@ -1,12 +1,25 @@
 package cx.deco.android.features.room
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.mutableIntStateOf
+import cx.deco.android.features.call.CallPane
+import cx.deco.android.features.docs.DocPane
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
-import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.features.home.PhoneBar
+import cx.deco.android.features.home.PhoneBarItem
+import cx.deco.android.features.home.PhoneTabIcons
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,7 +35,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.designsystem.Motion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -91,6 +103,8 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.CHAT_NAME
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RoomIcon
@@ -102,12 +116,12 @@ import cx.deco.android.features.home.RoomSwitcher
 
 /**
  * A room. iOS: `App/Features/Room/` — RoomView (top bar, status bar),
- * ThreadsSheet, RoomPanes. The conversation itself (timeline + composer) is
+ * RoomPanes. The conversation itself (timeline + composer) is
  * [ChatPane] in `features/chat`, hosted here with the room's session in
  * [LocalRoomSession]; the side panes come from [RoomPanes].
  *
  * Adaptive (RoomShell.layout): a phone shows one column (a pane replaces the
- * chat, ← goes back, threads in a drawer); a tablet or an unfolded foldable
+ * chat, ← goes back to the room's main chat, which lists its threads); a tablet or an unfolded foldable
  * puts the pane beside the chat and, when wide enough, keeps the threads
  * sidebar open.
  */
@@ -169,6 +183,7 @@ fun RoomScreen(
             model.open(threadId ?: MAIN_THREAD)
         }
     }
+    val receiveOnly = isChatChannelId(roomId)
     LaunchedEffect(model, pane, asked) { if (pane != null) model.openPane(pane) }
     var linkedFile by rememberSaveable(fileId, asked) { mutableStateOf(fileId) }
     var workspaceDone by rememberSaveable(asked) { mutableStateOf(!workspace) }
@@ -192,12 +207,22 @@ fun RoomScreen(
     val me = meState.me
     val book = me?.books?.firstOrNull { it.id == roomId }
     val isDm = book?.isDM == true
-    val roomTitle = state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
+    val roomTitle = if (receiveOnly) CHAT_NAME else state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
+    // A group conversation (book.group) has a DM's bar: no Doc, no Equipe, its members' names under the title.
+    val isGroup = !isDm && book?.group == true
+    val conversation = isDm || isGroup
     val isSmartInbox = isSmartInboxId(roomId)
-    val panes = RoomPanes.available(state, isDm, isSmartInbox = isSmartInbox)
+    val panes = RoomPanes.available(state, conversation, isSmartInbox = isSmartInbox, receiveOnly = receiveOnly)
+    // room-shell.phone-header: "3 online · 2 agentes" / "2 agentes trabalhando" counts the room's agents listening now
+    // (web: the sidebar's presence), asked again when who is online changes.
+    var agentsListening by remember(roomId) { mutableIntStateOf(0) }
+    LaunchedEffect(roomId, state.online, conversation, receiveOnly) {
+        if (conversation || receiveOnly) return@LaunchedEffect
+        runCatching { container.api.roomAgents(roomId) }.onSuccess { list -> agentsListening = list.count { it.listening } }
+    }
     // inbox.workspace: once the room (not just its copy on the device) has the thread, open what the item is about.
     LaunchedEffect(workspaceDone, state.loaded, state.cached, thread) {
-        if (workspaceDone || !state.loaded || state.cached || thread != (threadId ?: MAIN_THREAD)) return@LaunchedEffect
+        if (receiveOnly || workspaceDone || !state.loaded || state.cached || thread != (threadId ?: MAIN_THREAD)) return@LaunchedEffect
         workspaceDone = true
         val doc = state.docs[if (thread == MAIN_THREAD) "" else thread]
         when (val artifact = Workspace.primary(state.messages(thread), state.files, messageId, doc)) {
@@ -213,7 +238,6 @@ fun RoomScreen(
     }
     val pane = RoomPanes.byId(paneId)?.takeIf { it in panes }
     LaunchedEffect(thread, pane != null) { onFocus?.invoke(thread, pane != null) }
-    var showThreads by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
@@ -232,7 +256,7 @@ fun RoomScreen(
     }
     // room-shell.rename-thread: the dialog closes without saving when the thread changes or renaming is no longer allowed.
     var renaming by rememberSaveable(thread) { mutableStateOf(false) }
-    val renamable = ThreadActions.canRename(state, thread)
+    val renamable = !receiveOnly && ThreadActions.canRename(state, thread)
     LaunchedEffect(renamable) { if (!renamable) renaming = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag(A11y.Room.ROOT)) {
@@ -264,6 +288,19 @@ fun RoomScreen(
         }
         // navigation.rail: beside the rail the main conversation has no ← (the rail is the way out).
         val backShown = !(railBeside && back == RoomShell.Back.LeaveRoom)
+        // room-shell.thread-bar (web RoomHeader `threadBar`, decocms/chat #1452): on a phone, in a room's thread (from a
+        // room or your Inbox; not a main thread, a DM or a group), the foot bar is the thread's bar (Doc · Apps · Chat ·
+        // Busca · Mais) and the top bar keeps only ← and the title.
+        val threadBar = layout.compact && !receiveOnly && RoomShell.roomCrumb(conversation, thread)
+        @OptIn(ExperimentalLayoutApi::class)
+        val keyboard = WindowInsets.isImeVisible
+        val onCopyLink: (() -> Unit)? = state.epic(thread)?.let { epic ->
+            {
+                copyText(context, RoomShell.threadLink(container.api.origin.toString(), roomId, epic.id))
+                model.notify(R.string.link_copied)
+            }
+        }
+        val killable = renamable && state.epic(thread)?.let { ThreadActions.canKill(it, state.me) } == true
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
         CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions) {
@@ -278,62 +315,79 @@ fun RoomScreen(
                                     RoomShell.Back.PreviousThread -> stringResource(R.string.nav_back_previous)
                                     RoomShell.Back.MainThread -> stringResource(R.string.room_back_to_main)
                                     RoomShell.Back.LeaveRoom -> RoomShell.notices(me, roomId).let { n ->
-                                        // user-center.count: "{n} avisos pra você" on ←.
-                                        if (n > 0) pluralStringResource(R.plurals.nav_notices_cd, n, n) else stringResource(R.string.back)
+                                        // "Suas salas", and user-center.count: "· {n} avisos pra você" on ←.
+                                        if (n > 0) pluralStringResource(R.plurals.nav_notices_cd, n, n) else stringResource(R.string.rail_rooms)
                                     }
                                 },
                                 onClick = goBack,
                             )
                         },
                         title = {
-                            if (layout.compact && pane != null) {
-                                PaneTitle(stringResource(pane.title), roomTitle, Modifier.weight(1f))
-                            } else {
-                                RoomTitle(
-                                    modifier = Modifier.weight(1f),
-                                    roomId = roomId,
-                                    book = book,
-                                    me = me?.email,
-                                    state = state,
-                                    roomTitle = roomTitle,
-                                    thread = thread,
-                                    subtitle = RoomShell.subtitle(state, thread, connected, isDm),
-                                    drawer = !layout.sidebar,
-                                    onClick = { showThreads = true },
-                                )
-                            }
+                            // room-shell.phone-sheet: a pane open on a phone puts its name on the title, the room under it.
+                            val sheetPane = pane?.takeIf { layout.compact }
+                            RoomTitle(
+                                modifier = Modifier.weight(1f),
+                                roomId = roomId,
+                                book = book,
+                                me = me?.email,
+                                state = state,
+                                roomTitle = roomTitle,
+                                thread = thread,
+                                group = isGroup,
+                                crumb = sheetPane == null && !receiveOnly && !threadBar && RoomShell.roomCrumb(conversation, thread),
+                                stacked = threadBar && sheetPane == null,
+                                crumbRoom = if (isSmartInbox) CHAT_NAME else roomTitle,
+                                paneTitle = sheetPane?.let { stringResource(it.title) },
+                                subtitle = RoomShell.subtitle(state, thread, connected, dm = isDm || receiveOnly, agents = agentsListening),
+                            )
                         },
                         actions = {
-                            if (layout.compact && pane != null) {
-                                pane.Actions(scope)
-                            } else {
-                                BarButtons(
-                                    panes = panes,
-                                    open = pane,
-                                    state = state,
-                                    thread = thread,
-                                    labels = layout.paneBeside,
-                                    isDm = isDm,
-                                    threadsItem = !layout.sidebar,
-                                    onPane = model::togglePane,
-                                    onThreads = { showThreads = true },
-                                    onSwitchRoom = { showSwitcher = true },
-                                    renamable = renamable,
-                                    killable = renamable && state.epic(thread)?.let { ThreadActions.canKill(it, state.me) } == true,
-                                    onRename = { renaming = true },
-                                    onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
-                                    fit = RoomShell.barIcons(
-                                        widthDp,
-                                        back = backShown,
-                                        badged = panes.filter { it.slot == PaneSlot.Bar }.map { it.badge(state, thread) != null },
-                                    ),
-                                )
-                            }
+                            if (!threadBar) BarButtons(
+                                panes = panes,
+                                open = pane,
+                                state = state,
+                                thread = thread,
+                                labels = layout.paneBeside,
+                                isDm = isDm,
+                                onPane = model::togglePane,
+                                onSwitchRoom = { showSwitcher = true },
+                                renamable = renamable,
+                                killable = killable,
+                                onCopyLink = onCopyLink,
+                                onRename = { renaming = true },
+                                onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
+                                fit = RoomShell.barIcons(
+                                    widthDp,
+                                    back = backShown,
+                                    // An idle call is in ⋮ on a phone (BarButtons), so it takes no place here.
+                                    badged = panes.filter { it.slot == PaneSlot.Bar && !(it == CallPane && it.badge(state, thread) == null) }
+                                        .map { it.badge(state, thread) != null },
+                                ),
+                            )
                         },
                     )
                 },
-                // The threads sheet covers the room: while it is open, the notice shows in it instead.
-                snackbarHost = { if (!(showThreads && !layout.sidebar)) SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
+                // The thread's bar hides while the keyboard is open: the composer rides the keyboard (web: while the
+                // composer has the focus).
+                bottomBar = {
+                    if (threadBar && !keyboard) ThreadBar(
+                        panes = panes,
+                        open = pane,
+                        state = state,
+                        thread = thread,
+                        isDm = isDm,
+                        onPane = model::togglePane,
+                        onOpenPane = model::openPane,
+                        onChat = model::closePane,
+                        onSwitchRoom = { showSwitcher = true },
+                        renamable = renamable,
+                        killable = killable,
+                        onCopyLink = onCopyLink,
+                        onRename = { renaming = true },
+                        onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
+                    )
+                },
+                snackbarHost = { SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
             ) { padding ->
                 val lost = state.lost
                 if (lost != null) {
@@ -341,9 +395,9 @@ fun RoomScreen(
                     return@Scaffold
                 }
                 Row(Modifier.padding(padding).fillMaxSize()) {
-                    if (layout.sidebar) {
+                    if (!receiveOnly && layout.sidebar) {
                         Surface(Modifier.width(RoomShell.SIDEBAR_DP.dp).fillMaxHeight().testTag(A11y.Room.SIDEBAR), color = MaterialTheme.colorScheme.background) {
-                            ThreadsList(model, state, roomTitle, thread, me, onOpen = model::open, sidebar = true)
+                            ThreadsList(model, state, roomTitle, thread, me, onOpen = model::open)
                         }
                         VerticalDivider()
                     }
@@ -357,9 +411,15 @@ fun RoomScreen(
                     ) { over ->
                         Column(Modifier.fillMaxSize()) {
                             if (over != null) {
+                                // The pane's own actions (upload, its menu) sit at its top: the bar is the room's.
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = Spacing.md),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) { over.Actions(scope) }
                                 PaneBody(over, scope)
                             } else {
-                                if (!isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
+                                if (!receiveOnly && !isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
                                     StartCard(
                                         state, me?.email,
                                         onAgents = { model.openPane("agents") },
@@ -367,7 +427,7 @@ fun RoomScreen(
                                         onClose = { startPrefs.dismissStart(roomId); startDismissed = true },
                                     )
                                 }
-                                state.epic(thread)?.let { epic ->
+                                state.epic(thread)?.takeUnless { receiveOnly }?.let { epic ->
                                     StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") })
                                     HorizontalDivider()
                                 }
@@ -432,18 +492,6 @@ fun RoomScreen(
                     onHome = { showSwitcher = false; onOpenHome() },
                     onOpen = { id -> showSwitcher = false; if (id != roomId) onOpenRoom(id, null) },
                 )
-            }
-
-            if (showThreads && !layout.sidebar) {
-                DecoSheet(onDismiss = { showThreads = false }) {
-                    Box {
-                        ThreadsList(model, state, roomTitle, thread, me, onOpen = {
-                            model.open(it)
-                            close()
-                        }, sidebar = false)
-                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).testTag(A11y.Room.NOTICE))
-                    }
-                }
             }
 
             val renamed = state.epic(thread)
@@ -516,9 +564,11 @@ private fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
 }
 
 /**
- * The one-line header: icon, title ▾ and who is here (room-shell.phone-header). room-shell.phone-layout: the room's
- * icon 36 (corner 11; a DM, the person's round face), also in a thread; the title 15/20 (500) with ▾ 16 over a
- * 12/16 gray line.
+ * The title (room-shell.phone-header, web RoomHeader `data-phone-title`): it fills the bar between ← and the
+ * buttons (gap 8, padding 6/4); a tap on it does nothing (deco.chat msg 3135: no threads drawer). The room's icon 36 (corner 11; a DM, the person's
+ * round face; a group, two of its people's faces), also in a thread; then line 1, 15/20 (500): in a room's thread
+ * [crumb] the room's name (gray, at most 96 wide) › the thread's title, else the title (with a pane open on a phone,
+ * [paneTitle]); line 2, 12/16 gray: [subtitle] (with a pane open, the room's name).
  */
 @Composable
 private fun RoomTitle(
@@ -529,17 +579,18 @@ private fun RoomTitle(
     state: RoomState,
     roomTitle: String,
     thread: String,
+    group: Boolean,
+    crumb: Boolean,
+    paneTitle: String?,
     subtitle: RoomShell.Subtitle,
-    drawer: Boolean,
-    onClick: () -> Unit,
+    stacked: Boolean = false,
+    crumbRoom: String = roomTitle,
 ) {
     val epic = state.epic(thread)
-    val title = epic?.title ?: roomTitle
-    val open = stringResource(R.string.room_open_threads)
+    val title = paneTitle ?: epic?.title ?: roomTitle
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier
-            .clip(Radius.controlShape)
-            .then(if (drawer) Modifier.clickable(onClickLabel = open, onClick = onClick) else Modifier)
             .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
             .testTag(A11y.Room.TITLE),
         verticalAlignment = Alignment.CenterVertically,
@@ -555,16 +606,105 @@ private fun RoomTitle(
                 photoVersion = book?.peerAvatar,
                 online = (peer != me && peer in state.online).takeIf { it },
             )
+            // A group conversation: two of its people's faces.
+            group -> GroupFaces(state, me)
             else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
+        }
+        if (stacked) {
+            ThreadCrumb(crumbRoom, title, subtitle as? RoomShell.Subtitle.Thread, Modifier.weight(1f))
+            return@Row
         }
         Column(Modifier.weight(1f, fill = false)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(title, style = barTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (drawer) {
-                    Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (crumb) {
+                    Text(
+                        roomTitle,
+                        style = barTitle(),
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = ROOM_CRUMB_MAX).testTag(A11y.Room.CRUMB),
+                    )
+                    Icon(
+                        painterResource(R.drawable.ic_files_chevron_right),
+                        contentDescription = null,
+                        modifier = Modifier.size(CRUMB_CHEVRON),
+                        tint = muted.copy(alpha = SUBTLE_ALPHA),
+                    )
                 }
+                Text(title, style = barTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             }
-            SubtitleText(subtitle)
+            if (paneTitle != null) {
+                Text(roomTitle, style = barSubtitle(), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(A11y.Room.PRESENCE))
+            } else {
+                SubtitleText(subtitle)
+            }
+        }
+    }
+}
+
+/**
+ * A room's thread on a phone (web RoomHeader `data-phone-crumb`, decocms/chat #1452), full width: line 1, 12/16 medium
+ * gray: the room's name ("chat" in your Inbox) › the thread's progress (regular); line 2, 15/20 (500): the thread's
+ * title.
+ */
+@Composable
+private fun ThreadCrumb(room: String, title: String, progress: RoomShell.Subtitle.Thread?, modifier: Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier.testTag(A11y.Room.THREAD_CRUMB)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            Text(
+                room,
+                style = barSubtitle().copy(fontWeight = FontWeight.Medium),
+                color = muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).testTag(A11y.Room.CRUMB),
+            )
+            if (progress != null) {
+                Icon(
+                    painterResource(R.drawable.ic_files_chevron_right),
+                    contentDescription = null,
+                    modifier = Modifier.size(CRUMB_CHEVRON_SMALL),
+                    tint = muted.copy(alpha = SUBTLE_ALPHA),
+                )
+                Text(
+                    stringResource(R.string.thread_tasks_progress, progress.done, progress.total),
+                    style = barSubtitle(),
+                    color = muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).testTag(A11y.Room.PRESENCE),
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(title, style = barTitle(), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+    }
+}
+
+private val CRUMB_CHEVRON_SMALL = 12.dp
+
+/** The room's name before a thread's title: `max-w-24` (96), and the › 14 after it in the subtle gray. */
+private val ROOM_CRUMB_MAX = 96.dp
+private val CRUMB_CHEVRON = 14.dp
+/** The web's `text-subtle-foreground` (#a4a3a1 over #676664's muted): the muted gray, lighter. */
+private const val SUBTLE_ALPHA = 0.6f
+
+/** A group conversation's two faces in the 36 of the room's icon, the second over the first's corner. */
+@Composable
+private fun GroupFaces(state: RoomState, me: String?) {
+    val people = state.members.filter { it != me }.take(2)
+    Box(Modifier.size(AvatarSize.bar)) {
+        people.getOrNull(0)?.let { Avatar(it, state.displayName(it), Modifier.align(Alignment.TopStart), size = AvatarSize.sm, photoVersion = state.avatars[it]) }
+        people.getOrNull(1)?.let {
+            Avatar(
+                it, state.displayName(it),
+                Modifier.align(Alignment.BottomEnd).border(Dp.Hairline * 2, MaterialTheme.colorScheme.background, CircleShape),
+                size = AvatarSize.sm,
+                photoVersion = state.avatars[it],
+            )
         }
     }
 }
@@ -574,14 +714,15 @@ private fun SubtitleText(subtitle: RoomShell.Subtitle) {
     val text = when (subtitle) {
         RoomShell.Subtitle.Reconnecting -> stringResource(R.string.room_reconnecting)
         RoomShell.Subtitle.DmOnline -> stringResource(R.string.room_presence_dm_online)
-        RoomShell.Subtitle.Alone -> stringResource(R.string.room_presence_alone)
-        is RoomShell.Subtitle.People -> stringResource(R.string.room_presence_people, subtitle.count)
-        is RoomShell.Subtitle.Online -> stringResource(R.string.room_presence_online, subtitle.online, subtitle.people)
-        is RoomShell.Subtitle.Thread -> if (subtitle.total > 0) {
-            stringResource(R.string.room_thread_subtitle, subtitle.room, subtitle.done, subtitle.total)
-        } else {
-            subtitle.room
+        is RoomShell.Subtitle.Online -> listOfNotNull(
+            stringResource(R.string.room_presence_online, subtitle.online),
+            subtitle.agents.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.room_presence_agents, it, it) },
+        ).joinToString(" · ")
+        is RoomShell.Subtitle.Agents -> pluralStringResource(R.plurals.room_presence_agents_working, subtitle.count, subtitle.count)
+        is RoomShell.Subtitle.Names -> subtitle.names.joinToString(", ").let { names ->
+            if (subtitle.more > 0) stringResource(R.string.room_presence_names_more, names, subtitle.more) else names
         }
+        is RoomShell.Subtitle.Thread -> stringResource(R.string.thread_tasks_progress, subtitle.done, subtitle.total)
         RoomShell.Subtitle.None -> return
     }
     val offline = subtitle == RoomShell.Subtitle.Reconnecting
@@ -595,15 +736,6 @@ private fun SubtitleText(subtitle: RoomShell.Subtitle) {
     )
 }
 
-/** A phone's header while a pane is open: its name, the room below (room-shell.phone-sheet). */
-@Composable
-private fun PaneTitle(title: String, room: String, modifier: Modifier = Modifier) {
-    Column(modifier.padding(horizontal = Spacing.sm).testTag(A11y.Room.TITLE)) {
-        Text(title, style = barTitle(), maxLines = 1)
-        Text(room, style = barSubtitle(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
 /** The top bar's title: 15/20, weight 500 (the web's `text-base leading-5 font-semibold`, 500 there). */
 @Composable
 private fun barTitle() = MaterialTheme.typography.titleSmall.copy(lineHeight = 20.sp, fontWeight = FontWeight.Medium)
@@ -613,9 +745,13 @@ private fun barTitle() = MaterialTheme.typography.titleSmall.copy(lineHeight = 2
 private fun barSubtitle() = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal)
 
 /**
- * room-shell.top-bar: the [PaneSlot.Bar] panes as buttons (icons on a phone,
- * icon + name when there's room) and ⋮ with Threads and the [PaneSlot.More] panes.
- * The open pane's button is marked; the same button closes it.
+ * room-shell.top-bar: the [PaneSlot.Bar] panes as buttons (on a phone the web's Doc, Equipe and search, 40 round, the
+ * open one on the accent; icon + name when there's room) and ⋮. The open pane's button closes it.
+ *
+ * ⋮ as the web's phone menu (RoomHeader `data-phone-more-menu`): in a thread "Copiar link da thread", "Renomear
+ * thread" and "Matar thread" (red); then "Iniciar chamada" ("Ligar para <nome>" in a DM) while no call is on; then
+ * Arquivos, Apps and Lembretes. After them what only this app keeps in ⋮: the bar panes that did not fit, the other
+ * panes (Agents, Tarefas, Fixados, Decisões) and "Trocar de sala".
  */
 @Composable
 private fun BarButtons(
@@ -625,18 +761,20 @@ private fun BarButtons(
     thread: String,
     labels: Boolean,
     isDm: Boolean = false,
-    threadsItem: Boolean,
     onPane: (String) -> Unit,
-    onThreads: () -> Unit,
     onSwitchRoom: () -> Unit,
     renamable: Boolean = false,
     killable: Boolean = false,
+    onCopyLink: (() -> Unit)? = null,
     onRename: () -> Unit = {},
     onKill: () -> Unit = {},
     fit: Int = Int.MAX_VALUE,
 ) {
+    // A phone starts a call from ⋮ (the web's "Iniciar chamada"); a call going on keeps its green button with its count.
+    val call = panes.firstOrNull { it.id == CallPane.id }
+    val callInMenu = call != null && !labels && call.badge(state, thread) == null
     // RoomShell.barIcons: on a narrow bar the panes past [fit] go into ⋮, so the title stays readable.
-    val bar = panes.filter { it.slot == PaneSlot.Bar }
+    val bar = panes.filter { it.slot == PaneSlot.Bar && !(callInMenu && it == call) }
     val shown = if (labels) bar else bar.take(fit)
     val folded = bar - shown.toSet()
     shown.forEach { pane ->
@@ -651,75 +789,259 @@ private fun BarButtons(
                 Text(" $text", color = tint, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, style = MaterialTheme.typography.labelLarge)
             }
         } else {
-            // room-shell.phone-layout: 40, round, a 20 icon.
-            IconButton(onClick = { onPane(pane.id) }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.open(pane.id))) {
+            // room-shell.phone-layout: 40, round, a 20 icon; the open pane's on the accent (`aria-pressed:bg-accent`).
+            IconButton(
+                onClick = { onPane(pane.id) },
+                modifier = Modifier.size(RoomLayout.barControl)
+                    .then(if (active) Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape) else Modifier)
+                    .semantics { selected = active }
+                    .testTag(A11y.Pane.open(pane.id)),
+            ) {
                 Icon(painterResource(pane.icon), contentDescription = name, tint = tint, modifier = Modifier.size(IconSize.md))
             }
         }
     }
     var menu by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { menu = true }, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Pane.MORE)) {
+        IconButton(
+            onClick = { menu = true },
+            modifier = Modifier.size(RoomLayout.barControl)
+                .then(if (menu) Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape) else Modifier)
+                .testTag(A11y.Pane.MORE),
+        ) {
             Icon(painterResource(R.drawable.ic_room_more), contentDescription = stringResource(R.string.room_more), modifier = Modifier.size(IconSize.md))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            // room-shell.rename-thread / room-sidebar.kill-thread: the open thread's own items on top, as the web's
-            // phone ⋮ (RoomHeader): "Deletar thread" only with "Renomear thread", then a divider.
-            if (renamable) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.thread_rename)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_edit), contentDescription = null) },
-                    onClick = { menu = false; onRename() },
-                    modifier = Modifier.testTag(A11y.Room.RENAME_THREAD),
-                )
-                if (killable) {
-                    val danger = MaterialTheme.colorScheme.error
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.thread_kill)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_chat_delete), contentDescription = null) },
-                        onClick = { menu = false; onKill() },
-                        colors = MenuDefaults.itemColors(textColor = danger, leadingIconColor = danger),
-                        modifier = Modifier.testTag(A11y.Room.KILL_THREAD),
-                    )
-                }
-                HorizontalDivider()
-            }
-            if (threadsItem) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.room_threads)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null) },
-                    onClick = { menu = false; onThreads() },
-                    modifier = Modifier.testTag(A11y.Room.THREADS),
-                )
-            }
-            // navigation.room-switcher: another room or DM without going through the home.
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.nav_switch_room)) },
-                leadingIcon = { Icon(painterResource(R.drawable.ic_nav_swap), contentDescription = null) },
-                onClick = { menu = false; onSwitchRoom() },
-                modifier = Modifier.testTag(A11y.Nav.SWITCHER_OPEN),
+            MoreItems(
+                close = { menu = false },
+                open = open,
+                state = state,
+                thread = thread,
+                isDm = isDm,
+                call = call.takeIf { callInMenu },
+                webMenu = MENU_PANES.mapNotNull { id -> panes.firstOrNull { it.id == id && it.slot == PaneSlot.More } },
+                rest = folded + panes.filter { it.slot == PaneSlot.More && it.id !in MENU_PANES },
+                onPane = onPane,
+                onSwitchRoom = onSwitchRoom,
+                renamable = renamable,
+                killable = killable,
+                onCopyLink = onCopyLink,
+                onRename = onRename,
+                onKill = onKill,
             )
-            folded.forEach { pane ->
-                val badge = pane.badge(state, thread)
-                val name = pane.barLabel(state, isDm)
-                DropdownMenuItem(
-                    text = { Text(listOfNotNull(name, badge).joinToString(" "), fontWeight = if (pane == open) FontWeight.Bold else null) },
-                    leadingIcon = { Icon(painterResource(pane.icon), contentDescription = null, tint = pane.barTint(state) ?: LocalContentColor.current) },
-                    onClick = { menu = false; onPane(pane.id) },
-                    modifier = Modifier.testTag(A11y.Pane.open(pane.id)),
-                )
-            }
-            panes.filter { it.slot == PaneSlot.More }.forEach { pane ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(pane.title), fontWeight = if (pane == open) FontWeight.Bold else null) },
-                    leadingIcon = { Icon(painterResource(pane.icon), contentDescription = null) },
-                    onClick = { menu = false; onPane(pane.id) },
-                    modifier = Modifier.testTag(A11y.Pane.open(pane.id)),
-                )
-            }
         }
     }
 }
+
+/**
+ * The items of ⋮ and of the thread's bar's Mais (web RoomHeader `phoneMoreItems`): the open thread's own items ("Copiar
+ * link da thread", "Renomear thread", "Matar thread" in red); then [call] ("Iniciar chamada"); then [webMenu]; then
+ * what only this app keeps: [rest] and "Trocar de sala".
+ */
+@Composable
+private fun MoreItems(
+    close: () -> Unit,
+    open: RoomPane?,
+    state: RoomState,
+    thread: String,
+    isDm: Boolean,
+    call: RoomPane?,
+    webMenu: List<RoomPane>,
+    rest: List<RoomPane>,
+    onPane: (String) -> Unit,
+    onSwitchRoom: () -> Unit,
+    renamable: Boolean,
+    killable: Boolean,
+    onCopyLink: (() -> Unit)?,
+    onRename: () -> Unit,
+    onKill: () -> Unit,
+) {
+    @Composable
+    fun PaneItem(pane: RoomPane, label: String, tint: Color? = null) {
+        val current = pane == open
+        DropdownMenuItem(
+            text = { Text(label) },
+            leadingIcon = { Icon(painterResource(pane.icon), contentDescription = null, tint = tint ?: LocalContentColor.current) },
+            onClick = { close(); onPane(pane.id) },
+            modifier = Modifier
+                .then(if (current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
+                .semantics { selected = current }
+                .testTag(A11y.Pane.open(pane.id)),
+        )
+    }
+    var section = false
+    // The open thread's own items (room-shell.rename-thread, room-sidebar.kill-thread).
+    if (onCopyLink != null) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.thread_copy_link)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
+            onClick = { close(); onCopyLink() },
+            modifier = Modifier.testTag(A11y.Room.COPY_THREAD_LINK),
+        )
+        if (renamable) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_rename)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_chat_edit), contentDescription = null) },
+                onClick = { close(); onRename() },
+                modifier = Modifier.testTag(A11y.Room.RENAME_THREAD),
+            )
+            if (killable) {
+                val danger = MaterialTheme.colorScheme.error
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_kill)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_delete), contentDescription = null) },
+                    onClick = { close(); onKill() },
+                    colors = MenuDefaults.itemColors(textColor = danger, leadingIconColor = danger),
+                    modifier = Modifier.testTag(A11y.Room.KILL_THREAD),
+                )
+            }
+        }
+        section = true
+    }
+    if (call != null) {
+        if (section) HorizontalDivider()
+        PaneItem(call, listOfNotNull(call.barLabel(state, isDm), call.badge(state, thread)).joinToString(" "), call.barTint(state))
+        section = true
+    }
+    if (webMenu.isNotEmpty()) {
+        if (section) HorizontalDivider()
+        webMenu.forEach { PaneItem(it, stringResource(it.title)) }
+        section = true
+    }
+    // What only this app keeps in ⋮.
+    if (section) HorizontalDivider()
+    rest.forEach { pane ->
+        PaneItem(pane, listOfNotNull(pane.barLabel(state, isDm), pane.badge(state, thread)).joinToString(" "), pane.barTint(state))
+    }
+    // navigation.room-switcher: another room or DM without going through the home.
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.nav_switch_room)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_nav_swap), contentDescription = null) },
+        onClick = { close(); onSwitchRoom() },
+        modifier = Modifier.testTag(A11y.Nav.SWITCHER_OPEN),
+    )
+}
+
+/**
+ * room-shell.thread-bar: the thread's bar at the foot of a phone (web RoomHeader `data-phone-thread-bar`, decocms/chat
+ * #1452), the same bar as the home's tabs ([PhoneBar]), in one order: Doc · Apps · Chat · Busca · Mais. Chat
+ * (`message-dots-square`) is in the middle and the main item: open while the conversation shows, a tap goes back to it.
+ * Doc and Busca open their pane and become the open item (a tap again goes back to the chat). Apps (`dots-grid`)
+ * lists the room's other panes, the desktop card's list without Doc: Equipe (not in your Inbox), Arquivos, Apps,
+ * Lembretes; a pick opens it, and Apps is the open item. Mais (`dots-horizontal`) has the thread's own items and the
+ * call, then what only this app keeps (the other panes, "Trocar de sala").
+ */
+@Composable
+private fun ThreadBar(
+    panes: List<RoomPane>,
+    open: RoomPane?,
+    state: RoomState,
+    thread: String,
+    isDm: Boolean,
+    onPane: (String) -> Unit,
+    onOpenPane: (String) -> Unit,
+    onChat: () -> Unit,
+    onSwitchRoom: () -> Unit,
+    renamable: Boolean,
+    killable: Boolean,
+    onCopyLink: (() -> Unit)?,
+    onRename: () -> Unit,
+    onKill: () -> Unit,
+) {
+    val doc = panes.firstOrNull { it.id == DocPane.id }
+    val search = panes.firstOrNull { it.id == RoomSearchPane.id }
+    val apps = APPS_PANES.mapNotNull { id -> panes.firstOrNull { it.id == id } }
+    val appsOpen = open != null && open in apps
+    val call = panes.firstOrNull { it.id == CallPane.id }
+    val rest = panes.filter {
+        it != doc && it != search && it != call && it !in apps && it.id != cx.deco.android.features.home.InboxAgentsPane.id
+    }
+    val barName = stringResource(R.string.thread_bar)
+    PhoneBar(Modifier.semantics { contentDescription = barName }.testTag(A11y.Room.THREAD_BAR)) {
+        if (doc != null) {
+            val on = open == doc
+            PhoneBarItem(
+                label = stringResource(doc.title),
+                open = on,
+                onClick = { onPane(doc.id) },
+                modifier = Modifier.testTag(A11y.Room.threadBarItem("doc")),
+            ) { Icon(if (on) PhoneTabIcons.docFilled else PhoneTabIcons.doc, contentDescription = null) }
+        }
+        var appsMenu by remember { mutableStateOf(false) }
+        PhoneBarItem(
+            label = stringResource(R.string.thread_bar_apps),
+            open = appsOpen,
+            onClick = { appsMenu = true },
+            enabled = apps.isNotEmpty(),
+            modifier = Modifier.testTag(A11y.Room.threadBarItem("apps")),
+            menu = {
+                DropdownMenu(expanded = appsMenu, onDismissRequest = { appsMenu = false }) {
+                    apps.forEach { pane ->
+                        val current = pane == open
+                        DropdownMenuItem(
+                            text = { Text(stringResource(pane.title)) },
+                            leadingIcon = { Icon(painterResource(pane.icon), contentDescription = null) },
+                            onClick = { appsMenu = false; onOpenPane(pane.id) },
+                            modifier = Modifier
+                                .then(if (current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
+                                .semantics { selected = current }
+                                .testTag(A11y.Pane.open(pane.id)),
+                        )
+                    }
+                }
+            },
+        ) { Icon(if (appsOpen) PhoneTabIcons.appsFilled else PhoneTabIcons.apps, contentDescription = null) }
+        PhoneBarItem(
+            label = stringResource(R.string.thread_bar_chat),
+            open = open == null,
+            onClick = { if (open != null) onChat() },
+            modifier = Modifier.testTag(A11y.Room.threadBarItem("chat")),
+        ) { Icon(if (open == null) PhoneTabIcons.chatFilled else PhoneTabIcons.chat, contentDescription = null) }
+        if (search != null) {
+            val on = open == search
+            PhoneBarItem(
+                label = stringResource(R.string.thread_bar_search),
+                open = on,
+                onClick = { onPane(search.id) },
+                modifier = Modifier.testTag(A11y.Room.threadBarItem("search")),
+            ) { Icon(if (on) PhoneTabIcons.searchFilled else PhoneTabIcons.search, contentDescription = null) }
+        }
+        var moreMenu by remember { mutableStateOf(false) }
+        PhoneBarItem(
+            label = stringResource(R.string.thread_bar_more),
+            open = false,
+            onClick = { moreMenu = true },
+            modifier = Modifier.testTag(A11y.Room.threadBarItem("more")),
+            menu = {
+                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                    MoreItems(
+                        close = { moreMenu = false },
+                        open = open,
+                        state = state,
+                        thread = thread,
+                        isDm = isDm,
+                        call = call,
+                        webMenu = emptyList(),
+                        rest = rest,
+                        onPane = onPane,
+                        onSwitchRoom = onSwitchRoom,
+                        renamable = renamable,
+                        killable = killable,
+                        onCopyLink = onCopyLink,
+                        onRename = onRename,
+                        onKill = onKill,
+                    )
+                }
+            },
+        ) { Icon(PhoneTabIcons.more, contentDescription = null) }
+    }
+}
+
+/** The thread's bar's Apps (web `sidePanelItems` without Doc, in the desktop card's order). */
+private val APPS_PANES = listOf("people", "files", "apps", "reminders")
+
+/** The web phone ⋮'s panes, in its order (panelViews.ts `phoneMenuPanes` without the bar's Doc and Equipe). */
+private val MENU_PANES = listOf("files", "apps", "reminders")
 
 /**
  * room-sidebar.status: the thread's status pill (its menu changes it), its

@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -46,6 +47,12 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.isChatChannelId
+import cx.deco.android.features.apps.AppShareButton
+import cx.deco.android.features.apps.AppFrame
+import cx.deco.android.features.apps.AppSource
+import cx.deco.android.features.apps.AppsModel
+import cx.deco.android.features.apps.rememberRoomAppHost
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -67,7 +74,19 @@ fun FileViewer(
     onClose: () -> Unit,
     onPin: ((Attachment) -> Unit)? = null,
 ) {
+    val app = if (isChatChannelId(room)) AppsModel.roomAppName(file)?.let { AppSource.Room(it, file.id) } else null
+    val host = if (app == null) null else rememberRoomAppHost(app)
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        if (host != null) {
+            var reload by remember(file.id) { mutableIntStateOf(0) }
+            Surface(Modifier.fillMaxSize().statusBarsPadding().testTag(A11y.Files.VIEWER)) {
+                AppFrame(
+                    host, reload, onReload = { reload++ }, onBack = onClose, modifier = Modifier.fillMaxSize(),
+                    share = { if (AppsModel.shareableRoomApp(file)) AppShareButton(room, file.id) },
+                )
+            }
+            return@Dialog
+        }
         val isImage = FilesModel.view(file.type, file.name) == FilesModel.View.Image
         val images = remember(files, file) { FilesModel.images(files).let { if (isImage && file !in it) listOf(file) + it else it } }
         var current by remember(file) { mutableStateOf(file) }
@@ -103,6 +122,7 @@ fun FileViewer(
                             }
                         }
                         if (!isImage) VersionPicker(FilesModel.versions(files, current.name), current) { current = it }
+                        if (AppsModel.shareableRoomApp(current)) AppShareButton(room, current.id)
                         FileMenu(room, current, onPin)
                     }
                 }

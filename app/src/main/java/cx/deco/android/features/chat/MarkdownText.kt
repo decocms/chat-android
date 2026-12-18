@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -76,14 +79,14 @@ fun chipLabel(chip: Chip): String = when (chip) {
 
 /** Inline Markdown as an AnnotatedString; links are tappable through [RichEnv.onLink]. */
 @Composable
-fun inline(text: String): AnnotatedString {
+fun inline(text: String, visibleLinks: Set<Int>? = null): AnnotatedString {
     val env = LocalRichEnv.current
     val spans = remember(text, env.context, env.hosts) { InlineMarkdown.parse(text, env.context, env.hosts) }
     val labels = spans.mapNotNull { it.chip }.distinct().associateWith { chipLabel(it) }
     val muted = MaterialTheme.colorScheme.surfaceVariant
     val link = RichColors.link
     val mine = RichColors.mine
-    return remember(spans, labels, muted, link, mine, env.onLink) {
+    return remember(spans, labels, muted, link, mine, env.onLink, visibleLinks) {
         buildAnnotatedString {
             for (span in spans) {
                 val style = SpanStyle(
@@ -92,20 +95,58 @@ fun inline(text: String): AnnotatedString {
                     fontFamily = if (span.code) FontFamily.Monospace else null,
                     background = if (span.code || span.chip != null) muted else Color.Unspecified,
                     textDecoration = if (span.strike) TextDecoration.LineThrough else null,
-                    color = if (span.mine) mine else Color.Unspecified,
+                    color = if (span.mine || span.room) mine else Color.Unspecified,
                     fontSize = if (span.code) 0.92.em() else androidx.compose.ui.unit.TextUnit.Unspecified,
                 )
                 val url = span.link
                 val shown = span.chip?.let { " ${labels[it]} " } ?: span.text
                 if (url != null) {
                     val linkStyle = if (span.chip != null) style else style.merge(SpanStyle(color = link))
-                    withLink(LinkAnnotation.Clickable(url, TextLinkStyles(linkStyle)) { env.onLink(url) }) { append(shown) }
+                    if (visibleLinks == null || length in visibleLinks) {
+                        withLink(LinkAnnotation.Clickable(url, TextLinkStyles(linkStyle)) { env.onLink(url) }) { append(shown) }
+                    } else {
+                        withStyle(linkStyle) { append(shown) }
+                    }
                 } else {
                     withStyle(style) { append(shown) }
                 }
             }
         }
     }
+}
+
+/** Keep the visible links in a partially clipped line block available to touch, keyboard and TalkBack. */
+@Composable
+internal fun FoldInlineText(text: String, modifier: Modifier = Modifier, style: TextStyle) {
+    val viewport = LocalFoldViewport.current
+    val annotated = inline(text)
+    val links = remember(annotated) { annotated.getLinkAnnotations(0, annotated.length) }
+    if (viewport == null || links.isEmpty()) {
+        Text(annotated, modifier, style = style)
+        return
+    }
+    val bounds = remember { FoldBounds() }
+    val currentLayout = remember(annotated) { mutableStateOf<TextLayoutResult?>(null) }
+    val visibleLinks = remember(viewport, bounds, links, currentLayout) {
+        derivedStateOf<Set<Int>> {
+            val result = currentLayout.value
+            if (result == null || bounds.height == 0) {
+                emptySet()
+            } else {
+                val visibleHeight = viewport.visibleHeight(bounds)
+                links.filter { link ->
+                    val line = result.getLineForOffset(link.end - 1)
+                    result.getLineBottom(line) <= visibleHeight
+                }.mapTo(mutableSetOf()) { it.start }
+            }
+        }
+    }
+    Text(
+        inline(text, visibleLinks.value),
+        modifier.then(bounds.modifier),
+        style = style,
+        onTextLayout = { currentLayout.value = it },
+    )
 }
 
 private fun Double.em() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
@@ -125,14 +166,14 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (block in blocks) {
             when (block) {
-                is MarkdownBlock.Paragraph -> Text(inline(block.text), style = body)
+                is MarkdownBlock.Paragraph -> FoldInlineText(block.text, style = body)
                 is MarkdownBlock.Bullet -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(block.marker, style = body.copy(color = muted))
-                    Text(inline(block.text), style = body)
+                    FoldInlineText(block.text, style = body)
                 }
                 // # in the type scale: titleLarge (20), ## titleMedium (17, the message's size), deeper the body, all bold.
-                is MarkdownBlock.Heading -> Text(
-                    inline(block.text),
+                is MarkdownBlock.Heading -> FoldInlineText(
+                    block.text,
                     style = when (block.level) {
                         1 -> MaterialTheme.typography.titleLarge
                         2 -> MaterialTheme.typography.titleMedium
@@ -141,7 +182,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
                 )
                 is MarkdownBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
                     Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
-                    Text(inline(block.text), Modifier.padding(start = 10.dp), style = body.copy(color = muted))
+                    FoldInlineText(block.text, Modifier.padding(start = 10.dp), style = body.copy(color = muted))
                 }
                 is MarkdownBlock.Code -> Box(
                     Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.md))
@@ -170,8 +211,8 @@ private fun MarkdownTable(table: MarkdownBlock.Table, body: TextStyle) {
             all.forEachIndexed { r, row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     for (c in 0 until columns) {
-                        Text(
-                            inline(row.getOrElse(c) { "" }),
+                        FoldInlineText(
+                            row.getOrElse(c) { "" },
                             Modifier.width(widths[c]),
                             // A table at text-sm (labelLarge, 14/20), the header row semibold.
                             style = MaterialTheme.typography.labelLarge.copy(color = body.color, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal),

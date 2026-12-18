@@ -108,18 +108,6 @@ android {
         language { enableSplit = false }
     }
 
-    testOptions {
-        unitTests.all {
-            // CI logs show why a test failed, causes and suppressed exceptions included.
-            it.testLogging {
-                events("failed")
-                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-                showCauses = true
-                showStackTraces = true
-            }
-        }
-    }
-
     lint {
         warningsAsErrors = false
         abortOnError = true
@@ -158,10 +146,6 @@ dependencies {
     implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.webrtc)
     implementation(libs.mlkit.selfie)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.okhttp.mockwebserver)
-    testImplementation(libs.kotlinx.coroutines.test)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)

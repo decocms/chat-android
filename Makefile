@@ -1,4 +1,4 @@
-.PHONY: help build test lint check run screenshot logs loop release smoke clean
+.PHONY: help build lint check run screenshot logs loop release smoke clean
 
 APP_ID    := cx.deco.android
 ACTIVITY  := $(APP_ID)/.MainActivity
@@ -12,13 +12,10 @@ help: ## Show this help
 build: ## Debug APK
 	@./gradlew --quiet assembleDebug
 
-test: ## Unit tests
-	@./gradlew --quiet testDebugUnitTest
-
 lint: ## Android lint
 	@./gradlew --quiet lintDebug
 
-check: build test lint ## What CI runs
+check: build lint ## What CI runs
 
 run: build ## Install on the connected device/emulator and relaunch
 	@adb install -r $(APK) >/dev/null

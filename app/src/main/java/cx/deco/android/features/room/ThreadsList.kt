@@ -83,13 +83,16 @@ import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.Badges
+import cx.deco.android.core.ui.StateBadge
+import androidx.compose.ui.res.pluralStringResource
 import cx.deco.android.designsystem.DecoColors
 
 /**
  * The room's threads (room-sidebar.*): the room itself on top, the tabs
  * Minhas / Abertas / Feitas, the threads with their sub-threads under them,
- * @vibe's suggestions and Fixados. The phone shows it in a drawer
- * (room-sidebar.phone-drawer), a tablet as the sidebar. iOS: `ThreadsSheet`.
+ * @vibe's suggestions and Fixados. A tablet shows it as the sidebar; a phone has
+ * no threads drawer (msg 3135), its threads are in the room's main chat and Home.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,7 +103,6 @@ fun ThreadsList(
     thread: String,
     me: Me?,
     onOpen: (String) -> Unit,
-    sidebar: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val tab by model.tab.collectAsStateWithLifecycle()
@@ -168,7 +170,7 @@ fun ThreadsList(
                 leading = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.sm) },
                 unread = MAIN_THREAD in state.unreadThreads,
                 selected = thread == MAIN_THREAD,
-                waits = RoomShell.waits(me, roomId, MAIN_THREAD),
+                badge = RoomShell.badge(me, roomId, MAIN_THREAD),
                 id = MAIN_THREAD,
                 onClick = { onOpen(MAIN_THREAD) },
             )
@@ -240,7 +242,7 @@ fun ThreadsList(
                 depth = depth,
                 state = state,
                 selected = thread == epic.id,
-                waits = RoomShell.waits(me, roomId, epic.id),
+                badge = RoomShell.badge(me, roomId, epic.id),
                 reordering = reordering,
                 onOpen = { onOpen(epic.id) },
                 onStatus = { model.setStatus(epic.id, it) },
@@ -248,7 +250,7 @@ fun ThreadsList(
                     RoomShell.move(state.epics, epic.id, up)?.let { model.reorder(it) }
                 },
                 onCopyLink = {
-                    copy(context, RoomShell.threadLink(origin, roomId, epic.id))
+                    copyText(context, RoomShell.threadLink(origin, roomId, epic.id))
                     model.notify(R.string.link_copied)
                 },
                 canKill = ThreadActions.canKill(epic, state.me),
@@ -280,7 +282,6 @@ fun ThreadsList(
             item(key = "pins") { SectionTitle(stringResource(R.string.pins_title)) }
             uniqueItems(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, state.files, openPin) }
         }
-        if (!sidebar) item(key = "end") { Spacer(Modifier.size(24.dp)) }
     }
 
     val index = preview
@@ -302,7 +303,8 @@ private fun tabLabel(tab: RoomShell.Tab) = when (tab) {
     RoomShell.Tab.Done -> R.string.tab_done
 }
 
-private fun copy(context: Context, text: String) {
+/** Puts [text] on the clipboard (a thread's link, here and in the room bar's ⋮). */
+internal fun copyText(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
 }
 
@@ -336,7 +338,7 @@ private fun EpicRow(
     depth: Int,
     state: RoomState,
     selected: Boolean,
-    waits: Int,
+    badge: StateBadge.Mark?,
     reordering: Boolean,
     onOpen: () -> Unit,
     onStatus: (String) -> Unit,
@@ -379,7 +381,7 @@ private fun EpicRow(
             },
             unread = epic.id in state.unreadThreads,
             selected = selected,
-            waits = waits,
+            badge = badge,
             progress = if (epic.tasks.isEmpty()) null else epic.tasksDone.toFloat() / epic.tasks.size,
             depth = depth,
             id = epic.id,
@@ -455,7 +457,7 @@ private fun ThreadRow(
     onClick: () -> Unit,
     unread: Boolean = false,
     selected: Boolean = false,
-    waits: Int = 0,
+    badge: StateBadge.Mark? = null,
     progress: Float? = null,
     depth: Int = 0,
     tag: String = A11y.Room.thread(id),
@@ -492,13 +494,30 @@ private fun ThreadRow(
                 }
             }
         }
-        if (waits > 0) DecoBadge(waits, WAIT_YELLOW, Modifier.testTag(A11y.Room.threadWaits(id)), contentColor = Color.Black, size = BadgeSize.sm)
+        if (badge != null) ThreadBadge(badge, id)
         trailing?.invoke()
     }
 }
 
-/** The web's "waiting on you" counter (yellow). */
-private val WAIT_YELLOW = Color(0xFFF5C518)
+/**
+ * The thread's one red badge (decocms/chat#1401, #1409; web StateBadge): "@" for a mention, else the number, in the
+ * mono font with tabular digits so the "@" matches the digits.
+ */
+@Composable
+internal fun ThreadBadge(badge: StateBadge.Mark, id: String) {
+    val (text, label) = when (badge) {
+        StateBadge.Mark.Mention -> "@" to stringResource(R.string.room_badge_mention)
+        is StateBadge.Mark.Count -> Badges.count(badge.count.toLong()) to pluralStringResource(R.plurals.home_waits_cd, badge.count, badge.count)
+    }
+    DecoBadge(
+        text,
+        DecoColors.destructive,
+        Modifier.testTag(A11y.Room.threadWaits(id)),
+        size = BadgeSize.sm,
+        description = label,
+        mono = true,
+    )
+}
 
 @Composable
 private fun PinLine(pin: Pin, files: List<cx.deco.android.core.chat.Attachment>, open: (Pin) -> Unit) {
