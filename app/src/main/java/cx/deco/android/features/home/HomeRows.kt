@@ -161,6 +161,7 @@ fun WaitBadge(count: Int, modifier: Modifier = Modifier, onFace: Boolean = false
         size = BadgeSize.sm,
         ring = if (onFace) MaterialTheme.colorScheme.background else null,
         description = label,
+        mono = true,
     )
 }
 

@@ -72,6 +72,7 @@
     <string name="nav_in_call">Na call: %1$s</string>
     <string name="nav_more_people">+%d</string>
     <string name="nav_agent_working_line">Claude está trabalhando…</string>
+    <string name="room_badge_mention">Menção pra você</string>
     <string name="nav_mentions_you">Pede algo a você</string>
     <string name="nav_new_agent">Novidade de agent</string>
     <plurals name="nav_unread_cd">

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -45,6 +46,7 @@ fun DecoBadge(
     fontWeight: FontWeight = Badges.fontWeight(size),
     ring: Color? = null,
     description: String? = null,
+    mono: Boolean = false,
 ) {
     // With a description (TalkBack: "3 não lidas"), the badge is one node that says it, not "3" then the description.
     val spoken = if (description != null) modifier.clearAndSetSemantics { contentDescription = description } else modifier
@@ -62,7 +64,7 @@ fun DecoBadge(
         Text(
             text,
             color = contentColor,
-            style = Badges.textStyle(fontSize, fontWeight),
+            style = Badges.textStyle(fontSize, fontWeight).let { if (mono) Badges.mono(it) else it },
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
@@ -80,7 +82,8 @@ fun DecoBadge(
     size: Dp = BadgeSize.md,
     ring: Color? = null,
     description: String? = null,
-) = DecoBadge(Badges.count(count.toLong()), color, modifier, contentColor, size, ring = ring, description = description)
+    mono: Boolean = false,
+) = DecoBadge(Badges.count(count.toLong()), color, modifier, contentColor, size, ring = ring, description = description, mono = mono)
 
 /** A mark without a number: news only agents wrote, unread elsewhere. */
 @Composable
@@ -112,4 +115,29 @@ object Badges {
     /** The line is the font size, centred and trimmed: no extra font padding above or below the digit. */
     fun textStyle(fontSize: TextUnit, fontWeight: FontWeight = FontWeight.SemiBold): TextStyle =
         glyph(fontSize).copy(fontWeight = fontWeight, letterSpacing = 0.sp, platformStyle = PlatformTextStyle(includeFontPadding = false))
+
+    /**
+     * The red badge's type (decocms/chat#1409, StateBadge `font-mono tabular-nums`): monospaced with tabular digits,
+     * so an "@" has the size and baseline of the digits and a 1-digit badge and an "@" badge are the same size.
+     */
+    fun mono(style: TextStyle): TextStyle = style.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum")
+}
+
+/**
+ * What a thread's red badge holds (decocms/chat#1401, web/features/waits/badge.ts `stateBadge`): an "@" when someone
+ * mentioned you there (an unread `m<message>` wait), else the number; at "Só menções" ("mentions") only the "@". With
+ * no [level] (a room's tile, a folder, the tray) it is always the number.
+ */
+object StateBadge {
+    sealed interface Mark {
+        data object Mention : Mark
+        data class Count(val count: Int) : Mark
+    }
+
+    /** [refs]: the refs of the waits in the thread; [count]: its number; [level]: your notification level, or null. */
+    fun of(refs: List<String>, count: Int, level: String?): Mark? {
+        if (level != null && refs.any { it.startsWith("m") }) return Mark.Mention
+        if (level == "mentions") return null
+        return if (count > 0) Mark.Count(count) else null
+    }
 }

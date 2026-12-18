@@ -63,6 +63,11 @@ data class Me(
     val people: List<Person> = emptyList(),
     /** Your folders on the rail (navigation.folders); each room names its own ([Book.railFolder]). */
     val folders: List<Folder> = emptyList(),
+    /**
+     * Your notification level (decocms/chat shared/schemas.ts NotificationLevel: "mentions", "activity", "verbose");
+     * null from an older server = "mentions". A thread's badge reads it ([cx.deco.android.core.ui.StateBadge]).
+     */
+    @SerialName("notification_level") val notificationLevel: String? = null,
 ) {
     /** A folder of yours on the rail: only you see it. */
     @Serializable
