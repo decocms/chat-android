@@ -85,7 +85,7 @@ fun DecoBadge(
     mono: Boolean = false,
 ) = DecoBadge(Badges.count(count.toLong()), color, modifier, contentColor, size, ring = ring, description = description, mono = mono)
 
-/** A mark without a number: news only agents wrote, unread elsewhere. */
+/** A presence dot (online, listening). Never "unread": that is a number or a bold title (web waits/badge.ts). */
 @Composable
 fun DecoDot(color: Color, modifier: Modifier = Modifier, size: Dp = BadgeSize.dot, description: String? = null) {
     val spoken = if (description != null) modifier.semantics { contentDescription = description } else modifier

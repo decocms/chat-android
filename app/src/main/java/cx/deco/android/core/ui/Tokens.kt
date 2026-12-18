@@ -202,7 +202,7 @@ object BadgeSize {
     val sm = 18.dp
     /** On a small face: the count on your own photo in a header. */
     val xs = 16.dp
-    /** A mark without a number (web `size-2.5`): only agents wrote. */
+    /** A status dot on a small tile (web `size-2.5`). Never "unread": that is a number or a bold title. */
     val dot = 10.dp
     /** Online or not, beside a small mark such as ✻: core/ui Avatar's smallest dot (it grows to size / 4 on faces above 32). */
     val presence = 8.dp

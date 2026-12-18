@@ -66,7 +66,6 @@ import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.decoDark
 import cx.deco.android.core.ui.DecoBadge
 import cx.deco.android.core.ui.ControlSize
-import cx.deco.android.core.ui.DecoDot
 import kotlinx.coroutines.launch
 
 /** "Minha ordem" ⇄ "Recentes": the list in your rail's order with its folders, or newest first. */
@@ -381,10 +380,6 @@ private fun FolderMarks(signals: Rail.Signals) {
             )
         }
         if (signals.waits > 0) WaitBadge(signals.waits)
-        when (val u = signals.unread) {
-            is Book.Unread.Human -> DecoBadge(u.count, unreadColor(), contentColor = MaterialTheme.colorScheme.background)
-            Book.Unread.Agent -> DecoDot(unreadColor())
-            Book.Unread.None -> Unit
-        }
+        signals.unread.badge?.let { DecoBadge(it, unreadColor(), contentColor = MaterialTheme.colorScheme.background) }
     }
 }

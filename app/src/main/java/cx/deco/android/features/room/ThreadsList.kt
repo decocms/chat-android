@@ -86,8 +86,6 @@ import cx.deco.android.core.ui.DecoBadge
 import cx.deco.android.core.ui.Badges
 import cx.deco.android.core.ui.StateBadge
 import androidx.compose.ui.res.pluralStringResource
-import cx.deco.android.core.ui.DecoDot
-import cx.deco.android.features.home.unreadColor
 import cx.deco.android.designsystem.DecoColors
 
 /**
@@ -497,7 +495,6 @@ private fun ThreadRow(
             }
         }
         if (badge != null) ThreadBadge(badge, id)
-        if (unread) DecoDot(unreadColor())
         trailing?.invoke()
     }
 }
