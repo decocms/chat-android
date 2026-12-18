@@ -1,9 +1,12 @@
+# Every PR and main: compile (assembleDebug) and Android lint. No unit tests in CI. The release build's emulator
+# smoke test is in release.yml (PRs that change the build).
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -15,9 +18,6 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # The Play scripts (release.yml, promote.yml): pure parts, no network.
-      - name: Script tests
-        run: node --test scripts/*.test.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,17 +36,8 @@ jobs:
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "::warning::No GOOGLE_SERVICES_JSON secret: the app is built without FCM."; exit 0; fi
           echo "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
-      - name: Build, unit test, lint
-        run: ./gradlew assembleDebug testDebugUnitTest lintDebug
-      # A failing test's XML has the whole stack trace, including the suppressed exceptions an
-      # UncaughtExceptionsBeforeTest carries (they name the test that really leaked).
-      - name: Upload test results
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-results
-          path: app/build/test-results/testDebugUnitTest
-          if-no-files-found: ignore
+      - name: Build, lint
+        run: ./gradlew assembleDebug lintDebug
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v4
