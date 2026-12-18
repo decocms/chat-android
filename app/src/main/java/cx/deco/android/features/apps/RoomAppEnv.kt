@@ -30,6 +30,7 @@ class RoomAppEnv(
     override val thread: String get() = session.thread.value
     override val theme = if (dark) "dark" else "light"
     override val locale = if (Locale.getDefault().language == "en") "en-US" else "pt-BR"
+    override suspend fun roomAudio(fileId: String) = api.roomAudio(roomId, fileId)
     override suspend fun roomFile(fileId: String) = api.file(roomId, fileId).decodeToString()
     override suspend fun appUI(connection: String, tool: String) = api.appUI(roomId, connection, tool)
     override suspend fun callTool(connection: String, name: String, arguments: JsonElement) = api.callTool(roomId, connection, name, arguments)

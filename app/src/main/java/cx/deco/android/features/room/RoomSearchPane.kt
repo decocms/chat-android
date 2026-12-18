@@ -76,9 +76,15 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
     private var job: Job? = null
+    // The model belongs to one room. Every person change starts a fresh job.
+    private var firstPageStarted: Long? = null
 
     fun setQuery(query: String) {
+        val same = _state.value.query.trim() == query.trim()
         _state.update { it.copy(query = query) }
+        // As on web, only share a sent first page. Explicit submit always retries.
+        val started = firstPageStarted
+        if (same && started != null && job?.isActive == true && System.nanoTime() - started < 20_000_000_000L) return
         search(reset = true, wait = true)
     }
 
@@ -92,6 +98,7 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
 
     fun search(reset: Boolean, wait: Boolean = false) {
         val s = _state.value
+        firstPageStarted = null
         job?.cancel()
         if (!s.searchable) {
             _state.update { it.copy(hits = emptyList(), more = false, searched = false, loading = false, error = null) }
@@ -102,6 +109,7 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
             _state.update { it.copy(loading = true, error = null) }
             val before = if (reset) null else s.hits.lastOrNull()?.id
             try {
+                if (reset) firstPageStarted = System.nanoTime()
                 val result = api.roomSearch(roomId, s.query.trim(), s.from, before)
                 _state.update {
                     it.copy(hits = if (reset) result.messages else it.hits + result.messages, more = result.more, searched = true, loading = false, term = searchTerm(s.query))

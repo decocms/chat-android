@@ -85,6 +85,7 @@ data class ChatUi(
     val attachments: List<Attachment> = emptyList(),
     val uploading: Int = 0,
     val sending: Boolean = false,
+    val sendingThread: String? = null,
     /** forward.select */
     val selecting: Boolean = false,
     val selected: Set<Long> = emptySet(),
@@ -204,7 +205,7 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
     fun dismissUnconfirmed() = _ui.update { it.copy(unconfirmed = null) }
 
     private fun post(text: String, clientId: String, replyTo: Long?, thread: String, files: List<String>) {
-        _ui.update { it.copy(sending = true, sendError = null) }
+        _ui.update { it.copy(sending = true, sendingThread = thread, sendError = null) }
         scope.launch {
             try {
                 room.send(text, thread, replyTo, clientId, files)
@@ -212,18 +213,18 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
                     it.copy(
                         drafts = if (it.composed(thread) == text) it.drafts - thread else it.drafts,
                         quotes = if (it.composed(thread) == text) it.quotes - thread else it.quotes,
-                        replyingTo = null, unconfirmed = null, attachments = emptyList(), sending = false,
+                        replyingTo = null, unconfirmed = null, attachments = emptyList(), sending = false, sendingThread = null,
                     )
                 }
                 Drafts.save(room.roomId, _ui.value.drafts)
             } catch (_: SocketException.Unconfirmed) {
                 // Keep the draft: it may not have landed. Nothing claims either way.
-                _ui.update { it.copy(unconfirmed = ChatUi.Unconfirmed(text, clientId, replyTo, thread, files), sending = false) }
+                _ui.update { it.copy(unconfirmed = ChatUi.Unconfirmed(text, clientId, replyTo, thread, files), sending = false, sendingThread = null) }
             } catch (_: SocketException.Offline) {
-                _ui.update { it.copy(sendError = ChatNotice.Offline, sending = false) }
+                _ui.update { it.copy(sendError = ChatNotice.Offline, sending = false, sendingThread = null) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _ui.update { it.copy(sendError = ChatNotice.Failed(e.message ?: "erro"), sending = false) }
+                _ui.update { it.copy(sendError = ChatNotice.Failed(e.message ?: "erro"), sending = false, sendingThread = null) }
             }
         }
     }

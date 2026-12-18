@@ -237,6 +237,12 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         RichEnv(roomId = roomId, context = richContext(state, roomId), hosts = hosts, onLink = stableOnLink)
     }
 
+    val account by container.me.state.collectAsStateWithLifecycle()
+    val waits = account.me?.takeIf { it.email == state.me }?.waits.orEmpty()
+    val attention = remember(messages, state.me, thread, roomId, waits, rich.context.me, ui.sendingThread) {
+        unansweredRows(messages, state.me, thread, roomId, waits, rich.context, ui.sendingThread)
+    }
+
     // Older pages as the top comes near (chat.scroll-history).
     LaunchedEffect(listState, thread) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index to listState.layoutInfo.totalItemsCount }
@@ -358,6 +364,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                             grouped = item.grouped,
                                             runs = item.runs,
                                             focused = lit == id,
+                                            attention = attention[id],
                                             selecting = ui.selecting,
                                             selected = id in ui.selected,
                                             now = now,

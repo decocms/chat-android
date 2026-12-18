@@ -33,9 +33,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
@@ -107,7 +107,7 @@ fun InboxScreen(
  * Tudo / Pedidos / Revisões / Menções. Each item answers inline, resolves with
  * a 5 s undo, and a task in review is approved or sent back from here.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun InboxList(
     model: HomeModel,
@@ -140,16 +140,16 @@ fun InboxList(
             LazyColumn(Modifier.fillMaxSize().testTag(A11y.Inbox.LIST)) {
                 header()
                 item(key = "filter") {
-                    SingleChoiceSegmentedButtonRow(
+                    FlowRow(
                         Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Inbox.FILTER),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                     ) {
-                        InboxKind.entries.forEachIndexed { i, k ->
-                            SegmentedButton(
+                        InboxKind.entries.forEach { k ->
+                            FilterChip(
                                 selected = kind == k,
                                 onClick = { kind = k },
-                                shape = SegmentedButtonDefaults.itemShape(i, InboxKind.entries.size),
-                                icon = {},
-                            ) { Text(stringResource(k.label), maxLines = 1) }
+                                label = { Text(stringResource(k.label)) },
+                            )
                         }
                     }
                 }
@@ -255,7 +255,21 @@ private fun InboxRow(
                 modifier = Modifier.width(IconSize.lg),
             )
             Column(Modifier.weight(1f)) {
-                Text(item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    item.requestPriority?.let { priority ->
+                        val high = priority == RequestPriority.High
+                        val tint = if (high) DecoColors.destructive else DecoColors.warning
+                        Text(
+                            stringResource(if (high) R.string.inbox_priority_high else R.string.inbox_priority_medium),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.background(tint.copy(alpha = 0.18f), CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                    }
+                }
                 item.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
                 // A broadcast's text is mode|due: its line says who sent it and when it is due (web waitText).
                 val label = (item as? InboxItem.Wait)?.let { broadcastWaitLabel(it.wait) }
