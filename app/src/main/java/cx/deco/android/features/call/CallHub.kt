@@ -57,6 +57,21 @@ class CallHub(
     private val _live = MutableStateFlow<LiveCall?>(null)
     val live: StateFlow<LiveCall?> = _live.asStateFlow()
 
+    /** ⋮'s "Call sem gravar" asked for this room's call: the call pane joins it without the recorder. */
+    private val _plainAsk = MutableStateFlow<String?>(null)
+    val plainAsk: StateFlow<String?> = _plainAsk.asStateFlow()
+
+    fun askPlain(room: String) {
+        _plainAsk.value = room
+    }
+
+    /** True once if "Call sem gravar" was asked for [room]. */
+    fun takePlain(room: String): Boolean {
+        if (_plainAsk.value != room) return false
+        _plainAsk.value = null
+        return true
+    }
+
     /** The last call that ended with an error, by room (the stage says why and offers to try again). */
     private val _failed = MutableStateFlow<Pair<String, CallError>?>(null)
     val failed: StateFlow<Pair<String, CallError>?> = _failed.asStateFlow()
@@ -96,7 +111,7 @@ class CallHub(
     }
 
     /** Joins this room's call (the microphone permission is granted). One call at a time: another room's hangs up. */
-    fun join(room: String, title: String, isDm: Boolean, thread: String, muted: Boolean = false) {
+    fun join(room: String, title: String, isDm: Boolean, thread: String, muted: Boolean = false, record: Boolean = true) {
         val now = _live.value
         if (now?.room == room) return
         now?.session?.leave()
@@ -121,7 +136,7 @@ class CallHub(
         _live.value = LiveCall(room, title, isDm, session)
         session.setBackground(!AppForeground.visible.value)
         CallService.start(context)
-        session.join(thread, muted)
+        session.join(thread, muted, record)
         watch?.cancel()
         watch = scope.launch {
             var started = false

@@ -3,6 +3,7 @@
 <resources>
     <string name="call_pane">Call</string>
     <string name="call_start">Start call</string>
+    <string name="call_start_plain">Call without recording</string>
     <string name="call_join">Join call</string>
     <string name="call_join_people">Join call: %1$s</string>
     <string name="call_ring_dm">Call %1$s</string>

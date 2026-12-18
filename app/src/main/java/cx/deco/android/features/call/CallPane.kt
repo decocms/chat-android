@@ -92,10 +92,13 @@ object CallPane : RoomPane("call", R.string.call_pane, R.drawable.ic_call_phone,
         var asked by rememberSaveable(room.roomId) { mutableStateOf(false) }
         var denied by remember { mutableStateOf(false) }
         var pending by remember { mutableStateOf(false) }
+        // ⋮'s "Call sem gravar" opened (or asked again in) this pane: this pane's call goes without the recorder.
+        var record by rememberSaveable(room.roomId) { mutableStateOf(true) }
+        val plainAsk by hub.plainAsk.collectAsStateWithLifecycle()
         val title = state.title
 
         fun join() {
-            hub.join(room.roomId, title, room.isDm, thread)
+            hub.join(room.roomId, title, room.isDm, thread, record = record)
         }
         val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             pending = false
@@ -117,8 +120,16 @@ object CallPane : RoomPane("call", R.string.call_pane, R.drawable.ic_call_phone,
             }
         }
         LaunchedEffect(Unit) {
+            if (hub.takePlain(room.roomId)) record = false
             if (!asked && here == null) {
                 asked = true
+                ask()
+            }
+        }
+        // "Call sem gravar" while this pane is already open with no call (after a failure): join without the recorder.
+        LaunchedEffect(plainAsk) {
+            if (plainAsk == room.roomId && here == null && hub.takePlain(room.roomId)) {
+                record = false
                 ask()
             }
         }

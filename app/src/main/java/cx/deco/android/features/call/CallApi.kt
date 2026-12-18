@@ -56,9 +56,14 @@ sealed interface TracksResult {
  * [http] carries the Bearer (core/chat/ChatHttp).
  */
 open class CallApi(private val origin: HttpUrl, private val http: OkHttpClient) {
-    /** A new SFU session for me in the room's call. [thread]: the thread open now (the server no longer uses it). */
-    open suspend fun join(roomId: String, thread: String): String =
-        ChatJson.decodeFromString<JoinResult>(post(roomId, "join", "{}", mapOf("thread" to thread)).second).session
+    /**
+     * A new SFU session for me in the room's call. [thread]: the thread open now (the server no longer uses it).
+     * [record] false: a call without the recorder, "Call sem gravar" (web callApi.ts `norec`, src/book.ts callJoin).
+     */
+    open suspend fun join(roomId: String, thread: String, record: Boolean = true): String {
+        val query = mapOf("thread" to thread, "norec" to if (record) "0" else "1")
+        return ChatJson.decodeFromString<JoinResult>(post(roomId, "join", "{}", query).second).session
+    }
 
     open suspend fun tracks(roomId: String, body: CallTracksBody): TracksResult {
         val (status, text) = post(roomId, "tracks", ChatJson.encodeToString(body), allow = setOf(409))

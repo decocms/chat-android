@@ -154,7 +154,7 @@ class CallSession(
     }
 
     /** Joins the room's call (the microphone permission is already granted). Only a click does. */
-    fun join(thread: String, muted: Boolean = false) {
+    fun join(thread: String, muted: Boolean = false, record: Boolean = true) {
         if (_view.value.phase != CallView.Phase.Idle) return
         patch { CallView(phase = CallView.Phase.Joining, muted = muted, others = it.others, peers = it.peers) }
         val at = epoch
@@ -165,7 +165,7 @@ class CallSession(
             }
             var joined = ""
             try {
-                joined = api.join(roomId, thread)
+                joined = api.join(roomId, thread, record)
                 // Hung up while the room let me in: that session leaves at once.
                 if (at != epoch) return@launch leaveServer(joined)
                 session = joined
