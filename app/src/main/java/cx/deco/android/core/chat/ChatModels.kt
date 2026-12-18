@@ -150,6 +150,8 @@ data class Book(
 ) {
     val isDM: Boolean get() = dm
     val isChatChannel: Boolean get() = isChatChannelId(id)
+    /** The legacy channel or your Inbox's row (decocms/chat #1460): chat's conversation, drawn with chat's mark. */
+    val isOfficialChat: Boolean get() = isOfficialChatId(id)
 
     /** Who is in the room's call (navigation.room-badges' green speaker); empty = no call. */
     val callNames: List<String>
@@ -189,7 +191,7 @@ data class Book(
      */
     fun preview(me: String, you: String): String? {
         val text = lastText?.let(::stripMarkdownForPreview)?.takeIf { it.isNotEmpty() } ?: return summary
-        if (isChatChannel || (isDM && !lastAgent)) return text
+        if (isOfficialChat || (isDM && !lastAgent)) return text
         val who = when {
             lastBy == "ai" -> CHAT_NAME
             lastAgent -> "Claude"
