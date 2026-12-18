@@ -35,7 +35,7 @@ export const TRACKS = ["internal", "alpha", "beta", "production"];
 export const NOTES_LIMIT = 500; // Play's limit per language
 export const NOTE_LANGS = ["pt-BR", "en-US"];
 
-// ---------- pure parts (scripts/play.test.mjs) ----------
+// ---------- pure parts ----------
 
 export function parseArgs(argv) {
   const out = { _: [] };
