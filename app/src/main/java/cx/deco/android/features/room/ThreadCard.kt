@@ -43,7 +43,15 @@ import coil3.compose.AsyncImage
 import cx.deco.android.core.LocalRoomSession
 import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.Epic
+import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastThreadLine
+import androidx.compose.material3.Button
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import cx.deco.android.core.chat.ThreadFile
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.ChatImages
@@ -115,9 +123,11 @@ fun ThreadCard(
     modifier: Modifier = Modifier,
     onFile: ((ThreadFile) -> Unit)? = null,
     face: (@Composable () -> Unit)? = null,
+    /** A broadcast's "Marcar como feito" / "Ciente" for its recipient (web #1449); false: the room refused it. */
+    onBroadcastDone: (suspend () -> Boolean)? = null,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Card(info, onOpen, face)
+        Card(info, onOpen, face, onBroadcastDone)
         // The thread's files as thumbnails (images) or chips; a tap opens the file.
         if (info.files.isNotEmpty()) ThreadFiles(info.files, onFile)
     }
@@ -172,63 +182,85 @@ private fun ThreadFiles(files: List<ThreadFile>, onFile: ((ThreadFile) -> Unit)?
 /**
  * room-shell.phone-layout: the whole width, corner 14, 12 inside, on the card's colour with a light shadow; the
  * owner's face (32), the title 14 (500) over "✓ concluído · 2/5 tarefas · 3 respostas · há 5 min" (12, gray), → 16.
+ * A pending broadcast's card in its recipient's DM also carries "Marcar como feito" (or "Ciente") under its lines
+ * (web ThreadCards, #1449): drawn done at once, back with the room's notice if the room refuses. The sender has none.
  */
 @Composable
-private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable () -> Unit)?) {
+private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable () -> Unit)?, onBroadcastDone: (suspend () -> Boolean)?) {
     val epic = info.epic
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
+    // Pressed here: done until the room's copy says so (or refuses, which brings the button back).
+    var drawnDone by remember(epic.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val broadcast = Broadcast.card(epic, info.me)?.let { if (drawnDone && !it.done) it.copy(done = true) else it }
+    Column(
         Modifier
             .fillMaxWidth()
             .shadow(1.dp, Radius.cardShape)
             .clip(Radius.cardShape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape)
-            .clickable(onClick = onOpen)
-            .padding(Spacing.lg)
-            .testTag(A11y.Room.threadCard(epic.id)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape),
     ) {
-        if (face != null) {
-            face()
-        } else {
-            Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(epic.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            // A broadcast's thread (in a DM, this card is the way into it): "Comunicado · prazo … · pendente" on a line
-            // of its own; its "concluído" and task count are that line's (web ThreadCards).
-            val broadcast = Broadcast.card(epic, info.me)
-            if (broadcast != null) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpen)
+                .padding(Spacing.lg)
+                .testTag(A11y.Room.threadCard(epic.id)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+        ) {
+            if (face != null) {
+                face()
+            } else {
+                Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                Text(epic.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // A broadcast's thread (in a DM, this card is the way into it): "Comunicado · prazo … · pendente" on a line
+                // of its own; its "concluído" and task count are that line's (web ThreadCards).
+                if (broadcast != null) {
+                    Text(
+                        broadcastThreadLine(broadcast),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val done = stringResource(R.string.thread_card_done)
+                val parts = buildList {
+                    if (epic.tasks.isNotEmpty() && broadcast == null) add(stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size))
+                    add(pluralStringResource(R.plurals.thread_card_replies, info.replies, info.replies))
+                    info.lastTs?.let { add(RelativeTime.relative(it)) }
+                }
                 Text(
-                    broadcastThreadLine(broadcast),
+                    buildAnnotatedString {
+                        if (epic.isDone && broadcast == null) {
+                            withStyle(SpanStyle(color = ONLINE)) { append(done) }
+                            append(" · ")
+                        }
+                        append(parts.joinToString(" · "))
+                    },
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
                     color = muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            val done = stringResource(R.string.thread_card_done)
-            val parts = buildList {
-                if (epic.tasks.isNotEmpty() && broadcast == null) add(stringResource(R.string.room_tasks_count, epic.tasksDone, epic.tasks.size))
-                add(pluralStringResource(R.plurals.thread_card_replies, info.replies, info.replies))
-                info.lastTs?.let { add(RelativeTime.relative(it)) }
-            }
-            Text(
-                buildAnnotatedString {
-                    if (epic.isDone && broadcast == null) {
-                        withStyle(SpanStyle(color = ONLINE)) { append(done) }
-                        append(" · ")
-                    }
-                    append(parts.joinToString(" · "))
-                },
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
-                color = muted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
         }
-        Icon(painterResource(R.drawable.ic_arrow_forward), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
+        // Beside the card's tap target, not in it, under the lines (after the face's 32 and the gap).
+        if (broadcast != null && broadcast.mine && !broadcast.done && onBroadcastDone != null) {
+            Button(
+                onClick = {
+                    drawnDone = true
+                    scope.launch { if (!onBroadcastDone()) drawnDone = false }
+                },
+                modifier = Modifier
+                    .padding(start = Spacing.lg + 32.dp + Spacing.lg, bottom = Spacing.lg)
+                    .testTag(A11y.Chat.broadcastCardDone(epic.id)),
+            ) { Text(broadcastDoneLabel(broadcast.mode)) }
+        }
     }
 }

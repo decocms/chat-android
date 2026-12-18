@@ -473,6 +473,8 @@ object A11y {
         const val BROADCAST_CARD = "room.broadcast.card"
         const val BROADCAST_DONE = "room.broadcast.done"
         const val BROADCAST_DONE_MARK = "room.broadcast.doneMark"
+        /** "Marcar como feito" / "Ciente" on a broadcast's thread card in the DM (web data-thread-card-done). */
+        fun broadcastCardDone(epic: String) = "room.broadcast.card-done.$epic"
         const val BROADCAST_END = "room.broadcast.end"
         const val SEND_ERROR = "room.sendError"
         const val OLDER = "room.older"

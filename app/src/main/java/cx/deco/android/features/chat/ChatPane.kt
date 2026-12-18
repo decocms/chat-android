@@ -298,6 +298,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onLongPress = { actionsFor = it },
             onReact = { m, emoji -> model.react(m.id, emoji) },
             onToggleSelected = { model.toggleSelected(it) },
+            onBroadcastDone = { model.markBroadcastDone(it) },
         )
     }
 
