@@ -170,7 +170,7 @@ class RoomSocket(
                             failures = 0
                             setConnected(true)
                             val event = RoomEvent.parse(signal.text) ?: continue
-                            if (event is RoomEvent.Reply) resolve(event.id, event.error)
+                            if (event is RoomEvent.Reply) resolve(event.id, event.error, event.code)
                             onEvent(event)
                         }
                         else -> end = signal
@@ -206,9 +206,9 @@ class RoomSocket(
         onConnected(up)
     }
 
-    private fun resolve(id: String, error: String?) {
+    private fun resolve(id: String, error: String?, code: Int? = null) {
         val answer = pending.remove(id) ?: return
-        if (error == null) answer.complete(Unit) else answer.completeExceptionally(SocketException.Refused(error))
+        if (error == null) answer.complete(Unit) else answer.completeExceptionally(SocketException.Refused(error, code))
     }
 
     private fun failPending(reason: String) {
@@ -244,8 +244,8 @@ class RoomSocket(
 sealed class SocketException(message: String) : IOException(message) {
     /** Not connected right now. */
     class Offline : SocketException("offline")
-    /** The room answered with an error (or the socket dropped before it did). */
-    class Refused(val reason: String) : SocketException(reason)
+    /** The room answered with an error (or the socket dropped before it did), and its JSON-RPC code when it had one. */
+    class Refused(val reason: String, val code: Int? = null) : SocketException(reason)
     /** No answer in time: it may or may not have landed. */
     class Unconfirmed : SocketException("unconfirmed")
 }
