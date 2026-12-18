@@ -236,6 +236,9 @@ class HomeModelTest {
         val (model, repo) = model()
         until("loaded") { repo.state.value.me != null }
         main.submit { model.renameFolder("fold00000001", "   ") }.get()
+        // The server keeps the new name (this fake's /api/me is fixed): the read of /api/me after the rename must not
+        // bring "Clientes" back before the tint is set.
+        meBody = meBody.replace(""""name":"Clientes",""", """"name":"Clientes 2026",""")
         main.submit { model.renameFolder("fold00000001", "Clientes 2026") }.get()
         assertEquals("Clientes 2026", repo.state.value.me!!.folders.single().name)
         until("renamed") { posted("/api/rail/folders/fold00000001").isNotEmpty() }
