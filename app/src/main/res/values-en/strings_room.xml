@@ -14,12 +14,10 @@
     </plurals>
     <string name="room_presence_names_more">%1$s and %2$d more</string>
     <string name="room_presence_dm_online">online</string>
-    <string name="room_open_threads">Switch conversation</string>
     <string name="room_back_to_chat">Back to the chat</string>
     <string name="room_back_to_main">Back to the main room</string>
     <string name="room_more">More options</string>
     <string name="room_close_pane">Close pane</string>
-    <string name="room_threads">Threads</string>
     <string name="room_cancel">Cancel</string>
     <string name="room_loading">Loading the room</string>
     <string name="room_lost_removed">You were removed from this room.</string>

@@ -223,7 +223,7 @@ features/home/             Home (rooms list, chips, search, room menu, sheets), 
                            `inbox_brief` state (core/chat/InboxBrief.kt) drawn by MessageRow, Concluir/Adiar with 5 s of
                            Desfazer, Lembrar after a confirm, the triage; debug `--es brief summary|remind|triage|end|shortcut`
 features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
-                           (the pane registry), ThreadsList (drawer/sidebar), PeoplePane,
+                           (the pane registry), ThreadsList (tablet sidebar), PeoplePane,
                            RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession
 features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (composer state, commands; JVM-tested
                            with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText

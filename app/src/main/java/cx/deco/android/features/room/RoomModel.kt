@@ -31,7 +31,7 @@ import kotlinx.serialization.json.putJsonObject
 
 /**
  * One open room: its session (socket + state, shared with ChatPane and the
- * panes through `LocalRoomSession`), which pane is open, the drawer's tab and
+ * panes through `LocalRoomSession`), which pane is open, the sidebar's tab and
  * the toast. iOS: the shell half of `RoomModel`.
  *
  * [newSession] builds the session in this model's scope (the container's
@@ -64,7 +64,7 @@ class RoomModel(
     val pane: StateFlow<String?> = _pane.asStateFlow()
 
     private val _tab = MutableStateFlow(RoomShell.Tab.Open)
-    /** The drawer's tab, kept while the room is open (room-sidebar.tabs). */
+    /** The sidebar's tab, kept while the room is open (room-sidebar.tabs). */
     val tab: StateFlow<RoomShell.Tab> = _tab.asStateFlow()
 
     private val _notice = MutableStateFlow<Notice?>(null)
