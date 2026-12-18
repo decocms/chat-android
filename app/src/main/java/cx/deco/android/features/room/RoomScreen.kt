@@ -314,9 +314,11 @@ fun RoomScreen(
             }
         }
         val killable = renamable && state.epic(thread)?.let { ThreadActions.canKill(it, state.me) } == true
-        // The thread's ⋮ › Threads (msg 3283): the room's threads in a sheet, the open one marked.
+        // ⋮ › Threads (msg 3283), a room's only way to its threads on a phone, in its main view and its threads: the
+        // room's threads in a sheet, the open one marked. Not your Inbox, a DM or a group; a tablet has the sidebar.
+        val threadsItem = layout.compact && !layout.sidebar && !receiveOnly && !isSmartInbox && !conversation
         var showThreads by rememberSaveable { mutableStateOf(false) }
-        val threadsSheet = showThreads && threadBar && !isSmartInbox
+        val threadsSheet = showThreads && threadsItem
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
         CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions) {
@@ -364,7 +366,7 @@ fun RoomScreen(
                                 state = state,
                                 thread = thread,
                                 isDm = isDm,
-                                threadsItem = !isSmartInbox,
+                                threadsItem = threadsItem,
                                 onPane = model::togglePane,
                                 onThreads = { showThreads = true },
                                 onSwitchRoom = { showSwitcher = true },
@@ -381,6 +383,8 @@ fun RoomScreen(
                                 isDm = isDm,
                                 onPane = model::togglePane,
                                 onSwitchRoom = { showSwitcher = true },
+                                threadsItem = threadsItem,
+                                onThreads = { showThreads = true },
                                 renamable = renamable,
                                 killable = killable,
                                 onCopyLink = onCopyLink,
@@ -784,7 +788,7 @@ private fun barSubtitle() = MaterialTheme.typography.labelMedium.copy(fontWeight
  * room-shell.top-bar: the [PaneSlot.Bar] panes as buttons (on a phone the web's Doc, Equipe and search, 40 round, the
  * open one on the accent; icon + name when there's room) and ⋮. The open pane's button closes it.
  *
- * ⋮ as the web's phone menu (RoomHeader `data-phone-more-menu`): in a thread "Copiar link da thread", "Renomear
+ * ⋮ as the web's phone menu (RoomHeader `data-phone-more-menu`): first Threads on a phone's room (msg 3283); in a thread "Copiar link da thread", "Renomear
  * thread" and "Matar thread" (red); then "Iniciar chamada" ("Ligar para <nome>" in a DM) while no call is on; then
  * Arquivos, Apps and Lembretes. After them what only this app keeps in ⋮: the bar panes that did not fit, the other
  * panes (Agents, Tarefas, Fixados, Decisões) and "Trocar de sala".
@@ -799,6 +803,8 @@ private fun BarButtons(
     isDm: Boolean = false,
     onPane: (String) -> Unit,
     onSwitchRoom: () -> Unit,
+    threadsItem: Boolean = false,
+    onThreads: () -> Unit = {},
     renamable: Boolean = false,
     killable: Boolean = false,
     onCopyLink: (() -> Unit)? = null,
@@ -859,6 +865,8 @@ private fun BarButtons(
                 rest = folded + panes.filter { it.slot == PaneSlot.More && it.id !in MENU_PANES },
                 onPane = onPane,
                 onSwitchRoom = onSwitchRoom,
+                threadsItem = threadsItem,
+                onThreads = onThreads,
                 renamable = renamable,
                 killable = killable,
                 onCopyLink = onCopyLink,
@@ -886,6 +894,8 @@ private fun MoreItems(
     rest: List<RoomPane>,
     onPane: (String) -> Unit,
     onSwitchRoom: () -> Unit,
+    threadsItem: Boolean,
+    onThreads: () -> Unit,
     renamable: Boolean,
     killable: Boolean,
     onCopyLink: (() -> Unit)?,
@@ -906,8 +916,19 @@ private fun MoreItems(
         )
     }
     var section = false
+    // ⋮ › Threads first (msg 3283): a phone room's way to its threads.
+    if (threadsItem) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.room_threads)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null) },
+            onClick = { close(); onThreads() },
+            modifier = Modifier.heightIn(min = ControlSize.menuItem).testTag(A11y.Room.THREADS),
+        )
+        section = true
+    }
     // The open thread's own items (room-shell.rename-thread, room-sidebar.kill-thread).
     if (onCopyLink != null) {
+        if (section) HorizontalDivider()
         DropdownMenuItem(
             text = { Text(stringResource(R.string.thread_copy_link)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
