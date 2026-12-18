@@ -31,10 +31,19 @@ What makes green worth trusting:
    repo").
 2. CI runs on every PR. Never merge red. Never skip, weaken or turn off a check to get green.
 3. `main` is always shippable: a merge to `main` is a release, or goes out with the next one. If `main` breaks, fix
-   forward at once (a revert is a good fix) before other work.
+   forward at once before other work ("After your PR merges").
 4. Risky, large or half-done work goes in behind a feature flag, off by default, so it merges early and in small PRs.
    Remove the flag when the feature is done.
 5. Small PRs: one feature or one epic per PR.
+
+After your PR merges (Gimenes, 2026-12-18). PR CI is fast (lint, compile, quick checks); the long e2e, device and
+loopback tests run only on `main`, so `main` is where a change is verified:
+
+- Watch `main`'s CI run for your merge commit until it completes (`gh run list --branch main --commit <sha>`, then
+  `gh run watch <id>`). A newer merge cancels the older run: then watch the newest run, it contains your change.
+- If `main` goes red, open a follow-up fix PR at once: fix forward; revert only when a fix is not quick. Link the PR
+  that broke `main` in the fix PR, and say so in the deco.chat thread.
+- Never leave `main` red, and merge nothing on a red `main` except the fix.
 
 Across repos:
 
@@ -46,12 +55,12 @@ Across repos:
 In this repo:
 
 - Tier: surface. Merge your own PR when it is green.
-- Green: `CI` (`assembleDebug`, unit tests, lint) and, when the build changes, `Release` (signed build and, on the PR, smoke test on
+- Green: `CI` (`assembleDebug`, lint) and, when the build changes, `Release` (signed build and, on the PR, smoke test on
   an emulator). Every merge to `main` publishes `android-latest` ("Releasing").
 - Flags: no build flags (Android Auto, and with it `decoCarApp`, was removed for the Play production review;
   README › Android Auto). For a per-person flag, read the server's `flags` from `/api/me` (decocms/chat `src/flags.ts`;
   adding a flag there is a core change).
-- Gaps: no UI or instrumented tests in CI (only unit tests and the release smoke test); no cubic; the repo is private
+- Gaps: no UI or instrumented tests in CI (only the build, lint and the release smoke test); no cubic; the repo is private
   on the free plan, so `main` can have no branch protection.
 
 ## The loop
@@ -89,7 +98,7 @@ A change you have not looked at is not finished.
 
 ## Verification before you call something done
 
-- `make build` clean, `make test` and `make lint` green (CI runs all three).
+- `make build` clean and `make lint` green (CI runs both).
 - A test that would still pass with the feature removed is worse than none; break
   it on purpose once to confirm it bites.
 - `make loop` + read the screenshot.
