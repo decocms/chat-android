@@ -70,7 +70,8 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
-            if (book.isDM && me != null) {
+            // chat's conversation (the Inbox's row since decocms/chat #1460): chat's mark, not the "ai" member's face.
+            if (book.isDM && me != null && !book.isOfficialChat) {
                 val peer = book.peer(me.email) ?: me.email
                 val isOnline = peer in online
                 // dms.list: the face with its online / offline dot.

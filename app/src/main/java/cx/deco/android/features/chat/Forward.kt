@@ -103,7 +103,7 @@ fun ForwardSheet(
 ) {
     val container = LocalAppContainer.current
     val me by container.me.state.collectAsStateWithLifecycle()
-    val rooms = remember(me.me) { me.me?.books.orEmpty().sortedByDescending { it.updatedAt } }
+    val rooms = remember(me.me) { me.me?.books.orEmpty().filter { !it.isOfficialChat }.sortedByDescending { it.updatedAt } }
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var target by remember { mutableStateOf<Book?>(null) }

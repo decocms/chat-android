@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import cx.deco.android.R
 import cx.deco.android.core.chat.Book
-import cx.deco.android.core.chat.isChatChannelId
+import cx.deco.android.core.chat.isOfficialChatId
 import cx.deco.android.designsystem.AgentColors
 import cx.deco.android.designsystem.AgentKind
 import cx.deco.android.designsystem.DecoColors
@@ -99,7 +99,7 @@ fun RoomIcon(room: Book, modifier: Modifier = Modifier, size: Dp = 40.dp) =
 /** [corner]: the square's corner; a quarter of [size] unless a place asks for its own (the room's top bar: 11). */
 @Composable
 fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifier: Modifier = Modifier, size: Dp = 40.dp, corner: Dp = size / 4) {
-    if (isChatChannelId(roomId)) {
+    if (isOfficialChatId(roomId)) {
         ChatMark(size, modifier)
         return
     }

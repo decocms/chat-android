@@ -162,6 +162,8 @@ object A11y {
         const val MORE_THREADS = "room.moreThreads"
         /** room-shell.rename-thread / room-sidebar.kill-thread: the open thread's ⋮ items and the rename dialog. */
         const val COPY_THREAD_LINK = "room.copyThreadLink"
+        /** The status bar's 🔗 (iOS `A11y.Room.threadLink`). */
+        const val THREAD_LINK = "room.threadLink"
         const val RENAME_THREAD = "room.renameThread"
         const val KILL_THREAD = "room.killThread"
         const val RENAME_FIELD = "room.renameField"

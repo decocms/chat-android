@@ -205,7 +205,9 @@ fun RoomScreen(
     val notice by model.notice.collectAsStateWithLifecycle()
     val meState by container.me.state.collectAsStateWithLifecycle()
     val me = meState.me
-    val book = me?.books?.firstOrNull { it.id == roomId }
+    // Your Inbox's row in /api/me is a DM with chat (decocms/chat #1460, for the lists' "chat"); open, it stays your
+    // Inbox's room (its panes, its threads, its bar), not a DM.
+    val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }
     val isDm = book?.isDM == true
     val roomTitle = if (receiveOnly) CHAT_NAME else state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
     // A group conversation (book.group) has a DM's bar: no Doc, no Equipe, its members' names under the title.
@@ -428,7 +430,7 @@ fun RoomScreen(
                                     )
                                 }
                                 state.epic(thread)?.takeUnless { receiveOnly }?.let { epic ->
-                                    StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") })
+                                    StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") }, onCopyLink = onCopyLink)
                                     HorizontalDivider()
                                 }
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1044,11 +1046,11 @@ private val APPS_PANES = listOf("people", "files", "apps", "reminders")
 private val MENU_PANES = listOf("files", "apps", "reminders")
 
 /**
- * room-sidebar.status: the thread's status pill (its menu changes it), its
+ * room-sidebar.status: the thread's status pill (its menu changes it), first; 🔗 the thread's link; its
  * tasks ("d/n tarefas" opens Tarefas) and "Marcar feito".
  */
 @Composable
-private fun StatusBar(epic: Epic, onStatus: (String) -> Unit, onTasks: () -> Unit) {
+private fun StatusBar(epic: Epic, onStatus: (String) -> Unit, onTasks: () -> Unit, onCopyLink: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -1064,6 +1066,14 @@ private fun StatusBar(epic: Epic, onStatus: (String) -> Unit, onTasks: () -> Uni
                         onClick = { menu = false; onStatus(status) },
                     )
                 }
+            }
+        }
+        // room-sidebar.thread-copy-link (decocms/chat #1464): 🔗 right after the status copies the thread's link, in the
+        // room and in your Inbox (iOS `room.threadLink`).
+        if (onCopyLink != null) {
+            val label = stringResource(R.string.thread_copy_link)
+            IconButton(onClick = onCopyLink, modifier = Modifier.size(32.dp).testTag(A11y.Room.THREAD_LINK)) {
+                Icon(painterResource(R.drawable.ic_room_link), contentDescription = label, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         TextButton(onClick = onTasks) {
