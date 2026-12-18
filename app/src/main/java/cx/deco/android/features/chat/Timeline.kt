@@ -1,6 +1,7 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.chat.Ack
+import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Receipt
 import cx.deco.android.core.chat.RoomState
@@ -232,4 +233,39 @@ object Footers {
             .distinctBy { "${agentOf(it.name, it.who)}|${it.email}" }
             .sortedBy { it.ts }
     }
+}
+
+/** Only the open thread, oldest first. A personal reply clears earlier rows, a reaction only its row. */
+enum class RowAttention { Mention, Wait }
+
+fun unansweredRows(
+    messages: List<Message>,
+    reader: String?,
+    thread: String,
+    room: String,
+    waits: List<Me.Wait>,
+    context: RichContext,
+    sendingThread: String?,
+): Map<Long, RowAttention> {
+    if (reader.isNullOrEmpty() || thread == sendingThread) return emptyMap()
+    val pending = waits.filter { it.bookId == room && it.ref.startsWith("m") }.mapTo(mutableSetOf()) { it.ref }
+    val result = mutableMapOf<Long, RowAttention>()
+    for (line in messages.asReversed()) {
+        if (line.thread != thread || line.deleted || line.id <= 0) continue
+        if (line.author == reader) {
+            if (line.kind.isNullOrEmpty()) break
+            continue
+        }
+        if (line.reactions.values.any { reader in it }) continue
+        if ("m${line.id}" in pending) {
+            result[line.id] = RowAttention.Wait
+        } else if ('@' in line.text && InlineMarkdown.parse(line.text, context).any { span ->
+                span.mine || (span.link?.startsWith("https://chat.decocms.com/u/") == true &&
+                    span.text.startsWith("@") && span.text.drop(1).lowercase() in context.me)
+            }
+        ) {
+            result[line.id] = RowAttention.Mention
+        }
+    }
+    return result
 }
