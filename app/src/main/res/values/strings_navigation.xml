@@ -6,8 +6,8 @@
     <string name="nav_dms">Mensagens diretas</string>
     <string name="nav_back_previous">Voltar à thread anterior</string>
     <plurals name="nav_notices_cd">
-        <item quantity="one">Voltar. %d aviso pra você</item>
-        <item quantity="other">Voltar. %d avisos pra você</item>
+        <item quantity="one">Suas salas · %d aviso pra você</item>
+        <item quantity="other">Suas salas · %d avisos pra você</item>
     </plurals>
     <string name="nav_order_mine">Minha ordem</string>
     <string name="nav_order_recent">Recentes</string>

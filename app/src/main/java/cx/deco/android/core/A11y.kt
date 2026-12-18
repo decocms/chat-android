@@ -128,6 +128,8 @@ object A11y {
         const val ROOT = "room.root"
         const val BACK = "room.back"
         const val DM_FACE = "room.dmFace"
+        /** In a room's thread: the room's name before the thread's title on the bar (room-shell.phone-header). */
+        const val CRUMB = "room.crumb"
         const val START = "room.start"
         const val START_CLOSE = "room.startClose"
         const val WELCOME = "room.welcome"
@@ -154,6 +156,7 @@ object A11y {
         const val SUGGESTION_DISMISS = "room.suggestionDismiss"
         const val MORE_THREADS = "room.moreThreads"
         /** room-shell.rename-thread / room-sidebar.kill-thread: the open thread's ⋮ items and the rename dialog. */
+        const val COPY_THREAD_LINK = "room.copyThreadLink"
         const val RENAME_THREAD = "room.renameThread"
         const val KILL_THREAD = "room.killThread"
         const val RENAME_FIELD = "room.renameField"

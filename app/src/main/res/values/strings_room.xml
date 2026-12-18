@@ -3,14 +3,20 @@
 <resources>
     <string name="room_main_conversation">Conversa principal</string>
     <string name="room_reconnecting">reconectando…</string>
-    <string name="room_presence_online">%1$d online · %2$d pessoas</string>
-    <string name="room_presence_people">%1$d pessoas</string>
-    <string name="room_presence_alone">só você</string>
+    <string name="room_presence_online">%1$d online</string>
+    <plurals name="room_presence_agents">
+        <item quantity="one">%1$d agente</item>
+        <item quantity="other">%1$d agentes</item>
+    </plurals>
+    <plurals name="room_presence_agents_working">
+        <item quantity="one">%1$d agente trabalhando</item>
+        <item quantity="other">%1$d agentes trabalhando</item>
+    </plurals>
+    <string name="room_presence_names_more">%1$s e mais %2$d</string>
     <string name="room_presence_dm_online">online</string>
-    <string name="room_thread_subtitle">%1$s · %2$d de %3$d tarefas</string>
     <string name="room_open_threads">Trocar de conversa</string>
     <string name="room_back_to_chat">Voltar para o chat</string>
-    <string name="room_back_to_main">Voltar para a conversa principal</string>
+    <string name="room_back_to_main">Voltar pra sala principal</string>
     <string name="room_more">Mais opções</string>
     <string name="room_close_pane">Fechar painel</string>
     <string name="room_threads">Threads</string>
@@ -25,7 +31,7 @@
     <string name="room_tasks_count">%1$d/%2$d tarefas</string>
     <string name="pane_doc">Doc</string>
     <string name="pane_tasks">Tarefas</string>
-    <string name="pane_people">Pessoas</string>
+    <string name="pane_people">Equipe</string>
     <string name="pane_agents">Agents</string>
     <string name="pane_sandboxes">Agents na nuvem</string>
     <string name="pane_files">Arquivos</string>
@@ -126,7 +132,7 @@
     <string name="search_more">Mostrar mais</string>
     <string name="search_main">principal</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Deletar thread</string>
+    <string name="thread_kill">Matar thread</string>
     <string name="thread_killed">Thread deletada</string>
     <string name="thread_undo">Desfazer</string>
     <string name="thread_restored">Thread de volta</string>

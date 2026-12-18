@@ -3,14 +3,20 @@
 <resources>
     <string name="room_main_conversation">Main conversation</string>
     <string name="room_reconnecting">reconnecting…</string>
-    <string name="room_presence_online">%1$d online · %2$d people</string>
-    <string name="room_presence_people">%1$d people</string>
-    <string name="room_presence_alone">just you</string>
+    <string name="room_presence_online">%1$d online</string>
+    <plurals name="room_presence_agents">
+        <item quantity="one">%1$d agent</item>
+        <item quantity="other">%1$d agents</item>
+    </plurals>
+    <plurals name="room_presence_agents_working">
+        <item quantity="one">%1$d agent working</item>
+        <item quantity="other">%1$d agents working</item>
+    </plurals>
+    <string name="room_presence_names_more">%1$s and %2$d more</string>
     <string name="room_presence_dm_online">online</string>
-    <string name="room_thread_subtitle">%1$s · %2$d of %3$d tasks</string>
     <string name="room_open_threads">Switch conversation</string>
     <string name="room_back_to_chat">Back to the chat</string>
-    <string name="room_back_to_main">Back to the main conversation</string>
+    <string name="room_back_to_main">Back to the main room</string>
     <string name="room_more">More options</string>
     <string name="room_close_pane">Close pane</string>
     <string name="room_threads">Threads</string>
@@ -25,7 +31,7 @@
     <string name="room_tasks_count">%1$d/%2$d tasks</string>
     <string name="pane_doc">Doc</string>
     <string name="pane_tasks">Tasks</string>
-    <string name="pane_people">People</string>
+    <string name="pane_people">Team</string>
     <string name="pane_agents">Agents</string>
     <string name="pane_sandboxes">Cloud agents</string>
     <string name="pane_files">Files</string>
@@ -125,7 +131,7 @@
     <string name="search_more">Show more</string>
     <string name="search_main">main</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Delete thread</string>
+    <string name="thread_kill">Kill thread</string>
     <string name="thread_killed">Thread deleted</string>
     <string name="thread_undo">Undo</string>
     <string name="thread_restored">Thread restored</string>
