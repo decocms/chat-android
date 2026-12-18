@@ -57,9 +57,6 @@
     <string name="sign_out_here">Sair deste aparelho</string>
     <string name="sign_out_confirm">Sair deste aparelho? As salas guardadas aqui são apagadas.</string>
     <string name="email_label">Email</string>
-    <string name="read_receipts">Confirmação de leitura</string>
-    <string name="read_receipts_footer">Com a confirmação desligada, ninguém vê quando você leu uma DM, e você também não vê a dos outros.</string>
-    <string name="show_message_via">Mostrar de onde envio minhas mensagens</string>
 
     <!-- Perfil -->
     <string name="profile_tokens">Tokens gastos</string>

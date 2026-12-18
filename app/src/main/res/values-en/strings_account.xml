@@ -55,9 +55,6 @@
     <string name="sign_out_here">Sign out of this device</string>
     <string name="sign_out_confirm">Sign out of this device? The rooms kept here are erased.</string>
     <string name="email_label">Email</string>
-    <string name="read_receipts">Read receipts</string>
-    <string name="read_receipts_footer">With read receipts off, nobody sees when you read a DM, and you don\'t see theirs either.</string>
-    <string name="show_message_via">Show where I send messages from</string>
 
     <string name="profile_tokens">Tokens spent</string>
     <string name="profile_messages">Messages</string>
