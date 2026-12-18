@@ -12,8 +12,8 @@ object SentVia {
 
     /** The server's values and their labels (product names: not translated). Anything else shows nothing. */
     private val LABELS = mapOf(
-        "web" to "Decochat for Web",
-        "pwa" to "Decochat Web App",
+        "web" to "Decochat Web",
+        "pwa" to "Decochat Web",
         "ios" to "Decochat for iOS",
         "android" to "Decochat for Android",
         "android-auto" to "Decochat for Android Auto",
