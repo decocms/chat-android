@@ -64,7 +64,7 @@ import kotlinx.serialization.json.JsonObject
  * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
- * chat's summary of the day, [BriefGallery]).
+ * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -76,6 +76,11 @@ class GalleryActivity : ComponentActivity() {
         // chat's summary of the day in the smart Inbox (decocms/chat #1355): [BriefGallery].
         intent.getStringExtra("brief")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { BriefGallery(this, mode) } }
+            return
+        }
+        // Pessoas, design "B" (decocms/chat#1374): [TeamGallery].
+        intent.getStringExtra("team")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { TeamGallery(mode) } }
             return
         }
         intent.getStringExtra("inbox")?.let { mode ->

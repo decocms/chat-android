@@ -60,7 +60,32 @@ data class RoomAgentRow(
     val working: Boolean = false,
     /** The connection that runs it now ([RoomAgent.agentId]), when one does. */
     val process: String? = null,
+    /** Its client's plan usage on its machine (5 hours, week), as its runner last reported it; null = unknown. */
+    val usage: AgentUsage? = null,
 )
+
+/**
+ * The plan usage of the account an agent runs with on its machine (decocms/chat shared/subscriptionUsage.ts
+ * `UsageEntry`): account-level, so every agent of that account on that computer says the same.
+ */
+@Serializable
+data class AgentUsage(
+    @SerialName("five_hour") val fiveHour: Window? = null,
+    @SerialName("seven_day") val sevenDay: Window? = null,
+    /** When it was read (epoch ms). */
+    val at: Double = 0.0,
+    /** Codex's plan_type ("plus", "pro"), when it says. */
+    val plan: String? = null,
+    val account: Account? = null,
+) {
+    /** [pct] = % used (0-100), [resetsAt] = when it resets (epoch s, 0 = unknown). */
+    @Serializable
+    data class Window(val pct: Double = 0.0, @SerialName("resets_at") val resetsAt: Double = 0.0)
+
+    /** The account it belongs to: its email, and its plan ("Max 5x") and org when known. */
+    @Serializable
+    data class Account(val email: String = "", val plan: String? = null, val org: String? = null)
+}
 
 /** One of your agents (src/personas.ts): its name is its @ in every room. */
 @Serializable
@@ -88,6 +113,10 @@ data class CallableAgent(
     val machine: String? = null,
     val on: Boolean = false,
     val listening: Boolean = false,
+    /** The connection that runs it now ([RoomAgent.agentId]), when one does. */
+    val process: String? = null,
+    /** How full its context is, as its process reports it. */
+    val context: RoomAgent.Context? = null,
 )
 
 /** `GET /api/books/:id/sandboxes` (shared/schemas.ts `SandboxesResult`): your cloud machines in a room. */
