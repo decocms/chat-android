@@ -47,10 +47,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -189,14 +191,24 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val reduced = cx.deco.android.designsystem.rememberReducedMotion()
     val footers = remember(state, thread, now) { Footers.of(state, thread, now) }
 
+    var revealTarget by rememberSaveable(roomId) { mutableStateOf<Long?>(null) }
+    var revealRequest by rememberSaveable(roomId) { mutableStateOf(0) }
     val currentItems by rememberUpdatedState(items)
     fun indexOf(id: Long) = currentItems.indexOfFirst { it is TimelineItem.Line && it.message.id == id }
 
     fun scrollTo(id: Long) {
         val index = indexOf(id)
         if (index < 0) return
+        revealTarget = id
+        val request = revealRequest + 1
+        revealRequest = request
         scope.launch {
-            listState.animateScrollToItem(index)
+            withFrameNanos { }
+            if (revealRequest != request) return@launch
+            val latestIndex = indexOf(id)
+            if (latestIndex < 0) return@launch
+            if (reduced) listState.scrollToItem(latestIndex)
+            else listState.animateScrollToItem(latestIndex)
             lit = id
             delay(2_500)
             if (lit == id) lit = null
@@ -374,6 +386,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                             actions = rowActions,
                                             footer = footers[id],
                                             above = hung,
+                                            revealRequest = if (revealTarget == id) revealRequest else 0,
                                         )
                                     }
                                 }

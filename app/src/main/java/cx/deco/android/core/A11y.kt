@@ -509,6 +509,7 @@ object A11y {
         /** ▶ / ❚❚ on an audio file's card. */
         fun audio(id: String) = "room.audio.$id"
         fun message(id: Long) = "room.message.$id"
+        fun messageFold(id: Long) = "room.messageFold.$id"
         fun quote(id: Long) = "room.quote.$id"
         fun avatar(id: Long) = "room.avatar.$id"
         /** chat.receipts: the faces under a message, and the "Visto por" list they open. */

@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.compositeOver
 import cx.deco.android.core.ui.AgentFace
 import cx.deco.android.core.ui.RoomLayout
 import cx.deco.android.core.ui.glyph
@@ -73,6 +74,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +90,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -146,11 +149,12 @@ fun MessageRow(
     footer: Footers.Footer? = null,
     above: Dp = 0.dp,
     attention: RowAttention? = null,
+    revealRequest: Int = 0,
 ) {
     when {
         message.tag == "call" -> CallLine(message, state)
         Timeline.isNotice(message) -> NoticeLine(message, runs, above)
-        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, above, attention)
+        else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, above, attention, revealRequest)
     }
 }
 
@@ -187,7 +191,10 @@ private fun FullRow(
     footer: Footers.Footer?,
     above: Dp,
     attention: RowAttention?,
+    revealRequest: Int,
 ) {
+    val fold = rememberSaveable(message.id, saver = MessageFoldState.Saver) { MessageFoldState() }
+    val foldLabel = stringResource(if (fold.expanded) R.string.chat_collapse_message else R.string.chat_expand_message)
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val threshold = with(density) { 60.dp.toPx() }
@@ -229,7 +236,7 @@ private fun FullRow(
                                 onDragCancel = { drag = 0f },
                             ) { _, amount -> drag = (drag + amount).coerceIn(0f, max) }
                         }
-                    swipe.combinedClickable(onClick = {}, onLongClick = {
+                    swipe.combinedClickable(onClick = { if (!message.deleted) fold.toggle() }, onLongClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             actions.onLongPress(message)
                         })
@@ -250,7 +257,10 @@ private fun FullRow(
         ) {
             message.replyTo?.let { QuoteLine(state, message, it, actions, stacked) }
             val parts: @Composable () -> Unit = {
-                Body(state, message, actions)
+                Body(
+                    state, message, actions, fold, selecting, revealRequest, foldLabel,
+                    highlight.compositeOver(MaterialTheme.colorScheme.background),
+                )
                 // room-sidebar.thread-cards: the thread this message started.
                 ThreadCardInfo.of(state, message.id)?.let { info ->
                     // A broadcast's thread has no owner: its sender's face.
@@ -438,7 +448,16 @@ fun agentNameColor(message: Message): Color =
 private fun Color.luminance(): Float = 0.2126f * red + 0.7152f * green + 0.0722f * blue
 
 @Composable
-private fun Body(state: RoomState, message: Message, actions: RowActions) {
+private fun Body(
+    state: RoomState,
+    message: Message,
+    actions: RowActions,
+    fold: MessageFoldState,
+    selecting: Boolean,
+    revealRequest: Int,
+    foldLabel: String,
+    background: Color,
+) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     when {
         message.deleted -> Text(stringResource(R.string.chat_deleted), fontStyle = FontStyle.Italic, color = muted)
@@ -447,25 +466,36 @@ private fun Body(state: RoomState, message: Message, actions: RowActions) {
             CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp)
             Text(thinking(state.typing[message.id]), style = MaterialTheme.typography.bodyMedium, color = muted)
         }
-        else -> Column(verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
-            // chat's summary of the day in your smart Inbox (decocms/chat #1355): drawn from its card's state, with its
-            // own greeting, in place of the plain card and the text. Elsewhere (or not a brief): the plain card.
+        else -> {
+            // A daily Inbox brief is a triage surface rather than a message body.
             val room = LocalRichEnv.current.roomId
             val brief = remember(message.card, room) {
                 if (message.author == "ai" && isSmartInboxId(room)) InboxBrief.of(message.card) else null
             }
             if (brief != null) {
-                InboxBriefView(message, brief, room)
-                return@Column
+                Column(verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
+                    InboxBriefView(message, brief, room)
+                }
+            } else MessageFold(message.id, fold, selecting, revealRequest, foldLabel, background) {
+                InteractiveTop(message, state)
+                if (message.text.isNotEmpty()) MarkdownText(message.text)
+                InteractiveBottom(message, state)
+                for (file in message.files) key(file.id) {
+                    val visibility = remember { FoldAttachmentVisibility() }
+                    Box(Modifier.then(visibility)) {
+                        if (file.embed == true) EmbedView(file, room, interactive = visibility.placed)
+                        else {
+                            val semantics = if (visibility.visible) Modifier else Modifier.semantics { hideFromAccessibility() }
+                            Box(semantics) { FileChip(file, actions, interactive = visibility.visible) }
+                        }
+                    }
+                }
+                if (message.edited) Text(
+                    stringResource(R.string.chat_edited),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = muted,
+                )
             }
-            InteractiveTop(message, state)
-            // An agent has no bubble (room-shell.phone-layout): it reads as a person; its tile and its name's colour say it.
-            if (message.text.isNotEmpty()) MarkdownText(message.text)
-            InteractiveBottom(message, state)
-            for (file in message.files) {
-                if (file.embed == true) EmbedView(file, LocalRichEnv.current.roomId) else FileChip(file, actions)
-            }
-            if (message.edited) Text(stringResource(R.string.chat_edited), style = MaterialTheme.typography.labelSmall, color = muted)
         }
     }
 }

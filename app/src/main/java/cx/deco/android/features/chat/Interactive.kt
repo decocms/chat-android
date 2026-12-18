@@ -34,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,28 +112,34 @@ private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (option in choices.options) {
             val on = option in picked
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                    .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, Radius.controlShape)
-                    .clickable(enabled = canAnswer) { if (permission) confirming = option else model.pick(option, message) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag(A11y.Interactive.option(message.id, option)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    option, Modifier.weight(1f), fontWeight = FontWeight.Medium,
-                    color = when {
-                        on -> MaterialTheme.colorScheme.onPrimary
-                        canAnswer -> MaterialTheme.colorScheme.onSurface
-                        else -> muted
-                    },
-                )
-                if (on) Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.md), tint = MaterialTheme.colorScheme.onPrimary)
+            FoldControl { control, visible ->
+                Row(
+                    control.fillMaxWidth().heightIn(min = 40.dp)
+                        .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, Radius.controlShape)
+                        .clickable(enabled = canAnswer && visible) { if (permission) confirming = option else model.pick(option, message) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag(A11y.Interactive.option(message.id, option)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        option, Modifier.weight(1f), fontWeight = FontWeight.Medium,
+                        color = when {
+                            on -> MaterialTheme.colorScheme.onPrimary
+                            canAnswer -> MaterialTheme.colorScheme.onSurface
+                            else -> muted
+                        },
+                    )
+                    if (on) Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.md), tint = MaterialTheme.colorScheme.onPrimary)
+                }
             }
         }
         if (canAnswer && !permission) {
-            TextButton(onClick = { model.answerOther(message) }, modifier = Modifier.testTag(A11y.Interactive.other(message.id))) {
-                Text(stringResource(R.string.chat_other_answer))
+            FoldControl { control, visible ->
+                TextButton(
+                    onClick = { model.answerOther(message) },
+                    enabled = visible,
+                    modifier = control.testTag(A11y.Interactive.other(message.id)),
+                ) { Text(stringResource(R.string.chat_other_answer)) }
             }
         }
         if (answer != null && picked.isNotEmpty() && choices.options.none { it in picked }) {
@@ -174,36 +181,41 @@ private fun PollView(poll: Poll, state: RoomState) {
         poll.options.forEachIndexed { i, option ->
             val voters = poll.votes.getOrElse(i) { emptyList() }
             val mine = state.me != null && state.me in voters
-            Column(
-                Modifier.fillMaxWidth().clickable(enabled = !poll.closed) { model.vote(poll.id, i) }.testTag(A11y.Interactive.vote(poll.id, i)),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (poll.multi) (if (mine) "☑" else "☐") else (if (mine) "◉" else "○"),
-                        color = if (mine) RichColors.mine else muted,
+            FoldControl { control, visible ->
+                Column(
+                    control.fillMaxWidth().clickable(enabled = !poll.closed && visible) { model.vote(poll.id, i) }.testTag(A11y.Interactive.vote(poll.id, i)),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (poll.multi) (if (mine) "☑" else "☐") else (if (mine) "◉" else "○"),
+                            color = if (mine) RichColors.mine else muted,
+                        )
+                        Text(option, Modifier.weight(1f).padding(start = 8.dp))
+                        Text("${voters.size}", fontFamily = FontFamily.Monospace)
+                    }
+                    LinearProgressIndicator(
+                        progress = { voters.size.toFloat() / total },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = RichColors.mine,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        drawStopIndicator = {},
                     )
-                    Text(option, Modifier.weight(1f).padding(start = 8.dp))
-                    Text("${voters.size}", fontFamily = FontFamily.Monospace)
-                }
-                LinearProgressIndicator(
-                    progress = { voters.size.toFloat() / total },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = RichColors.mine,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    drawStopIndicator = {},
-                )
-                if (voters.isNotEmpty()) {
-                    Text(voters.joinToString(", ") { state.displayName(it) }, style = MaterialTheme.typography.labelSmall, color = muted)
+                    if (voters.isNotEmpty()) {
+                        Text(voters.joinToString(", ") { state.displayName(it) }, style = MaterialTheme.typography.labelSmall, color = muted)
+                    }
                 }
             }
         }
         when {
             poll.closed -> Text(stringResource(R.string.chat_poll_closed), style = MaterialTheme.typography.labelSmall, color = muted)
-            poll.author == state.me || poll.author == "ai" -> TextButton(
-                onClick = { model.closePoll(poll.id) },
-                modifier = Modifier.testTag(A11y.Interactive.closePoll(poll.id)),
-            ) { Text(stringResource(R.string.chat_poll_close)) }
+            poll.author == state.me || poll.author == "ai" -> FoldControl { control, visible ->
+                TextButton(
+                    onClick = { model.closePoll(poll.id) },
+                    enabled = visible,
+                    modifier = control.testTag(A11y.Interactive.closePoll(poll.id)),
+                ) { Text(stringResource(R.string.chat_poll_close)) }
+            }
         }
     }
 }
@@ -264,7 +276,9 @@ private fun CardView(message: Message, state: RoomState) {
                     Text("Card", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     TextButton(onClick = { expanded = null }) { Text(stringResource(R.string.chat_close)) }
                 }
-                CardElement(id, spec, fileState, message, state, full = true) {}
+                CompositionLocalProvider(LocalFoldViewport provides null) {
+                    CardElement(id, spec, fileState, message, state, full = true) {}
+                }
             }
         }
     }
@@ -298,12 +312,13 @@ private fun CardElement(
         }
         "Text" -> {
             val style = (props["style"] as? JsonPrimitive)?.content
-            Text(
-                inline(text("content")),
-                fontFamily = if (style == "code") FontFamily.Monospace else null,
-                fontWeight = if (style == "bold") FontWeight.SemiBold else null,
-                color = if (style == "muted") muted else MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium,
+            FoldInlineText(
+                text("content"),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = if (style == "code") FontFamily.Monospace else null,
+                    fontWeight = if (style == "bold") FontWeight.SemiBold else null,
+                    color = if (style == "muted") muted else MaterialTheme.colorScheme.onSurface,
+                ),
             )
         }
         "Fields" -> FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
@@ -317,20 +332,26 @@ private fun CardElement(
         "Table" -> {
             val headers = (spec.resolve(props["headers"], extra) as? JsonArray)?.map(CardSpec::plain).orEmpty()
             val rows = (spec.resolve(props["rows"], extra) as? JsonArray)?.take(50)?.map { row -> (row as? JsonArray)?.map(CardSpec::plain).orEmpty() }.orEmpty()
-            Column(Modifier.horizontalScroll(rememberScrollState()).clickable { onExpand(id) }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val all = listOf(headers) + rows
-                val columns = all.maxOfOrNull { it.size } ?: 0
-                val widths = (0 until columns).map { c -> (all.maxOf { it.getOrElse(c) { "" }.length } * 8 + 8).coerceIn(40, 220).dp }
-                all.forEachIndexed { r, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        for (c in 0 until columns) {
-                            Text(
-                                row.getOrElse(c) { "" }, Modifier.width(widths[c]), style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (r == 0) FontWeight.SemiBold else null, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                            )
+            FoldControl { control, visible ->
+                Column(
+                    control.horizontalScroll(rememberScrollState(), enabled = visible)
+                        .clickable(enabled = visible) { onExpand(id) },
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val all = listOf(headers) + rows
+                    val columns = all.maxOfOrNull { it.size } ?: 0
+                    val widths = (0 until columns).map { c -> (all.maxOf { it.getOrElse(c) { "" }.length } * 8 + 8).coerceIn(40, 220).dp }
+                    all.forEachIndexed { r, row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            for (c in 0 until columns) {
+                                Text(
+                                    row.getOrElse(c) { "" }, Modifier.width(widths[c]), style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (r == 0) FontWeight.SemiBold else null, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
+                        if (r == 0) HorizontalDivider()
                     }
-                    if (r == 0) HorizontalDivider()
                 }
             }
         }
@@ -342,8 +363,10 @@ private fun CardElement(
                 node.type == "Sparkline" -> ChartKind.Spark
                 else -> ChartKind.Line
             }
-            Box(Modifier.clickable { onExpand(id) }.testTag(A11y.Interactive.chart(message.id))) {
-                Chart(points, kind, if (kind == ChartKind.Spark) 40.dp else if (full) 320.dp else 160.dp)
+            FoldControl { control, visible ->
+                Box(control.clickable(enabled = visible) { onExpand(id) }.testTag(A11y.Interactive.chart(message.id))) {
+                    Chart(points, kind, if (kind == ChartKind.Spark) 40.dp else if (full) 320.dp else 160.dp)
+                }
             }
         }
         "Divider" -> HorizontalDivider()
@@ -365,18 +388,24 @@ private fun CardElement(
             val reply = (action?.get("reply") as? JsonPrimitive)?.content ?: (props["value"] as? JsonPrimitive)?.content ?: label
             val off = action?.get("callTool") != null || action?.get("setState") != null
             val danger = (props["style"] as? JsonPrimitive)?.content == "danger"
-            Button(
-                onClick = { model?.answerNow(reply, message) },
-                enabled = !off && model?.canAnswer(message) == true,
-                colors = ButtonDefaults.buttonColors(containerColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary),
-                modifier = Modifier.testTag(A11y.Interactive.button(message.id, label)),
-            ) { Text(label) }
+            FoldControl { control, visible ->
+                Button(
+                    onClick = { model?.answerNow(reply, message) },
+                    enabled = visible && !off && model?.canAnswer(message) == true,
+                    colors = ButtonDefaults.buttonColors(containerColor = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary),
+                    modifier = control.testTag(A11y.Interactive.button(message.id, label)),
+                ) { Text(label) }
+            }
         }
         "LinkButton" -> {
             val env = LocalRichEnv.current
             val origin = LocalAppContainer.current.api.origin.toString().trimEnd('/')
             val url = CardSpec.link(text("url"), origin, env.roomId)
-            TextButton(onClick = { env.onLink(url) }) { Text(text("label"), fontWeight = FontWeight.Medium) }
+            FoldControl { control, visible ->
+                TextButton(onClick = { env.onLink(url) }, modifier = control, enabled = visible) {
+                    Text(text("label"), fontWeight = FontWeight.Medium)
+                }
+            }
         }
         else -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { children() }
     }
@@ -465,7 +494,7 @@ private fun FlowRowLegend(series: List<String>) {
  * Cancelar under it (web Embed.svelte + apps/embed.ts).
  */
 @Composable
-fun EmbedView(file: Message.File, room: String) {
+fun EmbedView(file: Message.File, room: String, interactive: Boolean = true) {
     val max = (LocalConfiguration.current.screenHeightDp * 0.55f).coerceAtMost(420f).dp
     var full by remember { mutableStateOf(false) }
     val host = cx.deco.android.features.apps.rememberRoomAppHost(
@@ -473,22 +502,40 @@ fun EmbedView(file: Message.File, room: String) {
     )
     Column(Modifier.fillMaxWidth().testTag(A11y.Interactive.embed(file.id)), horizontalAlignment = Alignment.End) {
         if (host != null) {
-            cx.deco.android.features.apps.InlineApp(host, maxHeight = max, full = full, onCloseFull = { full = false }, modifier = Modifier.fillMaxWidth())
+            cx.deco.android.features.apps.InlineApp(
+                host, maxHeight = max, full = full, onCloseFull = { full = false },
+                modifier = Modifier.fillMaxWidth(), inlineInteractive = interactive,
+            )
         } else {
-            PlainEmbed(file, room, max, full) { full = it }
+            PlainEmbed(file, room, max, full, interactive) { full = it }
         }
-        TextButton(onClick = { full = true }, modifier = Modifier.testTag(A11y.Interactive.embedFull(file.id))) { Text(stringResource(R.string.chat_embed_full)) }
+        FoldControl { control, visible ->
+            TextButton(
+                onClick = { full = true },
+                enabled = interactive && visible,
+                modifier = control.testTag(A11y.Interactive.embedFull(file.id)),
+            ) { Text(stringResource(R.string.chat_embed_full)) }
+        }
     }
 }
 
 /** Outside a room (no session to bridge to): the page only shows. */
 @Composable
-private fun PlainEmbed(file: Message.File, room: String, height: androidx.compose.ui.unit.Dp, full: Boolean, setFull: (Boolean) -> Unit) {
+private fun PlainEmbed(
+    file: Message.File,
+    room: String,
+    height: androidx.compose.ui.unit.Dp,
+    full: Boolean,
+    interactive: Boolean,
+    setFull: (Boolean) -> Unit,
+) {
     val api = LocalAppContainer.current.api
     var html by remember(file.id) { mutableStateOf<String?>(null) }
     LaunchedEffect(file.id) { html = runCatching { api.file(room, file.id).decodeToString() }.getOrDefault("") }
-    Box(Modifier.fillMaxWidth().height(height).border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape).padding(1.dp)) {
-        html?.let { WebHtml(it, Modifier.fillMaxSize()) }
+    FoldControl { control, visible ->
+        Box(control.fillMaxWidth().height(height).border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape).padding(1.dp)) {
+            html?.let { WebHtml(it, Modifier.fillMaxSize(), interactive && visible) }
+        }
     }
     if (full) {
         Dialog(onDismissRequest = { setFull(false) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -502,7 +549,7 @@ private fun PlainEmbed(file: Message.File, room: String, height: androidx.compos
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun WebHtml(html: String, modifier: Modifier) {
+private fun WebHtml(html: String, modifier: Modifier, interactive: Boolean = true) {
     AndroidView(
         factory = { context ->
             WebView(context).apply {
@@ -512,7 +559,14 @@ private fun WebHtml(html: String, modifier: Modifier) {
                 setBackgroundColor(android.graphics.Color.TRANSPARENT)
             }
         },
-        update = { it.loadDataWithBaseURL(null, html, "text/html", "utf-8", null) },
+        update = {
+            if (it.tag != html) {
+                it.tag = html
+                it.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            }
+            cx.deco.android.features.apps.setInlineWebInteraction(it, interactive)
+        },
+        onRelease = { it.destroy() },
         modifier = modifier,
     )
 }

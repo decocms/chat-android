@@ -23,9 +23,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -45,6 +49,8 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.LocalRoomSession
+import cx.deco.android.features.chat.FoldControl
+import cx.deco.android.features.chat.LocalFoldViewport
 import cx.deco.android.features.room.LocalRoomActions
 
 /**
@@ -80,6 +86,7 @@ fun InlineApp(
     onCloseFull: () -> Unit,
     modifier: Modifier = Modifier,
     fixedHeight: Dp? = null,
+    inlineInteractive: Boolean = true,
 ) {
     val context = LocalContext.current
     val html by host.html.collectAsStateWithLifecycle()
@@ -91,27 +98,35 @@ fun InlineApp(
     DisposableEffect(web) { onDispose { web.destroy() } }
     LaunchedEffect(host) { host.load() }
     LaunchedEffect(web, html) { html?.let { AppWebView.load(web, it, measure = fixedHeight == null) } }
-    val shownFull = (full || wantsFull) && html != null && error == null
+    var webVisible by remember(host) { mutableStateOf(false) }
+    val canOpenFromWeb = inlineInteractive && webVisible
+    LaunchedEffect(wantsFull, canOpenFromWeb) {
+        if (wantsFull && !canOpenFromWeb) host.setFullscreen(false)
+    }
+    val shownFull = (full || canOpenFromWeb && wantsFull) && html != null && error == null
     val height = fixedHeight ?: asked.dp.coerceAtMost(maxHeight)
     val shape = Radius.controlShape
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            Modifier.fillMaxWidth().height(height).clip(shape).border(1.dp, MaterialTheme.colorScheme.outline, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                error != null -> Text(
-                    error.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(12.dp),
-                )
-                html == null -> CircularProgressIndicator()
-                !shownFull -> WebHost(web, Modifier.fillMaxSize())
+        FoldControl { control, visible ->
+            SideEffect { webVisible = visible }
+            Box(
+                control.fillMaxWidth().height(height).clip(shape).border(1.dp, MaterialTheme.colorScheme.outline, shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    error != null -> Text(
+                        error.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                    html == null -> CircularProgressIndicator()
+                    !shownFull -> WebHost(web, Modifier.fillMaxSize(), inlineInteractive && visible)
+                }
             }
         }
-        if (!shownFull) consent?.let { InlineConsent(it) }
+        if (!shownFull) consent?.let { InlineConsent(it, enabled = inlineInteractive) }
     }
 
     if (shownFull) {
@@ -131,7 +146,9 @@ fun InlineApp(
                     }
                     HorizontalDivider()
                     WebHost(web, Modifier.weight(1f).fillMaxWidth())
-                    consent?.let { InlineConsent(it, Modifier.padding(12.dp)) }
+                    CompositionLocalProvider(LocalFoldViewport provides null) {
+                        consent?.let { InlineConsent(it, Modifier.padding(12.dp)) }
+                    }
                 }
             }
         }
@@ -140,7 +157,7 @@ fun InlineApp(
 
 /** chat.embed-permission: "Este app quer <ação>, como você:", the detail, Permitir / Cancelar. Nothing happens before a choice. */
 @Composable
-fun InlineConsent(consent: AppHost.Consent, modifier: Modifier = Modifier) {
+fun InlineConsent(consent: AppHost.Consent, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Column(
         modifier
             .fillMaxWidth()
@@ -152,9 +169,11 @@ fun InlineConsent(consent: AppHost.Consent, modifier: Modifier = Modifier) {
     ) {
         Text(stringResource(R.string.apps_consent, consent.what), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         Text(consent.detail.take(1000), style = MaterialTheme.typography.bodySmall, maxLines = 8, overflow = TextOverflow.Ellipsis)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-            OutlinedButton(onClick = { consent.answer(false) }, modifier = Modifier.testTag(A11y.Apps.DENY)) { Text(stringResource(R.string.files_cancel)) }
-            Button(onClick = { consent.answer(true) }, modifier = Modifier.testTag(A11y.Apps.ALLOW)) { Text(stringResource(R.string.apps_allow)) }
+        FoldControl { control, visible ->
+            Row(control.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                OutlinedButton(onClick = { consent.answer(false) }, enabled = enabled && visible, modifier = Modifier.testTag(A11y.Apps.DENY)) { Text(stringResource(R.string.files_cancel)) }
+                Button(onClick = { consent.answer(true) }, enabled = enabled && visible, modifier = Modifier.testTag(A11y.Apps.ALLOW)) { Text(stringResource(R.string.apps_allow)) }
+            }
         }
     }
 }
