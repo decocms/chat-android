@@ -266,7 +266,15 @@ data class Epic(
      * Absent = only its [owner] (ThreadActions.canKill).
      */
     @SerialName("can_kill") val canKill: List<String>? = null,
+    /**
+     * A broadcast's thread in a DM, as the wire has it (decocms/chat shared/room.ts `broadcast`); read it through
+     * [broadcast]. Kept raw so a value of the wrong shape never fails the room.
+     */
+    @SerialName("broadcast") val broadcastJson: kotlinx.serialization.json.JsonElement? = null,
 ) {
+    /** A broadcast's thread ([Broadcast]): its mode, due day and sender; null for any other thread. */
+    val broadcast: Broadcast? get() = Broadcast.of(broadcastJson)
+
     @Serializable
     data class Production(val stage: String = "", val note: String? = null, val at: Double? = null)
 

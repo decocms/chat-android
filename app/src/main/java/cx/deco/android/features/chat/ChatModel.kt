@@ -393,6 +393,13 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
     fun markDone(thread: String = currentThread()) =
         launchCommand("epic.status", params { put("id", thread); put("status", "done"); put("via", "menu") })
 
+    /**
+     * A broadcast's "Marcar como feito" / "Ciente" (core/chat/Broadcast.kt): the thread done, as its recipient. False
+     * when the room refused it (the notice says why).
+     */
+    suspend fun markBroadcastDone(thread: String = currentThread()): Boolean =
+        command("epic.status", params { put("id", thread); put("status", "done"); put("via", "broadcast") })
+
     // Attachments (composer.attachments)
 
     /** Uploads one file now; it rides on the next message. At most 10, 10 MB each (audio 50 MB). */

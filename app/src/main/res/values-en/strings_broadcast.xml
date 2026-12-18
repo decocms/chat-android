@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Broadcasts ("Comunicados", core/chat/Broadcast.kt; web application/copy.ts) -->
+    <string name="broadcast_label">Announcement</string>
+    <string name="broadcast_from">Announcement from %1$s</string>
+    <string name="broadcast_due">due %1$s</string>
+    <string name="broadcast_mark_done">Mark as done</string>
+    <string name="broadcast_mark_ack">Confirm you read it</string>
+    <string name="broadcast_ack">Got it</string>
+    <string name="broadcast_done">Done</string>
+    <string name="broadcast_state_acked">got it</string>
+    <string name="broadcast_state_done">done</string>
+    <string name="broadcast_state_confirm">confirm you read it</string>
+    <string name="broadcast_state_mark">mark it when you finish</string>
+    <string name="broadcast_state_pending">pending</string>
+    <string name="broadcast_for_you">For you</string>
+    <string name="broadcast_for">For %1$s</string>
+    <string name="broadcast_did">%1$s did it</string>
+    <string name="broadcast_got">%1$s got it</string>
+</resources>

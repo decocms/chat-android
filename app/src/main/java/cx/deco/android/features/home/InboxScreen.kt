@@ -69,6 +69,9 @@ import cx.deco.android.designsystem.Motion
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.stripMarkdownForPreview
+import cx.deco.android.core.chat.Broadcast
+import cx.deco.android.features.chat.broadcastDoneLabel
+import cx.deco.android.features.chat.broadcastWaitLabel
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.DecoTopBar
@@ -254,7 +257,9 @@ private fun InboxRow(
             Column(Modifier.weight(1f)) {
                 Text(item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 item.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
-                Text(stripMarkdownForPreview(item.text), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                // A broadcast's text is mode|due: its line says who sent it and when it is due (web waitText).
+                val label = (item as? InboxItem.Wait)?.let { broadcastWaitLabel(it.wait) }
+                Text(label ?: stripMarkdownForPreview(item.text), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
         }
         Row(Modifier.padding(start = 24.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -275,7 +280,9 @@ private fun InboxRow(
                 }
             }
             OutlinedButton(onClick = onResolve, contentPadding = SMALL, modifier = Modifier.testTag(A11y.Inbox.resolve(item.id))) {
-                Text(stringResource(R.string.inbox_resolve))
+                // A broadcast: ✓ marks it done on the server (POST /api/waits/resolve, decocms/chat#1380).
+                val broadcast = (item as? InboxItem.Wait)?.let { Broadcast.wait(it.wait) }
+                Text(broadcast?.let { broadcastDoneLabel(it.mode, inbox = true) } ?: stringResource(R.string.inbox_resolve))
             }
         }
         if (replying) ReplyField(item.room, onSend)
