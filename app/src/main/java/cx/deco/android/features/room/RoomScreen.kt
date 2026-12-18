@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.mutableIntStateOf
+import cx.deco.android.features.call.CallHub
 import cx.deco.android.features.call.CallPane
 import cx.deco.android.features.docs.DocPane
 import cx.deco.android.core.ui.IconSize
@@ -316,6 +317,14 @@ fun RoomScreen(
             }
         }
         val killable = renamable && state.epic(thread)?.let { ThreadActions.canKill(it, state.me) } == true
+        // "Call sem gravar" (web RoomScene `onstartcallplain`): a room whose calls are recorded, with no call on (the
+        // recorder alone doesn't count). The call pane joins it with `norec=1`.
+        val onCallPlain: (() -> Unit)? = if (state.call != null && state.callRecorded && state.callPeople.isEmpty()) {
+            {
+                CallHub.of(context).askPlain(roomId)
+                model.openPane(CallPane.id)
+            }
+        } else null
         // The foot bar's Threads (msg 3325): the room's threads in a sheet, the open one marked. Your Inbox has no thread
         // list: there Threads goes back to the Inbox's list (home).
         var showThreads by rememberSaveable { mutableStateOf(false) }
@@ -373,6 +382,7 @@ fun RoomScreen(
                                 killable = killable,
                                 onRename = { renaming = true },
                                 onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
+                                onCallPlain = onCallPlain,
                             ) else BarButtons(
                                 panes = panes,
                                 open = pane,
@@ -387,6 +397,7 @@ fun RoomScreen(
                                 onCopyLink = onCopyLink,
                                 onRename = { renaming = true },
                                 onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
+                                onCallPlain = onCallPlain,
                                 fit = RoomShell.barIcons(
                                     widthDp,
                                     back = backShown,
@@ -808,6 +819,7 @@ private fun BarButtons(
     onCopyLink: (() -> Unit)? = null,
     onRename: () -> Unit = {},
     onKill: () -> Unit = {},
+    onCallPlain: (() -> Unit)? = null,
     fit: Int = Int.MAX_VALUE,
 ) {
     // A phone starts a call from ⋮ (the web's "Iniciar chamada"); a call going on keeps its green button with its count.
@@ -868,6 +880,7 @@ private fun BarButtons(
                 onCopyLink = onCopyLink,
                 onRename = onRename,
                 onKill = onKill,
+                onCallPlain = onCallPlain.takeIf { callInMenu },
             )
         }
     }
@@ -895,6 +908,7 @@ private fun MoreItems(
     onCopyLink: (() -> Unit)?,
     onRename: () -> Unit,
     onKill: () -> Unit,
+    onCallPlain: (() -> Unit)?,
 ) {
     @Composable
     fun PaneItem(pane: RoomPane, label: String, tint: Color? = null) {
@@ -941,6 +955,7 @@ private fun MoreItems(
     if (call != null) {
         if (section) HorizontalDivider()
         PaneItem(call, listOfNotNull(call.barLabel(state, isDm), call.badge(state, thread)).joinToString(" "), call.barTint(state))
+        if (onCallPlain != null) CallPlainItem(close, onCallPlain)
         section = true
     }
     if (webMenu.isNotEmpty()) {
@@ -1063,6 +1078,7 @@ private fun ThreadMenu(
     killable: Boolean,
     onRename: () -> Unit,
     onKill: () -> Unit,
+    onCallPlain: (() -> Unit)? = null,
 ) {
     val search = panes.firstOrNull { it.id == RoomSearchPane.id }
     if (search != null) {
@@ -1112,8 +1128,8 @@ private fun ThreadMenu(
             }
             listed.forEach { PaneItem(it, stringResource(it.title)) }
             var section = listed.isNotEmpty()
+            if (section && (renamable || onCallPlain != null)) HorizontalDivider()
             if (renamable) {
-                if (section) HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.thread_rename)) },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_chat_edit), contentDescription = null) },
@@ -1132,6 +1148,10 @@ private fun ThreadMenu(
                 }
                 section = true
             }
+            if (onCallPlain != null) {
+                CallPlainItem({ menu = false }, onCallPlain, row)
+                section = true
+            }
             // What only this app keeps in ⋮.
             if (section) HorizontalDivider()
             rest.forEach { pane ->
@@ -1146,6 +1166,17 @@ private fun ThreadMenu(
             )
         }
     }
+}
+
+/** ⋮'s "Call sem gravar" (web `data-phone-more-item="call-plain"`): the room's call without the recorder. */
+@Composable
+private fun CallPlainItem(close: () -> Unit, onCallPlain: () -> Unit, modifier: Modifier = Modifier) {
+    DropdownMenuItem(
+        text = { Text(stringResource(R.string.call_start_plain)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_call_cam_off), contentDescription = null) },
+        onClick = { close(); onCallPlain() },
+        modifier = modifier.testTag(A11y.Call.START_PLAIN),
+    )
 }
 
 /** The panes the foot bar opens itself (Doc, Chamada): not repeated in ⋮. */

@@ -587,6 +587,7 @@ object A11y {
 
     /** features/call: the room's call (stage, controls, the "Na call" strip, the ring). */
     object Call {
+        const val START_PLAIN = "call.startPlain"
         const val STAGE = "call.stage"
         const val JOINING = "call.joining"
         const val ERROR = "call.error"

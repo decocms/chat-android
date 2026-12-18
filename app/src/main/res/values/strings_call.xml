@@ -3,6 +3,7 @@
 <resources>
     <string name="call_pane">Call</string>
     <string name="call_start">Iniciar chamada</string>
+    <string name="call_start_plain">Call sem gravar</string>
     <string name="call_join">Entrar na call</string>
     <string name="call_join_people">Entrar na call: %1$s</string>
     <string name="call_ring_dm">Ligar para %1$s</string>
