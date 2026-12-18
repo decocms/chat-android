@@ -19,7 +19,7 @@ object FilesModel {
         return when {
             mime.startsWith("image/") -> "img"
             mime.startsWith("audio/") -> "audio"
-            mime == "text/html" -> "html"
+            html(mime, name) -> "html"
             mime == "application/pdf" -> "pdf"
             name.endsWith(".md", ignoreCase = true) || mime == "text/markdown" -> "md"
             mime == "text/plain" || mime == "text/csv" -> "txt"
@@ -35,7 +35,7 @@ object FilesModel {
         return when {
             mime.startsWith("image/") && mime != "image/svg+xml" -> View.Image
             mime.startsWith("audio/") -> View.Audio
-            mime == "text/html" -> View.Html
+            html(mime, name) -> View.Html
             mime == "application/pdf" -> View.Pdf
             mime == "text/markdown" || (mime == "text/plain" && Regex("\\.(md|markdown)$", RegexOption.IGNORE_CASE).containsMatchIn(name)) -> View.Markdown
             mime == "text/csv" || (mime == "text/plain" && name.endsWith(".csv", ignoreCase = true)) -> View.Csv
@@ -43,6 +43,10 @@ object FilesModel {
             else -> View.Download
         }
     }
+
+    private fun html(mime: String, name: String): Boolean =
+        mime == "text/html" || (mime == "application/octet-stream" &&
+            (name.trim().endsWith(".html", ignoreCase = true) || name.trim().endsWith(".htm", ignoreCase = true)))
 
     /** HTML, Markdown and text read beside the chat (files.side-panel); the rest open full screen. */
     fun readsBeside(file: Attachment): Boolean = view(file.type, file.name) in setOf(View.Html, View.Markdown, View.Csv, View.Text)

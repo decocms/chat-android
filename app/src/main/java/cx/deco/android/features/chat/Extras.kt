@@ -70,6 +70,17 @@ import cx.deco.android.core.ui.Avatar
 
 /** composer.mentions: the word being typed when it starts with @ or #, and what it offers. */
 object Mentions {
+    private val mention = Regex("""(?:^|[\s(*~"'“|>\[])@([\p{L}\p{M}\p{N}._-]+)""")
+
+    /** The official mention and its supported alias, local styling only. */
+    fun officialSpans(draft: String): List<IntRange> = mention.findAll(draft).mapNotNull { match ->
+        val tag = match.groups[1] ?: return@mapNotNull null
+        val handle = tag.value.trimEnd('.', '-')
+        if (handle.equals("chat", ignoreCase = true) || handle.equals("ai", ignoreCase = true)) {
+            (tag.range.first - 1) until (tag.range.first + handle.length)
+        } else null
+    }.toList()
+
     fun token(draft: String): String? {
         val last = draft.substringAfterLast(' ').substringAfterLast('\n')
         return last.takeIf { it.startsWith("@") || it.startsWith("#") }

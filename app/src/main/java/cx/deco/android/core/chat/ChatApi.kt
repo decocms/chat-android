@@ -516,6 +516,17 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun connections(bookId: String): List<Connection> =
         decode<ConnectionsResult>(get(url("api/books", bookId, "connections"))).connections
 
+    suspend fun roomAppShare(bookId: String, fileId: String): RoomAppShare? =
+        decode<RoomAppShareState>(get(url("api/share").newBuilder()
+            .addQueryParameter("book", bookId).addQueryParameter("fid", fileId).build())).link
+
+    suspend fun publishRoomApp(bookId: String, fileId: String): RoomAppShare =
+        decode(send("POST", url("api/share"), json { put("book", bookId); put("fid", fileId) }))
+
+    suspend fun revokeRoomAppShare(token: String) {
+        call(Request.Builder().url(url("api/share", token)).delete().build())
+    }
+
     /** Connects an MCP server by URL; [scope] "me" or "room". The new connection, and whether it needs its own sign-in first. */
     suspend fun connect(bookId: String, serverUrl: String, scope: String, title: String?): Pair<Connection?, Boolean> {
         val result = decode<CreateConnectionResult>(
@@ -630,6 +641,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
             bytes
         }
     }
+
+    @Serializable private data class RoomAppShareState(val link: RoomAppShare?)
 
     @Serializable private data class LoginsResult(val logins: List<Login> = emptyList())
     @Serializable private data class AvatarResult(val avatar: Double)

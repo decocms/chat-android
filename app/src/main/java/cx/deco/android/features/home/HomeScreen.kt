@@ -640,7 +640,7 @@ internal fun RoomMenu(
             },
             modifier = Modifier.testTag(A11y.Home.COPY_LINK),
         )
-        if (!book.isDM) {
+        if (!book.isDM && !book.isChatChannel) {
             DropdownMenuItem(text = { Text(stringResource(R.string.home_edit_room)) }, onClick = { onDismiss(); onEdit() },
                 modifier = Modifier.testTag(A11y.Home.EDIT))
         }
@@ -665,7 +665,7 @@ internal fun RoomMenu(
         }
         DropdownMenuItem(text = { Text(stringResource(R.string.home_archive)) }, onClick = { onDismiss(); onArchive() },
             modifier = Modifier.testTag(A11y.Home.ARCHIVE))
-        if (!book.isDM) {
+        if (!book.isDM && !book.isChatChannel) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_leave), color = DecoColors.destructive) },
                 onClick = { onDismiss(); onLeave() },

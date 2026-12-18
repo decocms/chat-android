@@ -1,6 +1,7 @@
 package cx.deco.android.features.apps
 
 import cx.deco.android.core.chat.ApiException
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.Connection
 import cx.deco.android.core.chat.RoomState
@@ -106,6 +107,9 @@ class AppHost(
     private val scope: CoroutineScope,
     private val labels: AppLabels = AppLabels(),
 ) {
+    private val receiveOnly = isChatChannelId(env.roomId)
+    private val roomTools = if (receiveOnly) listOf("deco_chat_read") else ROOM_TOOLS
+
     /** A question for the person; [answer] once. */
     class Consent(val what: String, val detail: String, internal val reply: CompletableDeferred<Boolean>) {
         fun answer(allowed: Boolean) { reply.complete(allowed) }
@@ -229,7 +233,7 @@ class AppHost(
         "ping" -> JsonObject(emptyMap())
         "tools/list" -> buildJsonObject {
             putJsonArray("tools") {
-                if (source is AppSource.Room) ROOM_TOOLS.forEach { name ->
+                if (source is AppSource.Room) roomTools.forEach { name ->
                     addJsonObject {
                         put("name", name)
                         putJsonObject("inputSchema") {
@@ -251,10 +255,14 @@ class AppHost(
             val arguments = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
             when (source) {
                 is AppSource.Connection -> env.callTool(source.id, name, arguments)
-                is AppSource.Room -> roomTool(name, arguments)
+                is AppSource.Room -> {
+                    if (receiveOnly && name !in roomTools) throw ApiException(403, "this conversation is receive-only")
+                    roomTool(name, arguments)
+                }
             }
         }
         "ui/message" -> {
+            if (receiveOnly) throw ApiException(403, "this conversation is receive-only")
             // composer.app-reference: blocks marked compose go to the composer, no question asked (nothing is posted).
             val content = (params["content"] as? JsonArray).orEmpty()
             val draft = if (env.canCompose) appDraft(content) else null

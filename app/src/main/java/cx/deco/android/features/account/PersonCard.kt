@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -42,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,8 +53,10 @@ import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.CHAT_NAME
 import cx.deco.android.core.chat.Profile
 import cx.deco.android.core.ui.Avatar
+import cx.deco.android.core.ui.ChatMark
 import cx.deco.android.core.ui.LocalChatOrigin
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.rememberReducedMotion
@@ -70,6 +75,10 @@ private val HoloTo = Color(0xFF052E12)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonCardSheet(who: String, onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
+    if (who == "ai") {
+        OfficialChatCardSheet(onDismiss)
+        return
+    }
     val container = LocalAppContainer.current
     val model = viewModel(key = "card-$who") { ProfileModel(container.api, who) { who } }
     val state by model.state.collectAsStateWithLifecycle()
@@ -83,6 +92,40 @@ fun PersonCardSheet(who: String, onOpenProfile: (String) -> Unit, onDismiss: () 
                     TextButton(onClick = model::load) { Text(stringResource(R.string.retry)) }
                 }
                 is ProfileModel.State.Loaded -> HoloCard(s.profile, s.who, onOpenProfile = { close { onOpenProfile(s.profile.handle) } })
+            }
+        }
+    }
+}
+
+/** The built-in chat identity has no person record or DM action. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun OfficialChatCardSheet(onDismiss: () -> Unit) {
+    DecoSheet(onDismiss = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        Box(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).testTag(A11y.Account.PROFILE),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                Modifier.widthIn(max = 320.dp).fillMaxWidth().testTag(A11y.Profile.CARD),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Column(
+                    Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ChatMark(AvatarSize.hero)
+                    Text(CHAT_NAME, style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.chat_official_profile), style = MaterialTheme.typography.bodyMedium)
+                    HorizontalDivider()
+                    Text(
+                        stringResource(R.string.chat_official_profile_description),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }

@@ -107,6 +107,7 @@ import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.core.ui.Avatar
+import cx.deco.android.core.ui.ChatMark
 import cx.deco.android.features.room.ThreadCard
 import cx.deco.android.features.room.ThreadCardInfo
 import cx.deco.android.core.ui.RelativeTime
@@ -114,7 +115,7 @@ import kotlin.math.roundToInt
 
 /** What a message row can ask of the screen around it. */
 class RowActions(
-    val onReply: (Message) -> Unit,
+    val onReply: ((Message) -> Unit)?,
     val onQuote: (Long) -> Unit,
     val onPerson: (String) -> Unit,
     val onThread: (String) -> Unit,
@@ -213,21 +214,22 @@ private fun FullRow(
                 if (selecting) {
                     Modifier.clickable { actions.onToggleSelected(message.id) }
                 } else {
-                    Modifier
+                    val reply = actions.onReply
+                    val swipe = if (reply == null) Modifier else Modifier
                         // Swipe right to reply (chat.swipe-reply); vertical drags still scroll.
                         .pointerInput(message.id) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
                                     if (drag >= threshold) {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        actions.onReply(message)
+                                        reply(message)
                                     }
                                     drag = 0f
                                 },
                                 onDragCancel = { drag = 0f },
                             ) { _, amount -> drag = (drag + amount).coerceIn(0f, max) }
                         }
-                        .combinedClickable(onClick = {}, onLongClick = {
+                    swipe.combinedClickable(onClick = {}, onLongClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             actions.onLongPress(message)
                         })
@@ -335,6 +337,15 @@ private fun FullRow(
 /** The author's face; a tap opens the person's card (profile.person-card). An agent's is its tile. */
 @Composable
 private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, size: Dp) {
+    if (message.author == "ai") {
+        val name = authorName(state, message)
+        ChatMark(
+            size,
+            Modifier.clickable(onClickLabel = stringResource(R.string.chat_official_profile)) { actions.onPerson(message.author) }
+                .testTag(A11y.Chat.avatar(message.id)).semantics { contentDescription = name },
+        )
+        return
+    }
     if (message.isBot) {
         val name = authorName(state, message)
         val room = LocalRichEnv.current.roomId

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_receive_only">This conversation is receive-only.</string>
+    <string name="apps_share_access">Who can see this app</string>
+    <string name="apps_share_private">Private</string>
+    <string name="apps_share_public">Public</string>
+    <string name="apps_share_private_hint">Only people in this room</string>
+    <string name="apps_share_public_hint">Anyone with the link</string>
+    <string name="apps_share_copy">Copy public link</string>
+    <string name="apps_share_copied">Link copied. Anyone with the link can see this app.</string>
+    <string name="apps_share_disabled">Link turned off</string>
+    <string name="apps_share_failed">Could not update the link.</string>
+    <string name="apps_share_retry">Retry</string>
+    <string name="chat_official_profile">Official deco.chat profile</string>
+    <string name="chat_official_profile_description">Room updates, access requests and reminders appear here.</string>
+</resources>

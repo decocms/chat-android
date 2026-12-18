@@ -53,12 +53,12 @@ import kotlinx.coroutines.launch
 object RoomStart {
     /** "Começando a sala": your own room (not a DM) with no thread yet, on main, until you close it. */
     fun showStart(state: RoomState, book: Book?, me: String?, thread: String, dismissed: Boolean): Boolean =
-        state.loaded && !dismissed && me != null && book != null && !book.isDM &&
+        state.loaded && !dismissed && me != null && book != null && !book.isDM && !book.isChatChannel &&
             book.owner.equals(me, ignoreCase = true) && state.epics.isEmpty() && thread == MAIN_THREAD
 
     /** The welcome: the first room someone else made that you open on this device, once per account. */
     fun showWelcome(book: Book?, me: String?, welcomed: Boolean): Boolean =
-        !welcomed && me != null && book != null && !book.isDM && !book.owner.isNullOrBlank() && !book.owner.equals(me, ignoreCase = true)
+        !welcomed && me != null && book != null && !book.isDM && !book.isChatChannel && !book.owner.isNullOrBlank() && !book.owner.equals(me, ignoreCase = true)
 
     /** The welcome names the room only when it adds something ("Gimenes te chamou pra Gimenes" would not). */
     fun welcomeRoom(title: String, inviter: String): String? = title.trim().takeIf { it.isNotEmpty() && !it.equals(inviter.trim(), ignoreCase = true) }
