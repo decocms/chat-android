@@ -38,8 +38,11 @@ object RoomShell {
     const val BAR_SIDE_DP = 16
     const val BAR_BUTTON_DP = 40
     const val BAR_GAP_DP = 4
-    /** What the title keeps at least: the 36 icon, its gap and about eight letters ("Marketing", "Produto"). */
-    const val BAR_TITLE_DP = 150
+    /**
+     * What the title keeps at least: the 36 icon, its gap and a few letters. The web's phone bar never folds Doc,
+     * Equipe and the search into ⋮ (RoomHeader, room-shell.phone-layout): at 360 all three still fit beside ←.
+     */
+    const val BAR_TITLE_DP = 100
 
     /** What a pane with a badge ("2/5", a call's count) adds to its button: the text beside the icon. */
     const val BAR_BADGE_DP = 36
@@ -61,32 +64,52 @@ object RoomShell {
         return fit
     }
 
-    /** The header's second line (room-shell.phone-header). */
+    /**
+     * The header's second line (room-shell.phone-header, web RoomHeader `phoneSubtitle`): a room's main thread is like
+     * a WhatsApp group's ("3 online · 2 agentes", "2 agentes trabalhando", else the members' first names); a thread,
+     * its tasks (the room's name is the crumb on the title's line); a DM, "online".
+     */
     sealed interface Subtitle {
         data object Reconnecting : Subtitle
         /** A DM whose other person has the room open. */
         data object DmOnline : Subtitle
-        data object Alone : Subtitle
-        data class People(val count: Int) : Subtitle
-        data class Online(val online: Int, val people: Int) : Subtitle
-        /** In a thread: the room's name and its tasks. */
-        data class Thread(val room: String, val done: Int, val total: Int) : Subtitle
-        /** A DM with nobody online: no line. */
+        /** Other people online, and the agents that listen (0: not said). */
+        data class Online(val online: Int, val agents: Int) : Subtitle
+        /** Nobody else online, only agents listening: "2 agentes trabalhando". */
+        data class Agents(val count: Int) : Subtitle
+        /** Nobody online: the other members' first names, at most [NAMES_SHOWN], and how many more. */
+        data class Names(val names: List<String>, val more: Int) : Subtitle
+        /** In a thread: "{done} de {total} tarefas". */
+        data class Thread(val done: Int, val total: Int) : Subtitle
+        /** No line: a DM with nobody online, a thread with no tasks, a room of one. */
         data object None : Subtitle
     }
 
-    fun subtitle(state: RoomState, thread: String, connected: Boolean, isDm: Boolean): Subtitle {
+    const val NAMES_SHOWN = 5
+
+    /**
+     * [conversation] = a DM or a group conversation (a group's main thread says its members' names, as a room's);
+     * [dm] = a DM ("online"); [agents] = the room's agents listening now.
+     */
+    fun subtitle(state: RoomState, thread: String, connected: Boolean, dm: Boolean, agents: Int = 0): Subtitle {
         if (!connected) return Subtitle.Reconnecting
-        state.epic(thread)?.let { return Subtitle.Thread(state.title, it.tasksDone, it.tasks.size) }
         val others = state.online.count { it != state.me }
-        if (isDm) return if (others > 0) Subtitle.DmOnline else Subtitle.None
-        val people = state.members.size
-        return when {
-            others > 0 -> Subtitle.Online(others + 1, people)
-            people <= 1 -> Subtitle.Alone
-            else -> Subtitle.People(people)
-        }
+        if (dm) return if (others > 0) Subtitle.DmOnline else Subtitle.None
+        state.epic(thread)?.let { return if (it.tasks.isEmpty()) Subtitle.None else Subtitle.Thread(it.tasksDone, it.tasks.size) }
+        if (thread != MAIN_THREAD) return Subtitle.None
+        if (others > 0) return Subtitle.Online(others, agents)
+        if (agents > 0) return Subtitle.Agents(agents)
+        val names = state.members.filter { it != state.me }.map { firstName(state, it) }
+        if (names.isEmpty()) return Subtitle.None
+        return Subtitle.Names(names.take(NAMES_SHOWN), (names.size - NAMES_SHOWN).coerceAtLeast(0))
     }
+
+    /** A member's first name: their name's first word, else their address before the @. */
+    private fun firstName(state: RoomState, email: String): String =
+        (state.names[email]?.takeIf { it.isNotBlank() } ?: email.substringBefore('@')).trim().substringBefore(' ')
+
+    /** The room's name before the thread's title on the bar (web `roomCrumb`): a room's thread, not a DM or a group. */
+    fun roomCrumb(conversation: Boolean, thread: String): Boolean = !conversation && thread != MAIN_THREAD
 
     /** The drawer's tabs (room-sidebar.tabs). */
     enum class Tab(val key: String) { Mine("mine"), Open("open"), Done("done") }

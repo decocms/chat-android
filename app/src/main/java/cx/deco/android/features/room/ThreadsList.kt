@@ -253,7 +253,7 @@ fun ThreadsList(
                     RoomShell.move(state.epics, epic.id, up)?.let { model.reorder(it) }
                 },
                 onCopyLink = {
-                    copy(context, RoomShell.threadLink(origin, roomId, epic.id))
+                    copyText(context, RoomShell.threadLink(origin, roomId, epic.id))
                     model.notify(R.string.link_copied)
                 },
                 canKill = ThreadActions.canKill(epic, state.me),
@@ -307,7 +307,8 @@ private fun tabLabel(tab: RoomShell.Tab) = when (tab) {
     RoomShell.Tab.Done -> R.string.tab_done
 }
 
-private fun copy(context: Context, text: String) {
+/** Puts [text] on the clipboard (a thread's link, here and in the room bar's ⋮). */
+internal fun copyText(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
 }
 
