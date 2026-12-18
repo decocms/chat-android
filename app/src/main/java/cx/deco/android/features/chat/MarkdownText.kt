@@ -92,7 +92,7 @@ fun inline(text: String): AnnotatedString {
                     fontFamily = if (span.code) FontFamily.Monospace else null,
                     background = if (span.code || span.chip != null) muted else Color.Unspecified,
                     textDecoration = if (span.strike) TextDecoration.LineThrough else null,
-                    color = if (span.mine) mine else Color.Unspecified,
+                    color = if (span.mine || span.room) mine else Color.Unspecified,
                     fontSize = if (span.code) 0.92.em() else androidx.compose.ui.unit.TextUnit.Unspecified,
                 )
                 val url = span.link

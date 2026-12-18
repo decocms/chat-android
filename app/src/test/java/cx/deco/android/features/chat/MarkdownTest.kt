@@ -108,6 +108,15 @@ class MarkdownTest {
         assertEquals(listOf(false, true), mentions.map { it.mine })
     }
 
+    /** decocms/chat#1404: @room, @sala and @todos call everyone and draw purple, like your own mention. */
+    @Test fun roomTagsAreRoomMentions() {
+        val spans = InlineMarkdown.parse("@room oi, @Sala e @todos; @gui e @roomie", RichContext(me = setOf("dex")))
+        val mentions = spans.filter { it.mention }
+        assertEquals(listOf("@room", "@Sala", "@todos", "@gui", "@roomie"), mentions.map { it.text })
+        assertEquals(listOf(true, true, true, false, false), mentions.map { it.room })
+        assertEquals(listOf(false, false, false, false, false), mentions.map { it.mine })
+    }
+
     @Test fun noMentionsOrLinksInsideCode() {
         val spans = InlineMarkdown.parse("`@gui https://x.com`")
         assertEquals(listOf(InlineSpan("@gui https://x.com", code = true)), spans)
