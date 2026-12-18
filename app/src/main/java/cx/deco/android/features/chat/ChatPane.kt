@@ -619,6 +619,8 @@ private fun messageActions(
     }
     if (onReply != null && model.isMine(message) && !message.deleted) {
         add(MessageAction(R.drawable.ic_chat_edit, R.string.chat_action_edit, A11y.Chat.ACTION_EDIT, run = onEdit))
+    }
+    if (onReply != null && model.canDelete(message)) {
         add(MessageAction(R.drawable.ic_chat_delete, R.string.chat_action_delete, A11y.Chat.ACTION_DELETE, destructive = true, run = onDelete))
     }
 }

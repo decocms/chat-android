@@ -83,6 +83,14 @@ fun noticeText(notice: ChatNotice): String = when (notice) {
     ChatNotice.MicBlocked -> stringResource(R.string.chat_mic_blocked)
     ChatNotice.DictationStopped -> stringResource(R.string.chat_dictation_stopped)
     is ChatNotice.Failed -> notice.reason
+    is ChatNotice.Refused -> stringResource(
+        when (notice.why) {
+            MessageRefusal.DeleteNotYours -> R.string.chat_refused_delete
+            MessageRefusal.EditNotYours -> R.string.chat_refused_edit
+            MessageRefusal.ThreadNotYours -> R.string.chat_refused_thread
+            MessageRefusal.Gone -> R.string.chat_refused_gone
+        },
+    )
 }
 
 /** Slots the later parts of the composer fill (suggestions, attachments, extra buttons). */

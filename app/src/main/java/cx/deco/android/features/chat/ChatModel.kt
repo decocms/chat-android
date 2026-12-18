@@ -70,6 +70,34 @@ sealed interface ChatNotice {
     data object DictationStopped : ChatNotice
     /** The room's refusal or a network error, as it came. */
     data class Failed(val reason: String) : ChatNotice
+    /** A message delete or edit, or a thread delete, the room refused (chat#1446). */
+    data class Refused(val why: MessageRefusal) : ChatNotice
+}
+
+/**
+ * Why the room refused a message delete or edit, or a thread delete (chat#1446): a person deletes only their own
+ * messages and their own agents' (stored with their email as author), and edits only their own. `/api/rpc` answers
+ * FORBIDDEN (-32001) / NOT_FOUND (-32002); the room socket answers REFUSED with the reason, so both are read.
+ */
+enum class MessageRefusal {
+    DeleteNotYours, EditNotYours, ThreadNotYours, Gone;
+
+    companion object {
+        private val NOT_YOURS = listOf("you can delete only", "only its author", "other people wrote in this thread")
+        private val GONE = setOf("no such message in this room", "this message was deleted")
+
+        fun of(method: String, code: Int?, reason: String): MessageRefusal? {
+            val forbidden = code == -32001 || NOT_YOURS.any { reason.startsWith(it) }
+            val missing = code == -32002 || reason in GONE
+            return when {
+                method == "msg.delete" && forbidden -> DeleteNotYours
+                method == "msg.edit" && forbidden -> EditNotYours
+                method == "epic.del" && forbidden -> ThreadNotYours
+                (method == "msg.delete" || method == "msg.edit") && missing -> Gone
+                else -> null
+            }
+        }
+    }
 }
 
 /** The composer and everything the person is in the middle of, for one open room. iOS: the UI half of `RoomModel`. */
@@ -251,7 +279,16 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
         true
     } catch (e: Exception) {
         if (e is CancellationException) throw e
-        _ui.update { it.copy(notice = if (e is SocketException.Offline) ChatNotice.Offline else ChatNotice.Failed(e.message ?: "erro")) }
+        val refused = (e as? SocketException.Refused)?.let { MessageRefusal.of(method, it.code, it.reason) }
+        _ui.update {
+            it.copy(
+                notice = when {
+                    e is SocketException.Offline -> ChatNotice.Offline
+                    refused != null -> ChatNotice.Refused(refused)
+                    else -> ChatNotice.Failed(e.message ?: "erro")
+                },
+            )
+        }
         false
     }
 
@@ -273,6 +310,15 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
     // Message actions (chat.edit, chat.delete, chat.history, chat.create-thread)
 
     fun isMine(message: Message) = message.author == room.state.value.me && !message.isAgent
+
+    /**
+     * Delete: yours, and your own agents' messages (stored with your email as author), never another person's, owner
+     * or not; not the message a thread started from (web Message.svelte `canDelete`, chat#1446).
+     */
+    fun canDelete(message: Message): Boolean {
+        val state = room.state.value
+        return state.me != null && message.author == state.me && !message.deleted && state.epics.none { it.fromMsg == message.id }
+    }
 
     fun startEditing(message: Message) {
         val thread = currentThread()
