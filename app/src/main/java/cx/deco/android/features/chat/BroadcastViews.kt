@@ -11,10 +11,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +32,7 @@ import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.Spacing
+import kotlinx.coroutines.launch
 
 /** The app speaks English (values-en) when the device does; Portuguese otherwise, as its strings. */
 @Composable
@@ -79,11 +80,11 @@ fun broadcastDoneLabel(mode: Broadcast.Mode, inbox: Boolean = false): String = w
  * "Ciente". It reads the thread's `broadcast`, not the c wait, so it still says what it was once done.
  */
 @Composable
-fun BroadcastCard(state: RoomState, epic: Epic, onDone: () -> Unit) {
+fun BroadcastCard(state: RoomState, epic: Epic, onDone: suspend () -> Boolean) {
     val card = Broadcast.card(epic, state.me) ?: return
-    // Pressed: the button waits for the room's answer (the thread turns done); a refusal brings it back.
+    // Pressed: the button waits for the room's answer and its event (the thread turns done); a refusal brings it back.
     var sent by remember(epic.id) { mutableStateOf(false) }
-    LaunchedEffect(card.done) { if (!card.done) sent = false }
+    val scope = rememberCoroutineScope()
     Row(
         Modifier
             .fillMaxWidth()
@@ -113,7 +114,10 @@ fun BroadcastCard(state: RoomState, epic: Epic, onDone: () -> Unit) {
                 modifier = Modifier.testTag(A11y.Chat.BROADCAST_DONE_MARK),
             )
             card.mine -> Button(
-                onClick = { sent = true; onDone() },
+                onClick = {
+                    sent = true
+                    scope.launch { if (!onDone()) sent = false }
+                },
                 enabled = !sent,
                 modifier = Modifier.testTag(A11y.Chat.BROADCAST_DONE),
             ) { Text(broadcastDoneLabel(card.mode)) }
