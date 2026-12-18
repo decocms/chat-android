@@ -93,6 +93,8 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.CHAT_NAME
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RoomIcon
@@ -171,6 +173,7 @@ fun RoomScreen(
             model.open(threadId ?: MAIN_THREAD)
         }
     }
+    val receiveOnly = isChatChannelId(roomId)
     LaunchedEffect(model, pane, asked) { if (pane != null) model.openPane(pane) }
     var linkedFile by rememberSaveable(fileId, asked) { mutableStateOf(fileId) }
     var workspaceDone by rememberSaveable(asked) { mutableStateOf(!workspace) }
@@ -194,12 +197,12 @@ fun RoomScreen(
     val me = meState.me
     val book = me?.books?.firstOrNull { it.id == roomId }
     val isDm = book?.isDM == true
-    val roomTitle = state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
+    val roomTitle = if (receiveOnly) CHAT_NAME else state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
     val isSmartInbox = isSmartInboxId(roomId)
-    val panes = RoomPanes.available(state, isDm, isSmartInbox = isSmartInbox)
+    val panes = RoomPanes.available(state, isDm, isSmartInbox = isSmartInbox, receiveOnly = receiveOnly)
     // inbox.workspace: once the room (not just its copy on the device) has the thread, open what the item is about.
     LaunchedEffect(workspaceDone, state.loaded, state.cached, thread) {
-        if (workspaceDone || !state.loaded || state.cached || thread != (threadId ?: MAIN_THREAD)) return@LaunchedEffect
+        if (receiveOnly || workspaceDone || !state.loaded || state.cached || thread != (threadId ?: MAIN_THREAD)) return@LaunchedEffect
         workspaceDone = true
         val doc = state.docs[if (thread == MAIN_THREAD) "" else thread]
         when (val artifact = Workspace.primary(state.messages(thread), state.files, messageId, doc)) {
@@ -234,7 +237,7 @@ fun RoomScreen(
     }
     // room-shell.rename-thread: the dialog closes without saving when the thread changes or renaming is no longer allowed.
     var renaming by rememberSaveable(thread) { mutableStateOf(false) }
-    val renamable = ThreadActions.canRename(state, thread)
+    val renamable = !receiveOnly && ThreadActions.canRename(state, thread)
     LaunchedEffect(renamable) { if (!renamable) renaming = false }
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag(A11y.Room.ROOT)) {
@@ -299,8 +302,8 @@ fun RoomScreen(
                                     state = state,
                                     roomTitle = roomTitle,
                                     thread = thread,
-                                    subtitle = RoomShell.subtitle(state, thread, connected, isDm),
-                                    drawer = !layout.sidebar,
+                                    subtitle = RoomShell.subtitle(state, thread, connected, isDm || receiveOnly),
+                                    drawer = !receiveOnly && !layout.sidebar,
                                     onClick = { showThreads = true },
                                 )
                             }
@@ -316,7 +319,7 @@ fun RoomScreen(
                                     thread = thread,
                                     labels = layout.paneBeside,
                                     isDm = isDm,
-                                    threadsItem = !layout.sidebar,
+                                    threadsItem = !receiveOnly && !layout.sidebar,
                                     unreadElsewhere = (state.unreadThreads - thread).isNotEmpty(),
                                     onPane = model::togglePane,
                                     onThreads = { showThreads = true },
@@ -344,7 +347,7 @@ fun RoomScreen(
                     return@Scaffold
                 }
                 Row(Modifier.padding(padding).fillMaxSize()) {
-                    if (layout.sidebar) {
+                    if (!receiveOnly && layout.sidebar) {
                         Surface(Modifier.width(RoomShell.SIDEBAR_DP.dp).fillMaxHeight().testTag(A11y.Room.SIDEBAR), color = MaterialTheme.colorScheme.background) {
                             ThreadsList(model, state, roomTitle, thread, me, onOpen = model::open, sidebar = true)
                         }
@@ -362,7 +365,7 @@ fun RoomScreen(
                             if (over != null) {
                                 PaneBody(over, scope)
                             } else {
-                                if (!isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
+                                if (!receiveOnly && !isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
                                     StartCard(
                                         state, me?.email,
                                         onAgents = { model.openPane("agents") },
@@ -370,7 +373,7 @@ fun RoomScreen(
                                         onClose = { startPrefs.dismissStart(roomId); startDismissed = true },
                                     )
                                 }
-                                state.epic(thread)?.let { epic ->
+                                state.epic(thread)?.takeUnless { receiveOnly }?.let { epic ->
                                     StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") })
                                     HorizontalDivider()
                                 }
@@ -437,7 +440,7 @@ fun RoomScreen(
                 )
             }
 
-            if (showThreads && !layout.sidebar) {
+            if (showThreads && !receiveOnly && !layout.sidebar) {
                 DecoSheet(onDismiss = { showThreads = false }) {
                     Box {
                         ThreadsList(model, state, roomTitle, thread, me, onOpen = {

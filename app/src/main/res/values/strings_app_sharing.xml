@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_receive_only">Esta conversa é só para receber.</string>
+    <string name="apps_share_access">Quem vê este app</string>
+    <string name="apps_share_private">Privado</string>
+    <string name="apps_share_public">Público</string>
+    <string name="apps_share_private_hint">Só quem está na sala</string>
+    <string name="apps_share_public_hint">Qualquer pessoa com o link</string>
+    <string name="apps_share_copy">Copiar link público</string>
+    <string name="apps_share_copied">Link copiado. Qualquer pessoa com o link vê este app.</string>
+    <string name="apps_share_disabled">Link desativado</string>
+    <string name="apps_share_failed">Não consegui atualizar o link.</string>
+    <string name="apps_share_retry">Tentar de novo</string>
+    <string name="chat_official_profile">Perfil oficial do deco.chat</string>
+    <string name="chat_official_profile_description">Avisos da sala, pedidos de acesso e lembretes aparecem aqui.</string>
+</resources>

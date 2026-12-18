@@ -1,8 +1,10 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
+import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.stackedMessages
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.SideEffect
@@ -108,6 +110,7 @@ import cx.deco.android.designsystem.DecoColors
  */
 @Composable
 fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
+    val receiveOnly = isChatChannelId(roomId)
     val session = LocalRoomSession.current ?: return
     val container = LocalAppContainer.current
     val model: ChatModel = viewModel(key = "chat:$roomId") { ChatModel(SessionRoom(session, container.api)) }
@@ -206,7 +209,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
      */
     fun openFile(file: Message.File) {
         val attachment = state.files.firstOrNull { it.id == file.id } ?: Attachment(file.id, file.name, file.type)
-        if (roomActions != null && FilesModel.readsBeside(attachment)) {
+        if (!receiveOnly && roomActions != null && FilesModel.readsBeside(attachment)) {
             FilesPane.openBeside(roomId, attachment)
             roomActions.openPane(FilesPane.id)
         } else {
@@ -273,9 +276,9 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         }
     }
 
-    val rowActions = remember(model, navigator) {
+    val rowActions = remember(model, navigator, receiveOnly) {
         RowActions(
-            onReply = { model.reply(it.id); runCatching { composerFocus.requestFocus() } },
+            onReply = if (receiveOnly) null else ({ model.reply(it.id); runCatching { composerFocus.requestFocus() } }),
             onQuote = { scrollTo(it) },
             onPerson = { person = it },
             onThread = { model.open(it) },
@@ -402,6 +405,13 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     },
                     onForward = { forwarding = model.selection() },
                 )
+            } else if (receiveOnly) {
+                Text(
+                    stringResource(R.string.chat_receive_only),
+                    Modifier.fillMaxWidth().padding(Spacing.lg),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             } else {
                 val origin = container.api.origin.toString().trimEnd('/')
                 val emojiLabel = stringResource(R.string.chat_emoji)
@@ -457,7 +467,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             actions = messageActions(message, model, state, thread, context, origin.toString().trimEnd('/'), roomId,
                 onEdit = { model.startEditing(message); runCatching { composerFocus.requestFocus() } },
                 onDelete = { deleting = message },
-                onReply = { rowActions.onReply(message) },
+                onReply = rowActions.onReply?.let { reply -> { reply(message) } },
                 newThreadTitle = stringResource(R.string.chat_new_thread),
                 copied = { model.notify(ChatNotice.Copied) },
                 onSelect = { model.startSelecting(message.id) },
@@ -577,24 +587,24 @@ private fun messageActions(
     roomId: String,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onReply: () -> Unit,
+    onReply: (() -> Unit)?,
     newThreadTitle: String,
     copied: () -> Unit,
     onSelect: () -> Unit,
     onForward: () -> Unit,
 ): List<MessageAction> = buildList {
-    add(MessageAction(R.drawable.ic_chat_reply, R.string.chat_action_reply, A11y.Chat.ACTION_REPLY, run = onReply))
+    if (onReply != null) add(MessageAction(R.drawable.ic_chat_reply, R.string.chat_action_reply, A11y.Chat.ACTION_REPLY, run = onReply))
     add(MessageAction(R.drawable.ic_chat_copy, R.string.chat_action_copy, A11y.Chat.ACTION_COPY) { copy(context, message.text); copied() })
     add(MessageAction(R.drawable.ic_chat_link, R.string.chat_action_link, A11y.Chat.ACTION_LINK) { copy(context, "$origin/b/$roomId#m${message.id}"); copied() })
-    if (thread == MAIN_THREAD && state.epics.none { it.fromMsg == message.id } && !message.deleted) {
+    if (onReply != null && thread == MAIN_THREAD && state.epics.none { it.fromMsg == message.id } && !message.deleted) {
         add(MessageAction(R.drawable.ic_chat_thread, R.string.chat_action_thread, A11y.Chat.ACTION_THREAD) { model.createThread(message, newThreadTitle) })
     }
     add(MessageAction(R.drawable.ic_chat_select, R.string.chat_action_select, A11y.Chat.ACTION_SELECT, run = onSelect))
     if (!message.deleted) add(MessageAction(R.drawable.ic_chat_forward, R.string.chat_action_forward, A11y.Chat.ACTION_FORWARD, run = onForward))
-    if (message.edited || message.deleted) {
+    if (onReply != null && (message.edited || message.deleted)) {
         add(MessageAction(R.drawable.ic_chat_history, R.string.chat_action_history, A11y.Interactive.ACTION_HISTORY) { model.askHistory(message) })
     }
-    if (model.isMine(message) && !message.deleted) {
+    if (onReply != null && model.isMine(message) && !message.deleted) {
         add(MessageAction(R.drawable.ic_chat_edit, R.string.chat_action_edit, A11y.Chat.ACTION_EDIT, run = onEdit))
         add(MessageAction(R.drawable.ic_chat_delete, R.string.chat_action_delete, A11y.Chat.ACTION_DELETE, destructive = true, run = onDelete))
     }

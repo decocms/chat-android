@@ -14,7 +14,7 @@ object RoomDelete {
     /** The menu offers it only to the room's owner, never in a DM or a group (web RoomMenu). */
     fun offered(book: Book, you: String?): Boolean {
         val owner = book.owner?.takeIf { it.isNotBlank() } ?: return false
-        return !book.isDM && !book.group && you != null && owner.equals(you, ignoreCase = true)
+        return !book.isDM && !book.isChatChannel && !book.group && you != null && owner.equals(you, ignoreCase = true)
     }
 
     /** Why the server did not delete it, as a short line (the server's words, src/rooms.ts deleteRoom). */

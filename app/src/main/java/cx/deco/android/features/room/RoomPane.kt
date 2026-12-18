@@ -191,7 +191,9 @@ object RoomPanes {
         isDm: Boolean,
         panes: List<RoomPane> = all,
         isSmartInbox: Boolean = false,
+        receiveOnly: Boolean = false,
     ): List<RoomPane> = panes.filter {
+        if (receiveOnly) return@filter it === RoomSearchPane || it === FilesPane || it === AppsPane
         (if (isSmartInbox) it !== PeoplePane else it !== cx.deco.android.features.home.InboxAgentsPane) && it.available(state, isDm)
     }
 }

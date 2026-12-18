@@ -69,6 +69,7 @@ import cx.deco.android.core.ui.EmptyState
 import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Connection
 import cx.deco.android.core.chat.RoomSession
@@ -96,7 +97,7 @@ object AppsPane : RoomPane("apps", R.string.pane_apps, R.drawable.ic_room_apps) 
         val launch by AppLaunch.pending.collectAsStateWithLifecycle()
         LaunchedEffect(Unit) { model.fetchFiles() }
         // The socket says `conns` when the room's connections change.
-        LaunchedEffect(state.connectionsVersion) { model.load() }
+        LaunchedEffect(state.connectionsVersion) { if (!isChatChannelId(room.roomId)) model.load() }
         LaunchedEffect(ui.message) { ui.message?.let { room.notify(it); model.clearMessage() } }
         // A pinned app (Fixados) asked to open.
         LaunchedEffect(launch, state.files, ui.connections) {
@@ -113,10 +114,16 @@ object AppsPane : RoomPane("apps", R.string.pane_apps, R.drawable.ic_room_apps) 
             val context = LocalContext.current
             val host = remember(open) { model.host(open, room, dark, context) }
             var reload by rememberSaveable(open.key) { mutableIntStateOf(0) }
-            AppFrame(host, reload, onReload = { reload++ }, onBack = { model.open(null) }, modifier = modifier)
+            val shareId = (open as? AppSource.Room)?.fileId?.takeIf { id ->
+                state.files.any { it.id == id && AppsModel.shareableRoomApp(it) }
+            }
+            AppFrame(
+                host, reload, onReload = { reload++ }, onBack = { model.open(null) }, modifier = modifier,
+                share = { if (shareId != null) AppShareButton(room.roomId, shareId) },
+            )
             return
         }
-        AppsList(AppsModel.roomApps(state.files), ui, model, modifier)
+        AppsList(room.roomId, AppsModel.roomApps(state.files), ui, model, modifier)
         if (ui.removing != null) {
             val c = ui.removing!!
             AlertDialog(
@@ -138,6 +145,7 @@ object AppsPane : RoomPane("apps", R.string.pane_apps, R.drawable.ic_room_apps) 
     /** "Conectar app" (apps.connect). */
     @Composable
     override fun Actions(room: RoomPaneScope) {
+        if (isChatChannelId(room.roomId)) return
         val model = appsModel(room)
         PaneAction.Icon(R.drawable.ic_files_add, stringResource(R.string.apps_connect), onClick = { model.showConnect(true) }, modifier = Modifier.testTag(A11y.Apps.CONNECT))
     }
@@ -151,14 +159,21 @@ object AppsPane : RoomPane("apps", R.string.pane_apps, R.drawable.ic_room_apps) 
 
 /** Pure parts of Apps (tested). */
 object AppsModel {
-    private val roomApp = Regex("^apps/[\\w.-]+\\.html$", RegexOption.IGNORE_CASE)
+    private val roomApp = Regex("^apps/([\\w.-]+)\\.html$", RegexOption.IGNORE_CASE)
+
+    private val shareablePath = Regex("apps/[\\w.-]{1,60}\\.html")
+
+    /** Match the share route's file scope; older noncanonical app names still open normally. */
+    fun shareableRoomApp(file: Attachment): Boolean = file.type == "text/html" && shareablePath.matches(file.name)
+
+    fun roomAppName(file: Attachment): String? =
+        if (file.type == "text/html") roomApp.matchEntire(file.name)?.groupValues?.get(1) else null
 
     /** The newest file per app name (web apps/model.ts roomApps). */
     fun roomApps(files: List<Attachment>): List<Pair<String, Attachment>> {
         val seen = mutableSetOf<String>()
-        return files.filter { it.type == "text/html" && roomApp.matches(it.name) }
-            .sortedByDescending { it.ts }
-            .mapNotNull { f -> f.name.removePrefix("apps/").removeSuffix(".html").let { if (seen.add(it)) it to f else null } }
+        return files.sortedByDescending { it.ts }
+            .mapNotNull { file -> roomAppName(file)?.takeIf(seen::add)?.let { it to file } }
     }
 
     /** What a pinned app (`room/<tool>` or `<connection>/<tool>`) opens, once the room's lists are here. */
@@ -211,7 +226,7 @@ class AppsPaneModel(
         val message: String? = null,
     )
 
-    private val _ui = MutableStateFlow(Ui())
+    private val _ui = MutableStateFlow(Ui(loading = !isChatChannelId(roomId)))
     val ui: StateFlow<Ui> = _ui.asStateFlow()
 
     fun clearMessage() = _ui.update { it.copy(message = null) }
@@ -282,7 +297,7 @@ class AppsPaneModel(
 }
 
 @Composable
-private fun AppsList(roomApps: List<Pair<String, Attachment>>, ui: AppsPaneModel.Ui, model: AppsPaneModel, modifier: Modifier) {
+private fun AppsList(roomId: String, roomApps: List<Pair<String, Attachment>>, ui: AppsPaneModel.Ui, model: AppsPaneModel, modifier: Modifier) {
     // No room app and no connection: the shared empty state in the middle of the pane (as Fixados, Decisões).
     if (!ui.loading && ui.error == null && roomApps.isEmpty() && ui.connections.isEmpty()) {
         EmptyState(stringResource(R.string.apps_empty_hint), modifier, title = stringResource(R.string.apps_room_empty), tag = A11y.Apps.EMPTY)
@@ -295,7 +310,10 @@ private fun AppsList(roomApps: List<Pair<String, Attachment>>, ui: AppsPaneModel
             item(key = "room-empty") { Muted(stringResource(R.string.apps_room_empty)) }
         }
         uniqueItems(roomApps, key = { "room:${it.first}" }) { (name, file) ->
-            AppLine(name, null, A11y.Apps.room(name)) { model.open(AppSource.Room(name, file.id)) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AppLine(name, null, A11y.Apps.room(name), Modifier.weight(1f)) { model.open(AppSource.Room(name, file.id)) }
+                if (AppsModel.shareableRoomApp(file)) AppShareButton(roomId, file.id)
+            }
         }
         ui.error?.let { item(key = "error") { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) } }
         uniqueItems(ui.connections, key = { "c:${it.id}" }) { c -> ConnectionCard(c, model) }
@@ -347,9 +365,9 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
 }
 
 @Composable
-private fun AppLine(title: String, description: String?, tag: String, onClick: () -> Unit) {
+private fun AppLine(title: String, description: String?, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(tag),
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

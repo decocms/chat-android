@@ -53,7 +53,14 @@ import cx.deco.android.core.ui.LoadingState
  * state. [reload] makes a new web view (the app starts over).
  */
 @Composable
-fun AppFrame(host: AppHost, reload: Int, onReload: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AppFrame(
+    host: AppHost,
+    reload: Int,
+    onReload: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    share: @Composable () -> Unit = {},
+) {
     val context = LocalContext.current
     val html by host.html.collectAsStateWithLifecycle()
     val error by host.error.collectAsStateWithLifecycle()
@@ -70,6 +77,7 @@ fun AppFrame(host: AppHost, reload: Int, onReload: () -> Unit, onBack: () -> Uni
                 Icon(painterResource(R.drawable.ic_files_chevron_left), contentDescription = stringResource(R.string.apps_back))
             }
             Text(host.source.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (!fullscreen) share()
             IconButton(onClick = onReload, modifier = Modifier.testTag(A11y.Apps.RELOAD)) {
                 Icon(painterResource(R.drawable.ic_files_reload), contentDescription = stringResource(R.string.files_reload))
             }
@@ -93,6 +101,7 @@ fun AppFrame(host: AppHost, reload: Int, onReload: () -> Unit, onBack: () -> Uni
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(host.source.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                        share()
                         TextButton(onClick = { host.setFullscreen(false) }, modifier = Modifier.testTag(A11y.Apps.CLOSE_FULL)) {
                             Text(stringResource(R.string.apps_exit_fullscreen))
                         }

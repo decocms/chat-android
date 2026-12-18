@@ -7,6 +7,7 @@ import cx.deco.android.R
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.features.chat.AppDraft
 import cx.deco.android.features.chat.ComposerInbox
 import java.util.Locale
@@ -41,7 +42,7 @@ class RoomAppEnv(
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
-    override val canCompose: Boolean get() = true
+    override val canCompose: Boolean get() = !isChatChannelId(roomId)
 
     override fun compose(draft: AppDraft): Boolean = ComposerInbox.send(roomId, thread, draft).also { if (it) drafted() }
 

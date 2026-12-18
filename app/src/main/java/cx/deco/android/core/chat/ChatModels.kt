@@ -149,6 +149,7 @@ data class Book(
     @SerialName("in_call") val inCall: String? = null,
 ) {
     val isDM: Boolean get() = dm
+    val isChatChannel: Boolean get() = isChatChannelId(id)
 
     /** Who is in the room's call (navigation.room-badges' green speaker); empty = no call. */
     val callNames: List<String>
@@ -179,15 +180,15 @@ data class Book(
     val iconPath: String? get() = icon?.let { "/api/books/$id/icon?v=${it.toLong()}" }
 
     /**
-     * The list's second line, as the web's lastLine(): "Claude: …", "@vibe: …",
+     * The list's second line, as the web's lastLine(): "Claude: …", "chat: …",
      * "você: …" or the first name; a DM leaves the name out. [you] is the
      * localized "você".
      */
     fun preview(me: String, you: String): String? {
         val text = lastText?.let(::stripMarkdownForPreview)?.takeIf { it.isNotEmpty() } ?: return summary
-        if (isDM && !lastAgent) return text
+        if (isChatChannel || (isDM && !lastAgent)) return text
         val who = when {
-            lastBy == "ai" -> "@vibe"
+            lastBy == "ai" -> CHAT_NAME
             lastAgent -> "Claude"
             lastBy == me -> you
             else -> (lastByName ?: lastBy ?: "").trim().split(' ').firstOrNull().orEmpty()
@@ -197,6 +198,9 @@ data class Book(
 
     fun withRead(): Book = copy(readId = maxOf(lastHumanId, lastAgentId))
 }
+
+@Serializable
+data class RoomAppShare(val url: String, val token: String)
 
 /** One message (shared/room.ts `MessageSchema`). */
 @Serializable

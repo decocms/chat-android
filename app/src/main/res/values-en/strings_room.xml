@@ -65,9 +65,9 @@
     </plurals>
     <string name="thread_card_done">✓ done</string>
     <string name="link_copied">Link copied</string>
-    <string name="suggestions_title">@vibe suggestions</string>
-    <string name="suggestion_badge">suggested by @vibe</string>
-    <string name="suggestion_heading">@vibe suggests a thread</string>
+    <string name="suggestions_title">chat suggestions</string>
+    <string name="suggestion_badge">suggested by chat</string>
+    <string name="suggestion_heading">chat suggests a thread</string>
     <string name="suggestion_accept">Ask my agent</string>
     <string name="suggestion_dismiss">Dismiss</string>
     <string name="suggestion_asked">Sent to your agent</string>
