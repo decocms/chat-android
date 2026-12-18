@@ -93,8 +93,8 @@ import cx.deco.android.designsystem.DecoColors
 /**
  * The room's threads (room-sidebar.*): the room itself on top, the tabs
  * Minhas / Abertas / Feitas, the threads with their sub-threads under them,
- * @vibe's suggestions and Fixados. The phone shows it in a drawer
- * (room-sidebar.phone-drawer), a tablet as the sidebar. iOS: `ThreadsSheet`.
+ * @vibe's suggestions and Fixados. A tablet shows it as the sidebar; a phone has
+ * no threads drawer (msg 3135), its threads are in the room's main chat and Home.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,7 +105,6 @@ fun ThreadsList(
     thread: String,
     me: Me?,
     onOpen: (String) -> Unit,
-    sidebar: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val tab by model.tab.collectAsStateWithLifecycle()
@@ -285,7 +284,6 @@ fun ThreadsList(
             item(key = "pins") { SectionTitle(stringResource(R.string.pins_title)) }
             uniqueItems(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, state.files, openPin) }
         }
-        if (!sidebar) item(key = "end") { Spacer(Modifier.size(24.dp)) }
     }
 
     val index = preview

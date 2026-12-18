@@ -128,7 +128,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
 }
 
 /**
- * pins.list: what a tap on a pin does, for Fixados and the threads drawer. A
+ * pins.list: what a tap on a pin does, for Fixados and the threads sidebar. A
  * link opens in the browser, a live https site in [LiveFrame], a file in the
  * viewer, an app in Apps (through [openPane]). Hosts the frame and the viewer.
  */

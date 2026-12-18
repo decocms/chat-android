@@ -121,7 +121,7 @@ data class RoomState(
         receipts.filter { it.person == true && it.read >= message.id && it.email != message.author && it.email != me }
             .map { displayName(it.email) }
 
-    /** Threads as the drawer shows them: parents, each followed by its sub-threads, with their depth. */
+    /** Threads as the sidebar shows them: parents, each followed by its sub-threads, with their depth. */
     fun nested(list: List<Epic>): List<Pair<Epic, Int>> {
         val ids = list.map { it.id }.toSet()
         fun children(of: String?, depth: Int): List<Pair<Epic, Int>> =

@@ -111,7 +111,7 @@ object RoomShell {
     /** The room's name before the thread's title on the bar (web `roomCrumb`): a room's thread, not a DM or a group. */
     fun roomCrumb(conversation: Boolean, thread: String): Boolean = !conversation && thread != MAIN_THREAD
 
-    /** The drawer's tabs (room-sidebar.tabs). */
+    /** The sidebar's tabs (room-sidebar.tabs). */
     enum class Tab(val key: String) { Mine("mine"), Open("open"), Done("done") }
 
     fun threads(epics: List<Epic>, tab: Tab, me: String?): List<Epic> = when (tab) {
