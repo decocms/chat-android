@@ -244,7 +244,8 @@ private fun FullRow(
                 Body(state, message, actions)
                 // room-sidebar.thread-cards: the thread this message started.
                 ThreadCardInfo.of(state, message.id)?.let { info ->
-                    val owner = info.epic.owner ?: message.author
+                    // A broadcast's thread has no owner: its sender's face.
+                    val owner = info.epic.broadcast?.sender ?: info.epic.owner ?: message.author
                     ThreadCard(
                         info,
                         onOpen = { actions.onThread(info.epic.id) },

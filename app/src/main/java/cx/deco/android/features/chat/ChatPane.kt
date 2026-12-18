@@ -69,6 +69,7 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.features.files.FileViewer
@@ -318,6 +319,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         state.epic(thread)?.prod?.let { prod ->
                             item(key = "prod") { ProductionBanner(prod, state.epic(thread)!!, messages, state.me) }
                         }
+                        // A done broadcast names its recipient (web broadcastDoneLine); the list is reversed, so it is
+                        // drawn above the deploy's card.
+                        state.epic(thread)?.takeIf { thread != MAIN_THREAD && Broadcast.doneBy(it) != null }?.let { epic ->
+                            item(key = "broadcast-end") { BroadcastDoneLine(state, epic) }
+                        }
                         if (messages.isEmpty()) {
                             item(key = "empty") {
                                 Text(
@@ -363,6 +369,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                 }
                             }
                             }
+                        }
+                        // A broadcast's thread (web BroadcastCard): what it asks of whom, and its recipient's
+                        // Feito/Ciente, above its lines.
+                        state.epic(thread)?.takeIf { it.broadcast != null && thread != MAIN_THREAD }?.let { epic ->
+                            item(key = "broadcast-card") { BroadcastCard(state, epic) { model.markBroadcastDone(thread) } }
                         }
                         if (state.hasOlder(thread)) {
                             item(key = "older") {

@@ -459,6 +459,11 @@ object A11y {
 
     /** The conversation (features/chat). Tag strings match chat-ios `A11y.Room` / `Interactive` / `Forward`. */
     object Chat {
+        /** A broadcast's thread (core/chat/Broadcast.kt): its card on top, its Feito/Ciente button, done, the end line. */
+        const val BROADCAST_CARD = "room.broadcast.card"
+        const val BROADCAST_DONE = "room.broadcast.done"
+        const val BROADCAST_DONE_MARK = "room.broadcast.doneMark"
+        const val BROADCAST_END = "room.broadcast.end"
         const val SEND_ERROR = "room.sendError"
         const val OLDER = "room.older"
         const val REPLY_BAR = "room.replyBar"
