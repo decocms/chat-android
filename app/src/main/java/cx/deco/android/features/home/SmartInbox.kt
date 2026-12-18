@@ -5,38 +5,27 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.InboxAgents
 import cx.deco.android.core.chat.RoomMachine
-import cx.deco.android.designsystem.DecoColors
 import kotlin.math.roundToInt
 
 /**
@@ -76,48 +65,18 @@ object PhoneTabStore {
  */
 @Composable
 fun PhoneTabsBar(current: PhoneTab, threads: Int, onPick: (PhoneTab) -> Unit, modifier: Modifier = Modifier) {
-    val colors = NavigationBarItemDefaults.colors(
-        selectedIconColor = MaterialTheme.colorScheme.onSurface,
-        selectedTextColor = MaterialTheme.colorScheme.onSurface,
-        indicatorColor = Color.Transparent,
-        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    val bar = MaterialTheme.colorScheme.onSurface
-    NavigationBar(modifier.testTag(A11y.Tabs.BAR), containerColor = MaterialTheme.colorScheme.background) {
+    PhoneBar(modifier.testTag(A11y.Tabs.BAR)) {
         PhoneTab.entries.forEach { tab ->
-            val count = if (tab == PhoneTab.Threads) threads else 0
             val open = current == tab
-            NavigationBarItem(
-                selected = open,
+            PhoneBarItem(
+                label = stringResource(tab.label),
+                open = open,
                 onClick = { if (current != tab || tab == PhoneTab.Inbox) onPick(tab) },
-                icon = {
-                    BadgedBox(badge = {
-                        if (count > 0) Badge(containerColor = DecoColors.destructive, contentColor = Color.White) {
-                            Text(if (count > 99) "99+" else count.toString())
-                        }
-                    }) { PhoneTabIcon(tab, open) }
-                },
-                label = { Text(stringResource(tab.label)) },
-                colors = colors,
-                modifier = Modifier
-                    .testTag(A11y.Tabs.tab(tab.key))
-                    .then(if (open) Modifier.drawBehind { openBar(bar) } else Modifier),
-            )
+                count = if (tab == PhoneTab.Threads) threads else 0,
+                modifier = Modifier.testTag(A11y.Tabs.tab(tab.key)),
+            ) { PhoneTabIcon(tab, open) }
         }
     }
-}
-
-/** The open tab's mark (web RailPill along the foot): a 24×3 rounded bar, 2 above the item's bottom edge. */
-private fun DrawScope.openBar(color: Color) {
-    val w = PhoneTabLayout.barWidth.toPx()
-    val h = PhoneTabLayout.barHeight.toPx()
-    drawRoundRect(
-        color = color,
-        topLeft = Offset((size.width - w) / 2, size.height - PhoneTabLayout.barInset.toPx() - h),
-        size = Size(w, h),
-        cornerRadius = CornerRadius(h / 2),
-    )
 }
 
 /** A tab's 24dp icon: the cube for Inbox, layers or a grid (filled when [open]) for the others. */
@@ -152,10 +111,7 @@ private fun Modifier.greyscale(alpha: Float): Modifier = drawWithContent {
 }
 
 private object PhoneTabLayout {
-    val icon = 24.dp
-    val barWidth = 24.dp
-    val barHeight = 3.dp
-    val barInset = 2.dp
+    val icon = PhoneBarLayout.icon
     const val CUBE_IDLE_ALPHA = 0.55f
 }
 

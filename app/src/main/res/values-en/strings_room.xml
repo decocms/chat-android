@@ -142,4 +142,10 @@
     <string name="thread_rename_cancel">Cancel</string>
     <string name="thread_rename_save">Save</string>
     <string name="thread_rename_failed">Couldn\'t rename the thread. Try again.</string>
+    <!-- room-shell.thread-bar (decocms/chat #1452): the thread's bar at the foot of a phone. -->
+    <string name="thread_bar">Thread bar</string>
+    <string name="thread_bar_apps">Apps</string>
+    <string name="thread_bar_chat">Chat</string>
+    <string name="thread_bar_search">Search</string>
+    <string name="thread_bar_more">More</string>
 </resources>
