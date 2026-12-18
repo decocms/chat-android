@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,5 +47,28 @@ class BadgesTest {
         assertTrue(digit + 2 * Badges.padding(BadgeSize.md).value <= BadgeSize.md.value)
         assertEquals(20.dp, BadgeSize.md)
         assertEquals(18.dp, BadgeSize.sm)
+    }
+
+    /** decocms/chat#1401: the thread's red badge, "@" for a mention (an m wait), else the number, by level. */
+    @Test fun `a thread badge shows the at for a mention, else the count, by level`() {
+        val mention = listOf("u1", "m42")
+        val plain = listOf("u1", "t3")
+        // Só menções: only the @.
+        assertEquals(StateBadge.Mark.Mention, StateBadge.of(mention, 2, "mentions"))
+        assertNull(StateBadge.of(plain, 2, "mentions"))
+        // Atividade / Detalhado: the @ when there is a mention, else the number.
+        assertEquals(StateBadge.Mark.Mention, StateBadge.of(mention, 2, "activity"))
+        assertEquals(StateBadge.Mark.Count(2), StateBadge.of(plain, 2, "activity"))
+        assertEquals(StateBadge.Mark.Count(2), StateBadge.of(plain, 2, "verbose"))
+        assertNull(StateBadge.of(emptyList(), 0, "verbose"))
+        // No level (a room's tile, the tray): always the number.
+        assertEquals(StateBadge.Mark.Count(2), StateBadge.of(mention, 2, null))
+    }
+
+    /** decocms/chat#1409: the red badge is monospaced with tabular digits. */
+    @Test fun `the red badge type is mono with tabular digits`() {
+        val style = Badges.mono(Badges.textStyle(11.sp))
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Monospace, style.fontFamily)
+        assertEquals("tnum", style.fontFeatureSettings)
     }
 }

@@ -83,6 +83,9 @@ import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
+import cx.deco.android.core.ui.Badges
+import cx.deco.android.core.ui.StateBadge
+import androidx.compose.ui.res.pluralStringResource
 import cx.deco.android.core.ui.DecoDot
 import cx.deco.android.features.home.unreadColor
 import cx.deco.android.designsystem.DecoColors
@@ -170,7 +173,7 @@ fun ThreadsList(
                 leading = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.sm) },
                 unread = MAIN_THREAD in state.unreadThreads,
                 selected = thread == MAIN_THREAD,
-                waits = RoomShell.waits(me, roomId, MAIN_THREAD),
+                badge = RoomShell.badge(me, roomId, MAIN_THREAD),
                 id = MAIN_THREAD,
                 onClick = { onOpen(MAIN_THREAD) },
             )
@@ -242,7 +245,7 @@ fun ThreadsList(
                 depth = depth,
                 state = state,
                 selected = thread == epic.id,
-                waits = RoomShell.waits(me, roomId, epic.id),
+                badge = RoomShell.badge(me, roomId, epic.id),
                 reordering = reordering,
                 onOpen = { onOpen(epic.id) },
                 onStatus = { model.setStatus(epic.id, it) },
@@ -338,7 +341,7 @@ private fun EpicRow(
     depth: Int,
     state: RoomState,
     selected: Boolean,
-    waits: Int,
+    badge: StateBadge.Mark?,
     reordering: Boolean,
     onOpen: () -> Unit,
     onStatus: (String) -> Unit,
@@ -381,7 +384,7 @@ private fun EpicRow(
             },
             unread = epic.id in state.unreadThreads,
             selected = selected,
-            waits = waits,
+            badge = badge,
             progress = if (epic.tasks.isEmpty()) null else epic.tasksDone.toFloat() / epic.tasks.size,
             depth = depth,
             id = epic.id,
@@ -457,7 +460,7 @@ private fun ThreadRow(
     onClick: () -> Unit,
     unread: Boolean = false,
     selected: Boolean = false,
-    waits: Int = 0,
+    badge: StateBadge.Mark? = null,
     progress: Float? = null,
     depth: Int = 0,
     tag: String = A11y.Room.thread(id),
@@ -494,14 +497,31 @@ private fun ThreadRow(
                 }
             }
         }
-        if (waits > 0) DecoBadge(waits, WAIT_YELLOW, Modifier.testTag(A11y.Room.threadWaits(id)), contentColor = Color.Black, size = BadgeSize.sm)
+        if (badge != null) ThreadBadge(badge, id)
         if (unread) DecoDot(unreadColor())
         trailing?.invoke()
     }
 }
 
-/** The web's "waiting on you" counter (yellow). */
-private val WAIT_YELLOW = Color(0xFFF5C518)
+/**
+ * The thread's one red badge (decocms/chat#1401, #1409; web StateBadge): "@" for a mention, else the number, in the
+ * mono font with tabular digits so the "@" matches the digits.
+ */
+@Composable
+internal fun ThreadBadge(badge: StateBadge.Mark, id: String) {
+    val (text, label) = when (badge) {
+        StateBadge.Mark.Mention -> "@" to stringResource(R.string.room_badge_mention)
+        is StateBadge.Mark.Count -> Badges.count(badge.count.toLong()) to pluralStringResource(R.plurals.home_waits_cd, badge.count, badge.count)
+    }
+    DecoBadge(
+        text,
+        DecoColors.destructive,
+        Modifier.testTag(A11y.Room.threadWaits(id)),
+        size = BadgeSize.sm,
+        description = label,
+        mono = true,
+    )
+}
 
 @Composable
 private fun PinLine(pin: Pin, files: List<cx.deco.android.core.chat.Attachment>, open: (Pin) -> Unit) {

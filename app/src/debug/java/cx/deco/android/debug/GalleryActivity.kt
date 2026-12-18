@@ -9,6 +9,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -61,7 +63,7 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
- * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true] [--ez mentions true]`;
+ * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true] [--ez mentions true] [--ez badges true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
@@ -129,6 +131,21 @@ class GalleryActivity : ComponentActivity() {
                         }
                         return@Column
                     }
+                    if (intent.getBooleanExtra("badges", false)) {
+                        // decocms/chat#1401, #1409: a thread's red badge, "@" for a mention, else the number, by level.
+                        Text("Gallery · thread badges", Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium)
+                        HorizontalDivider()
+                        for ((level, heading) in listOf("activity" to "Atividade / Detalhado", "mentions" to "Só menções")) {
+                            Text(heading, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            for ((title, refs) in BADGE_SAMPLES) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                    Text(title, Modifier.weight(1f), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                    cx.deco.android.core.ui.StateBadge.of(refs, refs.size, level)?.let { cx.deco.android.features.room.ThreadBadge(it, title) }
+                                }
+                            }
+                        }
+                        return@Column
+                    }
                     intent.getStringExtra("delete")?.let { mode ->
                         // navigation.room-delete: the room menu (yours / someone else's) and "Apagar sala"'s confirm.
                         androidx.compose.runtime.CompositionLocalProvider(
@@ -154,6 +171,14 @@ private val MENTION_SAMPLES = listOf(
     "Bom dia @sala, a call começa às 10h.",
     "@todos revisem o PR antes do almoço.",
     "@dex olha isso (sua menção); @ana (outra pessoa).",
+)
+
+/** A thread's waits (refs): an m wait is a mention. */
+private val BADGE_SAMPLES = listOf(
+    "Deploy da API nova" to listOf("u1", "u2", "t3"),
+    "Pagamentos com Pix" to listOf("m42", "u1"),
+    "Onboarding" to listOf("u1"),
+    "Relatório semanal" to List(12) { "u$it" },
 )
 
 private const val NOW = 1_764_590_400_000L
