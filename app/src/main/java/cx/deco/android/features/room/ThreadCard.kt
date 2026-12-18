@@ -46,6 +46,7 @@ import cx.deco.android.core.chat.Epic
 import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastThreadLine
 import androidx.compose.material3.Button
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -192,7 +193,10 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable ()
     // Pressed here: done until the room's copy says so (or refuses, which brings the button back).
     var drawnDone by remember(epic.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val broadcast = Broadcast.card(epic, info.me)?.let { if (drawnDone && !it.done) it.copy(done = true) else it }
+    val roomSays = Broadcast.card(epic, info.me)
+    // The room's copy confirmed it: the drawing goes, so a thread opened again later shows its button again.
+    LaunchedEffect(roomSays?.done) { if (roomSays?.done == true) drawnDone = false }
+    val broadcast = roomSays?.let { if (drawnDone && !it.done) it.copy(done = true) else it }
     Column(
         Modifier
             .fillMaxWidth()
