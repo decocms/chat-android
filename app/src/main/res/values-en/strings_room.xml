@@ -145,5 +145,8 @@
     <string name="thread_bar_apps">Apps</string>
     <string name="thread_bar_chat">Chat</string>
     <string name="thread_bar_search">Search</string>
-    <string name="thread_bar_more">More</string>
+    <string name="thread_bar_link">Link</string>
+    <string name="thread_bar_call">Call</string>
+    <string name="thread_link_copied">Copied</string>
+    <string name="room_threads">Threads</string>
 </resources>
