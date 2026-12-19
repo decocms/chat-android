@@ -12,6 +12,10 @@ import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -198,9 +202,15 @@ class ChatModel(
         return Typing.line(Typing.typingIn(_ui.value.typers, thread, state.me, System.currentTimeMillis()).map(state::displayName))
     }
 
+    /**
+     * Where a typing.end goes once the chat's own scope is gone: onCleared runs after viewModelScope is cancelled, so a
+     * launch there never runs and the others would show you typing for TTL_MS more (web sends it on leave too).
+     */
+    private val lastWords = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     private val typing = Typing.Sender(
         send = { method, thread ->
-            this.scope.launch {
+            (if (this.scope.isActive) this.scope else lastWords).launch {
                 // Never stored, never shown when it fails: the others forget a start after TTL_MS anyway.
                 try {
                     room.command(method, params { put("thread", thread) })
@@ -219,6 +229,8 @@ class ChatModel(
 
     override fun onCleared() {
         typing.stop()
+        // The typing.end above is the last thing this chat sends: let it go, then nothing is left running.
+        lastWords.launch { delay(Typing.TTL_MS); lastWords.cancel() }
         super.onCleared()
     }
 

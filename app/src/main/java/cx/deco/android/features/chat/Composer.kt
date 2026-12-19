@@ -14,6 +14,7 @@ import androidx.compose.material3.ripple
 import cx.deco.android.designsystem.RoomColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -129,6 +130,9 @@ fun Composer(
     val epic: Epic? = state.epic(thread)
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
     var focused by remember { mutableStateOf(false) }
+    // chat.typing-indicator: leaving the chat screen with the field still focused is a typing.end too (web: on leave),
+    // sent while the chat's scope still runs (ChatModel.onCleared comes after it is cancelled).
+    DisposableEffect(model) { onDispose { model.typingStopped() } }
     val field = RoundedCornerShape(RoomLayout.fieldCorner)
     val mentionColor = MaterialTheme.colorScheme.primary
     val mentionTint = remember(mentionColor) {
