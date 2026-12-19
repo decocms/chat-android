@@ -171,7 +171,7 @@ fun RailColumn(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Cube(
-            waiting = me?.waits?.size ?: 0,
+            waiting = me?.waitTotal() ?: 0,
             working = Rail.working(me, now),
             current = Rail.atHome(me, selected),
             onClick = onHome,

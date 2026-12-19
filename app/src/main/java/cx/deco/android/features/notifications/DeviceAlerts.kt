@@ -66,6 +66,8 @@ class DeviceAlerts(
 
     fun start() {
         SystemNotifications.createChannel(context)
+        // inbox.wait-badges: an alert for the room on screen draws no red number (web onAlert skips the current room).
+        me.openRoom = { openRoom.value }
         scope.launch {
             me.alerts.collect { book ->
                 if (AlertPolicy.rings(book, openRoom.value, prefs.sound.value, AppForeground.visible.value)) chime.play()

@@ -199,7 +199,7 @@ object RoomShell {
     /** The thread row's red badge (decocms/chat#1401): "@" for a mention, else [waits]; by your notification level. */
     fun badge(me: Me?, roomId: String, thread: String): StateBadge.Mark? {
         val refs = me?.waits?.filter { it.bookId == roomId && (it.thread ?: MAIN_THREAD) == thread }?.map { it.ref }.orEmpty()
-        return StateBadge.of(refs, refs.size, me?.notificationLevel ?: "mentions")
+        return StateBadge.of(refs, me?.threadCount(roomId, thread) ?: 0, me?.notificationLevel ?: "mentions")
     }
 
     /** The thread's web link, as the web and iOS copy it. */

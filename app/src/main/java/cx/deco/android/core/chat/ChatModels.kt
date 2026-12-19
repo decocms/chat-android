@@ -110,8 +110,20 @@ data class Me(
     @Serializable
     data class Person(val email: String, val name: String? = null, val avatar: Double? = null)
 
-    /** How many things wait on you in a room (inbox.wait-badges). */
-    fun waitCount(bookId: String): Int = waits.count { it.bookId == bookId }
+    /**
+     * inbox.wait-badges: the room's red number, the conversations in it unread for you, 1 each, from [counts] (web
+     * shared/needsYou.ts). [waits] only for an older server (or a cache) without counts.
+     */
+    fun waitCount(bookId: String): Int =
+        counts?.let { c -> c[bookId]?.values?.count { it > 0 } ?: 0 } ?: waits.count { it.bookId == bookId }
+
+    /** A conversation's red number: 1 when it is unread for you (web threadNeedsYou), else 0. */
+    fun threadCount(bookId: String, thread: String): Int =
+        counts?.let { c -> if ((c[bookId]?.get(thread) ?: 0) > 0) 1 else 0 }
+            ?: waits.count { it.bookId == bookId && (it.thread ?: MAIN_THREAD) == thread }
+
+    /** The tray's number (the Inbox cube, the switcher): Σ rooms = Σ conversations. */
+    fun waitTotal(): Int = counts?.values?.sumOf { t -> t.values.count { it > 0 } } ?: waits.size
 }
 
 /** A room ("book" on the wire), as /api/me lists it. */
