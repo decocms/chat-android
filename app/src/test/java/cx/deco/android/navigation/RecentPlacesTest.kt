@@ -3,6 +3,7 @@ package cx.deco.android.navigation
 import cx.deco.android.core.Prefs
 import cx.deco.android.navigation.RecentPlaces.Place
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,5 +58,18 @@ class RecentPlacesTest {
         assertEquals(1, places.places("other@x").size)
         places.enter("", Place("r1", "main"))
         assertTrue(places.places("").isEmpty())
+    }
+
+    /** The shell's top search (web SearchPalette `recentRow`): focused and empty lists Recentes; the search key opens the first. */
+    @Test fun topSearch_focusedAndEmptyListsThem_andTheSearchKeyOpensTheFirst() {
+        val recent = listOf(Place("r1", "main"), Place("r2", "t"))
+        assertTrue(RecentPlaces.shown(focused = true, query = "", recent = recent))
+        assertTrue(RecentPlaces.shown(focused = true, query = "  ", recent = recent))
+        assertFalse(RecentPlaces.shown(focused = false, query = "", recent = recent))
+        assertFalse(RecentPlaces.shown(focused = true, query = "sa", recent = recent))
+        assertFalse(RecentPlaces.shown(focused = true, query = "", recent = emptyList()))
+        assertEquals(Place("r1", "main"), RecentPlaces.onSearchKey("", recent))
+        assertEquals(null, RecentPlaces.onSearchKey("sa", recent))
+        assertEquals(null, RecentPlaces.onSearchKey("", emptyList()))
     }
 }

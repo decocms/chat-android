@@ -79,6 +79,13 @@ import cx.deco.android.core.chat.CHAT_NAME
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.Spacing
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import cx.deco.android.navigation.RecentPlaces
 
 /**
  * navigation.rail: the main area when nothing is selected on the rail. The bar at its foot ([PhoneTabsBar], drawn by
@@ -137,6 +144,11 @@ fun ShellHome(
     LaunchedEffect(model) { model.said.collect { snackbar.showSnackbar(resources.getString(it)) } }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val owner = me?.email.orEmpty()
+    // The room on screen beside the home (a wide screen), whose place the Recentes leave out.
+    val onScreen = selectedThread?.substringBefore('/')
 
     // Invites, requests and company rooms come first wherever you land (dms.requests, auth.invite-accept), as cards.
     val notices: LazyListScope.() -> Unit = {
@@ -176,7 +188,27 @@ fun ShellHome(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // Wide: the tabs' row has the search button (web SmartSidebar), not the phone's field on top.
-            if (wide) WideTabs(tab, onPick, onNewMessage, onSearch) else TopSearch(tab, query, { query = it }, onSearch)
+            if (wide) {
+                WideTabs(tab, onPick, onNewMessage, onSearch)
+            } else {
+                // navigation.search-recent (web SearchPalette `recentRow`): focused and empty, the field lists the last
+                // places you had on screen (the one on screen aside); a tap or the search key opens one.
+                val listing = searchFocused && (tab == PhoneTab.Rooms || tab == PhoneTab.Dms)
+                val recent = remember(listing, owner, onScreen) {
+                    if (listing) RecentPlaces.recent(RecentPlaces.of(context).places(owner), onScreen) else emptyList()
+                }
+                val focus = LocalFocusManager.current
+                val openPlace: (RecentPlaces.Place) -> Unit = {
+                    focus.clearFocus()
+                    onOpenRoom(it.roomId, it.thread)
+                }
+                TopSearch(
+                    tab, query, { query = it }, onSearch,
+                    onFocus = { searchFocused = it },
+                    onSearchKey = { RecentPlaces.onSearchKey(query, recent)?.let(openPlace) },
+                )
+                if (me != null && RecentPlaces.shown(listing, query, recent)) RecentSection(recent, me, openPlace)
+            }
             // Wide: the list comes in from the side of the tab you went to, fading in (web SmartSidebar `data-enter`, 200ms,
             // 0.75rem); none with reduced motion. The phone switches at once, as before.
             val reduced = rememberReducedMotion()
@@ -268,7 +300,14 @@ private fun WideConversation(model: HomeModel, book: Book, me: cx.deco.android.c
  * Salas and DMs filter in place; Threads has no list of its own to filter, so a tap opens the search, as the web's field.
  */
 @Composable
-private fun TopSearch(tab: PhoneTab, query: String, onQuery: (String) -> Unit, onSearch: () -> Unit) {
+private fun TopSearch(
+    tab: PhoneTab,
+    query: String,
+    onQuery: (String) -> Unit,
+    onSearch: () -> Unit,
+    onFocus: (Boolean) -> Unit = {},
+    onSearchKey: () -> Unit = {},
+) {
     val filters = tab == PhoneTab.Rooms || tab == PhoneTab.Dms
     val press = remember { MutableInteractionSource() }
     if (!filters) {
@@ -291,8 +330,12 @@ private fun TopSearch(tab: PhoneTab, query: String, onQuery: (String) -> Unit, o
             }
         },
         singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { if (filters) onSearchKey() }),
         shape = CircleShape,
         modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md)
+            // Only the fields that filter in place list Recentes; Threads' opens the search ("Conversas"), which has its own.
+            .onFocusChanged { onFocus(filters && it.isFocused) }
             .testTag(if (filters) A11y.Tabs.ROOMS_SEARCH else A11y.Home.TOP_SEARCH),
     )
 }
