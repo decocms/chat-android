@@ -96,6 +96,13 @@ class DeviceAlerts(
         // Each /api/me from the server (the /ws-me {t:"me"} poke in the foreground, the car's list): a conversation
         // the server no longer counts unread was read elsewhere, and its notification goes.
         scope.launch { me.fresh.collect { forgetRead(it) } }
+        // notifications.app-icon: the icon's number follows the tray's (web notifications/appBadge.ts). Looked at again
+        // on each return to the app, so a permission granted in the system's settings puts it there.
+        scope.launch {
+            combine(me.state.map { AppBadge.count(it.me) }, prefs.notifications, AppForeground.visible) { total, on, _ ->
+                if (on && AppBadge.allowed(context)) total else 0
+            }.collect { AppBadge.set(context, it) }
+        }
         // A room you left (or that went away) loses its conversation shortcut.
         scope.launch {
             me.state.map { state -> state.me?.books?.mapTo(HashSet()) { it.id } }.filterNotNull().distinctUntilChanged().collect { rooms ->
@@ -127,6 +134,7 @@ class DeviceAlerts(
                             CarReplyWorker.cancelAll(context)
                             conversations.clear()
                             runCatching { SystemNotifications.cancelAll(context) }
+                            AppBadge.reset(context)
                             ConversationShortcuts.removeAll(context)
                         }
                         else -> Unit
@@ -240,6 +248,7 @@ class DeviceAlerts(
         val asked = System.currentTimeMillis()
         val fresh = api.me()
         forgetRead(MeRepository.Fresh(fresh, asked))
+        AppBadge.set(context, AppBadge.count(fresh))
         val inbox = try { api.inbox() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         Notices.new(prefs.seen, fresh, inbox).forEach { SystemNotifications.post(context, it) }
         prefs.seen = Seen.of(fresh, inbox)

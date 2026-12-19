@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- notifications.app-icon: the silent notification that carries the icon's number (features/notifications/AppBadge.kt). -->
+<resources>
+    <string name="app_icon_channel">Icon number</string>
+    <string name="app_icon_channel_description">Shows on the app icon how many conversations are unread for you. No sound.</string>
+    <plurals name="app_icon_unread">
+        <item quantity="one">%d conversation unread for you</item>
+        <item quantity="other">%d conversations unread for you</item>
+    </plurals>
+</resources>
