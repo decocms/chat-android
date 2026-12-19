@@ -1,6 +1,7 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.chat.ChatJson
+import cx.deco.android.core.chat.ComposerAsks
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomState
 import kotlinx.serialization.json.JsonArray
@@ -88,11 +89,10 @@ object SystemLines {
 
     // ---- your Claude's asks (web composer/asks.ts) ----
 
-    private val OPENER = Regex("^(⏸ Seu Claude (pede permissão|quer seguir)|❓ Seu Claude pergunta)")
     private val APPROVAL = Regex("""^\s*(aprovar|aprovo|sim|yes|allow|approve|ok)\b""", RegexOption.IGNORE_CASE)
 
     /** shared/room.ts ASK_LIFE_MS: too old to answer in the room. */
-    const val ASK_LIFE_MS = 15 * 60_000.0
+    const val ASK_LIFE_MS = ComposerAsks.ASK_LIFE_MS
 
     /** web choicesOf, only what the fold needs: valid options, and how it was closed (true, "terminal", "auto", "dismissed"). */
     private fun closedOf(raw: String?): String? {
@@ -108,8 +108,7 @@ object SystemLines {
     }
 
     /** web ownAsk: a question of your Claude. */
-    fun ownAsk(me: String?, m: Message?) =
-        m != null && m.kind == "agent" && me != null && m.author == me && OPENER.containsMatchIn(m.text) && closedOf(m.choices) != null
+    fun ownAsk(me: String?, m: Message?) = ComposerAsks.ownAsk(me, m)
 
     /** web replyIndex: the replies (not an agent's) to each message, oldest first. */
     fun replies(list: List<Message>): Map<Long, List<Message>> =

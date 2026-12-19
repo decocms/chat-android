@@ -181,4 +181,19 @@
     <string name="chat_system_ask_plan">Plano</string>
     <string name="chat_system_ask_permission">Permissão</string>
     <string name="chat_system_ask_question">Pergunta</string>
+    <!-- composer.agent-ask (web ComposerAsk.svelte, Composer.svelte; copy.ts) -->
+    <string name="composer_ask_label">Pedido do seu Claude</string>
+    <string name="composer_ask_title_permission">Seu Claude pede permissão</string>
+    <string name="composer_ask_title_plan">Seu Claude quer seguir com este plano</string>
+    <string name="composer_ask_title_question">Seu Claude pergunta</string>
+    <string name="composer_ask_other">Outra coisa…</string>
+    <string name="composer_ask_close">Fechar sem responder</string>
+    <string name="composer_ask_keys">1–9 escolhe · Enter confirma · Esc fecha</string>
+    <string name="composer_ask_sending">Enviando…</string>
+    <string name="composer_ask_send_failed">Não deu pra enviar. Tente de novo.</string>
+    <string name="composer_ask_close_failed">Não deu pra fechar. Tente de novo.</string>
+    <string name="composer_ask_back">voltar pro pedido</string>
+    <string name="composer_ask_deny_hint">O texto conta como Negar (o hook só repassa a decisão).</string>
+    <string name="composer_ask_approve">Aprovar</string>
+    <string name="composer_ask_deny">Negar</string>
 </resources>

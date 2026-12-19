@@ -181,4 +181,19 @@
     <string name="chat_system_ask_plan">Plan</string>
     <string name="chat_system_ask_permission">Permission</string>
     <string name="chat_system_ask_question">Question</string>
+    <!-- composer.agent-ask (web ComposerAsk.svelte, Composer.svelte; copy.ts) -->
+    <string name="composer_ask_label">Your Claude\'s request</string>
+    <string name="composer_ask_title_permission">Your Claude asks for permission</string>
+    <string name="composer_ask_title_plan">Your Claude wants to go ahead with this plan</string>
+    <string name="composer_ask_title_question">Your Claude asks</string>
+    <string name="composer_ask_other">Something else…</string>
+    <string name="composer_ask_close">Close without answering</string>
+    <string name="composer_ask_keys">1–9 picks · Enter confirms · Esc closes</string>
+    <string name="composer_ask_sending">Sending…</string>
+    <string name="composer_ask_send_failed">Couldn\'t send. Try again.</string>
+    <string name="composer_ask_close_failed">Could not close it. Try again.</string>
+    <string name="composer_ask_back">back to the request</string>
+    <string name="composer_ask_deny_hint">The text counts as Deny (the hook only passes the decision on).</string>
+    <string name="composer_ask_approve">Approve</string>
+    <string name="composer_ask_deny">Deny</string>
 </resources>

@@ -3,6 +3,7 @@ package cx.deco.android.features.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.ComposerAsks
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.chat.MessageVersion
@@ -158,7 +159,23 @@ data class ChatUi(
     val pendingReactions: Map<PendingReactions.Key, PendingReactions.Pending> = emptyMap(),
     /** Chips whose toggle the room refused: they shake for [PendingReactions.SHAKE_MS] (web REACTION_SHAKE_MS). */
     val shaking: Set<PendingReactions.Key> = emptySet(),
+    /**
+     * composer.agent-ask (web Composer.svelte `sent`): your Claude's questions whose answer or close the room took; they
+     * leave the composer at once, before the room's update confirms it.
+     */
+    val askSent: Set<Long> = emptySet(),
+    /** composer.agent-ask "Outra coisa…" (web Composer.svelte `answering`): the question the composer's draft answers. */
+    val answering: Long? = null,
+    /** composer.agent-ask: an answer or a close on its way (the card's options and × wait). */
+    val askBusy: Boolean = false,
+    val askError: AskError? = null,
 ) {
+    /** composer.agent-ask: the card's error line (web ComposerAsk.svelte `failed`). */
+    enum class AskError { Send, Close }
+
+    /** The composer has the turn to answer [answering] (its reply is still that question). */
+    val typingAnswer: Boolean get() = answering != null && replyingTo == answering
+
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
 
@@ -338,10 +355,11 @@ class ChatModel(
         val thread = currentThread()
         typing.stop()
         val before = _ui.value
-        val text = before.composed(thread)
-        if (text.isEmpty() && before.attachments.isEmpty() && before.uploading == 0) return
         val replyTo = before.replyingTo
         val reply = replyTo?.let { room.state.value.message(it) }
+        // composer.agent-ask (web asks.ts askReplyText): a typed answer to your Claude's permission or plan is a deny.
+        val text = ComposerAsks.askReplyText(room.state.value.me, reply, before.composed(thread))
+        if (text.isEmpty() && before.attachments.isEmpty() && before.uploading == 0) return
         ComposerLimits.sendIssue(
             uploading = before.uploading,
             replyTo = replyTo,
@@ -372,7 +390,7 @@ class ChatModel(
             converting = false
             // Changed while it uploaded: that text is not the one in the file. The next send sends the new one.
             val now = _ui.value
-            if (now.composed(thread) != text || now.attachments != before.attachments || now.replyingTo != replyTo) return@launch
+            if (ComposerAsks.askReplyText(room.state.value.me, reply, now.composed(thread)) != text || now.attachments != before.attachments || now.replyingTo != replyTo) return@launch
             enqueue(thread, "", before.attachments + file)
         }
     }
@@ -392,6 +410,7 @@ class ChatModel(
                 drafts = it.drafts - thread,
                 quotes = it.quotes - thread,
                 replyingTo = null,
+                answering = null,
                 attachments = emptyList(),
                 sendError = null,
             )
@@ -673,6 +692,66 @@ class ChatModel(
         put("client_id", UUID.randomUUID().toString())
         put("sent_via", SentVia.ANDROID)
     })
+
+    // composer.agent-ask (web features/composer/ComposerAsk.svelte, Composer.svelte)
+
+    /** One client id per question until the room takes its answer: a retry after an unclear failure is the same send. */
+    private val askClientIds = HashMap<Long, String>()
+
+    /** An answer picked in the card: sent at once as a reply to the question, in its thread (no confirmation, #718). */
+    fun answerAsk(ask: Message, text: String) {
+        if (_ui.value.askBusy || text.isBlank()) return
+        askRun(ChatUi.AskError.Send) {
+            room.command("msg", params {
+                put("thread", ask.thread)
+                put("text", text)
+                put("files", kotlinx.serialization.json.JsonArray(emptyList()))
+                put("reply_to", ask.id)
+                put("client_id", askClientIds.getOrPut(ask.id) { UUID.randomUUID().toString() })
+                put("sent_via", SentVia.ANDROID)
+            })
+            listOf(ask.id)
+        }
+    }
+
+    /**
+     * × (or Esc): closes the questions on screen without an answer (`ask.dismiss`): the room marks them closed
+     * "dismissed", so they do not come back on reload or on another device; the thread says "Fechado sem resposta".
+     */
+    fun dismissAsks(ids: List<Long>) {
+        if (_ui.value.askBusy || ids.isEmpty()) return
+        askRun(ChatUi.AskError.Close) {
+            val done = ids.filter { id -> runCatching { room.command("ask.dismiss", params { put("id", id) }) }.isSuccess }
+            if (done.size < ids.size) _ui.update { it.copy(askError = ChatUi.AskError.Close) }
+            done
+        }
+    }
+
+    private fun askRun(error: ChatUi.AskError, run: suspend () -> List<Long>) {
+        _ui.update { it.copy(askBusy = true, askError = null) }
+        scope.launch {
+            val done = try {
+                run()
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                emptyList()
+            }
+            done.forEach { askClientIds.remove(it) }
+            _ui.update {
+                it.copy(
+                    askBusy = false,
+                    askSent = it.askSent + done,
+                    askError = if (done.isEmpty()) error else it.askError,
+                )
+            }
+        }
+    }
+
+    /** "Outra coisa…": the composer takes the turn, its draft (kept) a reply to the question. */
+    fun typeAskAnswer(ask: Message) = _ui.update { it.copy(replyingTo = ask.id, editing = null, answering = ask.id, askError = null) }
+
+    /** "voltar pro pedido" (or back): the card again; the draft's text stays. */
+    fun backToAsk() = _ui.update { it.copy(replyingTo = if (it.typingAnswer) null else it.replyingTo, answering = null) }
 
     fun vote(poll: String, option: Int) = launchCommand("vote", params { put("id", poll); put("opt", option) })
 
