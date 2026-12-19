@@ -94,7 +94,7 @@ fun AckLines(state: RoomState, footer: Footers.Footer, now: Long) {
 
 /** "Ana, Bia e Caio": the app's own list join. */
 @Composable
-private fun joinNames(names: List<String>): String = when (names.size) {
+internal fun joinNames(names: List<String>): String = when (names.size) {
     0 -> ""
     1 -> names[0]
     else -> stringResource(R.string.chat_list_and, names.dropLast(1).joinToString(", "), names.last())
@@ -183,7 +183,7 @@ private val FACE = 16.dp
 
 /** A person's face, or an agent's ✻ with its person in the corner (as the messages draw them). */
 @Composable
-private fun SeenFace(state: RoomState, face: Footers.Face, size: Dp, ring: Color) {
+internal fun SeenFace(state: RoomState, face: Footers.Face, size: Dp, ring: Color) {
     val email = face.email
     when (face) {
         is Footers.Face.Person -> Box(Modifier.size(size).border(1.5.dp, ring, CircleShape)) {

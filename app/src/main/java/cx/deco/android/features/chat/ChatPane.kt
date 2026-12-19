@@ -208,7 +208,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     }
     // chat.optimistic-send: your unsent messages at the end, dimmed, until the room's copy takes their place.
     val messages = remember(roomMessages, ui.outbox, thread, state.me) { Outbox.withOutbox(roomMessages, ui.outbox, thread, state.me) }
-    val items = remember(messages, state.me) { Timeline.build(messages, state.me, zone).asReversed() }
+    // chat.system-lines: a thread's origin keeps its system line apart (web standaloneLines, askLines).
+    val started = remember(state.epics) { state.epics.mapNotNullTo(HashSet()) { it.fromMsg } }
+    val items = remember(messages, state.me, started, now / 60_000) {
+        Timeline.build(messages, state.me, zone, started, now.toDouble()).asReversed()
+    }
     val of = stringResource(R.string.chat_agent_of)
     val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
     val working = remember(state, thread, now) { Footers.working(state, thread, now) }
@@ -614,9 +618,10 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                             selected = id in ui.selected,
                                             now = now,
                                             actions = rowActions,
-                                            footer = footers[id],
+                                            footer = item.system?.let { Footers.system(it, footers) } ?: footers[id],
                                             above = hung,
                                             revealRequest = if (revealTarget == id) revealRequest else 0,
+                                            system = item.system,
                                         )
                                     }
                                 }
