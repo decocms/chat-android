@@ -140,7 +140,8 @@ fun CompanyRoomsScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) ->
                 }
                 items(result?.rooms.orEmpty(), key = { it.id }) { room ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RoomIcon(room.id, room.title, room.icon, null, size = AvatarSize.row)
+                        // Not your room yet: /api/books/:id/icon is members-only (403), so its initial (web CompanyRoomRow).
+                        RoomIcon(room.id, room.title, null, null, size = AvatarSize.row)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
