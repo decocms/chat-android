@@ -67,7 +67,6 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.stripMarkdownForPreview
-import cx.deco.android.designsystem.DecoColors
 
 /** The words for a [ChatNotice]. */
 @Composable
@@ -155,14 +154,6 @@ fun Composer(
         if (epic != null && epic.isDone) {
             // chat.thread-end: writing here reopens it.
             Text("✓ " + stringResource(R.string.chat_thread_end), Modifier.testTag(A11y.Chat.THREAD_END), style = small, color = muted)
-        }
-        if (ui.unconfirmed != null) {
-            // system.unconfirmed: it may or may not have landed; the person checks.
-            Row(Modifier.testTag(A11y.Chat.UNCONFIRMED), verticalAlignment = Alignment.CenterVertically) {
-                Text("⚠ " + stringResource(R.string.chat_unconfirmed), style = small, color = DecoColors.warning, modifier = Modifier.weight(1f))
-                TextButton(onClick = { model.dismissUnconfirmed() }, modifier = Modifier.testTag(A11y.Chat.CHECKED)) { Text(stringResource(R.string.chat_checked)) }
-                TextButton(onClick = { model.resend() }, modifier = Modifier.testTag(A11y.Chat.RESEND)) { Text(stringResource(R.string.chat_resend)) }
-            }
         }
         ui.sendError?.let {
             Text(noticeText(it), Modifier.testTag(A11y.Chat.SEND_ERROR), style = small, color = MaterialTheme.colorScheme.error)

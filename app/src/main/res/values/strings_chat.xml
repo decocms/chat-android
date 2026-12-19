@@ -58,9 +58,8 @@
     <string name="chat_too_many_files">Até 10 arquivos por mensagem.</string>
     <string name="chat_too_big">%1$s passa de %2$d MB.</string>
     <string name="chat_forwarded">Encaminhado pra %1$s</string>
-    <string name="chat_unconfirmed">Ainda sem confirmação da sala.</string>
-    <string name="chat_checked">Conferi a sala</string>
-    <string name="chat_resend">Enviar de novo</string>
+    <string name="chat_not_sent">Não enviada</string>
+    <string name="chat_try_again">Tentar de novo</string>
     <string name="chat_editing">Editando mensagem</string>
     <string name="chat_cancel_edit">Cancelar edição</string>
     <string name="chat_replying_to">Respondendo a %1$s</string>

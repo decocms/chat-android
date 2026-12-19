@@ -112,15 +112,19 @@ data class ChatUi(
     /** Files uploaded for the next message (composer.attachments). */
     val attachments: List<Attachment> = emptyList(),
     val uploading: Int = 0,
+    /** An edit on its way (chat.edit); a new message never waits (chat.optimistic-send). */
     val sending: Boolean = false,
-    val sendingThread: String? = null,
     /** forward.select */
     val selecting: Boolean = false,
     val selected: Set<Long> = emptySet(),
     /** A thread just made from a message, undoable for 5 s (chat.create-thread). */
     val madeThread: String? = null,
-    /** A send the room never answered: it may have landed (system.unconfirmed). */
-    val unconfirmed: Unconfirmed? = null,
+    /**
+     * chat.optimistic-send (web composer/outbox.ts): your sends the room has not echoed yet, shown at once at the end
+     * of their thread, dimmed. A failed one stays as "Não enviada" with Tentar de novo (the same client id: the room
+     * never stores it twice) and Apagar. Only on this device.
+     */
+    val outbox: List<Outbox.Item> = emptyList(),
     val sendError: ChatNotice? = null,
     /** A toast. */
     val notice: ChatNotice? = null,
@@ -130,7 +134,8 @@ data class ChatUi(
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
 
-    data class Unconfirmed(val text: String, val clientId: String, val replyTo: Long?, val thread: String, val files: List<String>)
+    /** The thread a send of yours is on its way to: its rows stop asking for you (unansweredRows). */
+    val sendingThread: String? get() = outbox.lastOrNull { !it.failed }?.thread
 
     fun draft(thread: String) = drafts[thread].orEmpty()
 }
@@ -208,8 +213,8 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
         }
 
     /**
-     * Sends the draft. Nothing is appended here: the message comes back as a
-     * `msg` event like everyone else's (no duplicates, no lies).
+     * Sends the draft (chat.optimistic-send, web composer/outbox.ts): the message shows at once at the end of its
+     * thread, dimmed, and the composer empties; the room's copy (the same client id) takes its place.
      */
     fun send() {
         if (_ui.value.editing != null) return saveEdit()
@@ -220,57 +225,75 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
             _ui.update { it.copy(sendError = ChatNotice.TooLong) }
             return
         }
-        post(text, UUID.randomUUID().toString(), _ui.value.replyingTo, thread, _ui.value.attachments.map { it.id })
+        val item = Outbox.Item(
+            clientId = UUID.randomUUID().toString(),
+            thread = thread,
+            text = text,
+            replyTo = _ui.value.replyingTo,
+            files = _ui.value.attachments,
+            ts = System.currentTimeMillis().toDouble(),
+        )
+        _ui.update {
+            it.copy(
+                outbox = Outbox.add(it.outbox, item),
+                drafts = it.drafts - thread,
+                quotes = it.quotes - thread,
+                replyingTo = null,
+                attachments = emptyList(),
+                sendError = null,
+            )
+        }
+        Drafts.save(room.roomId, _ui.value.drafts)
+        post(item)
     }
 
-    /** "Enviar de novo" after no confirmation: the same client id, so the room answers with the first message if it landed. */
-    fun resend() {
-        val pending = _ui.value.unconfirmed ?: return
-        post(pending.text, pending.clientId, pending.replyTo, pending.thread, pending.files)
+    /** "Tentar de novo" on a message that did not go: the same client id, so the room keeps one if the first landed. */
+    fun retry(clientId: String) {
+        val item = _ui.value.outbox.firstOrNull { it.clientId == clientId && it.failed } ?: return
+        val again = item.copy(failed = false)
+        _ui.update { it.copy(outbox = Outbox.replace(it.outbox, again)) }
+        post(again)
     }
 
-    /** "Conferi a sala": the person looked and decides; the draft stays. */
-    fun dismissUnconfirmed() = _ui.update { it.copy(unconfirmed = null) }
+    /** "Apagar" on a message that did not go: it leaves this device's outbox (nobody else ever saw it). */
+    fun discard(clientId: String) = _ui.update { it.copy(outbox = it.outbox.filterNot { o -> o.clientId == clientId }) }
 
-    private fun post(text: String, clientId: String, replyTo: Long?, thread: String, files: List<String>) {
-        _ui.update { it.copy(sending = true, sendingThread = thread, sendError = null) }
+    private fun post(item: Outbox.Item) {
         scope.launch {
             try {
-                room.send(text, thread, replyTo, clientId, files)
-                _ui.update {
-                    it.copy(
-                        drafts = if (it.composed(thread) == text) it.drafts - thread else it.drafts,
-                        quotes = if (it.composed(thread) == text) it.quotes - thread else it.quotes,
-                        replyingTo = null, unconfirmed = null, attachments = emptyList(), sending = false, sendingThread = null,
-                    )
+                room.send(item.text, item.thread, item.replyTo, item.clientId, item.files.map { it.id })
+                // Confirmed: the room's copy is in, or on its way as a `msg` event (settle drops the row then).
+                if (room.state.value.messages(item.thread).any { it.clientId == item.clientId }) drop(item.clientId)
+                else {
+                    delay(CONFIRMED_GRACE_MS)
+                    drop(item.clientId)
                 }
-                Drafts.save(room.roomId, _ui.value.drafts)
-            } catch (_: SocketException.Unconfirmed) {
-                // Keep the draft: it may not have landed. Nothing claims either way.
-                _ui.update { it.copy(unconfirmed = ChatUi.Unconfirmed(text, clientId, replyTo, thread, files), sending = false, sendingThread = null) }
-            } catch (_: SocketException.Offline) {
-                _ui.update { it.copy(sendError = ChatNotice.Offline, sending = false, sendingThread = null) }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                _ui.update { it.copy(sendError = ChatNotice.Failed(e.message ?: "erro"), sending = false, sendingThread = null) }
+                if (Outbox.retryable(e)) {
+                    // It may have landed (no answer) or never left (offline): the row offers Tentar de novo / Apagar.
+                    _ui.update { it.copy(outbox = Outbox.replace(it.outbox, item.copy(failed = true))) }
+                } else {
+                    // The room refused it: the text goes back to the composer with the reason (web outbox.retryable).
+                    _ui.update {
+                        it.copy(
+                            outbox = it.outbox.filterNot { o -> o.clientId == item.clientId },
+                            drafts = if (it.draft(item.thread).isBlank()) it.drafts + (item.thread to item.text) else it.drafts,
+                            sendError = ChatNotice.Failed(e.message ?: "erro"),
+                        )
+                    }
+                    Drafts.save(room.roomId, _ui.value.drafts)
+                }
             }
         }
     }
 
-    /** The send that was never confirmed shows up: it landed after all. */
+    private fun drop(clientId: String) = _ui.update { it.copy(outbox = it.outbox.filterNot { o -> o.clientId == clientId }) }
+
+    /** The room's copy of a send of yours arrived: its outbox row goes (the copy takes its place). */
     private fun settle(message: Message) {
-        val pending = _ui.value.unconfirmed ?: return
-        if (message.clientId == null || message.clientId != pending.clientId) return
-        _ui.update {
-            it.copy(
-                unconfirmed = null,
-                drafts = if (it.composed(pending.thread) == pending.text) it.drafts - pending.thread else it.drafts,
-                quotes = if (it.composed(pending.thread) == pending.text) it.quotes - pending.thread else it.quotes,
-                replyingTo = if (it.replyingTo == pending.replyTo) null else it.replyingTo,
-                attachments = if (pending.files.isNotEmpty()) emptyList() else it.attachments,
-            )
-        }
-        Drafts.save(room.roomId, _ui.value.drafts)
+        val id = message.clientId ?: return
+        if (_ui.value.outbox.any { it.clientId == id }) drop(id)
     }
 
     /** Any room command; a refusal shows as a toast. The change itself comes back as events. Returns true when accepted. */
@@ -489,6 +512,8 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
 
     companion object {
         const val MAX_CHARS = 4000
+        /** How long a confirmed send waits for its `msg` echo before its row goes anyway. */
+        const val CONFIRMED_GRACE_MS = 5_000L
         const val UNDO_MS = 5_000L
         const val MAX_FILES = 10
         const val FILE_LIMIT = 10_000_000

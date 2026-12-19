@@ -214,7 +214,7 @@ class RoomSocket(
     private fun failPending(reason: String) {
         val waiting = pending.values.toList()
         pending.clear()
-        waiting.forEach { it.completeExceptionally(SocketException.Refused(reason)) }
+        waiting.forEach { it.completeExceptionally(SocketException.Refused(reason, lost = true)) }
     }
 
     private class Listener(private val signals: Channel<Signal>) : WebSocketListener() {
@@ -244,8 +244,11 @@ class RoomSocket(
 sealed class SocketException(message: String) : IOException(message) {
     /** Not connected right now. */
     class Offline : SocketException("offline")
-    /** The room answered with an error (or the socket dropped before it did), and its JSON-RPC code when it had one. */
-    class Refused(val reason: String, val code: Int? = null) : SocketException(reason)
+    /**
+     * The room answered with an error, and its JSON-RPC code when it had one; or the socket dropped before it answered
+     * ([lost]: it may or may not have landed).
+     */
+    class Refused(val reason: String, val code: Int? = null, val lost: Boolean = false) : SocketException(reason)
     /** No answer in time: it may or may not have landed. */
     class Unconfirmed : SocketException("unconfirmed")
 }

@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -178,7 +179,9 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
 
     val origin = container.api.origin
     val hosts = remember(origin) { setOf("chat.decocms.com", URI(BuildConfig.CHAT_ORIGIN).host ?: "chat.decocms.com") }
-    val messages = remember(state, thread) { state.messages(thread) }
+    val roomMessages = remember(state, thread) { state.messages(thread) }
+    // chat.optimistic-send: your unsent messages at the end, dimmed, until the room's copy takes their place.
+    val messages = remember(roomMessages, ui.outbox, thread, state.me) { Outbox.withOutbox(roomMessages, ui.outbox, thread, state.me) }
     val items = remember(messages, state.me) { Timeline.build(messages, state.me, zone).asReversed() }
     val of = stringResource(R.string.chat_agent_of)
     val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
@@ -186,8 +189,10 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     // chat.messages motion (web #754): only a message that arrives while the room is on screen grows in; nothing
     // animates when the room opens or older pages load. [arrivedAfter]: the newest id when this thread drew.
     var arrivedAfter by remember(thread) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(thread, state.loaded) { if (state.loaded && arrivedAfter == null) arrivedAfter = messages.lastOrNull()?.id ?: 0L }
+    LaunchedEffect(thread, state.loaded) { if (state.loaded && arrivedAfter == null) arrivedAfter = roomMessages.lastOrNull()?.id ?: 0L }
     val arrived = remember(thread) { HashSet<Long>() }
+    // The client ids drawn as unsent rows: the room's copy takes their place without growing in again.
+    val sentHere = remember(thread) { HashSet<String>() }
     val reduced = cx.deco.android.designsystem.rememberReducedMotion()
     val footers = remember(state, thread, now) { Footers.of(state, thread, now) }
 
@@ -302,6 +307,19 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             threadMenu = roomActions,
         )
     }
+    // An unsent row has no room id yet: nothing to reply to, react to, pick or open a menu on (web: no actions).
+    val pendingActions = remember(rowActions) {
+        RowActions(
+            onReply = null,
+            onQuote = rowActions.onQuote,
+            onPerson = rowActions.onPerson,
+            onThread = {},
+            onFile = rowActions.onFile,
+            onLongPress = {},
+            onReact = { _, _ -> },
+            onToggleSelected = {},
+        )
+    }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich, LocalChatModel provides model) {
         Column(
@@ -369,12 +387,30 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                 is TimelineItem.Line -> {
                                     val id = item.message.id
                                     val since = arrivedAfter
+                                    val outgoing = if (Outbox.isOutgoing(item.message)) ui.outbox.firstOrNull { it.clientId == item.message.clientId } else null
+                                    outgoing?.let { o -> SideEffect { sentHere += o.clientId } }
                                     val fresh = remember(id) {
-                                        since != null && id > since && id !in arrived &&
+                                        outgoing == null && since != null && id > since && id !in arrived &&
+                                            item.message.clientId !in sentHere &&
                                             System.currentTimeMillis() - item.message.ts < ARRIVING_MS
                                     }
                                     if (since != null && id > since) SideEffect { arrived += id }
-                                    Arriving(fresh, reduced) {
+                                    if (outgoing != null) {
+                                        OutgoingRow(outgoing, onRetry = { model.retry(it) }, onDiscard = { model.discard(it) }) {
+                                            MessageRow(
+                                                state = state,
+                                                message = item.message,
+                                                grouped = item.grouped,
+                                                runs = item.runs,
+                                                focused = false,
+                                                selecting = false,
+                                                selected = false,
+                                                now = now,
+                                                actions = pendingActions,
+                                                above = hung,
+                                            )
+                                        }
+                                    } else Arriving(fresh, reduced) {
                                         MessageRow(
                                             state = state,
                                             message = item.message,
@@ -707,5 +743,36 @@ private fun Arriving(fresh: Boolean, reduced: Boolean, content: @Composable () -
     LaunchedEffect(Unit) { visible.targetState = true }
     androidx.compose.animation.AnimatedVisibility(visibleState = visible, enter = cx.deco.android.designsystem.Motion.arrive(reduced)) {
         content()
+    }
+}
+
+/**
+ * chat.optimistic-send (web Message.svelte `outgoing`): an unsent message of yours, dimmed until the room's copy takes
+ * its place (no "enviando…" text). One that did not go says "Não enviada" with Tentar de novo (the same client id) and
+ * Apagar.
+ */
+@Composable
+private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard: (String) -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.testTag(A11y.Chat.OUTGOING)) {
+        Box(Modifier.alpha(0.5f)) { content() }
+        if (item.failed) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide).testTag(A11y.Chat.NOT_SENT),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Text(
+                    "⚠ " + stringResource(R.string.chat_not_sent),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { onRetry(item.clientId) }, modifier = Modifier.testTag(A11y.Chat.RESEND)) {
+                    Text(stringResource(R.string.chat_try_again), style = MaterialTheme.typography.labelSmall)
+                }
+                TextButton(onClick = { onDiscard(item.clientId) }, modifier = Modifier.testTag(A11y.Chat.DISCARD_UNSENT)) {
+                    Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
     }
 }

@@ -529,9 +529,11 @@ object A11y {
         const val SEND_ERROR = "room.sendError"
         const val OLDER = "room.older"
         const val REPLY_BAR = "room.replyBar"
-        const val UNCONFIRMED = "room.unconfirmed"
+        /** chat.optimistic-send: an unsent message of yours, its "Não enviada" line, Tentar de novo and Apagar. */
+        const val OUTGOING = "room.outgoing"
+        const val NOT_SENT = "room.not-sent"
         const val RESEND = "room.resend"
-        const val CHECKED = "room.checked"
+        const val DISCARD_UNSENT = "room.discard-unsent"
         const val ACTION_REPLY = "room.action.reply"
         const val ACTION_THREAD = "room.action.thread"
         const val ACTION_SELECT = "room.action.select"
