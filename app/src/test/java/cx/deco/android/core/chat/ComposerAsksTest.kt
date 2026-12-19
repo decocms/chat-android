@@ -97,4 +97,68 @@ class ComposerAsksTest {
         assertEquals("oi", ComposerAsks.askReplyText(me, Message(id = 4, author = me, text = "oi"), "oi"))
         assertEquals("x", ComposerAsks.askReplyText(me, null, "x"))
     }
+    // Several questions: the slider (web ComposerAsk.svelte step, advance, sendAll)
+
+    @Test fun arrowsGoRoundTheQuestionsAndRevisar() {
+        val open = listOf(1L, 2L, 3L)
+        val review = ComposerAsks.REVIEW
+        assertEquals(2L, ComposerAsks.step(open, 1L, 1))
+        assertEquals(review, ComposerAsks.step(open, 3L, 1))
+        assertEquals(1L, ComposerAsks.step(open, review, 1))
+        assertEquals(review, ComposerAsks.step(open, 1L, -1))
+        assertEquals(3L, ComposerAsks.step(open, review, -1))
+    }
+
+    @Test fun anAnswerGoesToTheNextUnansweredThenRevisar() {
+        val open = listOf(1L, 2L, 3L)
+        assertEquals(2L, ComposerAsks.advance(open, setOf(1L), 1L))
+        assertEquals(3L, ComposerAsks.advance(open, setOf(1L, 2L), 2L))
+        // Round: the one skipped before comes back.
+        assertEquals(1L, ComposerAsks.advance(open, setOf(2L, 3L), 3L))
+        assertEquals(ComposerAsks.REVIEW, ComposerAsks.advance(open, setOf(1L, 2L, 3L), 2L))
+    }
+
+    @Test fun enviarTudoSendsOnlyTheAnsweredInThreadOrder() {
+        val open = listOf(ask(1), ask(2), ask(3))
+        val sent = ComposerAsks.toSend(open, { it.id }, mapOf(3L to "Negar", 1L to "Aprovar"))
+        assertEquals(listOf(1L to "Aprovar", 3L to "Negar"), sent.map { (m, text) -> m.id to text })
+        assertTrue(ComposerAsks.toSend(open, { it.id }, emptyMap()).isEmpty())
+    }
+
+    // "Aprovar sempre para <host>" (shared/approveRules.ts proposedRule, web asks.ts askRule)
+
+    private fun target(tool: String, vararg hosts: String) =
+        """{"options":["Aprovar","Negar"],"target":{"tool":"$tool","hosts":[${hosts.joinToString(",") { "\"$it\"" }}]}}"""
+
+    @Test fun alwaysMakesTheRuleOfTheToolAndItsOneHost() {
+        val nav = ask(1, "⏸ Seu Claude pede permissão: **mcp__browser__navigate**", choices = target("mcp__browser__navigate", "Studio.DecoCMS.com."))
+        val rule = ComposerAsks.askRule(nav)!!
+        assertEquals(ComposerAsks.Rule("mcp__browser__navigate", "studio.decocms.com"), rule)
+        assertEquals("studio.decocms.com", ComposerAsks.alwaysTarget(rule))
+        val noUrl = ask(2, "⏸ Seu Claude pede permissão: **Read**", choices = target("Read"))
+        assertEquals(ComposerAsks.Rule("Read"), ComposerAsks.askRule(noUrl))
+        assertEquals("Read", ComposerAsks.alwaysTarget(ComposerAsks.askRule(noUrl)!!))
+    }
+
+    @Test fun noRuleForBashTwoHostsAPlanAQuestionOrAnOldHook() {
+        assertEquals(null, ComposerAsks.askRule(ask(1, choices = target("Bash"))))
+        assertEquals(null, ComposerAsks.askRule(ask(2, "⏸ Seu Claude pede permissão: **WebFetch**", choices = target("WebFetch", "a.com", "b.com"))))
+        assertEquals(null, ComposerAsks.askRule(ask(3, "⏸ Seu Claude quer seguir com este plano\n\n1. faz", choices = target("Read"))))
+        assertEquals(null, ComposerAsks.askRule(ask(4, "❓ Seu Claude pergunta\nQual?", choices = target("Read"))))
+        assertEquals(null, ComposerAsks.askRule(ask(5)))
+        assertEquals(null, ComposerAsks.askRule(ask(6, choices = target("bad tool"))))
+        assertEquals(null, ComposerAsks.askRule(ask(7, choices = target("Read", "no_underscore.com"))))
+    }
+
+    @Test fun alwaysSitsRightAfterAprovarAndOnlyOnASingleChoice() {
+        val rule = ComposerAsks.Rule("Read")
+        val c = ComposerAsks.choicesOf(target("Read"))!!
+        assertEquals(
+            listOf(ComposerAsks.Row.Option(0), ComposerAsks.Row.Always, ComposerAsks.Row.Option(1), ComposerAsks.Row.Type),
+            ComposerAsks.rows(c, rule),
+        )
+        assertEquals(listOf(ComposerAsks.Row.Option(0), ComposerAsks.Row.Option(1), ComposerAsks.Row.Type), ComposerAsks.rows(c, null))
+        val multi = c.copy(multi = true)
+        assertFalse(ComposerAsks.Row.Always in ComposerAsks.rows(multi, rule))
+    }
 }

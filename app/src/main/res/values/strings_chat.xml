@@ -196,4 +196,14 @@
     <string name="composer_ask_deny_hint">O texto conta como Negar (o hook só repassa a decisão).</string>
     <string name="composer_ask_approve">Aprovar</string>
     <string name="composer_ask_deny">Negar</string>
+    <string name="composer_ask_keys_slider">1–9 escolhe · ←/→ muda de pedido · Esc fecha</string>
+    <string name="composer_ask_tabs">Pedidos do seu Claude</string>
+    <string name="composer_ask_review">Revisar</string>
+    <string name="composer_ask_review_title">Revise suas respostas</string>
+    <string name="composer_ask_no_answer">sem resposta</string>
+    <string name="composer_ask_only_answered">Só as respondidas vão agora.</string>
+    <string name="composer_ask_send_all">Enviar tudo</string>
+    <string name="composer_ask_next">Próxima</string>
+    <string name="composer_ask_always">Aprovar sempre para %1$s</string>
+    <string name="composer_ask_rule_failed">Não deu pra criar a regra. Tente de novo.</string>
 </resources>

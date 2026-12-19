@@ -246,11 +246,15 @@ fun RoomScreen(
     val isSmartInbox = isSmartInboxId(roomId)
     val panes = RoomPanes.available(state, conversation, isSmartInbox = isSmartInbox, receiveOnly = receiveOnly)
     // room-shell.phone-header: "3 online · 2 agentes" / "2 agentes trabalhando" counts the room's agents listening now
-    // (web: the sidebar's presence), asked again when who is online changes.
+    // (web: the sidebar's presence), read once as the room opens and again on /ws-me's `agents` notice for it; not on
+    // presence changes (that read the room's agents on every one, 13 reads in 15 min). Reads are shared app-wide and
+    // kept a few seconds (RoomAgentsReads), so opening another thread of the room does not read again.
     var agentsListening by remember(roomId) { mutableIntStateOf(0) }
-    LaunchedEffect(roomId, state.online, conversation, receiveOnly) {
+    LaunchedEffect(roomId, conversation, receiveOnly) {
         if (conversation || receiveOnly) return@LaunchedEffect
-        runCatching { container.api.roomAgents(roomId) }.onSuccess { list -> agentsListening = list.count { it.listening } }
+        suspend fun read() = runCatching { container.api.roomAgents(roomId) }.onSuccess { list -> agentsListening = list.count { it.listening } }
+        read()
+        cx.deco.android.core.chat.RoomAgentsReads.notices(container.me.agentsChanged, roomId).collect { read() }
     }
     // inbox.workspace: once the room (not just its copy on the device) has the thread, open what the item is about.
     LaunchedEffect(workspaceDone, state.loaded, state.cached, thread) {

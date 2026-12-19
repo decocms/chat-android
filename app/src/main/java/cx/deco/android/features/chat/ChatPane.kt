@@ -133,16 +133,16 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val session = LocalRoomSession.current ?: return
     val container = LocalAppContainer.current
     // inbox.agent-off-composer: in your Inbox the composer follows your agents there (web SmartComposer), read by the
-    // same model as the agents' pane (switching one there changes the composer here) and again as who is here changes.
+    // same model as the agents' pane (switching one there changes the composer here), again on /ws-me's `agents` notice.
     val smartInbox = isSmartInboxId(roomId)
-    val inboxAgents = if (smartInbox) viewModel(key = "inboxAgents/$roomId") { InboxAgentsModel(container.api, roomId) } else null
+    val inboxAgents = if (smartInbox) viewModel(key = "inboxAgents/$roomId") { InboxAgentsModel(container.api, roomId, container.me.agentsChanged) } else null
     val inboxAgentsState = inboxAgents?.state?.collectAsStateWithLifecycle()?.value
     val model: ChatModel = viewModel(key = "chat:$roomId") { ChatModel(SessionRoom(session, container.api), onSent = container.me::sent) }
     LaunchedEffect(threadId) { model.open(threadId) }
 
     val state by model.state.collectAsStateWithLifecycle()
     val thread by model.thread.collectAsStateWithLifecycle()
-    LaunchedEffect(inboxAgents, state.online) { inboxAgents?.load() }
+    LaunchedEffect(inboxAgents) { inboxAgents?.load() }
     // Unknown (not read yet, or unreadable): the composer as it is.
     val smartComposer = if (smartInbox) InboxChat.composer(inboxAgentsState?.data) else InboxChat.Composer.Unknown
     val ui by model.ui.collectAsStateWithLifecycle()

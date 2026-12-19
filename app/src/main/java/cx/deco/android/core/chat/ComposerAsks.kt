@@ -20,14 +20,24 @@ object ComposerAsks {
     /** shared/room.ts ASK_LIFE_MS: too old to answer in the room (whatever asked it stopped waiting). */
     const val ASK_LIFE_MS = 15 * 60_000.0
 
-    /** web Choices: the options, and how it was closed (true, "terminal", "auto": approved by a rule, "dismissed": ×). */
+    /**
+     * web Choices: the options, how it was closed (true, "terminal", "auto": approved by a rule, "dismissed": ×) and, on
+     * a permission, its [target] (the hook's tool and URL hosts) that "Aprovar sempre" makes its rule from.
+     */
     data class Choices(
         val options: List<String>,
         val multi: Boolean,
         val closed: Boolean,
         val auto: Boolean = false,
         val dismissed: Boolean = false,
+        val target: Target? = null,
     )
+
+    /** shared/approveRules.ts PermissionTarget: the tool's name and the hostnames of every URL in its input. */
+    data class Target(val tool: String, val hosts: List<String>)
+
+    /** shared/approveRules.ts ApproveRuleKey: an exact tool (or `mcp__<server>__*`) and, optionally, one host. */
+    data class Rule(val tool: String, val host: String? = null)
 
     /** web choicesOf: 2–8 non-blank options of at most 120 characters, else none. */
     fun choicesOf(raw: String?): Choices? {
@@ -42,8 +52,107 @@ object ComposerAsks {
             else -> true
         }
         val tag = (o["closed"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        return Choices(options, (o["multi"] as? JsonPrimitive)?.booleanOrNull == true, closed, tag == "auto", tag == "dismissed")
+        return Choices(
+            options, (o["multi"] as? JsonPrimitive)?.booleanOrNull == true, closed, tag == "auto", tag == "dismissed",
+            permissionTarget(o["target"]),
+        )
     }
+
+    // "Aprovar sempre" (shared/approveRules.ts, web features/composer/asks.ts askRule/alwaysLabel)
+
+    private const val TOOL_MAX = 200
+    private const val HOSTS_MAX = 20
+    private const val HOST_MAX = 253
+    private val TOOL = Regex("""^[A-Za-z0-9_.:-]+\*?$""")
+    private val MCP_PREFIX = Regex("""^mcp__[A-Za-z0-9][\w.-]*?__""")
+    private val LABEL = Regex("""^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$""")
+
+    /** No rule names these: Bash (a command can do anything), a plan and a question. */
+    private val NEVER = setOf("Bash", "ExitPlanMode", "AskUserQuestion")
+
+    private fun hostname(value: String) = value.trim().lowercase().removeSuffix(".")
+    private fun validHost(host: String) = host.length <= HOST_MAX && host.split('.').all { LABEL.matches(it) }
+
+    /** approveRules.ts permissionTarget: the `target` of the choices, or null when missing or not that shape. */
+    fun permissionTarget(raw: kotlinx.serialization.json.JsonElement?): Target? {
+        val o = raw as? JsonObject ?: return null
+        val tool = (o["tool"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+        if (tool.isBlank() || tool.length > TOOL_MAX) return null
+        val hosts = when (val h = o["hosts"]) {
+            null -> emptyList()
+            is JsonArray -> h.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content ?: return null }
+            else -> return null
+        }
+        if (hosts.size > HOSTS_MAX || hosts.any { it.isBlank() || it.length > HOST_MAX }) return null
+        return Target(tool.trim(), hosts.map(::hostname).distinct())
+    }
+
+    /** approveRules.ts ruleProblem: whether the room would refuse this rule. */
+    fun ruleValid(rule: Rule): Boolean {
+        val tool = rule.tool
+        if (tool.isEmpty() || tool.length > TOOL_MAX || !TOOL.matches(tool)) return false
+        if (tool.endsWith("*") && !MCP_PREFIX.containsMatchIn(tool.dropLast(1))) return false
+        if (tool in NEVER) return false
+        val host = rule.host ?: return true
+        val bare = host.removePrefix("*.")
+        if (bare.isEmpty() || !validHost(bare)) return false
+        return !(host.startsWith("*.") && '.' !in bare)
+    }
+
+    /** approveRules.ts proposedRule: its tool, and its host when every URL has the same one; null when none may. */
+    fun proposedRule(target: Target): Rule? {
+        val hosts = target.hosts.map(::hostname).distinct()
+        if (hosts.size > 1) return null
+        val rule = Rule(target.tool.trim(), hosts.firstOrNull()?.ifEmpty { null })
+        return rule.takeIf(::ruleValid)
+    }
+
+    /** web askRule: the rule "Aprovar sempre" makes for a permission of your Claude; null for a plan, a question, Bash… */
+    fun askRule(m: Message): Rule? {
+        if (askView(m).kind != Kind.Permission) return null
+        return choicesOf(m.choices)?.target?.let(::proposedRule)
+    }
+
+    /** web alwaysLabel's {target}: the host, or the tool's name when the rule has none. */
+    fun alwaysTarget(rule: Rule) = rule.host ?: rule.tool
+
+    /** A row of the card: an option ([at] in the options), "Aprovar sempre para …" right after Aprovar, "Outra coisa…". */
+    sealed interface Row {
+        data class Option(val at: Int) : Row
+        data object Always : Row
+        data object Type : Row
+    }
+
+    /** web ComposerAsk.svelte `rows`: "Aprovar sempre" only on a single-choice permission with Aprovar and a rule. */
+    fun rows(choices: Choices, rule: Rule?): List<Row> {
+        val list = choices.options.indices.map<Int, Row> { Row.Option(it) }.toMutableList()
+        val approve = choices.options.indexOf("Aprovar")
+        if (rule != null && !choices.multi && approve >= 0) list.add(approve + 1, Row.Always)
+        return list + Row.Type
+    }
+
+    // Several questions: the slider (web ComposerAsk.svelte step, advance, sendAll)
+
+    /** web step: ←/→ through the questions then Revisar ([REVIEW]), round. */
+    fun step(open: List<Long>, at: Long, by: Int): Long {
+        val tabs = open + REVIEW
+        val i = tabs.indexOf(at).coerceAtLeast(0)
+        return tabs[((i + by) % tabs.size + tabs.size) % tabs.size]
+    }
+
+    /** web advance: after an answer, the next question (after [from], round) without one, else Revisar. */
+    fun advance(open: List<Long>, answered: Set<Long>, from: Long): Long {
+        val after = open.indexOf(from)
+        val rest = open.drop(after + 1) + open.take(after.coerceAtLeast(0))
+        return rest.firstOrNull { it !in answered } ?: REVIEW
+    }
+
+    /** web sendAll: only the answered questions, in the thread's order. */
+    fun <M> toSend(open: List<M>, id: (M) -> Long, answers: Map<Long, String>): List<Pair<M, String>> =
+        open.mapNotNull { m -> answers[id(m)]?.let { m to it } }
+
+    /** The Revisar tab in [step] and [advance] (no message has this id). */
+    const val REVIEW = -1L
 
     /** web ownAsk: a question of your Claude, open or not. */
     fun ownAsk(me: String?, m: Message?): Boolean =

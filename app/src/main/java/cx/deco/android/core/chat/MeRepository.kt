@@ -166,7 +166,11 @@ class MeRepository(
                     if (event.unread && event.book != openRoom()) alerted(event.book, event.thread ?: MAIN_THREAD)
                     _alerts.tryEmit(event.book)
                 }
-                is RoomEvent.AgentsChanged -> _agentsChanged.tryEmit(event.book)
+                is RoomEvent.AgentsChanged -> {
+                    // The shared copy goes first, so whoever reads on this notice reads the server (RoomAgentsReads).
+                    api.agentReads.invalidate(event.book)
+                    _agentsChanged.tryEmit(event.book)
+                }
                 is RoomEvent.FollowingProjected -> _followingProjected.tryEmit(event.book)
                 is RoomEvent.Ring -> _rings.tryEmit(event)
                 is RoomEvent.Presence -> _online.update { current ->
