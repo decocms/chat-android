@@ -22,12 +22,15 @@ sealed interface LinkResolution {
         val name: String,
         val threadTitle: String?,
         val roomTitle: String,
+        /** The author's photo version (null = the face their email draws). */
+        val avatar: Double? = null,
     ) : LinkResolution
 
     /** [title] is empty for the call chat (the chip says "Chat da call"). */
     data class Thread(val room: String, val thread: String, val title: String, val ownerName: String?) : LinkResolution
-    data class Room(val room: String, val title: String) : LinkResolution
-    data class Dm(val room: String, val email: String, val name: String) : LinkResolution
+    /** [icon]: the room's own picture version (null = its initial, as the rail draws it). */
+    data class Room(val room: String, val title: String, val icon: Double? = null) : LinkResolution
+    data class Dm(val room: String, val email: String, val name: String, val avatar: Double? = null) : LinkResolution
     data object Private : LinkResolution
 
     /** The localized words a label needs ("Chat da call", "Você", "em", "Sala privada"). */
@@ -53,6 +56,24 @@ sealed interface LinkResolution {
         Private -> "🔒 ${t.privateRoom}"
     }
 
+    /**
+     * What stands in front of the words (web AppLinkChip.svelte `Avatar`): the author's photo for a message (the chat
+     * mark for an agent's), the room's mark for a room, the person for a DM. A thread keeps its glyph (as on iOS).
+     */
+    val mark: ChipMark?
+        get() = when (this) {
+            is Message -> if (author == "ai") ChipMark.Chat else ChipMark.Person(author, name, avatar)
+            is Room -> ChipMark.Room(room, title, icon)
+            is Dm -> ChipMark.Person(email, name, avatar)
+            is Thread, Private -> null
+        }
+
+    /** The chip's words with its [mark] in front: [label] without the glyph the mark stands in for (iOS `words`). */
+    fun words(t: Texts): String = when (this) {
+        is Message, is Room, is Dm -> label(t).substringAfter(' ')
+        is Thread, Private -> label(t)
+    }
+
     companion object {
         /** The call chat's thread id (web shared/call.ts CALL_THREAD). */
         const val CALL_THREAD = "call"
@@ -67,11 +88,11 @@ sealed interface LinkResolution {
                 "message" -> Message(
                     room = w.room ?: return null, id = w.id ?: return null, thread = w.thread ?: return null,
                     author = w.author ?: return null, name = w.name ?: return null,
-                    threadTitle = w.threadTitle, roomTitle = w.roomTitle ?: return null,
+                    threadTitle = w.threadTitle, roomTitle = w.roomTitle ?: return null, avatar = w.avatar,
                 )
                 "thread" -> Thread(w.room ?: return null, w.thread ?: return null, w.title ?: return null, w.ownerName)
-                "room" -> Room(w.room ?: return null, w.title ?: return null)
-                "dm" -> Dm(w.room ?: return null, w.email ?: return null, w.name ?: return null)
+                "room" -> Room(w.room ?: return null, w.title ?: return null, w.icon)
+                "dm" -> Dm(w.room ?: return null, w.email ?: return null, w.name ?: return null, w.avatar)
                 else -> Private
             }
         }
@@ -102,7 +123,20 @@ sealed interface LinkResolution {
         val title: String? = null,
         val ownerName: String? = null,
         val email: String? = null,
+        val avatar: Double? = null,
+        val icon: Double? = null,
     )
+}
+
+/**
+ * What an app link's chip shows in front of its words (web AppLinkChip.svelte `Avatar` subject): the chat's mark, a
+ * person's face ([photo]: their photo version), or a room's mark ([icon]: its picture version, else its initial).
+ * iOS: `ChipMark` in App/Core/AppLinkNames.swift.
+ */
+sealed interface ChipMark {
+    data object Chat : ChipMark
+    data class Person(val email: String, val name: String, val photo: Double?) : ChipMark
+    data class Room(val id: String, val title: String, val icon: Double?) : ChipMark
 }
 
 /** A link to ask about: its room, thread and message (web shared/inline/urls.ts `AppLink`). */

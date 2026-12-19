@@ -43,6 +43,18 @@ import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.chat.AppLinkNames
 import cx.deco.android.core.chat.LinkResolution
+import cx.deco.android.core.chat.ChipMark
+import cx.deco.android.core.ui.Avatar
+import cx.deco.android.core.ui.ChatMark
+import cx.deco.android.core.ui.RoomIcon
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,7 +92,53 @@ fun chipLabel(chip: Chip): String = when (chip) {
     is Chip.Thread -> "# " + (chip.name ?: stringResource(R.string.chat_chip_thread))
     Chip.Dm -> "@ " + stringResource(R.string.chat_chip_dm)
     is Chip.Room -> "# " + (chip.name ?: stringResource(R.string.chat_chip_room))
-    is Chip.Link -> chip.to.label(linkTexts())
+    // With a mark (ChipMarks) the glyph is left out: the photo or the room's mark stands in front, as on the web.
+    is Chip.Link -> if (chip.to.mark != null) chip.to.words(linkTexts()) else chip.to.label(linkTexts())
+}
+
+/** A link to this app, drawn in the brand purple (web AppLinkChip.svelte); "Sala privada" stays muted. */
+private fun Chip.isAppLink(): Boolean = when (this) {
+    is Chip.Link -> to != LinkResolution.Private
+    Chip.Message, Chip.Dm, is Chip.Thread, is Chip.Room -> true
+    is Chip.GitHub, is Chip.File -> false
+}
+
+/** Rich inline text and the chip marks in it ([marks]: the inline content ids, see [chipMarkContent]). */
+data class RichInline(val text: AnnotatedString, val marks: Map<String, ChipMark> = emptyMap())
+
+/**
+ * The chips' marks as inline content (web AppLinkChip.svelte `Avatar`, size 2xs): the author's photo (or the chat's
+ * mark), the room's mark, the DM's person, on the chip's purple so the chip runs on. iOS `ChipMarks`.
+ */
+@Composable
+private fun chipMarkContent(marks: Map<String, ChipMark>): Map<String, InlineTextContent> {
+    if (marks.isEmpty()) return emptyMap()
+    val chip = ChipColors.background
+    return remember(marks, chip) {
+        marks.mapValues { (_, mark) ->
+            InlineTextContent(Placeholder(1.05.em(), 1.2.em(), PlaceholderVerticalAlign.TextCenter)) {
+                BoxWithConstraints(Modifier.fillMaxSize().background(chip), contentAlignment = Alignment.CenterEnd) {
+                    val size = minOf(maxWidth, maxHeight * 0.8f)
+                    ChipMarkView(mark, size)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChipMarkView(mark: ChipMark, size: Dp) {
+    when (mark) {
+        ChipMark.Chat -> ChatMark(size)
+        is ChipMark.Person -> Avatar(email = mark.email, name = mark.name, size = size, photoVersion = mark.photo)
+        is ChipMark.Room -> RoomIcon(roomId = mark.id, title = mark.title, icon = mark.icon, tint = null, size = size, corner = size * 0.3f)
+    }
+}
+
+/** An app link's chip: web `bg-brand-purple/15 text-brand-purple-text` (--vb-brand-purple is #a595ff in both themes). */
+object ChipColors {
+    val background: Color = RoomColors.brandPurple.copy(alpha = 0.15f)
+    val text: Color @Composable @ReadOnlyComposable get() = RoomColors.brandPurpleText(decoDark())
 }
 
 /** The words of a named app-link chip (web AppLinkChip.svelte). */
@@ -94,7 +152,7 @@ fun linkTexts(): LinkResolution.Texts = LinkResolution.Texts(
 
 /** Inline Markdown as an AnnotatedString; links are tappable through [RichEnv.onLink]. */
 @Composable
-fun inline(text: String, visibleLinks: Set<Int>? = null): AnnotatedString {
+fun inline(text: String, visibleLinks: Set<Int>? = null): RichInline {
     val env = LocalRichEnv.current
     // rich-text.app-links: the room's own answers first, then the server's (AppLinkNames, observed, so a chip gets its
     // name when the answer comes).
@@ -114,36 +172,55 @@ fun inline(text: String, visibleLinks: Set<Int>? = null): AnnotatedString {
     val mutedText = MaterialTheme.colorScheme.onSurfaceVariant
     val link = RichColors.link
     val mine = RichColors.mine
-    return remember(spans, labels, muted, mutedText, link, mine, env.onLink, visibleLinks) {
-        buildAnnotatedString {
+    val purple = ChipColors.text
+    return remember(spans, labels, muted, mutedText, link, mine, purple, env.onLink, visibleLinks) {
+        val marks = mutableMapOf<String, ChipMark>()
+        val built = buildAnnotatedString {
             for (span in spans) {
+                val appLink = span.chip?.isAppLink() == true
+                val mark = (span.chip as? Chip.Link)?.to?.mark
                 val style = SpanStyle(
                     fontWeight = if (span.bold || span.mention || span.chip != null) FontWeight.SemiBold else null,
                     fontStyle = if (span.italic) FontStyle.Italic else null,
                     fontFamily = if (span.code) FontFamily.Monospace else null,
-                    background = if (span.code || span.chip != null) muted else Color.Unspecified,
+                    background = when {
+                        appLink -> ChipColors.background
+                        span.code || span.chip != null -> muted
+                        else -> Color.Unspecified
+                    },
                     textDecoration = if (span.strike) TextDecoration.LineThrough else null,
-                    color = if (span.mine || span.room) mine else Color.Unspecified,
+                    color = if (appLink) purple else if (span.mine || span.room) mine else Color.Unspecified,
                     fontSize = if (span.code) 0.92.em() else androidx.compose.ui.unit.TextUnit.Unspecified,
                 )
                 // "Sala privada" is no link (web AppLinkChip.svelte: a span, muted, with a lock).
                 val private = (span.chip as? Chip.Link)?.to == LinkResolution.Private
                 val url = span.link.takeUnless { private }
                 val shown = span.chip?.let { " ${labels[it]} " } ?: span.text
+                // rich-text.app-links: the chip's mark goes in front of its words (" [mark] words ").
+                fun AnnotatedString.Builder.chip() {
+                    if (mark != null) {
+                        val id = "chipmark:${marks.size}"
+                        marks[id] = mark
+                        append(" ")
+                        appendInlineContent(id, "\uFFFD")
+                    }
+                    append(shown)
+                }
                 if (private) {
                     withStyle(style.merge(SpanStyle(color = mutedText))) { append(shown) }
                 } else if (url != null) {
                     val linkStyle = if (span.chip != null) style else style.merge(SpanStyle(color = link))
                     if (visibleLinks == null || length in visibleLinks) {
-                        withLink(LinkAnnotation.Clickable(url, TextLinkStyles(linkStyle)) { env.onLink(url) }) { append(shown) }
+                        withLink(LinkAnnotation.Clickable(url, TextLinkStyles(linkStyle)) { env.onLink(url) }) { chip() }
                     } else {
-                        withStyle(linkStyle) { append(shown) }
+                        withStyle(linkStyle) { chip() }
                     }
                 } else {
-                    withStyle(style) { append(shown) }
+                    withStyle(style) { chip() }
                 }
             }
         }
+        RichInline(built, marks)
     }
 }
 
@@ -151,10 +228,12 @@ fun inline(text: String, visibleLinks: Set<Int>? = null): AnnotatedString {
 @Composable
 internal fun FoldInlineText(text: String, modifier: Modifier = Modifier, style: TextStyle) {
     val viewport = LocalFoldViewport.current
-    val annotated = inline(text)
+    val rich = inline(text)
+    val annotated = rich.text
+    val marks = chipMarkContent(rich.marks)
     val links = remember(annotated) { annotated.getLinkAnnotations(0, annotated.length) }
     if (viewport == null || links.isEmpty()) {
-        Text(annotated, modifier, style = style)
+        Text(annotated, modifier, style = style, inlineContent = marks)
         return
     }
     val bounds = remember { FoldBounds() }
@@ -174,9 +253,10 @@ internal fun FoldInlineText(text: String, modifier: Modifier = Modifier, style: 
         }
     }
     Text(
-        inline(text, visibleLinks.value),
+        inline(text, visibleLinks.value).text,
         modifier.then(bounds.modifier),
         style = style,
+        inlineContent = marks,
         onTextLayout = { currentLayout.value = it },
     )
 }
