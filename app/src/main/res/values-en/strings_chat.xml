@@ -49,14 +49,19 @@
     <string name="chat_audio_pause">Pause</string>
     <string name="chat_cant_open">Couldn\'t open %1$s.</string>
     <string name="chat_too_long">Message too long (max %1$d characters).</string>
-    <string name="chat_offline">Not connected to the room. Your draft stays here.</string>
+    <string name="chat_offline">No connection. Your draft was kept.</string>
     <string name="chat_refused_delete">You can only delete your messages and your agents\' messages.</string>
     <string name="chat_refused_edit">You can only edit your own messages.</string>
     <string name="chat_refused_thread">Other people already wrote in this thread: it can\'t be deleted.</string>
     <string name="chat_refused_gone">This message no longer exists.</string>
     <string name="chat_copied">Copied</string>
-    <string name="chat_too_many_files">Up to 10 files per message.</string>
-    <string name="chat_too_big">%1$s is over %2$d MB.</string>
+    <string name="chat_too_many_files">Attach at most 10 files per message.</string>
+    <string name="chat_too_big">%1$s: File over the limit: 10MB, or 50MB for audio.</string>
+    <!-- composer.limits (web composer/model.ts composerError, LONG_MESSAGE_FILE) -->
+    <string name="chat_file_empty">%1$s: Empty file.</string>
+    <string name="chat_attachments_pending">Wait for the attachments to finish or remove them.</string>
+    <string name="chat_reply_missing">That message is no longer available. Cancel the reply to continue.</string>
+    <string name="chat_long_message_file">message.md</string>
     <string name="chat_forwarded">Forwarded to %1$s</string>
     <string name="chat_not_sent">Not sent</string>
     <string name="chat_try_again">Try again</string>

@@ -67,8 +67,13 @@ sealed interface ChatNotice {
     data object TooLong : ChatNotice
     data object Offline : ChatNotice
     data object Copied : ChatNotice
+    /** composer.limits (web model.ts composerError): "attachments-limit", "file-size:", "file-empty:",
+     *  "attachments-pending", "reply-missing". */
     data object TooManyFiles : ChatNotice
-    data class TooBig(val name: String, val mb: Int) : ChatNotice
+    data class TooBig(val name: String) : ChatNotice
+    data class FileEmpty(val name: String) : ChatNotice
+    data object AttachmentsPending : ChatNotice
+    data object ReplyMissing : ChatNotice
     data class Forwarded(val room: String) : ChatNotice
     data class CantOpen(val name: String) : ChatNotice
     data object NoDictation : ChatNotice
@@ -308,30 +313,74 @@ class ChatModel(
 
     val canSend: Boolean
         get() = _ui.value.let { ui ->
-            !ui.sending && ui.uploading == 0 &&
-                (ui.composed(currentThread()).isNotBlank() || (ui.attachments.isNotEmpty() && ui.editing == null))
+            // Uploads still going: the press says to wait (composer.limits "attachments-pending"), as on the web.
+            !ui.sending && !converting &&
+                (ui.composed(currentThread()).isNotBlank() || ((ui.attachments.isNotEmpty() || ui.uploading > 0) && ui.editing == null))
         }
+
+    /** A long text on its way up as [ComposerLimits.LONG_MESSAGE_FILE] (web drafts.ts `converting`). */
+    private var converting = false
 
     /**
      * Sends the draft (chat.optimistic-send, web composer/outbox.ts): the message shows at once at the end of its
      * thread, dimmed, and the composer empties; the room's copy (the same client id) takes its place.
+     *
+     * composer.limits (web drafts.ts `submit`): it waits for uploads, refuses a reply to a message that is gone, and a
+     * text over 4000 (counted flat) goes whole as a [longFileName] file with no text, instead of being refused. A
+     * failed conversion keeps the draft ("offline": "Sem conexão. Seu rascunho foi mantido.").
      */
-    fun send() {
+    fun send(longFileName: String = ComposerLimits.LONG_MESSAGE_FILE) {
         if (_ui.value.editing != null) return saveEdit()
+        if (converting) return
         val thread = currentThread()
         typing.stop()
-        val text = _ui.value.composed(thread)
-        if (text.isEmpty() && _ui.value.attachments.isEmpty()) return
-        if (text.length > MAX_CHARS) {
-            _ui.update { it.copy(sendError = ChatNotice.TooLong) }
+        val before = _ui.value
+        val text = before.composed(thread)
+        if (text.isEmpty() && before.attachments.isEmpty() && before.uploading == 0) return
+        val replyTo = before.replyingTo
+        val reply = replyTo?.let { room.state.value.message(it) }
+        ComposerLimits.sendIssue(
+            uploading = before.uploading,
+            replyTo = replyTo,
+            replyVisible = reply != null && !reply.deleted,
+            files = before.attachments.size,
+            text = text,
+        )?.let { issue ->
+            _ui.update { it.copy(sendError = issue) }
             return
         }
+        if (!ComposerLimits.goesAsFile(text)) return enqueue(thread, text, before.attachments)
+        converting = true
+        _ui.update { it.copy(sendError = null) }
+        scope.launch {
+            val file = try {
+                room.upload(text.encodeToByteArray(), longFileName, ComposerLimits.LONG_MESSAGE_TYPE)
+            } catch (e: Exception) {
+                converting = false
+                if (e is CancellationException) throw e
+                val notice = if (e is SocketException.Offline || e is java.io.IOException && e !is cx.deco.android.core.chat.ApiException) {
+                    ChatNotice.Offline
+                } else {
+                    ChatNotice.Failed(e.message ?: "erro")
+                }
+                _ui.update { it.copy(sendError = notice) }
+                return@launch
+            }
+            converting = false
+            // Changed while it uploaded: that text is not the one in the file. The next send sends the new one.
+            val now = _ui.value
+            if (now.composed(thread) != text || now.attachments != before.attachments || now.replyingTo != replyTo) return@launch
+            enqueue(thread, "", before.attachments + file)
+        }
+    }
+
+    private fun enqueue(thread: String, text: String, files: List<Attachment>) {
         val item = Outbox.Item(
             clientId = UUID.randomUUID().toString(),
             thread = thread,
             text = text,
             replyTo = _ui.value.replyingTo,
-            files = _ui.value.attachments,
+            files = files,
             ts = System.currentTimeMillis().toDouble(),
         )
         _ui.update {
@@ -502,7 +551,7 @@ class ChatModel(
         val thread = currentThread()
         val text = _ui.value.draft(thread).trim()
         if (text.isEmpty()) return
-        if (text.length > MAX_CHARS) {
+        if (ComposerLimits.flatLength(text) > MAX_CHARS) {
             _ui.update { it.copy(sendError = ChatNotice.TooLong) }
             return
         }
@@ -605,11 +654,10 @@ class ChatModel(
 
     // Attachments (composer.attachments)
 
-    /** Uploads one file now; it rides on the next message. At most 10, 10 MB each (audio 50 MB). */
+    /** Uploads one file now; it rides on the next message. At most 10, 10 MB each (audio 50 MB), not empty (composer.limits). */
     fun attach(bytes: ByteArray, name: String, type: String) {
-        val limit = if (type.startsWith("audio/")) AUDIO_LIMIT else FILE_LIMIT
-        if (_ui.value.attachments.size + _ui.value.uploading >= MAX_FILES) return notify(ChatNotice.TooManyFiles)
-        if (bytes.size > limit) return notify(ChatNotice.TooBig(name, limit / 1_000_000))
+        ComposerLimits.attachIssue(_ui.value.attachments.size, _ui.value.uploading)?.let { return notify(it) }
+        ComposerLimits.fileNotice(name, bytes.size.toLong(), type)?.let { return notify(it) }
         _ui.update { it.copy(uploading = it.uploading + 1) }
         scope.launch {
             try {
@@ -648,8 +696,5 @@ class ChatModel(
         /** How long a confirmed send waits for its `msg` echo before its row goes anyway. */
         const val CONFIRMED_GRACE_MS = 5_000L
         const val UNDO_MS = 5_000L
-        const val MAX_FILES = 10
-        const val FILE_LIMIT = 10_000_000
-        const val AUDIO_LIMIT = 50_000_000
     }
 }

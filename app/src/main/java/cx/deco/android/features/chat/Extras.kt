@@ -187,7 +187,7 @@ class Pickers(val photos: () -> Unit, val files: () -> Unit)
 
 @Composable
 fun rememberPickers(onPicked: (List<Uri>, Boolean) -> Unit): Pickers {
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ChatModel.MAX_FILES)) { onPicked(it, true) }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ComposerLimits.MESSAGE_FILE_LIMIT)) { onPicked(it, true) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onPicked(it, false) }
     return remember(photos, files) {
         Pickers(

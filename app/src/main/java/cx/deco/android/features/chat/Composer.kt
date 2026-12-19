@@ -79,7 +79,10 @@ fun noticeText(notice: ChatNotice): String = when (notice) {
     ChatNotice.Offline -> stringResource(R.string.chat_offline)
     ChatNotice.Copied -> stringResource(R.string.chat_copied)
     ChatNotice.TooManyFiles -> stringResource(R.string.chat_too_many_files)
-    is ChatNotice.TooBig -> stringResource(R.string.chat_too_big, notice.name, notice.mb)
+    is ChatNotice.TooBig -> stringResource(R.string.chat_too_big, notice.name)
+    is ChatNotice.FileEmpty -> stringResource(R.string.chat_file_empty, notice.name)
+    ChatNotice.AttachmentsPending -> stringResource(R.string.chat_attachments_pending)
+    ChatNotice.ReplyMissing -> stringResource(R.string.chat_reply_missing)
     is ChatNotice.Forwarded -> stringResource(R.string.chat_forwarded, notice.room)
     is ChatNotice.CantOpen -> stringResource(R.string.chat_cant_open, notice.name)
     ChatNotice.NoDictation -> stringResource(R.string.chat_no_dictation)
@@ -128,6 +131,7 @@ fun Composer(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.labelMedium
     val epic: Epic? = state.epic(thread)
+    val longFileName = stringResource(R.string.chat_long_message_file)
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
     var focused by remember { mutableStateOf(false) }
     // chat.typing-indicator: leaving the chat screen with the field still focused is a typing.end too (web: on leave),
@@ -228,7 +232,7 @@ fun Composer(
                 } else {
                     val label = stringResource(if (editing) R.string.chat_save_edit else R.string.chat_send)
                     RoundControl(
-                        onClick = { model.send() },
+                        onClick = { model.send(longFileName) },
                         label = label,
                         modifier = Modifier.testTag(A11y.Room.SEND),
                         enabled = can,
