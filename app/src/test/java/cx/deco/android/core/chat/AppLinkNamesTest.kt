@@ -35,6 +35,37 @@ class AppLinkNamesTest {
         assertEquals("🔒 Sala privada", LinkResolution.Private.label(pt))
     }
 
+    @Test fun marksStandInFrontOfTheWords() {
+        val m = LinkResolution.Message("r1", 7, "t1", "ana@x.com", "Ana Souza", threadTitle = "Lançamento", roomTitle = "Produto", avatar = 3.0)
+        assertEquals(ChipMark.Person("ana@x.com", "Ana Souza", 3.0), m.mark)
+        assertEquals("Ana Souza em Lançamento", m.words(pt))
+        val ai = m.copy(author = "ai", name = "Vibe", avatar = null)
+        assertEquals(ChipMark.Chat, ai.mark)
+        assertEquals("chat em Lançamento", ai.words(pt))
+        val room = LinkResolution.Room("r1", "Produto", icon = 5.0)
+        assertEquals(ChipMark.Room("r1", "Produto", 5.0), room.mark)
+        assertEquals("Produto", room.words(pt))
+        val dm = LinkResolution.Dm("dm1", "ana@x.com", "Ana Souza")
+        assertEquals(ChipMark.Person("ana@x.com", "Ana Souza", null), dm.mark)
+        assertEquals("Ana Souza", dm.words(pt))
+        assertEquals("Você", LinkResolution.Dm("dm1", "me@x.com", "").words(pt))
+        // A thread keeps its glyph; "Sala privada" has no mark.
+        val thread = LinkResolution.Thread("r1", "t1", "Lançamento", "Ana Souza")
+        assertNull(thread.mark)
+        assertEquals("# Lançamento · Ana", thread.words(pt))
+        assertNull(LinkResolution.Private.mark)
+        assertEquals("🔒 Sala privada", LinkResolution.Private.words(pt))
+    }
+
+    @Test fun decodesPhotoAndIconVersions() {
+        assertEquals(LinkResolution.Room("r1", "Produto", 12.0), LinkResolution.decode("""{"kind":"room","room":"r1","title":"Produto","icon":12}"""))
+        assertEquals(LinkResolution.Dm("dm1", "ana@x.com", "Ana", 4.0), LinkResolution.decode("""{"kind":"dm","room":"dm1","email":"ana@x.com","name":"Ana","avatar":4}"""))
+        assertEquals(
+            LinkResolution.Message("r1", 7, "main", "ana@x.com", "Ana", null, "Produto", avatar = 9.0),
+            LinkResolution.decode("""{"kind":"message","room":"r1","id":7,"thread":"main","author":"ana@x.com","name":"Ana","avatar":9,"threadTitle":null,"roomTitle":"Produto"}"""),
+        )
+    }
+
     @Test fun decodesTheServersAnswer() {
         assertEquals(LinkResolution.Private, LinkResolution.decode("""{"kind":"private"}"""))
         assertEquals(LinkResolution.Room("r1", "Produto"), LinkResolution.decode("""{"kind":"room","room":"r1","title":"Produto","icon":null}"""))
