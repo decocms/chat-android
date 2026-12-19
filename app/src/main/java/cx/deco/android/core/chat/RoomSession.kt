@@ -110,6 +110,21 @@ class RoomSession(
      */
     val focus = MutableStateFlow<Long?>(null)
 
+    /**
+     * chat.unread-divider: the room's read point in /api/me (`read_id`, human_reads) when this session opened,
+     * taken before its socket reads the room (web room-scope `readPoint`). Null = unknown: threads open at the end.
+     */
+    var readPoint: Long? = null
+
+    /** Per thread, the newest message it had when you left it in this session: a later open starts after it. */
+    private val seen = HashMap<String, Long>()
+
+    fun seen(thread: String): Long? = seen[thread]
+
+    fun markSeen(thread: String, id: Long) {
+        seen[thread] = maxOf(seen[thread] ?: 0L, id)
+    }
+
     val connected: StateFlow<Boolean> get() = socket.connected
     val failures: Int get() = socket.failures
 

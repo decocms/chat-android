@@ -178,7 +178,10 @@ fun RoomScreen(
             readForYou = { limit, cursor -> api.inboxThreads(limit, cursor, roomId) },
             followingProjected = container.me.followingProjected,
         ) { scope ->
-            container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState())
+            container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState()).also { session ->
+                // chat.unread-divider: what you had read here, before this open's socket reads the room.
+                session.readPoint = container.me.state.value.me?.books?.firstOrNull { it.id == roomId }?.readId
+            }
         }.also { it.followed = asked }
     }
     val previous by model.previous.collectAsStateWithLifecycle()

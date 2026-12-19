@@ -57,6 +57,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.ui.platform.LocalDensity
+import cx.deco.android.core.AppForeground
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
@@ -218,9 +223,40 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val currentItems by rememberUpdatedState(items)
     fun indexOf(id: Long) = currentItems.indexOfFirst { it is TimelineItem.Line && it.message.id == id }
 
+    // chat.new-messages-pill / chat.unread-divider, as in WhatsApp (decocms/chat#1498, web chat-viewport/controller.ts;
+    // the pure rules in NewMessages): the ↓ and @ buttons over the composer, and a thread that opens at its first
+    // unread message under "N mensagens não lidas".
+    val density = LocalDensity.current
+    val slackPx = with(density) { NewMessages.BOTTOM_SLACK_DP.dp.toPx() }
+    val currentRoomMessages by rememberUpdatedState(roomMessages)
+    // Following the newest message (web `pinned`); [leftAt]: the newest when you left it, the ↓ counts what came after.
+    var pinned by remember(thread) { mutableStateOf(true) }
+    var leftAt by remember(thread) { mutableStateOf<Long?>(null) }
+    var far by remember(thread) { mutableStateOf(false) }
+    // The unread line's message: found once when the thread opens (from the room, not the device's copy), kept while open.
+    var divider by remember(thread) { mutableStateOf<Long?>(null) }
+    var opened by remember(thread) { mutableStateOf(false) }
+    // You scrolled or jumped since the thread opened: the chat does not land on the line any more (web toDivider).
+    var moved by remember(thread) { mutableStateOf(false) }
+    // The @ button: your mentions after this point, less the ones you saw on screen or jumped to.
+    var mentionFrom by remember(thread) { mutableStateOf<Long?>(null) }
+    var passed by remember(thread) { mutableStateOf(emptySet<Long>()) }
+    fun pin() {
+        pinned = true
+        leftAt = null
+        far = false
+    }
+    fun unpin() {
+        if (pinned || leftAt == null) leftAt = currentRoomMessages.lastOrNull()?.id ?: 0L
+        pinned = false
+    }
+
     fun scrollTo(id: Long) {
         val index = indexOf(id)
         if (index < 0) return
+        // A quote, a search hit, a #m link, the @ button: the chat stops following the newest and stays there.
+        moved = true
+        unpin()
         revealTarget = id
         val request = revealRequest + 1
         revealRequest = request
@@ -288,13 +324,130 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 if (last != null && total > 0 && last >= total - 3 && state.hasOlder(thread) && state.loaded) model.loadOlder()
             }
     }
-    // A new line keeps the end in sight when you were there, and always for your own (chat.scroll-anchor).
+    // Where the reader is (web controller.ts onScroll): within 80 dp of the end follows the newest again; a drag away
+    // stops following, and the ↓ counts from the newest of then. Only a drag unpins: a line that comes in while you
+    // are at the end moves the list too, and must not.
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(listState, thread) {
+        launch {
+            listState.interactionSource.interactions.collect {
+                if (it is DragInteraction.Start) {
+                    dragging = true
+                    moved = true
+                }
+            }
+        }
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val shown = info.visibleItemsInfo
+            val average = if (shown.isEmpty()) 0f else shown.sumOf { it.size }.toFloat() / shown.size
+            val index = listState.firstVisibleItemIndex
+            val offset = listState.firstVisibleItemScrollOffset
+            Triple(
+                NewMessages.atBottom(index, offset, slackPx),
+                NewMessages.far(NewMessages.distanceFromBottom(index, offset, average), info.viewportSize.height),
+                listState.isScrollInProgress,
+            )
+        }.distinctUntilChanged().collect { (bottom, isFar, scrolling) ->
+            if (bottom) {
+                pin()
+            } else {
+                if (pinned && dragging) unpin()
+                if (!pinned) far = isFar
+            }
+            if (!scrolling) dragging = false
+        }
+    }
+    // A new line keeps the end in sight when you follow it, and always for your own (chat.scroll-anchor, web latest()).
     val newest = messages.lastOrNull()
     LaunchedEffect(newest?.id) {
-        if (newest == null) return@LaunchedEffect
-        if (listState.firstVisibleItemIndex <= 2 || newest.author == state.me) listState.animateScrollToItem(0)
+        if (newest == null || !opened) return@LaunchedEffect
+        if (pinned || newest.author == state.me) {
+            pin()
+            listState.animateScrollToItem(0)
+        }
     }
-    LaunchedEffect(thread) { if (items.isNotEmpty()) listState.scrollToItem(0) }
+    // The rows the list draws before the timeline's (in the LazyColumn below), to turn a timeline index into a list index.
+    val lead = listOf(
+        working.isNotEmpty(),
+        state.epic(thread)?.prod != null,
+        state.epic(thread)?.let { thread != MAIN_THREAD && Broadcast.doneBy(it) != null } == true,
+        messages.isEmpty(),
+    ).count { it }
+    val currentLead by rememberUpdatedState(lead)
+    // chat.unread-divider: a thread opens at the first message after what you had read (the room's read_id when it
+    // opened, raised by what you saw in this thread since), that line ~48 dp from the top; all read, at the end. Also
+    // from a notification (NotificationLinks.opening). The device's copy draws at the end until the room answers.
+    LaunchedEffect(thread, state.loaded, state.cached) {
+        if (opened || !state.loaded) return@LaunchedEffect
+        if (state.cached) {
+            if (!moved && currentItems.isNotEmpty()) listState.scrollToItem(0)
+            return@LaunchedEffect
+        }
+        opened = true
+        val list = currentRoomMessages
+        val point = NewMessages.readPoint(session.readPoint, session.seen(thread))
+        mentionFrom = point ?: list.lastOrNull()?.id ?: 0L
+        divider = NewMessages.firstUnread(list, point, state.me)
+        if (moved) return@LaunchedEffect
+        val at = divider?.let { d -> currentItems.indexOfLast { it is TimelineItem.Line && it.message.id >= d } } ?: -1
+        if (at < 0) {
+            if (currentItems.isNotEmpty()) listState.scrollToItem(0)
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        if (moved) return@LaunchedEffect
+        val index = at + currentLead
+        // The list is reversed: the row lands at the bottom, then the chat moves down so its top (the line) is near the top.
+        listState.scrollToItem(index)
+        val info = listState.layoutInfo
+        val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: 0
+        val top = with(density) { NewMessages.UNREAD_TOP_DP.dp.toPx() }
+        listState.scrollBy(-(info.viewportSize.height - size - top))
+        if (NewMessages.atBottom(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, slackPx)) pin() else unpin()
+    }
+    // A thread you leave: what it had is seen (its next open in this session starts after it, web controller.ts `seen`).
+    DisposableEffect(session, thread) {
+        val left = thread
+        onDispose { session.state.value.messages(left).lastOrNull()?.id?.let { session.markSeen(left, it) } }
+    }
+    // What comes while the app is in the background goes under the line when you come back (web visibility()).
+    var hiddenAt by remember(thread) { mutableStateOf<Long?>(null) }
+    var returnedFrom by remember(thread) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(thread) {
+        AppForeground.visible.collect { visible ->
+            if (!visible) {
+                hiddenAt = currentRoomMessages.lastOrNull()?.id
+            } else {
+                returnedFrom = hiddenAt
+                hiddenAt = null
+            }
+        }
+    }
+    LaunchedEffect(roomMessages, returnedFrom) {
+        val since = returnedFrom ?: return@LaunchedEffect
+        if (divider != null) {
+            returnedFrom = null
+            return@LaunchedEffect
+        }
+        NewMessages.firstUnread(roomMessages, since, state.me)?.let {
+            divider = it
+            returnedFrom = null
+        }
+    }
+    // The @ button's mentions; one drawn on screen is seen (web passMentions).
+    val mentionIds = remember(roomMessages, mentionFrom, passed, rich.context, state.me) {
+        NewMessages.mentions(roomMessages, mentionFrom, passed) { mentionsReader(it, state.me, rich.context) }
+    }
+    val currentMentions by rememberUpdatedState(mentionIds)
+    LaunchedEffect(listState, thread) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { (it.key as? String)?.removePrefix("m-")?.toLongOrNull() } }
+            .distinctUntilChanged()
+            .collect { ids ->
+                val seen = ids.filter { it in currentMentions }
+                if (seen.isNotEmpty()) passed = passed + seen
+            }
+    }
     // A link to a message scrolls to it and lights it up.
     LaunchedEffect(focusTarget, state.loaded, items.size) {
         val id = focusTarget ?: return@LaunchedEffect
@@ -358,6 +511,13 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 if (!state.loaded) {
                     Skeleton()
                 } else {
+                    // The unread line goes over the first row from its message on (web Chat.svelte `unreadAt`).
+                    val unreadAt = remember(items, divider) {
+                        divider?.let { d -> (items.lastOrNull { it is TimelineItem.Line && it.message.id >= d } as? TimelineItem.Line)?.message?.id }
+                    }
+                    val unreadCount = remember(roomMessages, divider, state.me) {
+                        divider?.let { NewMessages.unreadCount(roomMessages, it, state.me) }
+                    }
                     LazyColumn(
                         Modifier.fillMaxSize().testTag(A11y.Room.TIMELINE),
                         state = listState,
@@ -399,11 +559,12 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                             val above = items.getOrNull(index + 1) as? TimelineItem.Line
                             val hung = above?.let { hangBelow(it.message, footers[it.message.id]) } ?: 0.dp
                             // The others slide to make room for a new one (no jump).
-                            Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+                            Column(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
                             when (item) {
                                 is TimelineItem.Day -> DaySeparator(item.ts, now, hung)
                                 is TimelineItem.Line -> {
                                     val id = item.message.id
+                                    if (id == unreadAt && unreadCount != null) UnreadDivider(unreadCount)
                                     val since = arrivedAfter
                                     val outgoing = if (Outbox.isOutgoing(item.message)) ui.outbox.firstOrNull { it.clientId == item.message.clientId } else null
                                     outgoing?.let { o -> SideEffect { sentHere += o.clientId } }
@@ -462,6 +623,24 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                             }
                         }
                     }
+                    val below = if (pinned) 0 else NewMessages.countBelow(roomMessages, leftAt, state.me)
+                    JumpButtons(
+                        latest = NewMessages.showsLatest(pinned, below, far),
+                        count = below,
+                        mentions = mentionIds.size,
+                        onLatest = {
+                            moved = true
+                            pin()
+                            scope.launch { if (reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0) }
+                        },
+                        onMention = {
+                            mentionIds.firstOrNull()?.let { id ->
+                                passed = passed + id
+                                scrollTo(id)
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = Spacing.lg, bottom = Spacing.lg),
+                    )
                 }
             }
             if (ui.selecting) {

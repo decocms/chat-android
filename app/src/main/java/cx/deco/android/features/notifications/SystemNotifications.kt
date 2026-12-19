@@ -137,6 +137,13 @@ object NotificationLinks {
     private const val SCHEME = "cx.deco.android"
     private const val HOST = "room"
 
+    /**
+     * Where a tap opens: the room's thread at what you last read, under "N mensagens não lidas", never at the
+     * notified message (decocms/chat#1498, web service-worker/payload.ts drops the push's `#m<id>`; Gimenes,
+     * deco.chat df22340d msg 3648). The @ button over the composer takes you to a mention.
+     */
+    fun opening(link: RoomLink): RoomLink = RoomLink(link.roomId, link.threadOrNull)
+
     /** Set by MainActivity, taken by DecoNavHost once signed in. */
     val pending = MutableStateFlow<RoomLink?>(null)
 
