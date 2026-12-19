@@ -214,6 +214,7 @@ object A11y {
         const val SUGGESTION_ACCEPT = "room.suggestionAccept"
         const val SUGGESTION_DISMISS = "room.suggestionDismiss"
         const val MORE_THREADS = "room.moreThreads"
+        const val RETRY_FOR_YOU = "room.retryForYou"
         /** room-shell.rename-thread / room-sidebar.kill-thread: the open thread's ⋮ items and the rename dialog. */
         const val COPY_THREAD_LINK = "room.copyThreadLink"
         /** The status bar's 🔗 (iOS `A11y.Room.threadLink`). */

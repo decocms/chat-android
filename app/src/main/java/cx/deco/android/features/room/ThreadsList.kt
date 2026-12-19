@@ -43,6 +43,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -173,7 +174,14 @@ fun ThreadsList(
         if (rows.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    stringResource(if (forYou) R.string.threads_panel_empty_for_you else R.string.threads_panel_empty_all),
+                    stringResource(
+                        when {
+                            // web InboxList: a failed read with nothing to draw says so (the button is at the foot).
+                            forYou && RoomForYou.failed(scope) -> R.string.threads_for_you_failed
+                            forYou -> R.string.threads_panel_empty_for_you
+                            else -> R.string.threads_panel_empty_all
+                        },
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg),
@@ -205,7 +213,16 @@ fun ThreadsList(
         // Pra você: then more of the room's copy (the preview grows by a page), then the server's next page (web
         // InboxList `nextPage`).
         val localNext = shown.size < rows.size || (forYou && tab.localMore)
-        if (localNext || (forYou && scope.next != null)) {
+        if (forYou && RoomForYou.failed(scope)) {
+            // web InboxList: the read failed, "Tentar de novo" reads again (RoomScene `retry` → roomInbox.refresh).
+            item(key = "retry") {
+                Box(Modifier.fillMaxWidth().padding(vertical = Spacing.sm), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { model.forYou.refresh() }, modifier = Modifier.testTag(A11y.Room.RETRY_FOR_YOU)) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
+            }
+        } else if (localNext || (forYou && scope.next != null)) {
             item(key = "more") {
                 LaunchedEffect(pages, forYou, scope.next, scope.phase) { if (localNext) pages++ else model.forYou.more() }
                 Box(Modifier.fillMaxWidth().height(32.dp).testTag(A11y.Room.MORE_THREADS), contentAlignment = Alignment.Center) {

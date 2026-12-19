@@ -5,6 +5,7 @@ import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.InboxThreadsPage
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.RoomEvent
 import cx.deco.android.core.chat.RoomState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -105,5 +106,53 @@ class RoomForYouTest {
         assertEquals(emptySet<String>(), reader.state.value.ids)
         assertFalse(reader.state.value.complete)
         assertEquals(null, reader.state.value.next)
+    }
+
+    @Test fun theFollowingProjectedNoticeParses_onlyThatRoomNotice() {
+        assertEquals(
+            RoomEvent.FollowingProjected("r"),
+            RoomEvent.parse("""{"jsonrpc":"2.0","method":"room","params":{"book":"r","ids":[],"kind":"state","what":"threadFollowProjected","seq":4}}"""),
+        )
+        assertEquals(null, RoomEvent.parse("""{"jsonrpc":"2.0","method":"room","params":{"book":"r","ids":[1],"kind":"new"}}"""))
+        assertEquals(null, RoomEvent.parse("""{"jsonrpc":"2.0","method":"room","params":{"book":"r","ids":[],"kind":"state","what":"files"}}"""))
+    }
+
+    /** web application/inbox.ts `stopFollowing`: this room's notice reads the list again, once per burst; another room's does not. */
+    @Test fun theFollowingProjectedNoticeReadsThisRoomAgain() = runBlocking {
+        var reads = 0
+        val reader = RoomForYou.Reader(this, "r") { _, _ ->
+            reads++
+            InboxThreadsPage(emptyList(), next = null, scopeComplete = false)
+        }
+        reader.followingProjected("r")
+        delay(RoomForYou.AGAIN_MS + 100)
+        assertEquals("nothing to redo before the first read", 0, reads)
+        reader.open()
+        delay(20)
+        assertEquals(1, reads)
+        reader.followingProjected("x")
+        reader.followingProjected("r")
+        reader.followingProjected("r")
+        delay(RoomForYou.AGAIN_MS + 100)
+        assertEquals(2, reads)
+    }
+
+    /** web InboxList + RoomScene `retry`: a failed read keeps the preview, says so, and "Tentar de novo" reads again. */
+    @Test fun aFailedReadKeepsThePreview_andTryAgainReadsAgain() = runBlocking {
+        var fail = true
+        val reader = RoomForYou.Reader(this, "r") { _, _ ->
+            if (fail) error("offline")
+            InboxThreadsPage(listOf(InboxThread(bookId = "r", thread = "theirs")), next = null, scopeComplete = true)
+        }
+        assertFalse(RoomForYou.failed(reader.state.value))
+        reader.open()
+        delay(20)
+        assertTrue(RoomForYou.failed(reader.state.value))
+        assertEquals(listOf("asks", "mine"), ids(reader.state.value))
+        fail = false
+        reader.refresh()
+        delay(20)
+        assertFalse(RoomForYou.failed(reader.state.value))
+        assertEquals(listOf("asks", "theirs"), ids(reader.state.value))
     }
 }

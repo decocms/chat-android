@@ -72,5 +72,15 @@ class RecentPlaces(private val store: Prefs.Store) {
             val shown = currentRoom?.let { room -> places.firstOrNull { it.roomId == room } }
             return places.filter { shown == null || it.roomId != shown.roomId || it.thread != shown.thread }.take(SHOWN)
         }
+
+        /**
+         * The shell's top search (ShellHome): Recentes show while the field is focused and nothing is typed (web
+         * SearchPalette: `recentRow` only while `query.trim()` is empty).
+         */
+        fun shown(focused: Boolean, query: String, recent: List<Place>): Boolean =
+            focused && query.isBlank() && recent.isNotEmpty()
+
+        /** The search key with nothing typed opens the first recent place (web SearchPalette: Enter opens the first row). */
+        fun onSearchKey(query: String, recent: List<Place>): Place? = if (query.isBlank()) recent.firstOrNull() else null
     }
 }

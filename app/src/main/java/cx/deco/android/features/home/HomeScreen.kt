@@ -796,12 +796,13 @@ private fun RoundButton(
 }
 
 /**
- * navigation.search-recent: "Recentes" over the list while the search is on and empty (web SearchPalette `recentRow`).
+ * navigation.search-recent: "Recentes" over the list while the search is on and empty (web SearchPalette `recentRow`);
+ * also under the shell's top search ([ShellHome]).
  * Title: the DM's person ("Você" for your own), else the room's name now, else the one saved. Detail: "sala principal"
  * for main (nothing for a DM), else the thread's saved title, else "Thread".
  */
 @Composable
-private fun RecentSection(places: List<RecentPlaces.Place>, me: cx.deco.android.core.chat.Me, onOpen: (RecentPlaces.Place) -> Unit) {
+internal fun RecentSection(places: List<RecentPlaces.Place>, me: cx.deco.android.core.chat.Me, onOpen: (RecentPlaces.Place) -> Unit) {
     val you = stringResource(R.string.home_you)
     val main = stringResource(R.string.home_search_main)
     val thread = stringResource(R.string.home_search_thread)
