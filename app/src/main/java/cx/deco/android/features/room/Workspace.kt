@@ -44,7 +44,4 @@ object Workspace {
         if (!doc.isNullOrBlank() && asked != null && DOC_REF.containsMatchIn(asked.text)) return Artifact.Doc
         return null
     }
-
-    /** The message an Inbox item asks about (`m`/`a`/`b`/`r<id>`); a task in review (`t…`) has none. */
-    fun messageOf(ref: String): Long? = ref.takeIf { it.firstOrNull() in setOf('m', 'a', 'b', 'r') }?.drop(1)?.toLongOrNull()
 }

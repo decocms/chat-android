@@ -30,9 +30,6 @@ object ThreadInbox {
     ) {
         val key: String get() = item.key
 
-        /** The message a tap opens at (web `inboxTarget`): the one that asks you; null opens the thread as it is. */
-        val target: Long? get() = ask?.messageId
-
         /**
          * What you had seen when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message, else
          * the last line. A newer message than this brings the thread back (the server refuses with "thread changed").

@@ -102,6 +102,7 @@ import cx.deco.android.core.LocalRoomSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import java.net.URI
@@ -444,11 +445,12 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         val left = thread
         onDispose { session.state.value.messages(left).lastOrNull()?.id?.let { session.markSeen(left, it) } }
     }
-    // What comes while the app is in the background goes under the line when you come back (web visibility()).
+    // What comes while the app is not seen (in the background, or paused: no room reads then, decocms/chat#1502) goes
+    // under the line when you come back (web visibility(), application/seen.ts).
     var hiddenAt by remember(thread) { mutableStateOf<Long?>(null) }
     var returnedFrom by remember(thread) { mutableStateOf<Long?>(null) }
     LaunchedEffect(thread) {
-        AppForeground.visible.collect { visible ->
+        AppForeground.mode.map { it == AppForeground.Mode.Seen }.distinctUntilChanged().collect { visible ->
             if (!visible) {
                 hiddenAt = currentRoomMessages.lastOrNull()?.id
             } else {

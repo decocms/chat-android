@@ -42,7 +42,6 @@ import cx.deco.android.features.home.CompanyRoomsScreen
 import cx.deco.android.features.home.HomeScreen
 import cx.deco.android.features.home.InboxItem
 import cx.deco.android.features.home.InboxScreen
-import cx.deco.android.features.room.Workspace
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.features.home.homeModel
 import cx.deco.android.features.notifications.NotificationLinks
@@ -168,7 +167,9 @@ fun DecoNavHost(
 
     val openRoom: (String, String?) -> Unit = { roomId, threadId -> resume(Room(roomId, threadId), ShellNav.From.Inside) }
     val openItem: (InboxItem) -> Unit = { item ->
-        open(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, Workspace.messageOf(item.ref), workspace = true), ShellNav.From.Inside)
+        // A wait opens its thread by the one open rule (web home/model.ts `waitTarget`, decocms/chat#1502): at what you last
+        // read, under the line, else the end; never at the message that asks (Gimenes, deco.chat df22340d msg 3748).
+        open(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, workspace = true), ShellNav.From.Inside)
     }
 
     /** A link to a room opens where it says (thread, message, pane, file): from outside the app or pasted in the search. */

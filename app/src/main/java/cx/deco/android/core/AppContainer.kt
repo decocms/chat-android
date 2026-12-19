@@ -5,6 +5,7 @@ import coil3.ImageLoader
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.ChatRealtime
+import cx.deco.android.core.chat.HiddenHere
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.chat.RoomCache
 import cx.deco.android.core.chat.RoomSession
@@ -42,7 +43,10 @@ interface AppContainer {
     val rooms: RoomCache get() = RoomCache(cache)
 
     fun roomSession(roomId: String, thread: String, scope: CoroutineScope, initial: RoomState = RoomState()): RoomSession =
-        RoomSession(roomId, realtime.room(roomId), scope, thread, initial)
+        RoomSession(
+            roomId, realtime.room(roomId), scope, thread, initial,
+            hiddenHere = HiddenHere(AppForeground.mode, post = { room, t, here, visible -> api.roomHere(room, t, here, visible) }),
+        )
 }
 
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("No AppContainer: wrap the UI in CompositionLocalProvider") }

@@ -189,6 +189,25 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         })
     }
 
+    /**
+     * `room.here` over `POST /api/rpc` (decocms/chat docs/content-rpc.md): [visible] false = the app shows no room
+     * (decocms/chat#1502): you stay online for 75 s, and the room reads nothing for you. [here] false = you left.
+     * The answer (`online`) is not needed. [HiddenHere] sends it while the room's socket is closed.
+     */
+    suspend fun roomHere(bookId: String, thread: String, here: Boolean, visible: Boolean) {
+        send("POST", url("api/rpc"), json {
+            put("jsonrpc", "2.0")
+            put("id", 1)
+            put("method", "room.here")
+            put("params", buildJsonObject {
+                put("room", bookId)
+                put("thread", thread)
+                put("here", here)
+                put("visible", visible)
+            })
+        })
+    }
+
     suspend fun setArchived(bookId: String, archived: Boolean) {
         send("POST", url("api/books", bookId, "archive"), json { put("archived", archived) })
     }
