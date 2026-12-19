@@ -142,6 +142,11 @@ data class ChatUi(
      * drops it again.
      */
     val reactedNow: Set<Long> = emptySet(),
+    /**
+     * chat.optimistic-send for reactions (web optimisticReactions.ts): your taps on their way, drawn over the room's
+     * copy (PendingReactions.apply) until its echo; a refusal rolls the chip back.
+     */
+    val pendingReactions: Map<PendingReactions.Key, PendingReactions.Pending> = emptyMap(),
 ) {
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
@@ -180,6 +185,14 @@ class ChatModel(
                     is RoomEvent.Typer -> typersAfter(event)
                     is RoomEvent.History -> _ui.update { it.copy(history = event.id to event.versions) }
                     else -> Unit
+                }
+            }
+        }
+        // The room's copy of a reaction you tapped arrived: its pending tap goes (the copy draws the same).
+        this.scope.launch {
+            room.state.collect { state ->
+                if (_ui.value.pendingReactions.isNotEmpty()) {
+                    _ui.update { it.copy(pendingReactions = PendingReactions.unconfirmed(it.pendingReactions, state::message, state.me)) }
                 }
             }
         }
@@ -400,16 +413,42 @@ class ChatModel(
         scope.launch { command(method, params) }
     }
 
-    /** Toggles your reaction; the new map comes back as a `reactions` event. */
+    private var reactionSeq = 0L
+
+    /**
+     * Toggles your reaction (web optimisticReactions.toggle): the chip's count and your highlight change at once, and
+     * the room's `reactions` event confirms it. A refusal puts the chip back (and the toast says why).
+     */
     fun react(id: Long, emoji: String) {
         val state = room.state.value
         val me = state.me
         val message = state.message(id)
-        if (me != null && message != null) {
-            val taking = me in message.reactions[emoji].orEmpty()
-            _ui.update { it.copy(reactedNow = if (taking) it.reactedNow - id else it.reactedNow + id) }
+        val args = params { put("id", id); put("emoji", emoji) }
+        if (me == null || message == null || id <= 0) return launchCommand("react", args)
+        val key = PendingReactions.Key(id, emoji)
+        val before = _ui.value
+        val want = PendingReactions.want(message, emoji, me, before.pendingReactions)
+        val seq = ++reactionSeq
+        _ui.update {
+            it.copy(
+                reactedNow = if (want) it.reactedNow + id else it.reactedNow - id,
+                pendingReactions = it.pendingReactions + (key to PendingReactions.Pending(want, seq)),
+            )
         }
-        launchCommand("react", params { put("id", id); put("emoji", emoji) })
+        scope.launch {
+            if (command("react", args)) {
+                delay(PendingReactions.CONFIRM_MS)
+                _ui.update { it.copy(pendingReactions = PendingReactions.settle(it.pendingReactions, key, seq)) }
+            } else {
+                _ui.update {
+                    if (it.pendingReactions[key]?.seq != seq) it
+                    else it.copy(
+                        pendingReactions = it.pendingReactions - key,
+                        reactedNow = if (id in before.reactedNow) it.reactedNow + id else it.reactedNow - id,
+                    )
+                }
+            }
+        }
     }
 
     fun open(thread: String) {
