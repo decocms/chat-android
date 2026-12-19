@@ -207,7 +207,7 @@ fun HomeScreen(
                     )
                 }
             }
-    }
+        }
     }
 
     when (val s = sheet) {
