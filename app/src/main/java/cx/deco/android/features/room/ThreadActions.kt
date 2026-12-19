@@ -65,15 +65,27 @@ object ThreadActions {
         return if (title.isEmpty() || title == shown.trim()) null else title
     }
 
+    /** web room-sidebar/session.ts `shows` for `epic.status`: the room's copy has the state (or the thread is gone). */
+    fun showsStatus(epic: Epic?, status: String): Boolean = epic == null || epic.status == status
+
     /**
      * The thread changes drawn at once (web RoomMutations), over the room's copy until the room answers: deleted
-     * threads hidden, new titles shown. A refused one is dropped, so the room's copy shows again.
+     * threads hidden, new titles and states shown. A refused one is dropped, so the room's copy shows again.
+     * [statuses]: web room-sidebar/session.ts `patchOf` for `epic.status` (the state, and done when it is "done").
      */
-    data class Drawn(val killed: Set<String> = emptySet(), val titles: Map<String, String> = emptyMap()) {
+    data class Drawn(
+        val killed: Set<String> = emptySet(),
+        val titles: Map<String, String> = emptyMap(),
+        val statuses: Map<String, String> = emptyMap(),
+    ) {
         fun over(state: RoomState): RoomState {
-            if (killed.isEmpty() && titles.isEmpty()) return state
+            if (killed.isEmpty() && titles.isEmpty() && statuses.isEmpty()) return state
             return state.copy(
-                epics = state.epics.filter { it.id !in killed }.map { epic -> titles[epic.id]?.let { epic.copy(title = it) } ?: epic },
+                epics = state.epics.filter { it.id !in killed }.map { epic ->
+                    var drawn = titles[epic.id]?.let { epic.copy(title = it) } ?: epic
+                    statuses[epic.id]?.let { drawn = drawn.copy(status = it, done = it == "done") }
+                    drawn
+                },
             )
         }
     }

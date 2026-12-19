@@ -173,15 +173,34 @@ class RoomModel(
         if (_notice.value?.id == notice.id) _notice.value = null
     }
 
-    /** room-sidebar.status / thread-menu: todo, doing, review or done. */
-    fun setStatus(epic: String, status: String) = run(
-        ok = when (status) {
-            "done" -> R.string.thread_marked_done
-            "todo" -> R.string.thread_reopened
-            else -> null
-        },
-    ) {
-        session.command("epic.status", params { put("id", epic); put("status", status); put("via", "menu") })
+    /**
+     * room-sidebar.status / thread-menu: todo, doing, review or done. system.unconfirmed (web room-sidebar/session.ts
+     * `edit` + EpicStatusChoices.svelte): the new state shows at once; refused, the room's copy comes back with
+     * "Não deu pra enviar agora. Tente de novo." and the error; lost, it stays drawn until the room's copy shows it
+     * ([CONFIRM_MS] at most).
+     */
+    fun setStatus(epic: String, status: String) {
+        if (shown().epic(epic) == null) return
+        _drawn.update { it.copy(statuses = it.statuses + (epic to status)) }
+        viewModelScope.launch {
+            var answered = false
+            val refused = refusal {
+                session.command("epic.status", params { put("id", epic); put("status", status); put("via", "menu") })
+                answered = true
+            }
+            if (refused == null) {
+                if (answered) {
+                    when (status) {
+                        "done" -> notify(R.string.thread_marked_done)
+                        "todo" -> notify(R.string.thread_reopened)
+                    }
+                }
+                withTimeoutOrNull(CONFIRM_MS) { session.state.first { ThreadActions.showsStatus(it.epic(epic), status) } }
+            } else {
+                notify(R.string.room_mutation_failed, refused)
+            }
+            _drawn.update { d -> if (d.statuses[epic] == status) d.copy(statuses = d.statuses - epic) else d }
+        }
     }
 
     /**
