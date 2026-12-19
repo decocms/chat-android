@@ -378,7 +378,8 @@ fun RoomScreen(
                                 state = state,
                                 thread = thread,
                                 isDm = isDm,
-                                onPane = model::togglePane,
+                                // A pane from ⋮ takes the threads panel's place.
+                                onPane = { showThreads = false; model.togglePane(it) },
                                 onSwitchRoom = { showSwitcher = true },
                                 renamable = renamable,
                                 killable = killable,
