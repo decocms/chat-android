@@ -45,6 +45,11 @@
     <string name="chat_chip_thread">thread</string>
     <string name="chat_chip_dm">conversation</string>
     <string name="chat_chip_room">room</string>
+    <!-- rich-text.app-links: a named chip (web AppLinkChip.svelte) -->
+    <string name="chat_chip_call">Call chat</string>
+    <string name="chat_chip_you">You</string>
+    <string name="chat_chip_in">in</string>
+    <string name="chat_chip_private">Private room</string>
     <string name="chat_audio_play">Play</string>
     <string name="chat_audio_pause">Pause</string>
     <string name="chat_cant_open">Couldn\'t open %1$s.</string>

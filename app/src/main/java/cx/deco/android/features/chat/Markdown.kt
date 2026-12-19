@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.chat.AppLinkTarget
+import cx.deco.android.core.chat.LinkResolution
 import java.net.URI
 
 /**
@@ -130,6 +132,8 @@ data class RichContext(
     val files: Map<String, String> = emptyMap(),
     val threads: Map<String, String> = emptyMap(),
     val rooms: Map<String, String> = emptyMap(),
+    /** Where app links go, by [LinkResolution.key]: the open room's own answers, then the server's ([AppLinkNames]). */
+    val links: Map<String, LinkResolution> = emptyMap(),
 )
 
 /** A known link drawn as a chip (rich-text.github-chips, app-links, file-links). */
@@ -142,6 +146,8 @@ sealed interface Chip {
     data class Thread(val name: String?) : Chip
     data object Dm : Chip
     data class Room(val name: String?) : Chip
+    /** rich-text.app-links: a room, thread, message or DM link once it is known where it goes, by name. */
+    data class Link(val to: LinkResolution) : Chip
 }
 
 /** A run of inline text with its marks. */
@@ -165,7 +171,14 @@ data class InlineSpan(
  * `#e<thread>`, `#f<file>`, or `/api/books/<room>/files/<file>`. iOS: `RoomLink`.
  */
 data class ChatLink(val roomId: String, val thread: String? = null, val message: Long? = null, val file: String? = null) {
+    /** A link to a room, thread or message that gets a chip by name (rich-text.app-links): not a file. */
+    val target: AppLinkTarget? get() = if (file != null) null else AppLinkTarget(roomId, thread, message)
+
     companion object {
+        /** Every app link in a text (bare or in Markdown), to ask where each goes (iOS `MarkdownBlock.appLinks`). */
+        fun targets(spans: List<InlineSpan>, hosts: Set<String>): List<AppLinkTarget> =
+            spans.mapNotNull { span -> span.link?.let { parse(it, hosts)?.target } }.distinct()
+
         fun parse(url: String, hosts: Set<String> = setOf("chat.decocms.com")): ChatLink? {
             val uri = runCatching { URI(url) }.getOrNull() ?: return null
             val host = uri.host ?: return null
@@ -213,6 +226,8 @@ object InlineMarkdown {
             return if (parts.size == 2) Chip.GitHub(repo) else null
         }
         val link = ChatLink.parse(url, hosts) ?: return null
+        // rich-text.app-links: where it goes, by name, once known (web AppLinkChip.svelte); the plain words meanwhile.
+        link.target?.let { context.links[it.key] }?.let { return Chip.Link(it) }
         return when {
             link.file != null -> Chip.File(context.files[link.file])
             link.message != null -> Chip.Message
