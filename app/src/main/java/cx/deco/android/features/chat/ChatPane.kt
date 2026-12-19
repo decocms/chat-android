@@ -116,7 +116,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val receiveOnly = isChatChannelId(roomId)
     val session = LocalRoomSession.current ?: return
     val container = LocalAppContainer.current
-    val model: ChatModel = viewModel(key = "chat:$roomId") { ChatModel(SessionRoom(session, container.api)) }
+    val model: ChatModel = viewModel(key = "chat:$roomId") { ChatModel(SessionRoom(session, container.api), onSent = container.me::sent) }
     LaunchedEffect(threadId) { model.open(threadId) }
 
     val state by model.state.collectAsStateWithLifecycle()

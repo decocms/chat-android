@@ -22,8 +22,11 @@ crashlytics = "3.0.8"
 webrtc = "150.7871.08"
 # Background blur for the call camera: ML Kit selfie segmentation (on device, bundled model).
 mlkitSelfie = "16.0.0-beta6"
+# JVM unit tests (app/src/test): the pure logic.
+junit = "4.13.2"
 
 [libraries]
+junit = { module = "junit:junit", version.ref = "junit" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

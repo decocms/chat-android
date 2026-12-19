@@ -140,7 +140,12 @@ data class ChatUi(
     fun draft(thread: String) = drafts[thread].orEmpty()
 }
 
-class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel() {
+class ChatModel(
+    val room: ChatRoom,
+    scope: CoroutineScope? = null,
+    /** inbox.send-to-top: a send moves its conversation to the top of the home's lists at once (MeRepository.sent). */
+    private val onSent: (room: String, thread: String) -> Unit = { _, _ -> },
+) : ViewModel() {
     private val scope: CoroutineScope = scope ?: viewModelScope
     private val _ui = MutableStateFlow(ChatUi(drafts = Drafts.of(room.roomId)))
     val ui: StateFlow<ChatUi> = _ui.asStateFlow()
@@ -244,6 +249,7 @@ class ChatModel(val room: ChatRoom, scope: CoroutineScope? = null) : ViewModel()
             )
         }
         Drafts.save(room.roomId, _ui.value.drafts)
+        onSent(room.roomId, thread)
         post(item)
     }
 
