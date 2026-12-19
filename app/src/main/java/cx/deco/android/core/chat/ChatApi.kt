@@ -131,6 +131,14 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     }
 
     /**
+     * "Não fechar" on a "parece concluída" row of the summary (decocms/chat #1379): the thread is not offered as done
+     * again until it has a newer line. 403 when [bookId] is not in your Inbox.
+     */
+    suspend fun keepBrief(bookId: String, thread: String) {
+        send("POST", url("api/smart-inbox/keep"), json { put("book_id", bookId); put("thread", thread) })
+    }
+
+    /**
      * navigation.reorder / folders: your whole rail in order, each item a room
      * alone (`folder` null) or a folder with its rooms (POST /api/rail).
      */

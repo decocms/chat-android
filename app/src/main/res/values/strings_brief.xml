@@ -94,4 +94,13 @@
     <string name="brief_end_left">%1$d para depois</string>
     <string name="brief_end_next">próximo resumo amanhã</string>
     <string name="brief_back">voltar ao resumo</string>
+    <!-- inbox.done-one-by-one (decocms/chat #1379): "Parecem concluídas" one by one, and the triage on them. -->
+    <string name="brief_done_hint">Toque numa para abrir a thread</string>
+    <string name="brief_conclude_all">Concluir todas (%1$d)</string>
+    <string name="brief_keep">Não fechar</string>
+    <string name="brief_done_kept">Mantida aberta</string>
+    <string name="brief_did_kept">mantida aberta</string>
+    <string name="brief_act_keep">Manter aberta</string>
+    <string name="brief_act_open">Abrir</string>
+    <string name="brief_looks_done">parece concluída</string>
 </resources>

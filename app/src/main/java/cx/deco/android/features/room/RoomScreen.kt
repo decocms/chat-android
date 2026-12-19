@@ -398,6 +398,9 @@ fun RoomScreen(
                                 crumbRoom = if (isSmartInbox) CHAT_NAME else roomTitle,
                                 paneTitle = sheetTitle,
                                 subtitle = RoomShell.subtitle(state, thread, connected, dm = isDm || receiveOnly, agents = agentsListening),
+                                // inbox.chat-room: your Inbox's main is the conversation "chat" (web RoomHeader soloMain).
+                                inboxChat = isSmartInbox && thread == MAIN_THREAD,
+                                wide = !layout.compact,
                             )
                         },
                         actions = {
@@ -668,11 +671,13 @@ private fun RoomTitle(
     subtitle: RoomShell.Subtitle,
     stacked: Boolean = false,
     crumbRoom: String = roomTitle,
+    inboxChat: Boolean = false,
+    wide: Boolean = false,
 ) {
     val epic = state.epic(thread)
     // room-sidebar.draft-row: main has an unsent draft while a thread is open (web RoomBarTitle `mainDraft`).
     val mainDraft = (crumb || stacked) && thread != MAIN_THREAD && MAIN_THREAD in DraftMark.unsent(roomId, thread)
-    val title = paneTitle ?: epic?.title ?: roomTitle
+    val title = paneTitle ?: epic?.title ?: if (inboxChat) CHAT_NAME else roomTitle
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier
@@ -722,10 +727,32 @@ private fun RoomTitle(
             }
             if (paneTitle != null) {
                 Text(roomTitle, style = barSubtitle(), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(A11y.Room.PRESENCE))
+            } else if (inboxChat) {
+                InboxChatSubtitle(wide)
             } else {
                 SubtitleText(subtitle)
             }
         }
+    }
+}
+
+/**
+ * inbox.chat-room: the line under "chat" in your Inbox (web RoomHeader soloMain): on a phone "(lock) Seu Inbox · resumo
+ * só seu"; wide, "Seu Inbox · avisos, novidades e resumo · (lock) resumo só seu".
+ */
+@Composable
+private fun InboxChatSubtitle(wide: Boolean) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(Modifier.testTag(A11y.Room.INBOX_CHAT_SUBTITLE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        if (wide) {
+            Text(stringResource(R.string.inbox_chat_subtitle_wide), Modifier.weight(1f, fill = false), style = barSubtitle(), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("·", style = barSubtitle(), color = muted)
+        }
+        Icon(painterResource(R.drawable.ic_room_lock), null, Modifier.size(12.dp), tint = muted)
+        Text(
+            stringResource(if (wide) R.string.inbox_chat_private else R.string.inbox_chat_subtitle),
+            style = barSubtitle(), color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

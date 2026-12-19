@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -66,8 +68,10 @@ import java.time.ZoneId
 /**
  * chat's summary of the day in the smart Inbox (web `SmartBrief.svelte`, decocms/chat #1355), drawn from its card's
  * state in place of the plain card: the greeting with the counts, "Precisa de você" (a tap opens the thread),
- * "Parecem concluídas" (the proofs on a tap, "Concluir N" with 5 s of "Desfazer"), the stuck threads ("Lembrar" asks
- * first) and "Triar agora": one row at a time in this message, with Concluir / Adiar / Responder / Próxima, a
+ * "Parecem concluídas" one by one (a tap opens, ✓ concludes, x keeps it open, each with 5 s of "Desfazer" in
+ * the row's place; "Concluir todas (N)"), the stuck threads ("Lembrar" asks
+ * first) and "Triar agora": one row at a time in this message (what needs you, what looks done, what is stuck), with
+ * Concluir / Adiar / Responder / Próxima (on a "parece concluída": Concluir / Manter aberta / Abrir / Próxima), a
  * one-line receipt for each, and one muted line at the end. The keys of the web are buttons here.
  */
 @Composable
@@ -96,7 +100,7 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
         } else {
             Groups(model, state, icon, open)
         }
-        state.pending?.let { p ->
+        state.pending?.takeUnless { it.inline }?.let { p ->
             Row(Modifier.testTag(A11y.Brief.UNDO), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.xs), tint = DecoColors.success)
                 Text(
@@ -104,6 +108,7 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
                         InboxBriefModel.Label.DoneMany -> pluralStringResource(R.plurals.brief_did_batch_title, p.n, p.n)
                         InboxBriefModel.Label.DoneOne -> stringResource(R.string.brief_undo_done_one)
                         InboxBriefModel.Label.Snoozed -> stringResource(R.string.brief_undo_snoozed)
+                        InboxBriefModel.Label.Kept -> stringResource(R.string.brief_done_kept)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -180,6 +185,14 @@ private fun verb(verb: String) = stringResource(
 )
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** Why a row looks done, in a few words (web SmartBrief proofText). */
+@Composable
+private fun proofText(d: InboxBrief.Done): String = when (Brief.proof(d)) {
+    Brief.Proof.Said -> "“${d.quote.orEmpty()}”"
+    Brief.Proof.Tasks -> stringResource(R.string.brief_proof_tasks)
+    Brief.Proof.Delivered -> stringResource(R.string.brief_proof_delivered_one)
+}
+
 @Composable
 private fun Groups(
     model: InboxBriefModel,
@@ -190,7 +203,6 @@ private fun Groups(
     val groups = state.groups
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     var allNeeds by rememberSaveable { mutableStateOf(false) }
-    var proofs by rememberSaveable { mutableStateOf(false) }
     val now = System.currentTimeMillis()
 
     if (groups.needs.isNotEmpty()) {
@@ -229,44 +241,70 @@ private fun Groups(
         }
     }
 
-    if (groups.done.isNotEmpty()) {
-        BriefBox {
+    // inbox.done-one-by-one (web SmartBrief, decocms/chat #1379): one row per thread; a tap opens it, ✓ concludes it
+    // and x keeps it open (always shown, as on the web's phone); the row handled here turns into its receipt with
+    // "Desfazer" for 5 s. "Concluir todas (N)" stays as a secondary button.
+    val doneList = state.doneList
+    if (doneList.isNotEmpty()) {
+        val doneCount = groups.total.done + doneList.count { it.did != null }
+        BriefBox(Modifier.testTag(A11y.Brief.DONE_LIST)) {
             Row(Modifier.padding(Spacing.lg), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                 Badge(R.drawable.ic_chat_check, DecoColors.success)
-                Column(Modifier.weight(1f).clickable { proofs = !proofs }.testTag(A11y.Brief.DONE_PROOFS)) {
-                    Text(pluralStringResource(R.plurals.brief_done, groups.done.size, groups.done.size), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    val p = Brief.proofs(groups.done)
-                    Text(
-                        listOfNotNull(
-                            if (p.delivered > 0) pluralStringResource(R.plurals.brief_proof_delivered, p.delivered, p.delivered) else null,
-                            if (p.tasks > 0) stringResource(R.string.brief_proof_tasks_count, p.tasks) else null,
-                            if (p.said > 0) stringResource(R.string.brief_proof_said_count, p.said) else null,
-                        ).joinToString(" · "),
-                        style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+                Column(Modifier.weight(1f)) {
+                    Text(pluralStringResource(R.plurals.brief_done, doneCount, doneCount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(stringResource(R.string.brief_done_hint), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            OutlinedButton(onClick = model::concludeAll, Modifier.padding(start = Spacing.lg, bottom = Spacing.lg).testTag(A11y.Brief.CONCLUDE)) {
-                Text(stringResource(R.string.brief_conclude, groups.done.size))
+            if (groups.done.isNotEmpty()) {
+                OutlinedButton(onClick = model::concludeAll, Modifier.padding(start = Spacing.lg, bottom = Spacing.lg).testTag(A11y.Brief.CONCLUDE)) {
+                    Text(stringResource(R.string.brief_conclude_all, groups.done.size))
+                }
             }
-            if (proofs) {
-                for (d in groups.done) {
-                    HorizontalDivider()
+            for (item in doneList) {
+                val d = item.row
+                HorizontalDivider()
+                if (item.did != null) {
+                    val kept = item.did == Brief.Did.Kept
                     Row(
-                        Modifier.fillMaxWidth().clickable { open(d) }.padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).background(DecoColors.success.copy(alpha = 0.05f))
+                            .padding(start = Spacing.lg, end = Spacing.sm).testTag(A11y.Brief.doneReceipt(d.key)),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
-                        Text(d.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            when (d.proof) {
-                                "said" -> "“${d.quote.orEmpty()}”"
-                                "tasks" -> stringResource(R.string.brief_proof_tasks)
-                                else -> stringResource(R.string.brief_proof_delivered_one)
-                            },
-                            Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        Icon(
+                            painterResource(if (kept) R.drawable.ic_chat_close else R.drawable.ic_chat_check), null, Modifier.size(IconSize.xs),
+                            tint = if (kept) muted else DecoColors.success,
                         )
+                        Text(d.title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            stringResource(if (kept) R.string.brief_done_kept else R.string.brief_undo_done_one),
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = model::undo) {
+                            Icon(painterResource(R.drawable.ic_room_undo), null, Modifier.size(IconSize.xs))
+                            Spacer(Modifier.width(Spacing.xs))
+                            Text(stringResource(R.string.brief_undo))
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth().testTag(A11y.Brief.done(d.key)), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 48.dp).clickable { open(d) }.padding(start = Spacing.lg, top = Spacing.sm, bottom = Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            icon(d)
+                            Column(Modifier.weight(1f)) {
+                                Text(d.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${proofText(d)} · ${d.room}", style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        IconButton(onClick = { model.conclude(d, inline = true) }, Modifier.testTag(A11y.Brief.doneConclude(d.key))) {
+                            Icon(painterResource(R.drawable.ic_chat_check), stringResource(R.string.brief_act_conclude), Modifier.size(IconSize.sm), tint = DecoColors.success)
+                        }
+                        IconButton(onClick = { model.keep(d, inline = true) }, Modifier.testTag(A11y.Brief.doneKeep(d.key))) {
+                            Icon(painterResource(R.drawable.ic_chat_close), stringResource(R.string.brief_keep), Modifier.size(IconSize.sm), tint = muted)
+                        }
                     }
                 }
             }
@@ -375,6 +413,7 @@ private fun Triage(
                             when (r.did) {
                                 Brief.Did.Snoozed -> R.drawable.ic_brief_clock
                                 Brief.Did.Replied -> R.drawable.ic_chat_reply
+                                Brief.Did.Kept -> R.drawable.ic_chat_close
                                 else -> R.drawable.ic_chat_check
                             },
                         ),
@@ -392,6 +431,7 @@ private fun Triage(
                             Brief.Did.Snoozed -> stringResource(R.string.brief_did_snoozed)
                             Brief.Did.Replied -> stringResource(R.string.brief_did_replied)
                             Brief.Did.Reminded -> stringResource(R.string.brief_did_reminded, r.who.orEmpty())
+                            Brief.Did.Kept -> stringResource(R.string.brief_did_kept)
                         },
                         style = MaterialTheme.typography.bodyMedium, color = muted, maxLines = 1,
                     )
@@ -411,7 +451,11 @@ private fun Triage(
             ) {
                 icon(row)
                 Text(
-                    "${row.room} · " + if (row is InboxBrief.Need) verb(row.verb) else stringResource(R.string.brief_stuck_since, RelativeTime.relative(row.since)),
+                    "${row.room} · " + when (row) {
+                        is InboxBrief.Need -> verb(row.verb)
+                        is InboxBrief.Done -> stringResource(R.string.brief_looks_done)
+                        is InboxBrief.Stuck -> stringResource(R.string.brief_stuck_since, RelativeTime.relative(row.since))
+                    },
                     Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 LinearProgressIndicator(
@@ -430,7 +474,15 @@ private fun Triage(
                         Text(listOfNotNull(row.who, line).joinToString(": "), style = MaterialTheme.typography.bodyMedium, color = muted)
                     }
                     is InboxBrief.Stuck -> StuckLine(row)
-                    is InboxBrief.Done -> Unit
+                    // Why it looks done, as a green pill (web data-brief-proof).
+                    is InboxBrief.Done -> Row(
+                        Modifier.clip(RoundedCornerShape(6.dp)).background(DecoColors.success.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(12.dp), tint = DecoColors.success)
+                        Text(proofText(row), style = MaterialTheme.typography.labelSmall, color = DecoColors.success, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
             HorizontalDivider()
@@ -442,15 +494,29 @@ private fun Triage(
                         modifier = Modifier.weight(1f).testTag(A11y.Brief.ACT_CONCLUDE),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
                     ) { Text(stringResource(R.string.brief_act_conclude)) }
-                    OutlinedButton(onClick = { model.act(InboxBriefModel.Act.Snooze) }, Modifier.weight(1f).testTag(A11y.Brief.ACT_SNOOZE)) {
-                        Text(stringResource(R.string.brief_act_snooze))
+                    // A "parece concluída": Manter aberta and Abrir in place of Adiar and Responder (web SmartBrief).
+                    if (row is InboxBrief.Done) {
+                        OutlinedButton(onClick = { model.act(InboxBriefModel.Act.Keep) }, Modifier.weight(1f).testTag(A11y.Brief.ACT_KEEP)) {
+                            Text(stringResource(R.string.brief_act_keep), maxLines = 1)
+                        }
+                    } else {
+                        OutlinedButton(onClick = { model.act(InboxBriefModel.Act.Snooze) }, Modifier.weight(1f).testTag(A11y.Brief.ACT_SNOOZE)) {
+                            Text(stringResource(R.string.brief_act_snooze))
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    OutlinedButton(
-                        onClick = { model.act(InboxBriefModel.Act.Reply)?.let(open) },
-                        modifier = Modifier.weight(1f).testTag(A11y.Brief.ACT_REPLY),
-                    ) { Text(stringResource(R.string.brief_act_reply)) }
+                    if (row is InboxBrief.Done) {
+                        OutlinedButton(
+                            onClick = { model.act(InboxBriefModel.Act.Open)?.let(open) },
+                            modifier = Modifier.weight(1f).testTag(A11y.Brief.ACT_OPEN),
+                        ) { Text(stringResource(R.string.brief_act_open)) }
+                    } else {
+                        OutlinedButton(
+                            onClick = { model.act(InboxBriefModel.Act.Reply)?.let(open) },
+                            modifier = Modifier.weight(1f).testTag(A11y.Brief.ACT_REPLY),
+                        ) { Text(stringResource(R.string.brief_act_reply)) }
+                    }
                     OutlinedButton(onClick = { model.act(InboxBriefModel.Act.Next) }, Modifier.weight(1f).testTag(A11y.Brief.ACT_NEXT)) {
                         Text(stringResource(R.string.brief_act_next))
                     }

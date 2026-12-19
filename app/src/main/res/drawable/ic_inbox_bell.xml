@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:autoMirrored="false">
+    <!-- Untitled UI bell-01, the web's mark of chat's "Aviso oficial" (chat/Message.svelte). -->
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9.354,21c0.705,0.622 1.632,1 2.646,1s1.94,-0.378 2.646,-1M18,8A6,6 0,1 0,6 8c0,3.09 -0.78,5.206 -1.65,6.605 -0.735,1.18 -1.102,1.771 -1.089,1.936 0.015,0.182 0.054,0.252 0.2,0.36C3.594,17 4.193,17 5.389,17h13.222c1.197,0 1.795,0 1.927,-0.098 0.147,-0.11 0.186,-0.179 0.2,-0.361 0.014,-0.165 -0.353,-0.755 -1.088,-1.936C18.78,13.206 18,11.09 18,8Z" />
+</vector>

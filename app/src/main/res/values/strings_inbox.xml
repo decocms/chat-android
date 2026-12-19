@@ -40,4 +40,14 @@
     <string name="inbox_usage_five">Janela de 5h: %1$d%% usado</string>
     <string name="inbox_sidebar_search">Buscar no Inbox</string>
     <string name="inbox_pinned_line">Seu Inbox · avisos, novidades e resumo</string>
+    <!-- inbox.chat-room / inbox.agent-off-composer (decocms/chat #1379): the Inbox is the conversation "chat". -->
+    <string name="inbox_chat_subtitle">Seu Inbox · resumo só seu</string>
+    <string name="inbox_chat_subtitle_wide">Seu Inbox · avisos, novidades e resumo</string>
+    <string name="inbox_chat_private">resumo só seu</string>
+    <string name="inbox_chat_mark_notice">Aviso oficial</string>
+    <string name="inbox_chat_mark_private">só você vê</string>
+    <string name="inbox_agent_off_title">Ligue seu agent para conversar aqui</string>
+    <string name="inbox_agent_off_line">Os avisos e o seu resumo chegam mesmo sem agent</string>
+    <string name="inbox_agent_off_on">Ligar</string>
+    <string name="inbox_agent_talk">Fale com @%1$s…</string>
 </resources>

@@ -39,4 +39,13 @@
     <string name="inbox_usage_five">5-hour window: %1$d%% used</string>
     <string name="inbox_sidebar_search">Search the Inbox</string>
     <string name="inbox_pinned_line">Your Inbox · notices, news and digest</string>
+    <string name="inbox_chat_subtitle">Your Inbox · summary only for you</string>
+    <string name="inbox_chat_subtitle_wide">Your Inbox · notices, news and summary</string>
+    <string name="inbox_chat_private">summary only for you</string>
+    <string name="inbox_chat_mark_notice">Official notice</string>
+    <string name="inbox_chat_mark_private">only you see this</string>
+    <string name="inbox_agent_off_title">Turn on your agent to talk here</string>
+    <string name="inbox_agent_off_line">Notices and your summary arrive even without an agent</string>
+    <string name="inbox_agent_off_on">Turn on</string>
+    <string name="inbox_agent_talk">Talk to @%1$s…</string>
 </resources>

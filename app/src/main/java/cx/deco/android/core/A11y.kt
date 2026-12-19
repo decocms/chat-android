@@ -176,6 +176,8 @@ object A11y {
     }
 
     object Room {
+        /** inbox.chat-room: "Seu Inbox · resumo só seu" under "chat" in your Inbox's bar. */
+        const val INBOX_CHAT_SUBTITLE = "room.inboxChatSubtitle"
         /** chat.typing-indicator: "Ana está digitando…" over the composer (iOS A11y.Room.typing). */
         const val TYPING = "room.typing"
         const val ROOT = "room.root"
@@ -532,6 +534,12 @@ object A11y {
 
     /** The conversation (features/chat). Tag strings match chat-ios `A11y.Room` / `Interactive` / `Forward`. */
     object Chat {
+        /** inbox.chat-room: chat's "Aviso oficial" and "só você vê" beside the time in your Inbox. */
+        const val MARK_NOTICE = "chat.mark.notice"
+        const val MARK_PRIVATE = "chat.mark.private"
+        /** inbox.agent-off-composer: the bar in the composer's place, and its "Ligar". */
+        const val AGENT_OFF = "chat.agentOff"
+        const val AGENT_OFF_ON = "chat.agentOff.on"
         /** A broadcast's thread (core/chat/Broadcast.kt): its card on top, its Feito/Ciente button, done, the end line. */
         const val BROADCAST_CARD = "room.broadcast.card"
         const val BROADCAST_DONE = "room.broadcast.done"
@@ -601,7 +609,12 @@ object A11y {
         fun root(message: Long) = "brief.$message"
         fun need(key: String) = "brief.need.$key"
         const val NEEDS_MORE = "brief.needsMore"
-        const val DONE_PROOFS = "brief.doneProofs"
+        /** inbox.done-one-by-one: the "Parecem concluídas" box; a "parece concluída" row, its ✓ and x, and its receipt in place. */
+        const val DONE_LIST = "brief.doneList"
+        fun done(key: String) = "brief.done.$key"
+        fun doneConclude(key: String) = "brief.done.conclude.$key"
+        fun doneKeep(key: String) = "brief.done.keep.$key"
+        fun doneReceipt(key: String) = "brief.done.receipt.$key"
         const val CONCLUDE = "brief.conclude"
         fun stuck(key: String) = "brief.stuck.$key"
         fun remind(key: String) = "brief.remind.$key"
@@ -614,6 +627,8 @@ object A11y {
         const val ACT_SNOOZE = "brief.act.snooze"
         const val ACT_REPLY = "brief.act.reply"
         const val ACT_NEXT = "brief.act.next"
+        const val ACT_KEEP = "brief.act.keep"
+        const val ACT_OPEN = "brief.act.open"
         const val ACT_STOP = "brief.act.stop"
         const val RECEIPTS = "brief.receipts"
         const val END = "brief.end"
