@@ -165,7 +165,11 @@ fun RailShell(
     // A room opened by itself (a link from outside, a notification, the rail) takes the whole width, even one opened
     // from the lists before.
     val alone by shellModel.alone.collectAsStateWithLifecycle()
-    LaunchedEffect(alone) { alone?.let { (id, _) -> besideHome = besideHome - id } }
+    // Once per open: a rotation re-runs the effect, and the room may have been reopened from the lists since.
+    var aloneSeen by rememberSaveable { mutableLongStateOf(0L) }
+    LaunchedEffect(alone) {
+        alone?.let { (id, at) -> if (at > aloneSeen) { aloneSeen = at; besideHome = besideHome - id } }
+    }
     // The sidebar's tabs beside a conversation switch the list and keep the conversation open (web SmartSidebar).
     val pickBeside: (PhoneTab) -> Unit = { picked ->
         if (picked == PhoneTab.Inbox) pickTab(picked) else {
