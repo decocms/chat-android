@@ -25,9 +25,13 @@ sealed interface TimelineItem {
         override val key get() = "day-$date-$first"
     }
 
-    /** [grouped]: same author as the line above within 5 min (no face, no name). [runs]: reminder runs folded into it. */
+    /**
+     * [grouped]: same author as the line above within 5 min (no face, no name). [runs]: reminder runs folded into it.
+     * A send carries its client id, so the room's copy keeps the key of its unsent row (chat.optimistic-send, web
+     * outbox.ts rowKey): it takes the row's place without a second pop-in.
+     */
     data class Line(val message: Message, val grouped: Boolean, val runs: Int = 1) : TimelineItem {
-        override val key get() = "m-${message.id}"
+        override val key get() = message.clientId?.let { "c-${message.author}-$it" } ?: "m-${message.id}"
     }
 }
 
