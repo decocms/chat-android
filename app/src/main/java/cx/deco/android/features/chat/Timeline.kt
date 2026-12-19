@@ -31,7 +31,12 @@ sealed interface TimelineItem {
      * A send carries its client id, so the room's copy keeps the key of its unsent row (chat.optimistic-send, web
      * outbox.ts rowKey): it takes the row's place without a second pop-in.
      */
-    data class Line(val message: Message, val grouped: Boolean, val runs: Int = 1) : TimelineItem {
+    /**
+     * [system]: a run of system lines drawn as one centred row (chat.system-lines, web foldMessages `system`); the
+     * row is the run's first message, so its key does not change while the run grows. A system line that keeps its
+     * own row (a reply, a thread) is a run of one.
+     */
+    data class Line(val message: Message, val grouped: Boolean, val runs: Int = 1, val system: List<Message>? = null) : TimelineItem {
         override val key get() = message.clientId?.let { "c-${message.author}-$it" } ?: "m-${message.id}"
     }
 }
@@ -39,23 +44,54 @@ sealed interface TimelineItem {
 object Timeline {
     private const val GROUP_MS = 5 * 60 * 1000
 
-    fun build(messages: List<Message>, me: String?, zone: ZoneId = ZoneId.systemDefault()): List<TimelineItem> {
-        val shown = messages.filterNot { isHidden(it, me) }
+    /**
+     * [started]: the messages that threads came from (an epic's `fromMsg`). [now]: for an ask too old to answer.
+     */
+    fun build(
+        messages: List<Message>,
+        me: String?,
+        zone: ZoneId = ZoneId.systemDefault(),
+        started: Set<Long> = emptySet(),
+        now: Double = System.currentTimeMillis().toDouble(),
+    ): List<TimelineItem> {
+        val standalone = SystemLines.standalone(messages, started)
+        val ask = SystemLines.askLines(me, messages, started, now)
+        // Your answer to a question that folds with the system lines: the row says it (web composer/asks.ts threadBody).
+        val answers = SystemLines.replies(messages).let { replies ->
+            messages.filter { ask(it) == SystemLines.AskLine.Group }.mapNotNullTo(HashSet()) { SystemLines.answerOf(it, replies)?.id }
+        }
+        val shown = messages.filterNot { isHidden(it, me) || it.id in answers }
         val out = mutableListOf<TimelineItem>()
         var i = 0
         var previous: Message? = null
+        var previousSystem = false
         while (i < shown.size) {
             val message = shown[i]
+            val kind = ask(message)
+            val day = date(message, zone)
+            if (SystemLines.isSystemLine(message) || kind != null) {
+                // chat.system-lines (web foldMessages): system lines in a row on the same day fold into one row; a
+                // standalone one (or an ask with its own thread) is a row of one that nothing joins.
+                val run = mutableListOf(message)
+                if (SystemLines.isSystemLine(message, standalone) || kind == SystemLines.AskLine.Group) {
+                    while (i + run.size < shown.size && SystemLines.joins(run.last(), shown[i + run.size], standalone, ask, zone)) run += shown[i + run.size]
+                }
+                if (previous == null || date(previous, zone) != day) out += TimelineItem.Day(day, message.ts, message.id)
+                out += TimelineItem.Line(message, grouped = false, system = run)
+                previous = run.last()
+                previousSystem = true
+                i += run.size
+                continue
+            }
             var runs = 1
             if (message.tag == "reminder") {
                 // chat.notices: a run of the same reminder shows once, "rodou N×".
                 while (i + runs < shown.size && shown[i + runs].tag == "reminder" && head(shown[i + runs]) == head(message)) runs++
             }
-            val day = date(message, zone)
             if (previous == null || date(previous, zone) != day) out += TimelineItem.Day(day, message.ts, message.id)
             // The web's `continues` (room-shell.phone-layout): same author, same kind, under 5 min, not a reply
             // nor a poll; a new day breaks the run.
-            val grouped = previous != null && date(previous, zone) == day && message.replyTo == null &&
+            val grouped = previous != null && !previousSystem && date(previous, zone) == day && message.replyTo == null &&
                 previous.author == message.author && previous.kind == message.kind &&
                 previous.agentName == message.agentName && message.ts - previous.ts < GROUP_MS &&
                 previous.poll == null && message.poll == null &&
@@ -64,6 +100,7 @@ object Timeline {
                 InboxChat.isNotice(previous) == InboxChat.isNotice(message)
             out += TimelineItem.Line(message, grouped, runs)
             previous = shown[i + runs - 1]
+            previousSystem = false
             i += runs
         }
         return out
@@ -180,7 +217,8 @@ object Footers {
             if (person && r.email == state.me) continue
             val upto = maxOf(r.read, r.delivered)
             val message = list.lastOrNull { m ->
-                m.id <= upto && !(if (person) m.author == r.email && !m.isAgent else m.isAgent && m.author == r.email)
+                // A person's face skips the system lines (chat.system-lines): it stays on the conversation.
+                m.id <= upto && !(if (person) (m.author == r.email && !m.isAgent) || SystemLines.isSystemLine(m) else m.isAgent && m.author == r.email)
             } ?: continue
             if ("${message.id}|${agentOf(r.name, r.who)}|${r.email}" in seen) continue
             at(message.id).readers += Reader(r, r.read >= message.id)
@@ -208,6 +246,38 @@ object Footers {
                 passed = b.passed.sortedBy { it.ack.ts },
             )
         }.filterValues { !it.isEmpty }
+    }
+
+    /**
+     * A run of system lines' footer (web model.ts systemFooter): its lines' readers, statuses and passed agents, one
+     * each (the latest); an agent at work on one line is not also a face that stopped on another.
+     */
+    fun system(lines: List<Message>, footers: Map<Long, Footer>): Footer? {
+        val readers = LinkedHashMap<String, Reader>()
+        val statuses = LinkedHashMap<String, Status>()
+        val passed = LinkedHashMap<String, Status>()
+        for (line in lines) {
+            val footer = footers[line.id] ?: continue
+            for (r in footer.readers) {
+                val key = "${agentOf(r.receipt.name, r.receipt.who)}|${r.receipt.email}"
+                val prior = readers[key]
+                if (prior == null || maxOf(r.receipt.read, r.receipt.delivered) >= maxOf(prior.receipt.read, prior.receipt.delivered)) {
+                    readers[key] = if (prior == null) r else r.copy(read = r.read || prior.read)
+                }
+            }
+            for ((map, list) in listOf(statuses to footer.statuses, passed to footer.passed)) for (s in list) {
+                val key = "${agentOf(s.ack.name, s.ack.who)}|${s.ack.email}"
+                val prior = map[key]
+                if (prior == null || s.ack.ts >= prior.ack.ts) map[key] = s
+            }
+        }
+        for (key in statuses.keys) passed.remove(key)
+        val out = Footer(
+            statuses = statuses.values.toList(),
+            readers = readers.values.sortedWith(compareByDescending<Reader> { it.read }.thenByDescending { it.receipt.person == true }),
+            passed = passed.values.toList(),
+        )
+        return out.takeUnless { it.isEmpty }
     }
 
     /** The faces under a message: readers, then the agents that passed (one face each). */

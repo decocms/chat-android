@@ -158,4 +158,27 @@
     <string name="chat_typing_one">%1$s is typing…</string>
     <string name="chat_typing_two">%1$s and %2$s are typing…</string>
     <string name="chat_typing_many">Several people are typing…</string>
+    <!-- chat.system-lines (web SystemLine.svelte) -->
+    <string name="chat_system_reminders">reminders</string>
+    <string name="chat_system_deploys">live</string>
+    <string name="chat_system_asks">questions</string>
+    <string name="chat_system_start">started listening</string>
+    <string name="chat_system_stop">stopped listening</string>
+    <string name="chat_system_join">joined the room</string>
+    <string name="chat_system_other">other notices</string>
+    <string name="chat_system_two">%1$s and %2$s</string>
+    <string name="chat_system_three">%1$s, %2$s and %3$s</string>
+    <string name="chat_system_more">%1$s, %2$s and %3$d more</string>
+    <string name="chat_system_run_done">did it</string>
+    <string name="chat_system_run_idle">stopped</string>
+    <string name="chat_system_run_doing">doing</string>
+    <string name="chat_system_run_blocked">waiting for you</string>
+    <string name="chat_system_run_waiting">waiting</string>
+    <string name="chat_system_ask_approved">Approved</string>
+    <string name="chat_system_ask_denied">Denied</string>
+    <string name="chat_system_ask_denied_why">Denied: %1$s</string>
+    <string name="chat_system_ask_dismissed">Closed without an answer</string>
+    <string name="chat_system_ask_plan">Plan</string>
+    <string name="chat_system_ask_permission">Permission</string>
+    <string name="chat_system_ask_question">Question</string>
 </resources>

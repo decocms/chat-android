@@ -160,8 +160,10 @@ fun MessageRow(
     above: Dp = 0.dp,
     attention: RowAttention? = null,
     revealRequest: Int = 0,
+    system: List<Message>? = null,
 ) {
     when {
+        system != null -> SystemLineRow(state, system, footer, now, above)
         message.tag == "call" -> CallLine(message, state)
         Timeline.isNotice(message) -> NoticeLine(message, runs, above)
         else -> FullRow(state, message, grouped, focused, selecting, selected, now, actions, footer, above, attention, revealRequest)
