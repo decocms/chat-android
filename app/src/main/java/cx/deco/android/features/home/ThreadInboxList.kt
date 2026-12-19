@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.designsystem.rowSlide
+import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.features.chat.DraftMark
 import cx.deco.android.features.chat.Drafts
 import androidx.compose.foundation.background
@@ -125,6 +127,8 @@ fun ThreadInboxList(
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { model.loadThreads() }
+    // inbox.send-to-top (web flipList.ts in InboxList / ChatList): a row with news slides to the top, nothing fades.
+    val slide = rememberRowSlide(Unit)
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -172,14 +176,14 @@ fun ThreadInboxList(
                 val row = when (val line = lines[i]) {
                     is ThreadInbox.Line.Thread -> line.row
                     is ThreadInbox.Line.Conversation -> {
-                        conversation(line.book, Modifier.animateItem())
+                        conversation(line.book, rowSlide(slide))
                         return@items
                     }
                 }
                 ThreadInboxRow(
                     row,
                     me,
-                    Modifier.animateItem(),
+                    rowSlide(slide),
                     draft = drafts[row.item.key],
                     onCopyLink = {
                         copyText(context, RoomShell.threadLink(model.api.origin.toString(), row.item.bookId, row.item.thread))

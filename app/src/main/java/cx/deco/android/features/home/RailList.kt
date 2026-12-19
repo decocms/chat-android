@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.designsystem.rowSlide
+import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
@@ -123,6 +125,8 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
         }
     }
     val dms = homeRooms(me).filter { it.isDM }
+    // inbox.send-to-top (web flipList.ts in ChatList): a DM with news slides to the top, nothing fades.
+    val slide = rememberRowSlide(Unit)
     val now = System.currentTimeMillis()
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
@@ -253,7 +257,7 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
         if (dms.isNotEmpty()) {
             item(key = "h:dms") { SectionHeader(stringResource(R.string.nav_dms)) }
             uniqueItems(dms, key = { "dm:" + it.id }) { book ->
-                Box {
+                Box(rowSlide(slide)) {
                     RoomRow(
                         book, me, online, now,
                         Modifier.combinedClickable(onClick = { onOpenRoom(book.id, null) }, onLongClick = { menuFor = book.id })

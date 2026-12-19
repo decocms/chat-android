@@ -3,6 +3,8 @@ package cx.deco.android.features.home
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.navigation.AppLink
 import cx.deco.android.navigation.RecentPlaces
+import cx.deco.android.designsystem.rememberRowSlide
+import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.features.chat.Drafts
@@ -485,6 +487,9 @@ private fun RoomList(
     val me = state.me
     val you = stringResource(R.string.home_you)
     val shown = shownRooms(homeRooms(me), filter, query) { roomTitle(it, me, you) }
+    // inbox.send-to-top (web flipList.ts in ChatList): a room with news slides to the top; a new filter or search is
+    // drawn in place.
+    val slide = rememberRowSlide(filter, query)
     // navigation.search-paste-link: a pasted link to a room of this app is one row on top (web search.ts linkTarget).
     val link = remember(query) { AppLink.fromQuery(query, model.api.origin.toString()) }
     val now = System.currentTimeMillis()
@@ -521,7 +526,7 @@ private fun RoomList(
                         scope.launch { swipe.reset() }
                     },
                     backgroundContent = { SwipeBackground(stringResource(R.string.home_mark_read_short), MARK_READ, Alignment.CenterStart) },
-                    modifier = Modifier.animateItem(),
+                    modifier = rowSlide(slide),
                 ) {
                     Box(Modifier.background(MaterialTheme.colorScheme.background)) {
                         RoomRow(

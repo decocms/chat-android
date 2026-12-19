@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.designsystem.rowSlide
+import cx.deco.android.designsystem.rememberRowSlide
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -112,6 +114,9 @@ fun ThreadsPanel(
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
     val rows = if (forYou) mine else all
     val shown = rows.take(PhoneThreads.PAGE * pages)
+    // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
+    // tab or another room is drawn in place.
+    val slide = rememberRowSlide(roomId, forYou)
 
     LazyColumn(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag(A11y.Room.THREADS_PANEL)) {
         item(key = "main") {
@@ -162,7 +167,7 @@ fun ThreadsPanel(
         }
         items(shown.size, key = { shown[it].epic.id }) { i ->
             val row = shown[i]
-            EpicPanelRow(
+            Box(rowSlide(slide)) { EpicPanelRow(
                 row = row,
                 state = state,
                 selected = thread == row.epic.id,
@@ -177,7 +182,7 @@ fun ThreadsPanel(
                 onDismiss = { model.dismiss(row.epic.id, ThreadActions.dismissSeenId(state, row.epic.id), row.at) },
                 canKill = ThreadActions.canKill(row.epic, state.me),
                 onKill = { model.kill(row.epic.id, ThreadActions.VIA_MENU) },
-            )
+            ) }
         }
         // The list's foot (web `data-inbox-more`): composed when it scrolls near, it grows the list by a page of the
         // room's local copy. Each page is a new key, so a short list fills the screen; with no next page it is gone.
