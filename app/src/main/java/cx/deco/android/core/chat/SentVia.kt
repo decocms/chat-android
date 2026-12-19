@@ -17,12 +17,14 @@ object SentVia {
         "ios" to "Decochat for iOS",
         "android" to "Decochat for Android",
         "android-auto" to "Decochat for Android Auto",
+        "carplay" to "Decochat for CarPlay",
         "mac" to "Decochat for Mac",
         "windows" to "Decochat for Windows",
         "linux" to "Decochat for Linux",
         "cli" to "Decochat CLI",
         "mcp" to "Decochat MCP",
         "studio" to "Decochat Studio",
+        "pager" to "Decochat Pager",
     )
 
     fun label(value: String?): String? = value?.let { LABELS[it] }
