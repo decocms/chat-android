@@ -1,4 +1,4 @@
-# Every PR and main: compile (assembleDebug) and Android lint. No unit tests in CI. The release build's emulator
+# Every PR and main: compile (assembleDebug), the JVM unit tests (testDebugUnitTest: app/src/test) and Android lint. The release build's emulator
 # smoke test is in release.yml (PRs that change the build).
 name: CI
 
@@ -36,8 +36,16 @@ jobs:
         run: |
           if [ -z "$GOOGLE_SERVICES_JSON" ]; then echo "::warning::No GOOGLE_SERVICES_JSON secret: the app is built without FCM."; exit 0; fi
           echo "$GOOGLE_SERVICES_JSON" | base64 -d > app/google-services.json
-      - name: Build, lint
-        run: ./gradlew assembleDebug lintDebug
+      # One Gradle run: the unit tests reuse the debug build's compiled Kotlin (a few seconds more).
+      - name: Build, unit tests, lint
+        run: ./gradlew assembleDebug testDebugUnitTest lintDebug
+      - name: Upload unit test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v4
