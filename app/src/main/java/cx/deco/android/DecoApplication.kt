@@ -52,7 +52,7 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     override val auth by lazy { AuthModel(ChatOAuth(origin, baseHttp), DataStoreTokenStore(tokens, KeystoreSealer()), appScope, gate = AndroidExchangeGate(this)) }
     val http by lazy { ChatHttp.client(auth, baseHttp) }
     override val api by lazy { ChatApi(origin, http) }
-    override val realtime by lazy { ChatRealtime(origin, http, auth::accessToken) }
+    override val realtime by lazy { ChatRealtime(origin, http, auth::accessToken, unauthorized = { auth.tokenAfterRejection(it) }) }
 
     /** The cache of what the person's screens last showed; cleared on sign-out. */
     override val cache by lazy { FileCache(File(cacheDir, "chat")) }

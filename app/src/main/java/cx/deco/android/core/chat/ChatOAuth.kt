@@ -107,6 +107,19 @@ class ChatOAuth(
         call(Request.Builder().url(origin.resolve("/oauth/token")!!).post(form).build(), step = "revoke")
     }
 
+    /**
+     * session.expiry: `GET /api/me` with [token], its HTTP status; null when it never answered. On the plain
+     * client (no refresh on 401): [cx.deco.android.core.auth.SessionGate] asks it whether a session has ended.
+     */
+    suspend fun meStatus(token: String): Int? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(origin.resolve("/api/me")!!).header("Authorization", "Bearer $token").build()
+        try {
+            http.newCall(request).execute().use { it.code }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     private suspend fun token(clientId: String, now: Long, vararg fields: Pair<String, String>): ChatSession {
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         val request = Request.Builder().url(origin.resolve("/oauth/token")!!).post(form).build()

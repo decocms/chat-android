@@ -28,6 +28,9 @@ class AuthModel(
     /** What the code exchange waits for (Android: [AndroidExchangeGate]). */
     private val gate: ExchangeGate = ExchangeGate.Open,
     private val exchangePolicy: ExchangePolicy = ExchangePolicy(),
+    /** `GET /api/me` with a token: its status, null = no answer ([SessionGate]'s confirm). */
+    private val confirmSession: suspend (String) -> Int? = oauth::meStatus,
+    sessionNowMs: () -> Long = System::currentTimeMillis,
 ) {
     sealed interface State {
         /** Before [restore] has read the store: show nothing rather than flash the login. */
@@ -60,6 +63,22 @@ class AuthModel(
      */
     private val refreshLock = Mutex()
 
+    private val _sessionEnded = MutableStateFlow(false)
+    /**
+     * session.expiry: the server ended this session (refresh refused, or /api/me 401): the sign-in screen says
+     * "Sua sessão terminou. Entre de novo." Cleared when a sign-in starts.
+     */
+    val sessionEnded: StateFlow<Boolean> = _sessionEnded.asStateFlow()
+
+    /** Every 401 (REST via [cx.deco.android.core.chat.ChatHttp], sockets via 4401) goes through here. */
+    private val sessionGate = SessionGate(
+        current = { session?.accessToken },
+        refresh = ::refreshForGate,
+        confirm = confirmSession,
+        end = ::endSession,
+        nowMs = sessionNowMs,
+    )
+
     private var signInJob: Job? = null
     @Volatile private var listener: LoopbackListener? = null
 
@@ -87,17 +106,31 @@ class AuthModel(
     }
 
     /**
-     * The server refused [rejected] (HTTP 401). Refresh, unless another caller
-     * already did; null = there is no session any more.
+     * The server refused [rejected] (HTTP 401): [SessionGate] refreshes once (shared by concurrent callers), or signs
+     * out when the session has ended. null = don't retry (no session, or checked a moment ago).
      */
-    suspend fun tokenAfterRejection(rejected: String): String? = refreshLock.withLock {
-        val latest = session ?: return null
-        if (latest.accessToken != rejected) return latest.accessToken
+    suspend fun tokenAfterRejection(rejected: String?): String? = sessionGate.unauthorized(rejected)
+
+    private suspend fun refreshForGate(): SessionGate.Refresh = refreshLock.withLock {
+        val latest = session ?: return SessionGate.Refresh.Unreachable
         try {
-            refresh(latest)
-        } catch (_: AuthException.SignedOut) {
-            null
+            val next = oauth.refresh(latest, now())
+            store.save(next)
+            session = next
+            SessionGate.Refresh.Done(next.accessToken)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AuthException.Http) {
+            if (e.isPermanent) SessionGate.Refresh.Refused else SessionGate.Refresh.Unreachable
+        } catch (_: Exception) {
+            SessionGate.Refresh.Unreachable
         }
+    }
+
+    /** The session is over on the server: sign out here, and say why on the sign-in screen. */
+    private suspend fun endSession() {
+        _sessionEnded.value = true
+        signOut(revoke = false)
     }
 
     /** Caller holds [refreshLock]. A refused refresh (4xx) signs out: the person has to log in again. */
@@ -109,6 +142,7 @@ class AuthModel(
             return next.accessToken
         } catch (e: AuthException.Http) {
             if (e.isPermanent) {
+                _sessionEnded.value = true
                 clearLocal()
                 throw AuthException.SignedOut()
             }
@@ -129,6 +163,7 @@ class AuthModel(
 
     internal suspend fun runSignIn(browser: Browser, newListener: () -> LoopbackListener = { LoopbackListener(RETURN_URL) }) {
         _state.value = State.SigningIn
+        _sessionEnded.value = false
         var opened = false
         var completed = false
         val listener = try {

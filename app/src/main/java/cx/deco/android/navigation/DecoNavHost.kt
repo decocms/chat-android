@@ -246,7 +246,10 @@ fun DecoNavHost(
         popEnterTransition = { Motion.popIn },
         popExitTransition = { Motion.pop },
     ) {
-        composable<Login> { LoginScreen(state = state, onSignIn = onSignIn) }
+        composable<Login> {
+            val sessionEnded by auth.sessionEnded.collectAsStateWithLifecycle()
+            LoginScreen(state = state, onSignIn = onSignIn, sessionEnded = sessionEnded)
+        }
         composable<Home> {
             val home = homeModel(container)
             val ready = home.me.collectAsStateWithLifecycle().value.me

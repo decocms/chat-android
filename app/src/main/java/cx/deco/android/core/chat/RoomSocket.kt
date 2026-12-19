@@ -50,6 +50,12 @@ class RoomSocket(
     private val backoff: Backoff = Backoff(),
     /** Extra query parameters on the upgrade (e.g. `peek=1`: looking is not reading). */
     query: Map<String, String> = emptyMap(),
+    /**
+     * session.expiry: the server closed the socket with 4401 (session ended, decocms/chat `shared/sessionEnd.ts`);
+     * gets the token the socket used ([cx.deco.android.core.auth.AuthModel.tokenAfterRejection]). A refused
+     * upgrade (HTTP 401) already went through the client's authenticator.
+     */
+    private val unauthorized: suspend (String) -> Unit = {},
 ) {
     data class Backoff(val initialMs: Long = 1_000, val maxMs: Long = 30_000)
 
@@ -152,13 +158,14 @@ class RoomSocket(
             val signals = Channel<Signal>(Channel.UNLIMITED)
             var ws: WebSocket? = null
             var end: Signal? = null
+            var used: String? = null
             try {
                 val extra = resume?.invoke().orEmpty()
                 val target = if (lastClose == 0 && extra.isEmpty()) url else url.newBuilder().apply {
                     if (lastClose != 0) addQueryParameter("rc", lastClose.toString())
                     extra.forEach { (k, v) -> addQueryParameter(k, v) }
                 }.build()
-                val request = Request.Builder().url(target).header("Authorization", "Bearer ${token()}").build()
+                val request = Request.Builder().url(target).header("Authorization", "Bearer ${token().also { used = it }}").build()
                 ws = http.newWebSocket(request, Listener(signals))
                 socket = ws
                 while (end == null) {
@@ -193,11 +200,17 @@ class RoomSocket(
                 return
             }
             lastClose = (end as? Signal.Closed)?.code ?: 1006
+            if (lastClose == SESSION_ENDED) used?.let { runCatching { unauthorized(it) } }
             failures++
             setConnected(false)
             delay(wait)
             wait = minOf(wait * 2, backoff.maxMs)
         }
+    }
+
+    companion object {
+        /** decocms/chat `shared/sessionEnd.ts` SESSION_ENDED: the socket's session has ended. */
+        const val SESSION_ENDED = 4401
     }
 
     private fun setConnected(up: Boolean) {

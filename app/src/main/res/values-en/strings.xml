@@ -4,6 +4,7 @@
     <string name="login_button">Sign in with deco</string>
     <string name="login_signing_in">Signing in…</string>
     <string name="login_retry">Try again</string>
+    <string name="login_session_ended">Your session ended. Sign in again.</string>
     <string name="login_failed">Couldn\'t sign in.</string>
     <string name="login_hint">Uses your deco account (Studio).</string>
     <string name="home_me_failed">Couldn\'t load your account.</string>
