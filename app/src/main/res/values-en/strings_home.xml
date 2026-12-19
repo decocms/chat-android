@@ -128,5 +128,7 @@
     <string name="threads_inbox_failed">Could not load your threads</string>
     <string name="threads_inbox_dismiss">Not interested</string>
     <string name="threads_inbox_dismiss_changed">There are new messages. Open the thread and try again.</string>
+    <!-- A room's thread menu: "Não tenho interesse" went through (web threadActions.ts). -->
+    <string name="thread_dismissed">Notifications dismissed</string>
     <string name="threads_inbox_dismiss_failed">Couldn\'t dismiss notifications. Try again.</string>
 </resources>

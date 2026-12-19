@@ -27,6 +27,19 @@ object ThreadActions {
     private fun person(email: String?): String? = email?.takeIf { it.contains('@') }?.lowercase()
 
     /**
+     * "Não tenho interesse" is in a thread's menu (web Sidebar/ThreadCards `ondismiss`): an open thread, you are a
+     * member, and you have not dismissed it already.
+     */
+    fun canDismiss(state: RoomState, epic: Epic): Boolean =
+        !epic.isDone && state.me != null && state.me in state.members && epic.id !in state.dismissedThreads
+
+    /**
+     * What you had seen when you said "Não tenho interesse" (web InboxList `row.lastId`, ThreadCards `last?.id ?? 0`):
+     * the thread's last loaded message. A newer one makes the room refuse with "thread changed".
+     */
+    fun dismissSeenId(state: RoomState, epic: String): Long = state.messages(epic).lastOrNull()?.id ?: 0L
+
+    /**
      * canKillThread: with `can_kill`, your email (lowercase) is in it; without, only the thread's owner; no email of
      * yours, nobody. The server checks the same list (threadKillers).
      */

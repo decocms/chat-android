@@ -83,6 +83,11 @@ sealed interface RoomEvent {
     /** The answer to a command sent with an id: null = ok, else the refusal. */
     /** The answer to a command sent with an id: null = ok, else the refusal and its JSON-RPC code (when it had one). */
     data class Reply(val id: String, val error: String?, val code: Int? = null) : RoomEvent
+    /**
+     * The threads you said "Não tenho interesse" to changed (shared/events.ts `threadFollow`): [dismissed] is the whole
+     * list now; [unread] a thread a new mention brought back with news.
+     */
+    data class ThreadFollow(val dismissed: List<String>, val unread: String?) : RoomEvent
 
     companion object {
         /** One JSON-RPC 2.0 text frame → an event, or null for what the app ignores. */
@@ -144,6 +149,7 @@ sealed interface RoomEvent {
                 "suggestions" -> Suggestions(decodeOr(p["suggestions"], emptyList()))
                 "meta" -> Meta(str("title"))
                 "conns" -> Connections
+                "threadFollow" -> ThreadFollow(decodeOr(p["dismissed"], emptyList()), str("unread"))
                 "poll" -> PollChanged(decode(p["poll"] ?: return null))
                 "acks", "ackRows" -> Acks(decode(p["acks"] ?: return null), merge = method == "ackRows")
                 "receipts" -> Receipts(decode(p["receipts"] ?: return null))

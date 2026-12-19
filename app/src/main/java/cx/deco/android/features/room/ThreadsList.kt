@@ -253,6 +253,9 @@ fun ThreadsList(
                     copyText(context, RoomShell.threadLink(origin, roomId, epic.id))
                     model.notify(R.string.link_copied)
                 },
+                // web ThreadMenu `ondismiss`: right after the link, as on the web.
+                canDismiss = ThreadActions.canDismiss(state, epic),
+                onDismiss = { model.dismiss(epic.id, ThreadActions.dismissSeenId(state, epic.id)) },
                 canKill = ThreadActions.canKill(epic, state.me),
                 onKill = { model.kill(epic.id, ThreadActions.VIA_MENU) },
             )
@@ -344,6 +347,8 @@ private fun EpicRow(
     onStatus: (String) -> Unit,
     onMove: (up: Boolean) -> Unit,
     onCopyLink: () -> Unit,
+    canDismiss: Boolean,
+    onDismiss: () -> Unit,
     canKill: Boolean,
     onKill: () -> Unit,
 ) {
@@ -431,6 +436,14 @@ private fun EpicRow(
                 leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
                 onClick = { menu = false; onCopyLink() },
             )
+            if (canDismiss) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.threads_inbox_dismiss)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_bell_off), contentDescription = null) },
+                    onClick = { menu = false; onDismiss() },
+                    modifier = Modifier.testTag(A11y.Room.dismissThread(epic.id)),
+                )
+            }
             // room-sidebar.kill-thread: last, after a divider, in red; only for who may (ThreadActions.canKill).
             if (canKill) {
                 HorizontalDivider()

@@ -159,6 +159,9 @@ fun ThreadsPanel(
                     copyText(context, RoomShell.threadLink(origin, roomId, row.epic.id))
                     model.notify(R.string.link_copied)
                 },
+                // web ThreadMenu `ondismiss`: right after the link, as on the web.
+                canDismiss = ThreadActions.canDismiss(state, row.epic),
+                onDismiss = { model.dismiss(row.epic.id, ThreadActions.dismissSeenId(state, row.epic.id)) },
                 canKill = ThreadActions.canKill(row.epic, state.me),
                 onKill = { model.kill(row.epic.id, ThreadActions.VIA_MENU) },
             )
@@ -263,6 +266,8 @@ private fun EpicPanelRow(
     onOpen: () -> Unit,
     onStatus: (String) -> Unit,
     onCopyLink: () -> Unit,
+    canDismiss: Boolean,
+    onDismiss: () -> Unit,
     canKill: Boolean,
     onKill: () -> Unit,
 ) {
@@ -323,6 +328,14 @@ private fun EpicPanelRow(
                 leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
                 onClick = { menu = false; onCopyLink() },
             )
+            if (canDismiss) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.threads_inbox_dismiss)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_bell_off), contentDescription = null) },
+                    onClick = { menu = false; onDismiss() },
+                    modifier = Modifier.testTag(A11y.Room.dismissThread(epic.id)),
+                )
+            }
             if (canKill) {
                 HorizontalDivider()
                 val danger = MaterialTheme.colorScheme.error

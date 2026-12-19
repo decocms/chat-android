@@ -16,6 +16,8 @@ data class RoomState(
     val epics: List<Epic> = emptyList(),
     /** Threads with a line you haven't seen. */
     val unreadThreads: Set<String> = emptySet(),
+    /** Threads you said "Não tenho interesse" to (snapshot `dismissedThreads`, web Room.dismissedThreads). */
+    val dismissedThreads: Set<String> = emptySet(),
     val pending: List<String> = emptyList(),
     val invited: List<String> = emptyList(),
     /** Invited and said no ("recusou"). */
@@ -147,6 +149,7 @@ data class RoomState(
                 online = s.online ?: online,
                 epics = if (s.epicsSame == true) epics else s.epics ?: epics,
                 unreadThreads = s.unread.orEmpty().toSet() - openThread,
+                dismissedThreads = s.dismissedThreads?.toSet() ?: dismissedThreads,
                 // Paged to the start stays so; a reconnect only adds threads sent whole.
                 complete = (if (replace) emptySet() else complete) + s.full.orEmpty(),
                 pending = s.pending ?: pending,
@@ -189,7 +192,8 @@ data class RoomState(
         }
         is RoomEvent.NewMessage -> if (PrivateAsks.forOther(me, event.message, byId::get)) this else {
             val m = event.message
-            val unread = if (m.thread != openThread && m.author != me && !m.quiet) unreadThreads + m.thread else unreadThreads
+            // A dismissed thread's new line is not news for you (web replica/reduce.ts `msg`).
+            val unread = if (m.thread != openThread && m.author != me && !m.quiet && m.thread !in dismissedThreads) unreadThreads + m.thread else unreadThreads
             copy(byId = byId + (m.id to m), unreadThreads = unread, typing = if (m.text.isNotEmpty()) typing - m.id else typing)
         }
         is RoomEvent.Edited -> change(event.id) {
@@ -252,6 +256,13 @@ data class RoomState(
             ring = event.ring,
             consent = event.consent,
             transcriptOff = event.transcriptOff ?: transcriptOff,
+        )
+        // web replica/reduce.ts `threadFollow`: the list is replaced; a dismissed thread is not unread; a thread a
+        // mention brought back is.
+        is RoomEvent.ThreadFollow -> copy(
+            dismissedThreads = event.dismissed.toSet(),
+            unreadThreads = (unreadThreads - event.dismissed.toSet()) +
+                listOfNotNull(event.unread?.takeIf { it != openThread }),
         )
         is RoomEvent.Ring, is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.History, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert, is RoomEvent.AgentsChanged -> this
     }

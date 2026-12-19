@@ -130,5 +130,7 @@
     <string name="threads_inbox_failed">Não deu pra carregar suas threads</string>
     <string name="threads_inbox_dismiss">Não tenho interesse</string>
     <string name="threads_inbox_dismiss_changed">A thread tem mensagens novas. Abra a thread e tente de novo.</string>
+    <!-- A room's thread menu: "Não tenho interesse" went through (web threadActions.ts). -->
+    <string name="thread_dismissed">Notificações dispensadas</string>
     <string name="threads_inbox_dismiss_failed">Não deu pra dispensar as notificações. Tente de novo.</string>
 </resources>
