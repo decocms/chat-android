@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.chat.ComposerAsks
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.PermissionInput
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.RoomLayout
@@ -181,8 +183,24 @@ fun ComposerAskCard(model: ChatModel, ui: ChatUi, asks: List<Message>) {
                 )
                 if (!slider) CloseAsks(busy) { model.dismissAsks(open) }
             }
-            if (view.body.isNotEmpty()) {
-                Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { MarkdownText(view.body) }
+            // A permission's body: what it does, and its input read as a command or fields (web ComposerAsk `parts`;
+            // an empty one draws no box).
+            val parts = remember(ask.id, ask.text) {
+                if (view.kind == ComposerAsks.Kind.Permission) PermissionInput.parts(view.body, view.header)
+                else PermissionInput.Parts(view.body, PermissionInput.Input.None)
+            }
+            if (parts.about.isNotEmpty() || parts.input != PermissionInput.Input.None) {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(Radius.controlShape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                        .testTag("$TAG.body"),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    if (parts.about.isNotEmpty()) MarkdownText(parts.about)
+                    AskInput(parts.input)
+                }
             }
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 rows.forEachIndexed { index, row ->
@@ -329,6 +347,42 @@ private fun AskReview(asks: List<Message>, answers: Map<Long, String>, busy: Boo
             }
             Button(onClick = onSendAll, enabled = !busy && answers.isNotEmpty(), modifier = Modifier.testTag("$TAG.sendAll")) {
                 Text(stringResource(if (busy) R.string.composer_ask_sending else R.string.composer_ask_send_all))
+            }
+        }
+    }
+}
+
+/**
+ * web AskInput.svelte: what your Claude's permission will do, read from its input ([PermissionInput]): a command or one
+ * value as code, an object as "key: value" rows. A long value shows cut; a tap shows all of it. Long words wrap, so
+ * nothing scrolls sideways. An empty input draws nothing.
+ */
+@Composable
+private fun AskInput(input: PermissionInput.Input) {
+    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    when (input) {
+        PermissionInput.Input.None -> Unit
+        is PermissionInput.Input.Code -> Text(input.text, Modifier.fillMaxWidth().testTag("$TAG.input.code"), style = mono)
+        is PermissionInput.Input.Fields -> Column(
+            Modifier.fillMaxWidth().testTag("$TAG.input.fields"),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        ) {
+            var open by remember(input) { mutableStateOf(emptySet<Int>()) }
+            input.fields.forEachIndexed { index, field ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    Text(field.key, style = mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val long = field.value.length > PermissionInput.FIELD_LIMIT
+                    val shown = index in open
+                    Text(
+                        if (!long || shown) field.value else PermissionInput.cut(field.value),
+                        Modifier.weight(1f)
+                            .then(
+                                if (long) Modifier.clickable { open = if (shown) open - index else open + index } else Modifier,
+                            )
+                            .testTag("$TAG.input.field.$index"),
+                        style = mono,
+                    )
+                }
             }
         }
     }
