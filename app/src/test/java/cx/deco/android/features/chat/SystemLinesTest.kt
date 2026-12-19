@@ -102,6 +102,13 @@ class SystemLinesTest {
         assertEquals("a", done.label)
     }
 
+    @Test fun anAskWithItsOwnThreadStillHidesTheAnswer() {
+        // web composer/asks.ts askAnswer: the answer its line says leaves the body, grouped or alone.
+        val answer = Message(3, author = me, text = "a", replyTo = 2, ts = t0 + 3 * 60_000)
+        val rows = lines(Timeline.build(listOf(ask(2), answer), me, zone, started = setOf(2L), now = t0 + 5 * 60_000))
+        assertEquals(listOf(listOf(2L)), rows.map { r -> r.system!!.map { it.id } })
+    }
+
     @Test fun anOpenAskOrSomeoneElsesIsNotASystemLine() {
         val now = t0 + 3 * 60_000
         val ask = SystemLines.askLines(me, listOf(ask(2)), emptySet(), now)

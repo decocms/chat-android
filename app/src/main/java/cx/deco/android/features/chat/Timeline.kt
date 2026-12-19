@@ -56,9 +56,9 @@ object Timeline {
     ): List<TimelineItem> {
         val standalone = SystemLines.standalone(messages, started)
         val ask = SystemLines.askLines(me, messages, started, now)
-        // Your answer to a question that folds with the system lines: the row says it (web composer/asks.ts threadBody).
+        // Your answer to your Claude's question: its line says it, grouped or alone (web composer/asks.ts askAnswer, threadBody).
         val answers = SystemLines.replies(messages).let { replies ->
-            messages.filter { ask(it) == SystemLines.AskLine.Group }.mapNotNullTo(HashSet()) { SystemLines.answerOf(it, replies)?.id }
+            messages.filter { ask(it) != null }.mapNotNullTo(HashSet()) { SystemLines.answerOf(it, replies)?.id }
         }
         val shown = messages.filterNot { isHidden(it, me) || it.id in answers }
         val out = mutableListOf<TimelineItem>()
