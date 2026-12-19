@@ -127,6 +127,8 @@
     <string name="chat_forwarded_from">Forwarded from %1$s</string>
     <string name="chat_forward_attachment">Attachment: %1$s</string>
     <string name="chat_forward_attachments">Attachments: %1$s</string>
+    <string name="chat_draft">Draft</string>
+    <string name="chat_draft_unsent">Unsent draft</string>
     <string name="chat_orphans">Drafts from removed conversations: %1$d</string>
     <string name="chat_orphan_review">Review draft</string>
     <string name="chat_orphan_body">The original conversation is no longer available. Copy or discard this local draft. Nothing will be sent or moved.</string>

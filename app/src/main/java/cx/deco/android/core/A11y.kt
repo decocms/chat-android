@@ -218,6 +218,10 @@ object A11y {
         const val RENAME_SAVE = "room.renameSave"
         const val RENAME_CANCEL = "room.renameCancel"
         fun thread(id: String) = "room.thread.$id"
+        /** room-sidebar.draft-row: a thread row's "Rascunho: …" line. */
+        fun threadDraft(id: String) = "room.thread.$id.draft"
+        /** The pencil after the room's name on the bar while main has a draft. */
+        const val MAIN_DRAFT = "room.main-draft"
         fun threadCard(epic: String) = "room.threadCard.$epic"
         fun threadCardFile(file: String) = "room.threadCardFile.$file"
         fun threadCardMenu(epic: String) = "room.threadCardMenu.$epic"

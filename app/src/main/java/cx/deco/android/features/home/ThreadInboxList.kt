@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.features.chat.DraftMark
+import cx.deco.android.features.chat.Drafts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -98,6 +100,14 @@ fun ThreadInboxList(
         ThreadInbox.rows(SentActivity.threads(state.threads, activity), me, dismissed = dismissed)
     }
     val lines = remember(rows, conversations) { ThreadInbox.lines(rows, conversations) }
+    // room-sidebar.draft-row: the rows' threads with an unsent draft on this device (web InboxNav `drafts`).
+    val draftsRevision by Drafts.changes.collectAsStateWithLifecycle()
+    val drafts = remember(rows, draftsRevision) {
+        rows.groupBy { it.item.bookId }.flatMap { (room, inRoom) ->
+            val unsent = Drafts.unsent(room)
+            inRoom.mapNotNull { r -> unsent[r.item.thread]?.let { r.item.key to it } }
+        }.toMap()
+    }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { model.loadThreads() }
@@ -156,6 +166,7 @@ fun ThreadInboxList(
                     row,
                     me,
                     Modifier.animateItem(),
+                    draft = drafts[row.item.key],
                     onDismiss = { model.dismissThread(row) },
                 ) { onOpen(row.item.bookId, row.item.thread, row.target) }
             }
@@ -180,6 +191,8 @@ private fun ThreadInboxRow(
     row: ThreadInbox.Row,
     me: Me?,
     modifier: Modifier = Modifier,
+    /** An unsent draft of the thread here: a pencil and "Rascunho: …" take the last line's place (web InboxRow). */
+    draft: String? = null,
     /** "Não tenho interesse" (web ThreadMenu `ondismiss`): the row's long-press menu. */
     onDismiss: () -> Unit,
     onClick: () -> Unit,
@@ -190,6 +203,7 @@ private fun ThreadInboxRow(
     val gray = MaterialTheme.colorScheme.onSurfaceVariant
     val you = stringResource(R.string.home_you)
     val agentOf = stringResource(R.string.chat_agent_of)
+    val draftLabel = stringResource(R.string.chat_draft)
     // A broadcast for you here (a `c` wait): its line says who sent it and when it is due, not the last line.
     val broadcast = me?.waits?.firstOrNull { it.bookId == item.bookId && it.thread == item.thread && it.ref.startsWith("c") }
         ?.let { broadcastWaitLabel(it) }
@@ -200,7 +214,10 @@ private fun ThreadInboxRow(
             }
         }
         val line = broadcast ?: item.last?.let { "${lastName(it, me, you, agentOf)}: ${stripMarkdownForPreview(it.text)}" }
-        if (line != null) {
+        if (broadcast == null && draft != null) {
+            if (item.room.isNotEmpty()) append(" · ")
+            with(DraftMark) { appendDraft(draftLabel, draft) }
+        } else if (line != null) {
             if (item.room.isNotEmpty()) append(" · ")
             append(line)
         }
@@ -265,6 +282,7 @@ private fun ThreadInboxRow(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     preview,
+                    inlineContent = DraftMark.inline,
                     style = MaterialTheme.typography.bodyMedium,
                     color = gray,
                     maxLines = 1,

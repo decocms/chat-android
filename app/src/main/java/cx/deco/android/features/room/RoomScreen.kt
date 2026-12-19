@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.chat.DraftMark
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
@@ -647,6 +648,8 @@ private fun RoomTitle(
     crumbRoom: String = roomTitle,
 ) {
     val epic = state.epic(thread)
+    // room-sidebar.draft-row: main has an unsent draft while a thread is open (web RoomBarTitle `mainDraft`).
+    val mainDraft = (crumb || stacked) && thread != MAIN_THREAD && MAIN_THREAD in DraftMark.unsent(roomId, thread)
     val title = paneTitle ?: epic?.title ?: roomTitle
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -671,7 +674,7 @@ private fun RoomTitle(
             else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
         }
         if (stacked) {
-            ThreadCrumb(crumbRoom, title, subtitle as? RoomShell.Subtitle.Thread, Modifier.weight(1f))
+            ThreadCrumb(crumbRoom, title, subtitle as? RoomShell.Subtitle.Thread, Modifier.weight(1f), mainDraft)
             return@Row
         }
         Column(Modifier.weight(1f, fill = false)) {
@@ -685,6 +688,7 @@ private fun RoomTitle(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = ROOM_CRUMB_MAX).testTag(A11y.Room.CRUMB),
                     )
+                    if (mainDraft) DraftMark.MainPencil(Modifier.testTag(A11y.Room.MAIN_DRAFT))
                     Icon(
                         painterResource(R.drawable.ic_files_chevron_right),
                         contentDescription = null,
@@ -709,7 +713,7 @@ private fun RoomTitle(
  * title.
  */
 @Composable
-private fun ThreadCrumb(room: String, title: String, progress: RoomShell.Subtitle.Thread?, modifier: Modifier) {
+private fun ThreadCrumb(room: String, title: String, progress: RoomShell.Subtitle.Thread?, modifier: Modifier, mainDraft: Boolean = false) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.testTag(A11y.Room.THREAD_CRUMB)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
@@ -721,6 +725,7 @@ private fun ThreadCrumb(room: String, title: String, progress: RoomShell.Subtitl
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false).testTag(A11y.Room.CRUMB),
             )
+            if (mainDraft) DraftMark.MainPencil(Modifier.testTag(A11y.Room.MAIN_DRAFT))
             if (progress != null) {
                 Icon(
                     painterResource(R.drawable.ic_files_chevron_right),

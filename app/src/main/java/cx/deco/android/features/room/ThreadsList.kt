@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.chat.DraftMark
+import androidx.compose.ui.text.buildAnnotatedString
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.ControlSize
@@ -115,6 +117,8 @@ fun ThreadsList(
     val book = me?.books?.firstOrNull { it.id == roomId }
     // pins.list: the same as a tap in Fixados (features/pins).
     val openPin = rememberOpenPin(roomId, state.files, { state.displayName(it) }, model::openPane, model::notify)
+    // room-sidebar.draft-row: the threads with an unsent draft here, but the open one (web Sidebar `unsent`).
+    val unsent = DraftMark.unsent(roomId, thread)
 
     if (!state.loaded) {
         ThreadsSkeleton(modifier)
@@ -242,6 +246,7 @@ fun ThreadsList(
                 depth = depth,
                 state = state,
                 selected = thread == epic.id,
+                draft = unsent[epic.id],
                 badge = RoomShell.badge(me, roomId, epic.id),
                 reordering = reordering,
                 onOpen = { onOpen(epic.id) },
@@ -341,6 +346,7 @@ private fun EpicRow(
     depth: Int,
     state: RoomState,
     selected: Boolean,
+    draft: String?,
     badge: StateBadge.Mark?,
     reordering: Boolean,
     onOpen: () -> Unit,
@@ -386,6 +392,7 @@ private fun EpicRow(
             },
             unread = epic.id in state.unreadThreads,
             selected = selected,
+            draft = draft,
             badge = badge,
             progress = if (epic.tasks.isEmpty()) null else epic.tasksDone.toFloat() / epic.tasks.size,
             depth = depth,
@@ -470,6 +477,8 @@ private fun ThreadRow(
     onClick: () -> Unit,
     unread: Boolean = false,
     selected: Boolean = false,
+    /** An unsent draft here: a pencil and "Rascunho: …" take the last line's place (web InboxRow `draft`). */
+    draft: String? = null,
     badge: StateBadge.Mark? = null,
     progress: Float? = null,
     depth: Int = 0,
@@ -498,7 +507,18 @@ private fun ThreadRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (subtitle != null) {
+            if (draft != null) {
+                val label = stringResource(R.string.chat_draft)
+                Text(
+                    buildAnnotatedString { with(DraftMark) { appendDraft(label, draft) } },
+                    inlineContent = DraftMark.inline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag(A11y.Room.threadDraft(id)),
+                )
+            } else if (subtitle != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     if (progress != null) {
                         LinearProgressIndicator(progress = { progress }, modifier = Modifier.width(44.dp), color = DecoColors.success, drawStopIndicator = {})
