@@ -6,6 +6,7 @@ import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.CompanyRooms
 import cx.deco.android.core.chat.Inbox
+import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.chat.SearchResult
@@ -67,6 +68,21 @@ class HomeModel(
 
     private val _inbox = MutableStateFlow<Inbox?>(null)
     val inbox: StateFlow<Inbox?> = _inbox.asStateFlow()
+
+    /** The phone home's Threads tab (`/api/inbox/threads`): the pages read so far and the next page's cursor. */
+    data class Threads(
+        val threads: List<InboxThread> = emptyList(),
+        val next: String? = null,
+        /** The first page answered (an empty list is then "nothing for you", not loading). */
+        val ready: Boolean = false,
+        /** The first page failed with nothing to show. */
+        val error: String? = null,
+    )
+
+    private val _threads = MutableStateFlow(Threads())
+    val threads: StateFlow<Threads> = _threads.asStateFlow()
+    private var threadsRead = 0
+    private var readingMore = false
 
     private val _company = MutableStateFlow<List<CompanyRooms.Room>>(emptyList())
     /** Rooms open to your company that you did not join (`/api/org/rooms`): cards in the home's notices. */
@@ -141,6 +157,37 @@ class HomeModel(
 
     suspend fun loadInbox() {
         quiet { api.inbox() }?.let { _inbox.value = it }
+    }
+
+    /** The Threads tab's first page, as long as the list already is. A failure keeps the last good list. */
+    suspend fun loadThreads() {
+        val read = ++threadsRead
+        try {
+            val page = api.inboxThreads(ThreadInbox.firstPageSize(_threads.value.threads.size))
+            if (read != threadsRead) return
+            _threads.value = Threads(ThreadInbox.joined(emptyList(), page.threads), page.next, ready = true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (read == threadsRead && _threads.value.threads.isEmpty()) {
+                _threads.value = Threads(ready = true, error = e.message ?: e.toString())
+            }
+        }
+    }
+
+    /** The next page, when the list's foot comes into view (web ThreadInbox `onmore`). A failed page keeps the cursor. */
+    suspend fun loadMoreThreads() {
+        val cursor = _threads.value.next ?: return
+        if (readingMore) return
+        readingMore = true
+        val read = threadsRead
+        try {
+            val page = quiet { api.inboxThreads(ThreadInbox.PAGE, cursor) } ?: return
+            if (read != threadsRead) return
+            _threads.update { it.copy(threads = ThreadInbox.joined(it.threads, page.threads), next = page.next) }
+        } finally {
+            readingMore = false
+        }
     }
 
     /** The home's company cards (web HomePanel `$company`): quiet, an address with no company domain has none. */

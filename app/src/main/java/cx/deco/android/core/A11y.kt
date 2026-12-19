@@ -142,6 +142,10 @@ object A11y {
         fun resolve(id: String) = "inbox.resolve.$id"
         fun approve(id: String) = "inbox.approve.$id"
         fun reject(id: String) = "inbox.reject.$id"
+        /** The phone home's Threads tab (web ThreadInbox, iOS `A11y.Inbox`): its list's foot and a row's red number. */
+        const val THREADS = "inbox.threads"
+        const val MORE = "inbox.more"
+        fun unread(id: String) = "inbox.unread.$id"
     }
 
     object Onboarding {

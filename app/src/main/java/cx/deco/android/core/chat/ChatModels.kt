@@ -87,6 +87,8 @@ data class Me(
         val ts: Double = 0.0,
         /** An `a<msg>` wait: the question's choices, as the message's JSON (`{options, multi}`). */
         val about: String? = null,
+        /** 1: you dismissed its thread from the Inbox (web threadInboxRows drops the thread). */
+        @SerialName("thread_dismissed") val threadDismissed: Int? = null,
     ) {
         val id: String get() = "$bookId:$ref"
     }

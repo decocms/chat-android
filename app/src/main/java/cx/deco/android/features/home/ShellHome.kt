@@ -62,9 +62,9 @@ import kotlinx.coroutines.launch
 
 /**
  * navigation.rail: the main area when nothing is selected on the rail. The bar at its foot ([PhoneTabsBar], drawn by
- * the shell) picks what it shows, as the web's phone (decocms/chat #1238 "Inbox novo"): [PhoneTab.Threads], what waits
- * on you in threads across rooms ("Esperando você", with "Seu agent" on top), or [PhoneTab.Rooms] ("Salas"), every
- * room, group and DM, with "Não lidas".
+ * the shell) picks what it shows, as the web's phone (decocms/chat #1238 "Inbox novo"): [PhoneTab.Threads], the threads
+ * that are for you across rooms ([ThreadInboxList], web ThreadInbox), or [PhoneTab.Rooms] ("Salas") and [PhoneTab.Dms],
+ * with "Não lidas".
  *
  * Only search on top (web HomePanel, decocms/chat #1484, Gimenes df22340d msg 3388): no title (the bar names the list;
  * the tab's name stays the pane's title for TalkBack) and no buttons. The field stays at the top while the list
@@ -78,7 +78,6 @@ fun ShellHome(
     model: HomeModel,
     tab: PhoneTab,
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
-    onOpenItem: (InboxItem) -> Unit,
     onEdit: (Book) -> Unit = {},
     onSearch: () -> Unit = {},
     onCompany: () -> Unit = {},
@@ -131,14 +130,14 @@ fun ShellHome(
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
                 tab == PhoneTab.Rooms -> RoomList(model, query, onEdit, notices, dms = false) { onOpenRoom(it, null) }
                 tab == PhoneTab.Dms -> RoomList(model, query, onEdit, notices, dms = true) { onOpenRoom(it, null) }
-                else -> InboxList(
+                else -> ThreadInboxList(
                     model,
                     header = {
                         item(key = "userCenter") { userCenter() }
                         notices()
                     },
                     bottom = HomeFabLayout.clearance,
-                    onOpen = onOpenItem,
+                    onOpen = { roomId, thread -> onOpenRoom(roomId, thread) },
                 )
             }
         }
