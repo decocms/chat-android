@@ -67,6 +67,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import cx.deco.android.core.chat.BroadcastAudience
+import cx.deco.android.features.home.LocalRoomBroadcast
 
 /**
  * Type-safe routes. iOS: the auth switch in DecoApp.swift plus HomeView's
@@ -253,29 +255,31 @@ fun DecoNavHost(
                 )
                 return@composable
             }
-            RailShell(
-                shellModel = shell,
-                homeModel = home,
-                room = { route, railBeside, onFocus -> ShellRoom(container, nav, route, railBeside, shell, open, onFocus) },
-                onOpenRoom = open,
-                onOpenItem = openItem,
-                onCompany = { nav.navigate(Company) },
-                onSearch = { nav.navigate(Conversations(search = true)) },
-                onNewRoom = { sheet = ShellSheet.NewRoom },
-                onNewMessage = { sheet = ShellSheet.NewMessage },
-                onNewBroadcast = { sheet = ShellSheet.NewBroadcast },
-                onEdit = { sheet = ShellSheet.Edit(it) },
-                onOpenSettings = { nav.navigate(Settings) },
-                onOpenArchived = { nav.navigate(Archived) },
-                onSignOut = { scope.launch { auth.signOut() } },
-                userCenter = userCenter,
-            )
+            CompositionLocalProvider(LocalRoomBroadcast provides { sheet = ShellSheet.NewBroadcast(it) }) {
+                RailShell(
+                    shellModel = shell,
+                    homeModel = home,
+                    room = { route, railBeside, onFocus -> ShellRoom(container, nav, route, railBeside, shell, open, onFocus) },
+                    onOpenRoom = open,
+                    onOpenItem = openItem,
+                    onCompany = { nav.navigate(Company) },
+                    onSearch = { nav.navigate(Conversations(search = true)) },
+                    onNewRoom = { sheet = ShellSheet.NewRoom },
+                    onNewMessage = { sheet = ShellSheet.NewMessage },
+                    onNewBroadcast = { sheet = ShellSheet.NewBroadcast() },
+                    onEdit = { sheet = ShellSheet.Edit(it) },
+                    onOpenSettings = { nav.navigate(Settings) },
+                    onOpenArchived = { nav.navigate(Archived) },
+                    onSignOut = { scope.launch { auth.signOut() } },
+                    userCenter = userCenter,
+                )
+            }
             when (val s = sheet) {
                 null -> Unit
                 ShellSheet.NewRoom -> NewRoomSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
                 ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
                 // Sent: the broadcast's thread in your smart Inbox (web AppShell openSentBroadcast).
-                ShellSheet.NewBroadcast -> BroadcastComposerSheet(home, onDismiss = { sheet = null }) { id, thread ->
+                is ShellSheet.NewBroadcast -> BroadcastComposerSheet(home, onDismiss = { sheet = null }, room = s.room) { id, thread ->
                     sheet = null; open(Room(id, thread), ShellNav.From.Rail)
                 }
                 is ShellSheet.Edit -> EditRoomSheet(home, s.book, onDismiss = { sheet = null })
@@ -321,7 +325,8 @@ fun DecoNavHost(
 private sealed interface ShellSheet {
     data object NewRoom : ShellSheet
     data object NewMessage : ShellSheet
-    data object NewBroadcast : ShellSheet
+    /** [room]: "Comunicado para a sala" (a room's menu). */
+    data class NewBroadcast(val room: BroadcastAudience.Room? = null) : ShellSheet
     data class Edit(val book: Book) : ShellSheet
 }
 
