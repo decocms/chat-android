@@ -61,6 +61,7 @@ import cx.deco.android.designsystem.Motion
 import cx.deco.android.designsystem.rememberReducedMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -109,6 +110,9 @@ fun ShellHome(
     onPick: (PhoneTab) -> Unit = {},
     /** Wide: the Inbox's row pinned on top of both tabs opens your Inbox, as the rail's cube (web ChatPinned). */
     onOpenInbox: () -> Unit = {},
+    /** Wide: the thread open beside the lists ("room/thread"), and how it closes (its row marked done). */
+    selectedThread: String? = null,
+    onCloseSelected: () -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val company by model.company.collectAsStateWithLifecycle()
@@ -127,6 +131,8 @@ fun ShellHome(
             snackbar.showSnackbar(if (it == HomeModel.DismissFailure.Changed) dismissChanged else dismissFailed)
         }
     }
+    val context = LocalContext.current
+    LaunchedEffect(model) { model.said.collect { snackbar.showSnackbar(context.getString(it)) } }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
 
@@ -201,6 +207,8 @@ fun ShellHome(
                     },
                     bottom = if (wide) Spacing.md else HomeFabLayout.clearance,
                     onOpen = onOpenThread,
+                    selected = selectedThread,
+                    onCloseSelected = onCloseSelected,
                     // Wide: Pra você is web InboxNav's one list, the threads for you with your DMs and groups among them
                     // (unread first, then newest), each DM in the DM list's own row.
                     conversations = if (wide) phoneDms(me) else emptyList(),

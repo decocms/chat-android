@@ -62,7 +62,14 @@ import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastWaitLabel
+import cx.deco.android.core.chat.Broadcast
+import cx.deco.android.features.room.RoomShell
+import cx.deco.android.features.room.copyText
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import cx.deco.android.features.room.ThreadBadge
 import kotlinx.coroutines.launch
 
@@ -90,24 +97,31 @@ fun ThreadInboxList(
      */
     conversations: List<Book> = emptyList(),
     conversation: @Composable (Book, Modifier) -> Unit = { _, _ -> },
+    /** Wide: the thread open beside the list ("room/thread", web InboxNav `selected`): no draft mark on its row. */
+    selected: String? = null,
+    /** "Marcar como feita" on the row open beside the list: the thread closes with it (web `navigate("/?inbox")`). */
+    onCloseSelected: () -> Unit = {},
 ) {
     val meState by model.me.collectAsStateWithLifecycle()
     val state by model.threads.collectAsStateWithLifecycle()
     val me = meState.me
     val dismissed by model.dismissed.collectAsStateWithLifecycle()
     val activity by model.activity.collectAsStateWithLifecycle()
-    val rows = remember(state.threads, me, dismissed, activity) {
-        ThreadInbox.rows(SentActivity.threads(state.threads, activity), me, dismissed = dismissed)
+    val done by model.done.collectAsStateWithLifecycle()
+    val rows = remember(state.threads, me, dismissed, done, activity) {
+        ThreadInbox.rows(SentActivity.threads(state.threads, activity), me, done = done, dismissed = dismissed)
     }
     val lines = remember(rows, conversations) { ThreadInbox.lines(rows, conversations) }
     // room-sidebar.draft-row: the rows' threads with an unsent draft on this device (web InboxNav `drafts`).
     val draftsRevision by Drafts.changes.collectAsStateWithLifecycle()
-    val drafts = remember(rows, draftsRevision) {
-        rows.groupBy { it.item.bookId }.flatMap { (room, inRoom) ->
+    // The thread open beside the list has its composer in view: no mark (web InboxNav `unsent` skips `selected`).
+    val drafts = remember(rows, draftsRevision, selected) {
+        rows.filter { it.key != selected }.groupBy { it.item.bookId }.flatMap { (room, inRoom) ->
             val unsent = Drafts.unsent(room)
             inRoom.mapNotNull { r -> unsent[r.item.thread]?.let { r.item.key to it } }
         }.toMap()
     }
+    val context = LocalContext.current
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { model.loadThreads() }
@@ -167,7 +181,16 @@ fun ThreadInboxList(
                     me,
                     Modifier.animateItem(),
                     draft = drafts[row.item.key],
+                    onCopyLink = {
+                        copyText(context, RoomShell.threadLink(model.api.origin.toString(), row.item.bookId, row.item.thread))
+                        model.say(R.string.link_copied)
+                    },
                     onDismiss = { model.dismissThread(row) },
+                    onDone = {
+                        scope.launch {
+                            if (model.markDone(row) && row.key == selected) onCloseSelected()
+                        }
+                    },
                 ) { onOpen(row.item.bookId, row.item.thread, row.target) }
             }
             // The list's foot (web `data-thread-inbox-more`): composed when it scrolls near, it asks for the next page.
@@ -193,8 +216,13 @@ private fun ThreadInboxRow(
     modifier: Modifier = Modifier,
     /** An unsent draft of the thread here: a pencil and "Rascunho: …" take the last line's place (web InboxRow). */
     draft: String? = null,
-    /** "Não tenho interesse" (web ThreadMenu `ondismiss`): the row's long-press menu. */
+    /**
+     * The row's long-press menu (web ThreadInbox → ThreadMenu): "Copiar link da thread", "Não tenho interesse"
+     * (`ondismiss`) and "Marcar como feita" (`onstatus`, web InboxNav `markDone`).
+     */
+    onCopyLink: () -> Unit,
     onDismiss: () -> Unit,
+    onDone: () -> Unit,
     onClick: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -207,6 +235,13 @@ private fun ThreadInboxRow(
     // A broadcast for you here (a `c` wait): its line says who sent it and when it is due, not the last line.
     val broadcast = me?.waits?.firstOrNull { it.bookId == item.bookId && it.thread == item.thread && it.ref.startsWith("c") }
         ?.let { broadcastWaitLabel(it) }
+    // inbox.priority: a row that waits on you says why in the preview's place (web InboxRow `ask`, no pill); what is
+    // asked and what to do next are its tooltip, here the row's description for TalkBack.
+    val ask = row.ask?.let { askView(it) }
+    val tip = ask?.let { a ->
+        listOfNotNull(item.title, a.reason, a.text.takeIf { it.isNotEmpty() }?.let { "“$it”" }, "${a.nextLabel}: ${a.next}")
+            .joinToString("\n")
+    }
     val preview = buildAnnotatedString {
         if (item.room.isNotEmpty()) {
             withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))) {
@@ -214,7 +249,12 @@ private fun ThreadInboxRow(
             }
         }
         val line = broadcast ?: item.last?.let { "${lastName(it, me, you, agentOf)}: ${stripMarkdownForPreview(it.text)}" }
-        if (broadcast == null && draft != null) {
+        if (ask != null) {
+            if (item.room.isNotEmpty()) append(" · ")
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))) {
+                append(ask.reason)
+            }
+        } else if (broadcast == null && draft != null) {
             if (item.room.isNotEmpty()) append(" · ")
             with(DraftMark) { appendDraft(draftLabel, draft) }
         } else if (line != null) {
@@ -231,14 +271,23 @@ private fun ThreadInboxRow(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     menu = true
                 },
-                onLongClickLabel = stringResource(R.string.threads_inbox_dismiss),
+                onLongClickLabel = stringResource(R.string.thread_menu_label),
             )
+            .then(if (tip != null) Modifier.semantics { contentDescription = tip } else Modifier)
             .padding(horizontal = Spacing.screen, vertical = 8.dp)
             .testTag(A11y.Inbox.item(item.key)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The row's menu (web ThreadMenu: a long press opens it at the row). Only its dismiss item here.
+        // The row's menu (web ThreadMenu: a long press opens it at the row): copy the link, not interested, done.
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_copy_link)) },
+                onClick = {
+                    menu = false
+                    onCopyLink()
+                },
+                modifier = Modifier.testTag(A11y.Inbox.COPY_LINK),
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.threads_inbox_dismiss)) },
                 onClick = {
@@ -246,6 +295,14 @@ private fun ThreadInboxRow(
                     onDismiss()
                 },
                 modifier = Modifier.testTag(A11y.Inbox.DISMISS),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_mark_done)) },
+                onClick = {
+                    menu = false
+                    onDone()
+                },
+                modifier = Modifier.testTag(A11y.Inbox.DONE),
             )
         }
         Box {
@@ -293,6 +350,33 @@ private fun ThreadInboxRow(
             }
         }
     }
+}
+
+/** A row's ask in words (web ThreadInbox `askView`): why (who asks what), the request, and what you do next. */
+private data class AskView(val reason: String, val text: String, val next: String, val nextLabel: String)
+
+@Composable
+private fun askView(ask: ThreadInbox.Ask): AskView {
+    val wait = ask.wait
+    val who = wait?.takeIf { ask.person }?.let { w ->
+        w.authorName?.takeIf { it.isNotBlank() } ?: w.author.orEmpty().substringBefore('@')
+    }
+    val (reason, next) = when (ask.kind) {
+        ThreadInbox.Kind.Blocked -> stringResource(R.string.ask_blocked) to stringResource(R.string.ask_blocked_next)
+        ThreadInbox.Kind.Question -> stringResource(R.string.ask_question) to stringResource(R.string.ask_question_next)
+        ThreadInbox.Kind.Ask -> if (who != null) {
+            stringResource(R.string.ask_person, who) to stringResource(R.string.ask_person_next, who)
+        } else {
+            stringResource(R.string.ask_someone) to stringResource(R.string.ask_someone_next)
+        }
+        ThreadInbox.Kind.Review -> stringResource(R.string.ask_review) to stringResource(R.string.ask_review_next)
+        ThreadInbox.Kind.Broadcast -> (wait?.let { broadcastWaitLabel(it) } ?: stringResource(R.string.broadcast_from, who.orEmpty())) to
+            broadcastDoneLabel(wait?.let { Broadcast.wait(it)?.mode } ?: Broadcast.Mode.Done, inbox = true)
+        ThreadInbox.Kind.Stale -> stringResource(R.string.ask_stale) to stringResource(R.string.ask_stale_next)
+        ThreadInbox.Kind.Close -> stringResource(R.string.ask_close) to stringResource(R.string.thread_mark_done)
+    }
+    val more = if (ask.more > 0) " · " + stringResource(R.string.ask_more, ask.more) else ""
+    return AskView(reason, ask.text, next + more, stringResource(R.string.ask_next_label))
 }
 
 /** Who spoke last (an agent: its tile), else whoever opened the thread. */

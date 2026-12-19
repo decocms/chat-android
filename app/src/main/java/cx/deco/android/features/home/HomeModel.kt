@@ -248,6 +248,41 @@ class HomeModel(
         }
     }
 
+    private val _done = MutableStateFlow<Set<String>>(emptySet())
+    /** Threads marked done from a Threads row a moment ago: out of the list before the next read has them done. */
+    val done: StateFlow<Set<String>> = _done.asStateFlow()
+
+    private val _said = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    /** A Threads row's menu says it once (a snackbar): the string's id. */
+    val said: SharedFlow<Int> = _said.asSharedFlow()
+
+    /** Says [text] once on the home's snackbar (the row menu's "Link copiado"). */
+    fun say(text: Int) {
+        _said.tryEmit(text)
+    }
+
+    /**
+     * "Marcar como feita" on a Threads row (web InboxNav `markDone`): done in its room, then out of the list
+     * (`POST /api/books/:id/threads/:epic/done`); a refusal keeps the row and says so. True once it is done.
+     */
+    suspend fun markDone(row: ThreadInbox.Row): Boolean {
+        val ok = try {
+            api.threadDone(row.item.bookId, row.item.thread)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        if (!ok) {
+            _said.tryEmit(cx.deco.android.R.string.thread_done_failed)
+            return false
+        }
+        _done.update { it + row.key }
+        _said.tryEmit(cx.deco.android.R.string.thread_marked_done)
+        return true
+    }
+
     /** The next page, when the list's foot comes into view (web ThreadInbox `onmore`). A failed page keeps the cursor. */
     suspend fun loadMoreThreads() {
         val cursor = _threads.value.next ?: return

@@ -133,4 +133,22 @@
     <!-- A room's thread menu: "Não tenho interesse" went through (web threadActions.ts). -->
     <string name="thread_dismissed">Notificações dispensadas</string>
     <string name="threads_inbox_dismiss_failed">Não deu pra dispensar as notificações. Tente de novo.</string>
+    <!-- inbox.priority: why a row waits on you and what you do next (web ThreadInbox askView). -->
+    <string name="ask_blocked">Seu agent está parado no terminal</string>
+    <string name="ask_blocked_next">Responder ao agent no terminal</string>
+    <string name="ask_question">Seu agent pergunta</string>
+    <string name="ask_question_next">Responder ao agent</string>
+    <string name="ask_person">%1$s pede algo a você</string>
+    <string name="ask_person_next">Responder a %1$s</string>
+    <string name="ask_someone">Pedem algo a você</string>
+    <string name="ask_someone_next">Responder</string>
+    <string name="ask_review">Sua tarefa está em revisão</string>
+    <string name="ask_review_next">Revisar a tarefa</string>
+    <string name="ask_stale">Parada há 3 dias</string>
+    <string name="ask_stale_next">Decidir o próximo passo</string>
+    <string name="ask_close">Pronta pra fechar</string>
+    <string name="ask_next_label">Próxima ação</string>
+    <string name="ask_more">e mais %1$d</string>
+    <string name="thread_done_failed">Não deu pra marcar como feita. Tente de novo.</string>
+    <string name="thread_menu_label">Ações da thread</string>
 </resources>

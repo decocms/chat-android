@@ -156,6 +156,9 @@ object A11y {
         const val MORE = "inbox.more"
         /** A Threads row's long-press menu: "Não tenho interesse". */
         const val DISMISS = "inbox.dismiss"
+        /** A Threads row's menu: "Copiar link da thread" and "Marcar como feita" (web ThreadMenu). */
+        const val COPY_LINK = "inbox.copyLink"
+        const val DONE = "inbox.done"
         fun unread(id: String) = "inbox.unread.$id"
     }
 

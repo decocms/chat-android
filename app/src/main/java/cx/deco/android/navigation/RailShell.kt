@@ -229,6 +229,13 @@ fun RailShell(
                     wide = wide,
                     onPick = if (beside) pickBeside else pickTab,
                     onOpenInbox = { pickTab(PhoneTab.Inbox) },
+                    // Pra você beside a conversation knows its thread (web InboxNav `selected`): no draft mark there, and
+                    // "Marcar como feita" on it closes it.
+                    selectedThread = if (beside) current?.let { room ->
+                        val thread = focusThread?.takeIf { it.first == room.roomId }?.second ?: room.threadId ?: MAIN_THREAD
+                        "${room.roomId}/$thread"
+                    } else null,
+                    onCloseSelected = { shellModel.close() },
                     onOpenRoom = { roomId, thread ->
                         besideHome = ShellNav.besideHome(besideHome, roomId, wide)
                         onOpenRoom(Room(roomId, thread), ShellNav.From.Inside)
