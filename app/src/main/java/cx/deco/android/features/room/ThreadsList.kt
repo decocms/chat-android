@@ -309,7 +309,7 @@ internal fun copyText(context: Context, text: String) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
@@ -541,7 +541,7 @@ private fun PinLine(pin: Pin, files: List<cx.deco.android.core.chat.Attachment>,
 
 /** "O @vibe sugere uma thread": the title, why, the tasks; ask your agent or dismiss. */
 @Composable
-private fun SuggestionPreview(suggestion: Suggestion, onAccept: () -> Unit, onDismiss: () -> Unit) {
+internal fun SuggestionPreview(suggestion: Suggestion, onAccept: () -> Unit, onDismiss: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(Spacing.xxxl), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Text(stringResource(R.string.suggestion_heading), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(suggestion.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
