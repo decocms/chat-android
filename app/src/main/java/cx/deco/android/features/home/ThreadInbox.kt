@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
@@ -130,6 +131,31 @@ object ThreadInbox {
 
     /** web conversationOrder: unread first, then the newest. */
     val order: Comparator<Row> = conversationOrder({ it.unread }, { it.item.ts })
+
+    /** A line of a list of threads that has DMs and groups among them (web ThreadInbox `lines`). */
+    sealed interface Line {
+        val key: String
+        val unread: Boolean
+        val at: Double
+
+        data class Thread(val row: Row) : Line {
+            override val key get() = "thread:" + row.key
+            override val unread get() = row.unread
+            override val at get() = row.item.ts
+        }
+
+        data class Conversation(val book: Book) : Line {
+            override val key get() = "dm:" + book.id
+            override val unread get() = book.unread != Book.Unread.None
+            override val at get() = book.updatedAt
+        }
+    }
+
+    /** The threads and the conversations in one list, web conversationOrder: unread first, then the newest. */
+    fun lines(rows: List<Row>, conversations: List<Book>): List<Line> =
+        if (conversations.isEmpty()) rows.map(Line::Thread)
+        else (rows.map(Line::Thread) + conversations.map(Line::Conversation))
+            .sortedWith(conversationOrder({ it.unread }, { it.at }))
 
     /** A page after the ones already read: each thread once (the newer copy wins), the newest first. */
     fun joined(shown: List<InboxThread>, page: List<InboxThread>): List<InboxThread> {

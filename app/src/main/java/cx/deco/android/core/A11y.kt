@@ -111,6 +111,13 @@ object A11y {
         fun tab(id: String) = "tabs.$id"
         /** A wide screen's home: the sidebar's tabs, Pra você | DMs (web SmartSidebar `data-home-tab`). */
         fun sidebarTab(id: String) = "tabs.sidebar.$id"
+        /** The sidebar's + (new message) and search, after its tabs (web SmartSidebar `data-home-tabs-action`, `data-inbox-search-open`). */
+        const val SIDEBAR_NEW = "tabs.sidebar.new"
+        const val SIDEBAR_SEARCH = "tabs.sidebar.search"
+        /** The Inbox's row pinned on top of both tabs (web ChatPinned `data-chat-pinned`). */
+        const val SIDEBAR_PINNED = "tabs.sidebar.pinned"
+        /** A DM or group among Pra você's threads (web InboxNav `data-inbox-conversation`). */
+        fun sidebarConversation(id: String) = "tabs.sidebar.conversation.$id"
         /** Salas: the list, its search and "Não lidas". */
         const val ROOMS = "tabs.rooms.list"
         const val ROOMS_SEARCH = "tabs.rooms.search"

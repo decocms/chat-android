@@ -37,4 +37,6 @@
     <string name="inbox_usage_left">at this pace, %1$d%% left</string>
     <string name="inbox_usage_out">at this pace, runs out %1$s</string>
     <string name="inbox_usage_five">5-hour window: %1$d%% used</string>
+    <string name="inbox_sidebar_search">Search the Inbox</string>
+    <string name="inbox_pinned_line">Your Inbox · notices, news and digest</string>
 </resources>
