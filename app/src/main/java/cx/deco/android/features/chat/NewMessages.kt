@@ -66,4 +66,34 @@ object NewMessages {
     fun atBottom(firstIndex: Int, firstOffset: Int, slackPx: Float): Boolean = firstIndex == 0 && firstOffset <= slackPx
 
     fun far(distance: Float, viewport: Int): Boolean = distance > viewport.toFloat() * FAR_SCREENS
+
+    /** From more than this many chat heights above the newest message, the ↓ jumps before it glides (web surface.ts end()). */
+    const val GLIDE_JUMP_SCREENS = 2
+
+    /**
+     * The ↓ button's glide (decocms/chat#1500, web surface.ts `end()`): from more than [GLIDE_JUMP_SCREENS] chat
+     * heights up it first jumps at once to one chat height above the newest message, then glides the rest, as
+     * WhatsApp does. Returns that jump's offset from the end in px (a reversed list's `scrollToItem(0, it)`), or null:
+     * glide from where you are. Reduced motion never glides (the caller jumps straight to the end).
+     */
+    fun glideJump(distance: Float, viewport: Int): Int? =
+        if (viewport > 0 && distance > viewport.toFloat() * GLIDE_JUMP_SCREENS) viewport else null
+
+    /**
+     * chat.unread-divider on a cached open: the thread lands on its line from the device's copy when the read point
+     * is known (/api/me's `read_id` kept on the device), instead of drawing at the end until the room answers. It
+     * opens again when the room answers only if the copy had nothing unread and you did not move: the room's newer
+     * messages may be unread (every open lands at the last read point, Gimenes msg 3648).
+     */
+    fun opensNow(opened: Boolean, openedCached: Boolean, cached: Boolean, point: Long?, divider: Long?, moved: Boolean): Boolean = when {
+        !opened -> !cached || point != null
+        else -> openedCached && !cached && divider == null && !moved
+    }
+
+    /**
+     * The @ button reaches a mention not loaded yet: while the oldest loaded message is after [from] (the mentions'
+     * start, the read point) and the room has older pages, a page between may hold an earlier unread mention.
+     */
+    fun needsOlder(oldestLoaded: Long?, from: Long?, hasOlder: Boolean): Boolean =
+        hasOlder && from != null && oldestLoaded != null && oldestLoaded > from
 }
