@@ -736,6 +736,8 @@ object A11y {
         const val SCRIM = "rail.scrim"
         /** The main area with nothing selected (its tabs: [Tabs]). */
         const val HOME = "shell.home"
+        /** Wide: the home's lists beside an open conversation (list-detail, web AppShell). */
+        const val HOME_BESIDE = "shell.home.beside"
         const val ROOM = "shell.room"
         fun room(id: String) = "rail.room.$id"
         fun dm(id: String) = "rail.dm.$id"
