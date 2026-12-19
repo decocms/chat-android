@@ -65,6 +65,7 @@ import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.DecoSheet
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -104,6 +105,9 @@ fun BroadcastComposerSheet(model: HomeModel, onDismiss: () -> Unit, opened: (roo
     var previewBusy by remember { mutableStateOf(false) }
 
     var sendAt by remember { mutableStateOf<Long?>(null) }
+    /** The 5 s wait, then the request: its own job, so the countdown's end does not cancel the send. Closing the
+     *  sheet ends the composition's scope, and with it the job: "Desfazer". */
+    var pending by remember { mutableStateOf<Job?>(null) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
@@ -169,13 +173,6 @@ fun BroadcastComposerSheet(model: HomeModel, onDismiss: () -> Unit, opened: (roo
     }
 
     DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true, modifier = Modifier.testTag(A11y.Home.BROADCAST)) {
-        // "Enviar": 5 s of "Desfazer" first; only then the request. Closing the sheet or "Desfazer" cancels it.
-        LaunchedEffect(sendAt) {
-            val at = sendAt ?: return@LaunchedEffect
-            while (System.currentTimeMillis() < at) { now = System.currentTimeMillis(); delay(250) }
-            sendAt = null
-            send { then -> close(then) }
-        }
         Column(Modifier.imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (writing) {
@@ -379,17 +376,24 @@ fun BroadcastComposerSheet(model: HomeModel, onDismiss: () -> Unit, opened: (roo
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val left = maxOf(1L, (at - now + 999) / 1000)
                             Text(stringResource(R.string.broadcast_sending_in, count, left.toInt()), modifier = Modifier.weight(1f))
-                            OutlinedButton(onClick = { sendAt = null }, modifier = Modifier.testTag(A11y.Home.BROADCAST_UNDO)) {
+                            OutlinedButton(onClick = { pending?.cancel(); pending = null; sendAt = null }, modifier = Modifier.testTag(A11y.Home.BROADCAST_UNDO)) {
                                 Text(stringResource(R.string.broadcast_undo))
                             }
                         }
                     } else {
                         Button(
                             onClick = {
-                                if (ready && !sending) {
+                                // "Enviar": 5 s of "Desfazer" first; only then the request.
+                                if (ready && !sending && sendAt == null) {
                                     sendError = null
                                     now = System.currentTimeMillis()
-                                    sendAt = now + BroadcastDraft.UNDO_MS
+                                    val at = now + BroadcastDraft.UNDO_MS
+                                    sendAt = at
+                                    pending = scope.launch {
+                                        while (System.currentTimeMillis() < at) { delay(250); now = System.currentTimeMillis() }
+                                        sendAt = null
+                                        send { then -> close(then) }
+                                    }
                                 }
                             },
                             enabled = ready && !sending,
