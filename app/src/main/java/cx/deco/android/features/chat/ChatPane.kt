@@ -158,7 +158,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     val picked = RoomUploads.read(context, uri)
                     model.attach(picked.bytes, picked.name, picked.type)
                 } catch (e: RoomUploads.Rejected.Size) {
-                    model.notify(ChatNotice.TooBig(e.name, (e.limit / (1024 * 1024)).toInt()))
+                    model.notify(ChatNotice.TooBig(e.name))
                 } catch (e: RoomUploads.Rejected.Type) {
                     model.notify(ChatNotice.Failed(resources.getString(R.string.files_type_refused, e.name)))
                 } catch (e: java.io.IOException) {
@@ -308,6 +308,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onToggleSelected = { model.toggleSelected(it) },
             onBroadcastDone = { model.markBroadcastDone(it) },
             threadMenu = roomActions,
+            shaking = { id, emoji -> PendingReactions.Key(id, emoji) in ui.shaking },
         )
     }
     // An unsent row has no room id yet: nothing to reply to, react to, pick or open a menu on (web: no actions).

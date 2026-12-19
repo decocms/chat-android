@@ -57,6 +57,10 @@ class MeRepository(
     private val _agentsChanged = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val agentsChanged: SharedFlow<String> = _agentsChanged.asSharedFlow()
 
+    /** Rooms whose followed threads the server projected again (/ws-me room notice): their Pra você reads again. */
+    private val _followingProjected = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val followingProjected: SharedFlow<String> = _followingProjected.asSharedFlow()
+
     /** A DM's call ringing you, or that room's ring stopping (/ws-me ring; features/call). */
     private val _rings = MutableSharedFlow<RoomEvent.Ring>(extraBufferCapacity = 8)
     val rings: SharedFlow<RoomEvent.Ring> = _rings.asSharedFlow()
@@ -163,6 +167,7 @@ class MeRepository(
                     _alerts.tryEmit(event.book)
                 }
                 is RoomEvent.AgentsChanged -> _agentsChanged.tryEmit(event.book)
+                is RoomEvent.FollowingProjected -> _followingProjected.tryEmit(event.book)
                 is RoomEvent.Ring -> _rings.tryEmit(event)
                 is RoomEvent.Presence -> _online.update { current ->
                     val base = if (event.all) emptySet() else current

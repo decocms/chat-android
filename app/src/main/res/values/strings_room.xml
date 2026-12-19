@@ -46,6 +46,7 @@
     <string name="threads_panel_for_you">Pra você</string>
     <string name="threads_panel_all">Todas</string>
     <string name="threads_panel_empty_for_you">Nenhuma thread pra você agora.</string>
+    <string name="threads_for_you_failed">Não deu para carregar as threads.</string>
     <string name="threads_panel_empty_all">Nenhuma thread nesta sala.</string>
     <string name="thread_mark_done">Marcar como feita</string>
     <string name="thread_reopen">Reabrir thread</string>

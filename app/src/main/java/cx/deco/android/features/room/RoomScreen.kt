@@ -176,6 +176,7 @@ fun RoomScreen(
             roomId, start, container.foreground,
             persist = { rooms.save(account, roomId, it) },
             readForYou = { limit, cursor -> api.inboxThreads(limit, cursor, roomId) },
+            followingProjected = container.me.followingProjected,
         ) { scope ->
             container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState())
         }.also { it.followed = asked }

@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -62,7 +63,9 @@ import cx.deco.android.R
 import cx.deco.android.features.room.PaneAction
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.chat.Pin
+import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.params
 import cx.deco.android.core.ui.EmptyState
 import cx.deco.android.features.apps.AppLaunch
@@ -83,6 +86,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
         val state by room.session.state.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
+        val resources = LocalResources.current
         val open = rememberOpenPin(room.roomId, state.files, { state.displayName(it) }, room::openPane, room::notify)
         LaunchedEffect(Unit) { runCatching { room.session.command("files.get", params()) } }
 
@@ -97,7 +101,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
                         target = target,
                         name = { state.displayName(it) },
                         onOpen = { open(pin) },
-                        onUnpin = { scope.launch { runCatching { room.session.command("pin.del", params { put("id", pin.id) }) }.onFailure { room.notify(it.message ?: "") } } },
+                        onUnpin = { scope.launch { runCatching { room.session.command("pin.del", params { put("id", pin.id) }) }.onFailure { room.notify(pinIssue(resources, it)) } } },
                     )
                 }
             }
@@ -109,6 +113,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
     override fun Actions(room: RoomPaneScope) {
         var adding by rememberSaveable { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
+        val resources = LocalResources.current
         PaneAction.Icon(R.drawable.ic_files_add, stringResource(R.string.pins_add), onClick = { adding = true }, modifier = Modifier.testTag(A11y.Files.PIN_LINK))
         if (adding) {
             AddLinkDialog(onDismiss = { adding = false }) { url, title ->
@@ -120,12 +125,24 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
                             put("ref", url)
                             if (title.isNotBlank()) put("title", title.trim().take(80))
                         })
-                    }.onFailure { room.notify(it.message ?: "") }
+                    }.onFailure { room.notify(pinIssue(resources, it)) }
                 }
             }
         }
     }
 }
+
+/**
+ * system.unconfirmed for pins (web features/pins/session.ts + PinnedItems.svelte `issueTitle`): not sent (offline) keeps
+ * what you typed, no answer (it may have landed) asks to check the pins before trying again, a refusal says so.
+ */
+internal fun pinIssue(resources: android.content.res.Resources, error: Throwable): String = resources.getString(
+    when {
+        error is SocketException.Offline -> R.string.pins_offline
+        Optimistic.classify(error) == Optimistic.Outcome.Lost -> R.string.pins_unconfirmed
+        else -> R.string.pins_rejected
+    },
+)
 
 /**
  * pins.list: what a tap on a pin does, for Fixados and the threads sidebar. A

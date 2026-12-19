@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.chat.MessageVersion
 import cx.deco.android.core.chat.RoomEvent
 import cx.deco.android.core.chat.RoomSession
@@ -67,8 +68,13 @@ sealed interface ChatNotice {
     data object TooLong : ChatNotice
     data object Offline : ChatNotice
     data object Copied : ChatNotice
+    /** composer.limits (web model.ts composerError): "attachments-limit", "file-size:", "file-empty:",
+     *  "attachments-pending", "reply-missing". */
     data object TooManyFiles : ChatNotice
-    data class TooBig(val name: String, val mb: Int) : ChatNotice
+    data class TooBig(val name: String) : ChatNotice
+    data class FileEmpty(val name: String) : ChatNotice
+    data object AttachmentsPending : ChatNotice
+    data object ReplyMissing : ChatNotice
     data class Forwarded(val room: String) : ChatNotice
     data class CantOpen(val name: String) : ChatNotice
     data object NoDictation : ChatNotice
@@ -150,6 +156,8 @@ data class ChatUi(
      * copy (PendingReactions.apply) until its echo; a refusal rolls the chip back.
      */
     val pendingReactions: Map<PendingReactions.Key, PendingReactions.Pending> = emptyMap(),
+    /** Chips whose toggle the room refused: they shake for [PendingReactions.SHAKE_MS] (web REACTION_SHAKE_MS). */
+    val shaking: Set<PendingReactions.Key> = emptySet(),
 ) {
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
@@ -308,30 +316,74 @@ class ChatModel(
 
     val canSend: Boolean
         get() = _ui.value.let { ui ->
-            !ui.sending && ui.uploading == 0 &&
-                (ui.composed(currentThread()).isNotBlank() || (ui.attachments.isNotEmpty() && ui.editing == null))
+            // Uploads still going: the press says to wait (composer.limits "attachments-pending"), as on the web.
+            !ui.sending && !converting &&
+                (ui.composed(currentThread()).isNotBlank() || ((ui.attachments.isNotEmpty() || ui.uploading > 0) && ui.editing == null))
         }
+
+    /** A long text on its way up as [ComposerLimits.LONG_MESSAGE_FILE] (web drafts.ts `converting`). */
+    private var converting = false
 
     /**
      * Sends the draft (chat.optimistic-send, web composer/outbox.ts): the message shows at once at the end of its
      * thread, dimmed, and the composer empties; the room's copy (the same client id) takes its place.
+     *
+     * composer.limits (web drafts.ts `submit`): it waits for uploads, refuses a reply to a message that is gone, and a
+     * text over 4000 (counted flat) goes whole as a [longFileName] file with no text, instead of being refused. A
+     * failed conversion keeps the draft ("offline": "Sem conexão. Seu rascunho foi mantido.").
      */
-    fun send() {
+    fun send(longFileName: String = ComposerLimits.LONG_MESSAGE_FILE) {
         if (_ui.value.editing != null) return saveEdit()
+        if (converting) return
         val thread = currentThread()
         typing.stop()
-        val text = _ui.value.composed(thread)
-        if (text.isEmpty() && _ui.value.attachments.isEmpty()) return
-        if (text.length > MAX_CHARS) {
-            _ui.update { it.copy(sendError = ChatNotice.TooLong) }
+        val before = _ui.value
+        val text = before.composed(thread)
+        if (text.isEmpty() && before.attachments.isEmpty() && before.uploading == 0) return
+        val replyTo = before.replyingTo
+        val reply = replyTo?.let { room.state.value.message(it) }
+        ComposerLimits.sendIssue(
+            uploading = before.uploading,
+            replyTo = replyTo,
+            replyVisible = reply != null && !reply.deleted,
+            files = before.attachments.size,
+            text = text,
+        )?.let { issue ->
+            _ui.update { it.copy(sendError = issue) }
             return
         }
+        if (!ComposerLimits.goesAsFile(text)) return enqueue(thread, text, before.attachments)
+        converting = true
+        _ui.update { it.copy(sendError = null) }
+        scope.launch {
+            val file = try {
+                room.upload(text.encodeToByteArray(), longFileName, ComposerLimits.LONG_MESSAGE_TYPE)
+            } catch (e: Exception) {
+                converting = false
+                if (e is CancellationException) throw e
+                val notice = if (e is SocketException.Offline || e is java.io.IOException && e !is cx.deco.android.core.chat.ApiException) {
+                    ChatNotice.Offline
+                } else {
+                    ChatNotice.Failed(e.message ?: "erro")
+                }
+                _ui.update { it.copy(sendError = notice) }
+                return@launch
+            }
+            converting = false
+            // Changed while it uploaded: that text is not the one in the file. The next send sends the new one.
+            val now = _ui.value
+            if (now.composed(thread) != text || now.attachments != before.attachments || now.replyingTo != replyTo) return@launch
+            enqueue(thread, "", before.attachments + file)
+        }
+    }
+
+    private fun enqueue(thread: String, text: String, files: List<Attachment>) {
         val item = Outbox.Item(
             clientId = UUID.randomUUID().toString(),
             thread = thread,
             text = text,
             replyTo = _ui.value.replyingTo,
-            files = _ui.value.attachments,
+            files = files,
             ts = System.currentTimeMillis().toDouble(),
         )
         _ui.update {
@@ -426,39 +478,77 @@ class ChatModel(
     }
 
     private var reactionSeq = 0L
+    private val reactionLines = HashMap<PendingReactions.Key, PendingReactions.Line>()
 
     /**
-     * Toggles your reaction (web optimisticReactions.toggle): the chip's count and your highlight change at once, and
-     * the room's `reactions` event confirms it. A refusal puts the chip back (and the toast says why).
+     * Toggles your reaction (web optimisticReactions.toggle, system.unconfirmed): the chip's count and your highlight
+     * change at once. One toggle is in flight per chip; taps meanwhile change what it is drawn as, and when it is answered
+     * ok one more goes only if you changed your mind (the last click wins). Refused: the chip rolls back at once, shakes
+     * for 600 ms and the toast says why. Ok or lost (no answer): it stays drawn until the room's `reactions` event
+     * says the same, or [PendingReactions.CONFIRM_MS] as a backstop.
      */
     fun react(id: Long, emoji: String) {
         val state = room.state.value
         val me = state.me
         val message = state.message(id)
-        val args = params { put("id", id); put("emoji", emoji) }
-        if (me == null || message == null || id <= 0) return launchCommand("react", args)
+        if (me == null || message == null || id <= 0) return launchCommand("react", params { put("id", id); put("emoji", emoji) })
         val key = PendingReactions.Key(id, emoji)
-        val before = _ui.value
-        val want = PendingReactions.want(message, emoji, me, before.pendingReactions)
+        val want = PendingReactions.want(message, emoji, me, _ui.value.pendingReactions)
+        val line = PendingReactions.tap(reactionLines, key, want)
+        if (line == null) {
+            // Coalesced: the toggle in flight is drawn as your last click.
+            _ui.update { ui ->
+                val p = ui.pendingReactions[key] ?: return@update ui
+                ui.copy(
+                    pendingReactions = ui.pendingReactions + (key to p.copy(want = want)),
+                    reactedNow = if (want) ui.reactedNow + id else ui.reactedNow - id,
+                )
+            }
+            return
+        }
+        toggle(key, line, id in _ui.value.reactedNow)
+    }
+
+    private fun toggle(key: PendingReactions.Key, line: PendingReactions.Line, wasReacted: Boolean) {
         val seq = ++reactionSeq
+        line.inflight = seq
+        val want = line.want
         _ui.update {
             it.copy(
-                reactedNow = if (want) it.reactedNow + id else it.reactedNow - id,
+                reactedNow = if (want) it.reactedNow + key.id else it.reactedNow - key.id,
                 pendingReactions = it.pendingReactions + (key to PendingReactions.Pending(want, seq)),
             )
         }
         scope.launch {
-            if (command("react", args)) {
-                delay(PendingReactions.CONFIRM_MS)
-                _ui.update { it.copy(pendingReactions = PendingReactions.settle(it.pendingReactions, key, seq)) }
+            val error = try {
+                room.command("react", params { put("id", key.id); put("emoji", key.emoji) })
+                null
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                e
+            }
+            val outcome = Optimistic.classify(error)
+            val again = PendingReactions.answered(reactionLines, key, line, outcome)
+            val state = room.state.value
+            _ui.update { ui ->
+                val p = ui.pendingReactions[key]
+                val confirmed = p != null && PendingReactions.confirmed(key, p, state::message, state.me)
+                val settled = PendingReactions.settle(ui.pendingReactions, key, seq, outcome, confirmed)
+                if (outcome != Optimistic.Outcome.Refused) return@update ui.copy(pendingReactions = settled)
+                ui.copy(
+                    pendingReactions = settled,
+                    reactedNow = if (wasReacted) ui.reactedNow + key.id else ui.reactedNow - key.id,
+                    shaking = ui.shaking + key,
+                    notice = if (error is SocketException.Offline) ChatNotice.Offline else ChatNotice.Failed(error?.message ?: "erro"),
+                )
+            }
+            if (again) return@launch toggle(key, line, wasReacted)
+            if (outcome == Optimistic.Outcome.Refused) {
+                delay(PendingReactions.SHAKE_MS)
+                _ui.update { it.copy(shaking = it.shaking - key) }
             } else {
-                _ui.update {
-                    if (it.pendingReactions[key]?.seq != seq) it
-                    else it.copy(
-                        pendingReactions = it.pendingReactions - key,
-                        reactedNow = if (id in before.reactedNow) it.reactedNow + id else it.reactedNow - id,
-                    )
-                }
+                delay(PendingReactions.CONFIRM_MS)
+                _ui.update { it.copy(pendingReactions = PendingReactions.expire(it.pendingReactions, key, seq)) }
             }
         }
     }
@@ -502,7 +592,7 @@ class ChatModel(
         val thread = currentThread()
         val text = _ui.value.draft(thread).trim()
         if (text.isEmpty()) return
-        if (text.length > MAX_CHARS) {
+        if (ComposerLimits.flatLength(text) > MAX_CHARS) {
             _ui.update { it.copy(sendError = ChatNotice.TooLong) }
             return
         }
@@ -605,11 +695,10 @@ class ChatModel(
 
     // Attachments (composer.attachments)
 
-    /** Uploads one file now; it rides on the next message. At most 10, 10 MB each (audio 50 MB). */
+    /** Uploads one file now; it rides on the next message. At most 10, 10 MB each (audio 50 MB), not empty (composer.limits). */
     fun attach(bytes: ByteArray, name: String, type: String) {
-        val limit = if (type.startsWith("audio/")) AUDIO_LIMIT else FILE_LIMIT
-        if (_ui.value.attachments.size + _ui.value.uploading >= MAX_FILES) return notify(ChatNotice.TooManyFiles)
-        if (bytes.size > limit) return notify(ChatNotice.TooBig(name, limit / 1_000_000))
+        ComposerLimits.attachIssue(_ui.value.attachments.size, _ui.value.uploading)?.let { return notify(it) }
+        ComposerLimits.fileNotice(name, bytes.size.toLong(), type)?.let { return notify(it) }
         _ui.update { it.copy(uploading = it.uploading + 1) }
         scope.launch {
             try {
@@ -648,8 +737,5 @@ class ChatModel(
         /** How long a confirmed send waits for its `msg` echo before its row goes anyway. */
         const val CONFIRMED_GRACE_MS = 5_000L
         const val UNDO_MS = 5_000L
-        const val MAX_FILES = 10
-        const val FILE_LIMIT = 10_000_000
-        const val AUDIO_LIMIT = 50_000_000
     }
 }

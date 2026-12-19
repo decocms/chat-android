@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -52,6 +53,8 @@ class RoomModel(
     private val killUndoMs: Long = ThreadActions.KILL_UNDO_MS,
     /** The room's Pra você from the server (`/api/inbox/threads?room=`, RoomForYou); null = never read (tests). */
     readForYou: (suspend (limit: Int, cursor: String?) -> InboxThreadsPage)? = null,
+    /** Rooms whose followed threads the server projected again (MeRepository.followingProjected). */
+    followingProjected: Flow<String> = emptyFlow(),
     newSession: (CoroutineScope) -> RoomSession,
 ) : ViewModel() {
     val session: RoomSession = newSession(viewModelScope)
@@ -96,6 +99,7 @@ class RoomModel(
     init {
         session.start(foreground)
         forYou.open()
+        viewModelScope.launch { followingProjected.collect { forYou.followingProjected(it) } }
         if (persist != null) {
             viewModelScope.launch(Dispatchers.IO) {
                 session.state.filter { it.loaded && (!it.cached || it.lost != null) }.debounce(SAVE_AFTER_MS).collect { persist.invoke(it) }

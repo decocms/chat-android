@@ -49,14 +49,19 @@
     <string name="chat_audio_pause">Pausar</string>
     <string name="chat_cant_open">Não deu pra abrir %1$s.</string>
     <string name="chat_too_long">Mensagem longa demais (máx. %1$d caracteres).</string>
-    <string name="chat_offline">Sem conexão com a sala. O rascunho fica aqui.</string>
+    <string name="chat_offline">Sem conexão. Seu rascunho foi mantido.</string>
     <string name="chat_refused_delete">Você só pode apagar suas mensagens e as dos seus agents.</string>
     <string name="chat_refused_edit">Você só pode editar suas próprias mensagens.</string>
     <string name="chat_refused_thread">Outras pessoas já escreveram nessa thread: ela não pode ser apagada.</string>
     <string name="chat_refused_gone">Essa mensagem não existe mais.</string>
     <string name="chat_copied">Copiado</string>
-    <string name="chat_too_many_files">Até 10 arquivos por mensagem.</string>
-    <string name="chat_too_big">%1$s passa de %2$d MB.</string>
+    <string name="chat_too_many_files">Anexe no máximo 10 arquivos por mensagem.</string>
+    <string name="chat_too_big">%1$s: Arquivo maior que o limite: 10MB, ou 50MB para áudio.</string>
+    <!-- composer.limits (web composer/model.ts composerError, LONG_MESSAGE_FILE) -->
+    <string name="chat_file_empty">%1$s: Arquivo vazio.</string>
+    <string name="chat_attachments_pending">Espere os anexos terminarem ou remova-os.</string>
+    <string name="chat_reply_missing">A mensagem não está mais disponível. Cancele a resposta para continuar.</string>
+    <string name="chat_long_message_file">mensagem.md</string>
     <string name="chat_forwarded">Encaminhado pra %1$s</string>
     <string name="chat_not_sent">Não enviada</string>
     <string name="chat_try_again">Tentar de novo</string>
