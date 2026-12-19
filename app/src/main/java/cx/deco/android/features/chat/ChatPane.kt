@@ -179,7 +179,10 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
 
     val origin = container.api.origin
     val hosts = remember(origin) { setOf("chat.decocms.com", URI(BuildConfig.CHAT_ORIGIN).host ?: "chat.decocms.com") }
-    val roomMessages = remember(state, thread) { state.messages(thread) }
+    // chat.optimistic-send for reactions: your taps on their way over the room's copy (PendingReactions).
+    val roomMessages = remember(state, thread, ui.pendingReactions) {
+        PendingReactions.apply(state.messages(thread), ui.pendingReactions, state.me)
+    }
     // chat.optimistic-send: your unsent messages at the end, dimmed, until the room's copy takes their place.
     val messages = remember(roomMessages, ui.outbox, thread, state.me) { Outbox.withOutbox(roomMessages, ui.outbox, thread, state.me) }
     val items = remember(messages, state.me) { Timeline.build(messages, state.me, zone).asReversed() }
