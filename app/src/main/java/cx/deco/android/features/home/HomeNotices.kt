@@ -138,7 +138,8 @@ fun HomeNotices(
         }
         shown.company.forEach { room ->
             NoticeCard(
-                cover = { RoomIcon(room.id, room.title, room.icon, null, size = AvatarSize.list) },
+                // Not your room yet: its icon answers 403 to non-members, so its initial only (web CompanyRoomRow).
+                cover = { RoomIcon(room.id, room.title, null, null, size = AvatarSize.list) },
                 title = room.title,
                 line = pluralStringResource(R.plurals.company_people, room.people, room.people),
                 yes = stringResource(R.string.company_join),
