@@ -54,6 +54,8 @@ class HomeModel(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     val me: StateFlow<MeRepository.State> = repo.state
+    /** inbox.send-to-top: your sends of the last 30 s (SentActivity), raising their threads in the Inbox. */
+    val activity: StateFlow<Map<String, Double>> = repo.activity
     /** DM contacts with the app open (/ws-me presence). */
     val online: StateFlow<Set<String>> = repo.online
 

@@ -52,6 +52,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.InboxThread
+import cx.deco.android.core.chat.SentActivity
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.core.ui.Avatar
@@ -92,7 +93,10 @@ fun ThreadInboxList(
     val state by model.threads.collectAsStateWithLifecycle()
     val me = meState.me
     val dismissed by model.dismissed.collectAsStateWithLifecycle()
-    val rows = remember(state.threads, me, dismissed) { ThreadInbox.rows(state.threads, me, dismissed = dismissed) }
+    val activity by model.activity.collectAsStateWithLifecycle()
+    val rows = remember(state.threads, me, dismissed, activity) {
+        ThreadInbox.rows(SentActivity.threads(state.threads, activity), me, dismissed = dismissed)
+    }
     val lines = remember(rows, conversations) { ThreadInbox.lines(rows, conversations) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

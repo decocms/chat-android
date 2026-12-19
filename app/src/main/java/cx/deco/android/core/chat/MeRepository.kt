@@ -68,6 +68,28 @@ class MeRepository(
     private val _fresh = MutableSharedFlow<Fresh>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val fresh: SharedFlow<Fresh> = _fresh.asSharedFlow()
 
+    /** inbox.send-to-top: your sends of the last [SentActivity.ACTIVITY_MS], by "room/thread" → when. */
+    private val _activity = MutableStateFlow<Map<String, Double>>(emptyMap())
+    val activity: StateFlow<Map<String, Double>> = _activity.asStateFlow()
+
+    /**
+     * You sent a message in (room, thread) (ChatModel.send, when it shows in the thread, before the room answers): it
+     * goes to the top of the rooms/DMs and the Inbox at once (web personal.ts `sent`). A failed send keeps the place
+     * until [SentActivity.ACTIVITY_MS], as the server's next read has it.
+     */
+    fun sent(room: String, thread: String) {
+        val books = _state.value.me?.books.orEmpty()
+        val next = SentActivity.bump(_activity.value, books, room, thread, now().toDouble())
+        val key = SentActivity.key(room, thread)
+        val at = next.getValue(key)
+        _activity.value = next
+        update { it.copy(books = SentActivity.books(it.books, next)) }
+        scope.launch {
+            delay(SentActivity.ACTIVITY_MS)
+            _activity.update { if (it[key] == at) it - key else it }
+        }
+    }
+
     private var socket: RoomSocket? = null
     private var liveJob: Job? = null
     private var reload: Job? = null
@@ -87,7 +109,7 @@ class MeRepository(
         try {
             val (fresh, raw) = api.meWithBytes()
             cache?.write(CACHE, raw)
-            _state.value = State(me = fresh, loading = false)
+            _state.value = State(me = fresh.copy(books = SentActivity.books(fresh.books, _activity.value)), loading = false)
             // navigation.room-cache (docs/replica.md "Prune"): a room no longer in your list leaves the device.
             cache?.let { runCatching { RoomCache(it).keep(fresh.books.map { b -> b.id }) } }
             Fresh(fresh, asked).also { _fresh.tryEmit(it) }
