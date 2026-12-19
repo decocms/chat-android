@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.stripMarkdownForPreview
@@ -80,12 +81,19 @@ fun ThreadInboxList(
     bottom: Dp,
     /** [messageId]: the message that asks you (web `inboxTarget`), the room scrolls to it; null opens the thread. */
     onOpen: (roomId: String, thread: String, messageId: Long?) -> Unit,
+    /**
+     * DMs and groups listed among the threads (a wide screen's Pra você, web InboxNav `conversations`), each drawn by
+     * [conversation]; one list, unread first, then newest. None on a phone.
+     */
+    conversations: List<Book> = emptyList(),
+    conversation: @Composable (Book, Modifier) -> Unit = { _, _ -> },
 ) {
     val meState by model.me.collectAsStateWithLifecycle()
     val state by model.threads.collectAsStateWithLifecycle()
     val me = meState.me
     val dismissed by model.dismissed.collectAsStateWithLifecycle()
     val rows = remember(state.threads, me, dismissed) { ThreadInbox.rows(state.threads, me, dismissed = dismissed) }
+    val lines = remember(rows, conversations) { ThreadInbox.lines(rows, conversations) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { model.loadThreads() }
@@ -122,6 +130,7 @@ fun ThreadInboxList(
                         TextButton(onClick = { scope.launch { model.loadThreads() } }) { Text(stringResource(R.string.retry)) }
                     }
                 }
+                conversations.isNotEmpty() -> Unit
                 state.next == null -> item(key = "empty") {
                     Text(
                         stringResource(R.string.threads_inbox_empty),
@@ -131,8 +140,14 @@ fun ThreadInboxList(
                     )
                 }
             }
-            items(rows.size, key = { "thread:" + rows[it].key }) { i ->
-                val row = rows[i]
+            items(lines.size, key = { lines[it].key }) { i ->
+                val row = when (val line = lines[i]) {
+                    is ThreadInbox.Line.Thread -> line.row
+                    is ThreadInbox.Line.Conversation -> {
+                        conversation(line.book, Modifier.animateItem())
+                        return@items
+                    }
+                }
                 ThreadInboxRow(
                     row,
                     me,

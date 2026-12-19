@@ -38,4 +38,6 @@
     <string name="inbox_usage_left">no ritmo atual, sobra %1$d%%</string>
     <string name="inbox_usage_out">no ritmo atual, acaba %1$s</string>
     <string name="inbox_usage_five">Janela de 5h: %1$d%% usado</string>
+    <string name="inbox_sidebar_search">Buscar no Inbox</string>
+    <string name="inbox_pinned_line">Seu Inbox · avisos, novidades e resumo</string>
 </resources>

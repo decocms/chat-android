@@ -2,6 +2,7 @@ package cx.deco.android.features.home
 
 import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -58,6 +60,8 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.ui.LoadingState
 import cx.deco.android.core.ui.ErrorState
 import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.CHAT_NAME
+import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.Spacing
 import kotlinx.coroutines.launch
 
@@ -91,6 +95,8 @@ fun ShellHome(
     /** A wide screen: no bar at the foot; the sidebar's tabs on top instead ([WideTabs], web SmartSidebar). */
     wide: Boolean = false,
     onPick: (PhoneTab) -> Unit = {},
+    /** Wide: the Inbox's row pinned on top of both tabs opens your Inbox, as the rail's cube (web ChatPinned). */
+    onOpenInbox: () -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val company by model.company.collectAsStateWithLifecycle()
@@ -126,32 +132,51 @@ fun ShellHome(
             )
         }
     }
+    // Wide: "chat", your Inbox, pinned on top of both tabs (web ChatPinned): the DM list's row ([RoomRow]) for the Inbox's
+    // room, once /api/me lists it; before that a stand-in with no number and the Inbox's line.
+    val pinned: LazyListScope.() -> Unit = {
+        if (wide) item(key = "pinned") {
+            val online by model.online.collectAsStateWithLifecycle()
+            val inboxBook = me?.books?.firstOrNull { isSmartInboxId(it.id) }
+                ?: Book(id = "", title = CHAT_NAME, lastText = stringResource(R.string.inbox_pinned_line))
+            RoomRow(
+                inboxBook, me, online, System.currentTimeMillis(),
+                Modifier.clickable(onClick = onOpenInbox).testTag(A11y.Tabs.SIDEBAR_PINNED),
+            )
+        }
+    }
     val title = stringResource(if (wide && tab == PhoneTab.Threads) R.string.inbox_tab_for_you else tab.label)
 
     Scaffold(
         modifier = Modifier.testTag(A11y.Rail.HOME).semantics { paneTitle = title },
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = { HomeFab(onNewRoom, onNewMessage, onNewBroadcast) },
+        // Wide: no floating +; the rail has its +, the tabs' row the + of a new message (web SmartSidebar `action`).
+        floatingActionButton = { if (!wide) HomeFab(onNewRoom, onNewMessage, onNewBroadcast) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            if (wide) WideTabs(tab, onPick)
-            TopSearch(tab, query, { query = it }, onSearch)
+            // Wide: the tabs' row has the search button (web SmartSidebar), not the phone's field on top.
+            if (wide) WideTabs(tab, onPick, onNewMessage, onSearch) else TopSearch(tab, query, { query = it }, onSearch)
             when {
                 // Not loaded yet, or /api/me failed with nothing to show: say so (with a retry), not "nothing here".
                 me == null && state.error != null ->
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
                 tab == PhoneTab.Rooms -> RoomList(model, query, onEdit, notices, dms = false) { onOpenRoom(it, null) }
-                tab == PhoneTab.Dms -> RoomList(model, query, onEdit, notices, dms = true) { onOpenRoom(it, null) }
+                tab == PhoneTab.Dms -> RoomList(model, if (wide) "" else query, onEdit, { pinned(); notices() }, dms = true) { onOpenRoom(it, null) }
                 else -> ThreadInboxList(
                     model,
                     header = {
+                        pinned()
                         item(key = "userCenter") { userCenter() }
                         notices()
                     },
-                    bottom = HomeFabLayout.clearance,
+                    bottom = if (wide) Spacing.md else HomeFabLayout.clearance,
                     onOpen = onOpenThread,
+                    // Wide: Pra você is web InboxNav's one list, the threads for you with your DMs and groups among them
+                    // (unread first, then newest), each DM in the DM list's own row.
+                    conversations = if (wide) phoneDms(me) else emptyList(),
+                    conversation = { book, modifier -> WideConversation(model, book, me, modifier) { onOpenRoom(book.id, null) } },
                 )
             }
         }
@@ -164,10 +189,11 @@ fun ShellHome(
  * DMs the phone's DM list as it is.
  */
 @Composable
-private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit) {
+private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit, onNewMessage: () -> Unit, onSearch: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.md),
+        Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.sm).padding(top = Spacing.md),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         listOf(PhoneTab.Threads to R.string.inbox_tab_for_you, PhoneTab.Dms to R.string.inbox_tab_dms).forEach { (id, label) ->
             FilterChip(
@@ -177,7 +203,25 @@ private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit) {
                 modifier = Modifier.testTag(A11y.Tabs.sidebarTab(id.key)),
             )
         }
+        Spacer(Modifier.weight(1f))
+        // The + of a new message, then the search, always the last (web SmartSidebar, Gimenes #12887).
+        IconButton(onClick = onNewMessage, modifier = Modifier.testTag(A11y.Tabs.SIDEBAR_NEW)) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.home_new_message), modifier = Modifier.size(IconSize.md))
+        }
+        IconButton(onClick = onSearch, modifier = Modifier.testTag(A11y.Tabs.SIDEBAR_SEARCH)) {
+            Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.inbox_sidebar_search), modifier = Modifier.size(IconSize.md))
+        }
     }
+}
+
+/** A DM or group among Pra você's threads, wide (web InboxNav's ConversationRow): the DM list's row as it is; a tap opens it. */
+@Composable
+private fun WideConversation(model: HomeModel, book: Book, me: cx.deco.android.core.chat.Me?, modifier: Modifier, onOpen: () -> Unit) {
+    val online by model.online.collectAsStateWithLifecycle()
+    RoomRow(
+        book, me, online, System.currentTimeMillis(),
+        modifier.clickable(onClick = onOpen).testTag(A11y.Tabs.sidebarConversation(book.id)),
+    )
 }
 
 /**
