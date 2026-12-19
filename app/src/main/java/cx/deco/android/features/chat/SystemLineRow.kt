@@ -1,6 +1,11 @@
 package cx.deco.android.features.chat
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -58,7 +64,7 @@ import java.time.ZoneId
 /**
  * chat.system-lines, the row (decocms/chat `web/features/chat/SystemLine.svelte`; iOS `SystemLineRow`): a run of
  * system lines as one small centred line with a summary, the time span and the faces of the agents it woke. A tap
- * opens a sheet with each line, its time, a deploy's link, for a reminder who ran it and how it ended, for an
+ * (or Enter on the focused row) opens a sheet with each line, its time, a deploy's link, for a reminder who ran it and how it ended, for an
  * answered question the answer and your Claude's face, then "Visto por". A single presence line that woke nobody
  * stays plain text.
  */
@@ -104,15 +110,26 @@ fun SystemLineRow(state: RoomState, lines: List<Message>, footer: Footers.Footer
             }
         }
     }
+    // A tap, a click or Enter on the focused row opens the sheet (web SystemLine.svelte `toggle`; Compose's clickable
+    // takes Enter, NumPadEnter and D-pad centre on a focused node). A mouse over it, or the open sheet, lights it like
+    // the web's `pointer-fine:hover:bg-accent/55` / `aria-expanded:bg-accent/55`; the sheet itself stays a tap away.
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val lit = hovered || open
+    val tint = if (lit) MaterialTheme.colorScheme.onSurface else muted
     Box(outer, contentAlignment = Alignment.Center) {
         Row(
-            Modifier.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { open = true }.padding(horizontal = 6.dp, vertical = 2.dp),
+            Modifier.clip(RoundedCornerShape(6.dp))
+                .background(if (lit) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+                .hoverable(source)
+                .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { open = true }
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             KindIcons(kinds)
-            Text(text, Modifier.weight(1f, fill = false), style = style, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(span, style = style, color = muted, maxLines = 1)
+            Text(text, Modifier.weight(1f, fill = false), style = style, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(span, style = style, color = tint, maxLines = 1)
             if (faces.isNotEmpty()) {
                 val ring = MaterialTheme.colorScheme.background
                 Row {
@@ -249,7 +266,7 @@ private fun SystemSheet(
                             )
                         }
                         if (asking != null) SeenFace(state, Footers.Face.Agent(line.author, line.agentName ?: line.via ?: "claude", null), 16.dp, ring)
-                        if (kind == SystemLines.Kind.Reminder) for (run in reminderRuns(state, line, now)) {
+                        if (kind == SystemLines.Kind.Reminder) for (run in SystemLines.runs(state, line, now)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 SeenFace(state, Footers.Face.Agent(run.ack.email, Footers.agentOf(run.ack.name, run.ack.who), null), 16.dp, ring)
                                 Text(runLabels.getValue(run.kind), style = style, color = muted)
@@ -266,20 +283,3 @@ private fun SystemSheet(
         }
     }
 }
-
-/** Each agent's latest ack on a reminder and how its run ended (web model.ts ackStatuses), dismissed ones left out. */
-private fun reminderRuns(state: RoomState, line: Message, now: Long): List<Footers.Status> =
-    state.acks.filter { it.msgId == line.id }
-        .groupBy { "${Footers.agentOf(it.name, it.who)}|${it.email}" }.values
-        .map { rows -> rows.maxBy { it.ts } }
-        .filter { it.status != "dismissed" }
-        .sortedBy { it.ts }
-        .map { ack ->
-            val kind = when {
-                ack.status == "blocked" -> Footers.Kind.Blocked
-                ack.status == "doing" && Footers.isFresh(ack, now) -> Footers.Kind.Doing
-                ack.status == "done" -> Footers.Kind.Done
-                else -> Footers.Kind.Idle
-            }
-            Footers.Status(ack, kind)
-        }

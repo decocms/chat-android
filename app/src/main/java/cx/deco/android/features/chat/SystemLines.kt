@@ -2,6 +2,7 @@ package cx.deco.android.features.chat
 
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.RoomState
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -19,6 +20,21 @@ import java.time.format.DateTimeFormatter
  * trace (a presence line that replies to the message) keeps its own row.
  */
 object SystemLines {
+    /**
+     * Who ran a reminder and how it ended (web model.ts ackStatuses, as SystemLine.svelte's popover reads it): each
+     * agent's latest ack on [line], dismissed ones left out, oldest first, as "fez", "parou", "fazendo", "espera você"
+     * or "aguardando" (an idle run whose thread, started from [line], still has open tasks with an owner).
+     */
+    fun runs(state: RoomState, line: Message, now: Long): List<Footers.Status> {
+        val owners = Footers.owners(state, line.id)
+        return state.acks.filter { it.msgId == line.id }
+            .groupBy { "${Footers.agentOf(it.name, it.who)}|${it.email}" }.values
+            .map { rows -> rows.maxBy { it.ts } }
+            .filter { it.status != "dismissed" }
+            .sortedBy { it.ts }
+            .map { ack -> Footers.Status(ack, Footers.kind(ack, owners, now), owners) }
+    }
+
     /** What one system line says (web SystemKind), in the order a folded row counts them. */
     enum class Kind { Reminder, Deploy, Ask, Start, Stop, Join, Other }
 
