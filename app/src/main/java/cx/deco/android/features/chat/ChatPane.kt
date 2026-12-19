@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.chat.AppLinkNames
+import cx.deco.android.core.chat.LinkResolution
 import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.chat.InboxChat
@@ -314,6 +316,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         RichEnv(roomId = roomId, context = richContext(state, roomId), hosts = hosts, onLink = stableOnLink)
     }
 
+    // rich-text.app-links: chips this room can't name ask the server as you (iOS RoomView sets AppLinkNames.api).
+    androidx.compose.runtime.LaunchedEffect(container.api) {
+        val api = container.api
+        AppLinkNames.shared.use(api) { api.link(it) }
+    }
     val account by container.me.state.collectAsStateWithLifecycle()
     val waits = account.me?.takeIf { it.email == state.me }?.waits.orEmpty()
     val attention = remember(messages, state.me, thread, roomId, waits, rich.context.me, ui.sendingThread, ui.reactedNow) {
@@ -812,6 +819,7 @@ fun richContext(state: RoomState, roomId: String): RichContext {
         files = state.files.associate { it.id to it.name },
         threads = state.epics.associate { it.id to it.title },
         rooms = mapOf(roomId to state.title),
+        links = LinkResolution.local(roomId, isDm = roomId.startsWith("dm"), state.epics, state::displayName),
     )
 }
 

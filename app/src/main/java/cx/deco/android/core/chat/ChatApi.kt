@@ -72,6 +72,19 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** Where you stand with a room from its link (`/auth/room/:id`). */
     suspend fun access(roomId: String): RoomAccess = decode(get(url("auth/room", roomId)))
 
+    /**
+     * rich-text.app-links: where a link to this app goes, for its chip (GET /api/books/:id/link, web
+     * rich-text/linkResolver.ts). `private` for a room you're not in, or one that doesn't exist; null = an answer
+     * this client can't draw.
+     */
+    suspend fun link(link: AppLinkTarget): LinkResolution? {
+        val url = url("api/books", link.room, "link").newBuilder().apply {
+            link.thread?.let { addQueryParameter("t", it) }
+            link.message?.let { addQueryParameter("m", it.toString()) }
+        }.build()
+        return LinkResolution.decode(get(url).decodeToString())
+    }
+
     suspend fun requestAccess(roomId: String) {
         send("POST", url("api/books", roomId, "request"), json {})
     }

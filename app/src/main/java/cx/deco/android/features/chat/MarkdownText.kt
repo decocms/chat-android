@@ -41,6 +41,11 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import cx.deco.android.R
+import cx.deco.android.core.chat.AppLinkNames
+import cx.deco.android.core.chat.LinkResolution
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.RoomColors
 import cx.deco.android.designsystem.decoDark
@@ -75,18 +80,41 @@ fun chipLabel(chip: Chip): String = when (chip) {
     is Chip.Thread -> "# " + (chip.name ?: stringResource(R.string.chat_chip_thread))
     Chip.Dm -> "@ " + stringResource(R.string.chat_chip_dm)
     is Chip.Room -> "# " + (chip.name ?: stringResource(R.string.chat_chip_room))
+    is Chip.Link -> chip.to.label(linkTexts())
 }
+
+/** The words of a named app-link chip (web AppLinkChip.svelte). */
+@Composable
+fun linkTexts(): LinkResolution.Texts = LinkResolution.Texts(
+    callChat = stringResource(R.string.chat_chip_call),
+    you = stringResource(R.string.chat_chip_you),
+    inWord = stringResource(R.string.chat_chip_in),
+    privateRoom = stringResource(R.string.chat_chip_private),
+)
 
 /** Inline Markdown as an AnnotatedString; links are tappable through [RichEnv.onLink]. */
 @Composable
 fun inline(text: String, visibleLinks: Set<Int>? = null): AnnotatedString {
     val env = LocalRichEnv.current
-    val spans = remember(text, env.context, env.hosts) { InlineMarkdown.parse(text, env.context, env.hosts) }
+    // rich-text.app-links: the room's own answers first, then the server's (AppLinkNames, observed, so a chip gets its
+    // name when the answer comes).
+    val answers by AppLinkNames.shared.answers.collectAsStateWithLifecycle()
+    val context = remember(env.context, answers) {
+        if (answers.isEmpty()) env.context else env.context.copy(links = answers + env.context.links)
+    }
+    val spans = remember(text, context, env.hosts) { InlineMarkdown.parse(text, context, env.hosts) }
+    // Ask once for each link the room's state can't name (web linkResolver.ts `request`).
+    LaunchedEffect(text, env.hosts) {
+        for (target in ChatLink.targets(spans, env.hosts)) {
+            AppLinkNames.shared.request(target, env.context.links)
+        }
+    }
     val labels = spans.mapNotNull { it.chip }.distinct().associateWith { chipLabel(it) }
     val muted = MaterialTheme.colorScheme.surfaceVariant
+    val mutedText = MaterialTheme.colorScheme.onSurfaceVariant
     val link = RichColors.link
     val mine = RichColors.mine
-    return remember(spans, labels, muted, link, mine, env.onLink, visibleLinks) {
+    return remember(spans, labels, muted, mutedText, link, mine, env.onLink, visibleLinks) {
         buildAnnotatedString {
             for (span in spans) {
                 val style = SpanStyle(
@@ -98,9 +126,13 @@ fun inline(text: String, visibleLinks: Set<Int>? = null): AnnotatedString {
                     color = if (span.mine || span.room) mine else Color.Unspecified,
                     fontSize = if (span.code) 0.92.em() else androidx.compose.ui.unit.TextUnit.Unspecified,
                 )
-                val url = span.link
+                // "Sala privada" is no link (web AppLinkChip.svelte: a span, muted, with a lock).
+                val private = (span.chip as? Chip.Link)?.to == LinkResolution.Private
+                val url = span.link.takeUnless { private }
                 val shown = span.chip?.let { " ${labels[it]} " } ?: span.text
-                if (url != null) {
+                if (private) {
+                    withStyle(style.merge(SpanStyle(color = mutedText))) { append(shown) }
+                } else if (url != null) {
                     val linkStyle = if (span.chip != null) style else style.merge(SpanStyle(color = link))
                     if (visibleLinks == null || length in visibleLinks) {
                         withLink(LinkAnnotation.Clickable(url, TextLinkStyles(linkStyle)) { env.onLink(url) }) { append(shown) }
