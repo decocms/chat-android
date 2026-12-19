@@ -130,6 +130,8 @@ data class ChatUi(
     val notice: ChatNotice? = null,
     /** A message's earlier versions, once asked for (chat.history). */
     val history: Pair<Long, List<MessageVersion>>? = null,
+    /** chat.typing-indicator: who types in this room now, by email (web root-room/typers.ts). */
+    val typers: Map<String, Typing.Typer> = emptyMap(),
 ) {
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
@@ -161,7 +163,11 @@ class ChatModel(
         this.scope.launch {
             room.events.collect { event ->
                 when (event) {
-                    is RoomEvent.NewMessage -> settle(event.message)
+                    is RoomEvent.NewMessage -> {
+                        settle(event.message)
+                        typersAfter(event)
+                    }
+                    is RoomEvent.Typer -> typersAfter(event)
                     is RoomEvent.History -> _ui.update { it.copy(history = event.id to event.versions) }
                     else -> Unit
                 }
@@ -171,11 +177,57 @@ class ChatModel(
 
     private fun currentThread() = room.thread.value
 
+    // Typing (chat.typing-indicator)
+
+    private var typersExpiry: kotlinx.coroutines.Job? = null
+
+    private fun typersAfter(event: RoomEvent) {
+        val now = System.currentTimeMillis()
+        _ui.update { it.copy(typers = Typing.after(it.typers, event, now)) }
+        // A lost typingEnd leaves nobody typing for more than TTL_MS: the line goes once the time is up.
+        typersExpiry?.cancel()
+        if (_ui.value.typers.isNotEmpty()) typersExpiry = scope.launch {
+            delay(Typing.TTL_MS + 100)
+            _ui.update { it.copy(typers = Typing.prune(it.typers, System.currentTimeMillis())) }
+        }
+    }
+
+    /** The people typing in [thread] now, never you, by name: the line over the composer. */
+    fun typingLine(thread: String = currentThread()): Typing.Line? {
+        val state = room.state.value
+        return Typing.line(Typing.typingIn(_ui.value.typers, thread, state.me, System.currentTimeMillis()).map(state::displayName))
+    }
+
+    private val typing = Typing.Sender(
+        send = { method, thread ->
+            this.scope.launch {
+                // Never stored, never shown when it fails: the others forget a start after TTL_MS anyway.
+                try {
+                    room.command(method, params { put("thread", thread) })
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                }
+            }
+        },
+        now = System::currentTimeMillis,
+        schedule = { ms, fn -> this.scope.launch { delay(ms); fn() } },
+        cancel = { (it as kotlinx.coroutines.Job).cancel() },
+    )
+
+    /** The composer lost the focus: typing.end (web: on blur). */
+    fun typingStopped() = typing.stop()
+
+    override fun onCleared() {
+        typing.stop()
+        super.onCleared()
+    }
+
     // Composer
 
     fun setDraft(text: String, thread: String = currentThread()) {
         _ui.update { it.copy(drafts = it.drafts + (thread to text), sendError = null) }
         Drafts.save(room.roomId, _ui.value.drafts)
+        typing.edit(thread, text)
     }
 
     /** composer.app-reference: an app's text joins the draft (after a blank line) and its quotes become chips. Nothing is sent. */
@@ -224,6 +276,7 @@ class ChatModel(
     fun send() {
         if (_ui.value.editing != null) return saveEdit()
         val thread = currentThread()
+        typing.stop()
         val text = _ui.value.composed(thread)
         if (text.isEmpty() && _ui.value.attachments.isEmpty()) return
         if (text.length > MAX_CHARS) {
@@ -330,6 +383,7 @@ class ChatModel(
 
     fun open(thread: String) {
         if (thread == currentThread()) return
+        typing.stop()
         _ui.update { it.copy(replyingTo = null, editing = null) }
         room.open(thread)
     }

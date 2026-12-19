@@ -170,6 +170,8 @@ object A11y {
     }
 
     object Room {
+        /** chat.typing-indicator: "Ana está digitando…" over the composer (iOS A11y.Room.typing). */
+        const val TYPING = "room.typing"
         const val ROOT = "room.root"
         const val BACK = "room.back"
         const val DM_FACE = "room.dmFace"
