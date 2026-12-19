@@ -12,6 +12,10 @@ import cx.deco.android.core.chat.SentVia
 import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,6 +136,12 @@ data class ChatUi(
     val history: Pair<Long, List<MessageVersion>>? = null,
     /** chat.typing-indicator: who types in this room now, by email (web root-room/typers.ts). */
     val typers: Map<String, Typing.Typer> = emptyMap(),
+    /**
+     * chat.attention-rows: the messages you just reacted to, before the room's `reactions` event says so: their purple
+     * mention or orange wait goes at once (web optimisticReactions in answeredByReader). Taking the reaction back
+     * drops it again.
+     */
+    val reactedNow: Set<Long> = emptySet(),
 ) {
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
@@ -198,9 +208,15 @@ class ChatModel(
         return Typing.line(Typing.typingIn(_ui.value.typers, thread, state.me, System.currentTimeMillis()).map(state::displayName))
     }
 
+    /**
+     * Where a typing.end goes once the chat's own scope is gone: onCleared runs after viewModelScope is cancelled, so a
+     * launch there never runs and the others would show you typing for TTL_MS more (web sends it on leave too).
+     */
+    private val lastWords = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     private val typing = Typing.Sender(
         send = { method, thread ->
-            this.scope.launch {
+            (if (this.scope.isActive) this.scope else lastWords).launch {
                 // Never stored, never shown when it fails: the others forget a start after TTL_MS anyway.
                 try {
                     room.command(method, params { put("thread", thread) })
@@ -219,6 +235,8 @@ class ChatModel(
 
     override fun onCleared() {
         typing.stop()
+        // The typing.end above is the last thing this chat sends: let it go, then nothing is left running.
+        lastWords.launch { delay(Typing.TTL_MS); lastWords.cancel() }
         super.onCleared()
     }
 
@@ -379,7 +397,16 @@ class ChatModel(
     }
 
     /** Toggles your reaction; the new map comes back as a `reactions` event. */
-    fun react(id: Long, emoji: String) = launchCommand("react", params { put("id", id); put("emoji", emoji) })
+    fun react(id: Long, emoji: String) {
+        val state = room.state.value
+        val me = state.me
+        val message = state.message(id)
+        if (me != null && message != null) {
+            val taking = me in message.reactions[emoji].orEmpty()
+            _ui.update { it.copy(reactedNow = if (taking) it.reactedNow - id else it.reactedNow + id) }
+        }
+        launchCommand("react", params { put("id", id); put("emoji", emoji) })
+    }
 
     fun open(thread: String) {
         if (thread == currentThread()) return
