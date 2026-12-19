@@ -116,7 +116,16 @@ fun ThreadsList(
         return
     }
     val sending = remember(activity, roomId) { PhoneThreads.sending(activity, roomId) }
-    val mine = remember(state, me, sending) { PhoneThreads.forYou(state, me, roomId, sending) }
+    // Pra você follows the server (RoomForYou, web RoomScene `roomInbox`): it reads again ~2 s after this room's waits
+    // change; the room's copy previews a page per page scrolled while the server's scope is incomplete.
+    val scope by model.forYou.state.collectAsStateWithLifecycle()
+    val waits = remember(me, roomId) { RoomForYou.waitsSignature(me, roomId) }
+    LaunchedEffect(waits) { model.forYou.waitsChanged(waits) }
+    val previewPages = if (forYou) pages else 1
+    val tab = remember(state, me, sending, scope, previewPages) {
+        RoomForYou.tab(state, me, roomId, scope, RoomForYou.PAGE * previewPages, sending)
+    }
+    val mine = tab.rows
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
     val rows = if (forYou) mine else all
     val shown = rows.take(PhoneThreads.PAGE * pages)
@@ -182,15 +191,18 @@ fun ThreadsList(
                 },
                 // web ThreadMenu `ondismiss`: right after the link, as on the web.
                 canDismiss = ThreadActions.canDismiss(state, epic),
-                onDismiss = { model.dismiss(epic.id, ThreadActions.dismissSeenId(state, epic.id)) },
+                onDismiss = { model.dismiss(epic.id, ThreadActions.dismissSeenId(state, epic.id), row.at) },
                 canKill = ThreadActions.canKill(epic, state.me),
                 onKill = { model.kill(epic.id, ThreadActions.VIA_MENU) },
             )
         }
         // The list's foot (web `data-inbox-more`): composed when it scrolls near, it grows the list by a page.
-        if (shown.size < rows.size) {
+        // Pra você: then more of the room's copy (the preview grows by a page), then the server's next page (web
+        // InboxList `nextPage`).
+        val localNext = shown.size < rows.size || (forYou && tab.localMore)
+        if (localNext || (forYou && scope.next != null)) {
             item(key = "more") {
-                LaunchedEffect(pages, forYou) { pages++ }
+                LaunchedEffect(pages, forYou, scope.next, scope.phase) { if (localNext) pages++ else model.forYou.more() }
                 Box(Modifier.fillMaxWidth().height(32.dp).testTag(A11y.Room.MORE_THREADS), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 }

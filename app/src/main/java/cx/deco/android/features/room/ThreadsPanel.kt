@@ -99,7 +99,16 @@ fun ThreadsPanel(
 
     val activity by LocalAppContainer.current.me.activity.collectAsStateWithLifecycle()
     val sending = remember(activity, roomId) { PhoneThreads.sending(activity, roomId) }
-    val mine = remember(state, me, sending) { PhoneThreads.forYou(state, me, roomId, sending) }
+    // Pra você follows the server (RoomForYou, web RoomScene `roomInbox`): it reads again ~2 s after this room's waits
+    // change; the room's copy previews a page per page scrolled while the server's scope is incomplete.
+    val scope by model.forYou.state.collectAsStateWithLifecycle()
+    val waits = remember(me, roomId) { RoomForYou.waitsSignature(me, roomId) }
+    LaunchedEffect(waits) { model.forYou.waitsChanged(waits) }
+    val previewPages = if (forYou) pages else 1
+    val tab = remember(state, me, sending, scope, previewPages) {
+        RoomForYou.tab(state, me, roomId, scope, RoomForYou.PAGE * previewPages, sending)
+    }
+    val mine = tab.rows
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
     val rows = if (forYou) mine else all
     val shown = rows.take(PhoneThreads.PAGE * pages)
@@ -165,16 +174,19 @@ fun ThreadsPanel(
                 },
                 // web ThreadMenu `ondismiss`: right after the link, as on the web.
                 canDismiss = ThreadActions.canDismiss(state, row.epic),
-                onDismiss = { model.dismiss(row.epic.id, ThreadActions.dismissSeenId(state, row.epic.id)) },
+                onDismiss = { model.dismiss(row.epic.id, ThreadActions.dismissSeenId(state, row.epic.id), row.at) },
                 canKill = ThreadActions.canKill(row.epic, state.me),
                 onKill = { model.kill(row.epic.id, ThreadActions.VIA_MENU) },
             )
         }
         // The list's foot (web `data-inbox-more`): composed when it scrolls near, it grows the list by a page of the
         // room's local copy. Each page is a new key, so a short list fills the screen; with no next page it is gone.
-        if (shown.size < rows.size) {
+        // Pra você: then more of the room's copy (the preview grows by a page), then the server's next page (web
+        // InboxList `nextPage`).
+        val localNext = shown.size < rows.size || (forYou && tab.localMore)
+        if (localNext || (forYou && scope.next != null)) {
             item(key = "more") {
-                LaunchedEffect(pages, forYou) { pages++ }
+                LaunchedEffect(pages, forYou, scope.next, scope.phase) { if (localNext) pages++ else model.forYou.more() }
                 Box(Modifier.fillMaxWidth().height(32.dp).testTag(A11y.Room.MORE_THREADS), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
@@ -257,13 +269,17 @@ object PhoneThreads {
     /** web conversationOrder: the unread first, then the latest activity (the home's rule, HomeLogic.kt). */
     val conversationOrder = cx.deco.android.features.home.conversationOrder<Row>({ it.unread }, { it.at })
 
-    /** Pra você: the open threads that are yours (you own one of its tasks or it), wait on you, or you wrote in. */
+    /**
+     * The room's own copy of Pra você: the open threads that are yours (you own one of its tasks or it), wait on you,
+     * or you wrote in, but the ones you dismissed. Since the tab follows the server (RoomForYou.tab), this is only its
+     * preview while the server's scope is incomplete, before its first read or when it fails.
+     */
     fun forYou(state: RoomState, me: Me?, roomId: String, sending: Map<String, Double> = emptyMap()): List<Row> {
         val email = state.me
         val wrote = state.byId.values.asSequence().filter { !it.deleted && email != null && it.author == email }.map { it.thread }.toSet()
-        val waiting = me?.waits?.filter { it.bookId == roomId }?.map { it.thread ?: MAIN_THREAD }?.toSet().orEmpty()
+        val waiting = RoomForYou.waiting(me, roomId)
         val epics = state.epics.filter { e ->
-            !e.isDone && !e.archived &&
+            !e.isDone && !e.archived && e.id !in state.dismissedThreads &&
                 (e.owner == email || e.tasks.any { it.owner == email } || e.id in wrote || e.id in waiting)
         }
         return rows(state, me, roomId, epics, sending)

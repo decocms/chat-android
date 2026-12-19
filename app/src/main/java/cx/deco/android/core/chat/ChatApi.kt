@@ -84,10 +84,14 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
     suspend fun inbox(): Inbox = decode(get(url("api/inbox")))
 
-    /** A page of the threads that are for you (`/api/inbox/threads?limit=&cursor=`): open threads only, newest first. */
-    suspend fun inboxThreads(limit: Int, cursor: String? = null): InboxThreadsPage =
+    /**
+     * A page of the threads that are for you (`/api/inbox/threads?limit=&cursor=&room=`): open threads only, newest
+     * first; [room] keeps one room's (the room's Pra você, web application/inbox.ts).
+     */
+    suspend fun inboxThreads(limit: Int, cursor: String? = null, room: String? = null): InboxThreadsPage =
         decode(get(url("api/inbox/threads").newBuilder().addQueryParameter("limit", limit.toString())
-            .apply { if (cursor != null) addQueryParameter("cursor", cursor) }.build()))
+            .apply { if (cursor != null) addQueryParameter("cursor", cursor) }
+            .apply { if (room != null) addQueryParameter("room", room) }.build()))
 
     // Opening runs the server's daily review. Never prefetch or cache this room id.
     suspend fun smartInbox(): String {

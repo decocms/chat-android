@@ -50,6 +50,13 @@ data class InboxThread(
     val key: String get() = "$bookId/$thread"
 }
 
-/** A page of [InboxThread]s; [next] is the cursor of the following page, null at the end. */
+/**
+ * A page of [InboxThread]s; [next] is the cursor of the following page, null at the end. [scopeComplete]: with `room=`,
+ * the server has projected every thread you follow there (shared/schemas.ts `InboxThreadsResult.scope_complete`).
+ */
 @Serializable
-data class InboxThreadsPage(val threads: List<InboxThread> = emptyList(), val next: String? = null)
+data class InboxThreadsPage(
+    val threads: List<InboxThread> = emptyList(),
+    val next: String? = null,
+    @SerialName("scope_complete") val scopeComplete: Boolean? = null,
+)

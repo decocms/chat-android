@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.R
+import cx.deco.android.core.chat.InboxThreadsPage
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
@@ -49,9 +50,14 @@ class RoomModel(
     private val persist: ((RoomState) -> Unit)? = null,
     /** room-sidebar.kill-thread: how long "Desfazer" is offered (shorter in tests). */
     private val killUndoMs: Long = ThreadActions.KILL_UNDO_MS,
+    /** The room's Pra você from the server (`/api/inbox/threads?room=`, RoomForYou); null = never read (tests). */
+    readForYou: (suspend (limit: Int, cursor: String?) -> InboxThreadsPage)? = null,
     newSession: (CoroutineScope) -> RoomSession,
 ) : ViewModel() {
     val session: RoomSession = newSession(viewModelScope)
+
+    /** room-sidebar Pra você: the server's threads for you here (web RoomScene `roomInbox`); read when the room opens. */
+    val forYou = RoomForYou.Reader(viewModelScope, roomId, readForYou)
 
     /** navigation.history: the threads opened before this one, the newest last. */
     private val history = ArrayDeque<String>()
@@ -89,6 +95,7 @@ class RoomModel(
 
     init {
         session.start(foreground)
+        forYou.open()
         if (persist != null) {
             viewModelScope.launch(Dispatchers.IO) {
                 session.state.filter { it.loaded && (!it.cached || it.lost != null) }.debounce(SAVE_AFTER_MS).collect { persist.invoke(it) }
@@ -210,8 +217,10 @@ class RoomModel(
      * `thread.dismiss` with what you had seen ([seenId]); the room answers with its `threadFollow`. The notice says how
      * it went, in web's words.
      */
-    fun dismiss(epic: String, seenId: Long) {
+    fun dismiss(epic: String, seenId: Long, at: Double = System.currentTimeMillis().toDouble()) {
+        forYou.dismissing(epic, at, seenId)
         viewModelScope.launch {
+            var ok = false
             val res = try {
                 session.command(
                     "thread.dismiss",
@@ -221,6 +230,7 @@ class RoomModel(
                         put("client_id", java.util.UUID.randomUUID().toString().replace("-", ""))
                     },
                 )
+                ok = true
                 R.string.thread_dismissed
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -229,6 +239,7 @@ class RoomModel(
             } catch (_: Exception) {
                 R.string.threads_inbox_dismiss_failed
             }
+            forYou.dismissed(epic, ok)
             notify(res)
         }
     }
