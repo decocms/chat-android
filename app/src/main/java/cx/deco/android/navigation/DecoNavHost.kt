@@ -136,7 +136,14 @@ fun DecoNavHost(
     val scope = rememberCoroutineScope()
     // navigation.rail: the phone's shell (rail + Inbox + rooms) lives as long as the activity.
     val shell = viewModel { ShellModel() }
-    LaunchedEffect(signedIn) { if (!signedIn) shell.reset() }
+    val appContext = LocalContext.current
+    LaunchedEffect(signedIn) {
+        if (!signedIn) {
+            shell.reset()
+            // navigation.search-recent: the recent places keep titles, so they go on sign-out (web forgetPlaces).
+            RecentPlaces.forgetAll(appContext)
+        }
+    }
     /** Every room opens in the shell, on Home: what was over it (Settings, a profile…) goes. */
     val open: (Room, ShellNav.From) -> Unit = { target, from ->
         if (nav.currentBackStackEntry?.destination?.hasRoute<Home>() != true) nav.popBackStack(Home, inclusive = false)
@@ -311,6 +318,7 @@ fun DecoNavHost(
                 focusSearch = entry.toRoute<Conversations>().search,
                 onRoomDeleted = shell::forget,
                 onOpenLink = openLink,
+                currentRoom = shell.shell.value.room?.roomId,
             )
         }
         composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom, onOpenItem = openItem) }

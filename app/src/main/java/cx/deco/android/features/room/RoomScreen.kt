@@ -229,6 +229,13 @@ fun RoomScreen(
     val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }
     val isDm = book?.isDM == true
     val roomTitle = if (receiveOnly) CHAT_NAME else state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
+    // navigation.search-recent: the place on screen, with its names as they are now (web visits.enter → place), for
+    // the search's "Recentes".
+    val places = remember { cx.deco.android.navigation.RecentPlaces.of(context) }
+    val threadTitle = if (thread == MAIN_THREAD) "" else state.epic(thread)?.title.orEmpty()
+    LaunchedEffect(me?.email, roomId, thread, roomTitle, threadTitle) {
+        me?.email?.let { places.enter(it, cx.deco.android.navigation.RecentPlaces.Place(roomId, thread, roomTitle, threadTitle)) }
+    }
     // A group conversation (book.group) has a DM's bar: no Doc, no Equipe, its members' names under the title.
     val isGroup = !isDm && book?.group == true
     val conversation = isDm || isGroup

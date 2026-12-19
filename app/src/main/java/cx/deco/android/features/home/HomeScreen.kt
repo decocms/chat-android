@@ -2,6 +2,7 @@ package cx.deco.android.features.home
 
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.navigation.AppLink
+import cx.deco.android.navigation.RecentPlaces
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.features.chat.Drafts
@@ -64,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ClipEntry
@@ -150,6 +152,8 @@ fun HomeScreen(
     onRoomDeleted: (roomId: String) -> Unit = {},
     /** navigation.search-paste-link: a pasted link's room, opened where the link says (thread, message, pane). */
     onOpenLink: (AppLink.Room) -> Unit = { onOpenRoom(it.roomId, it.thread) },
+    /** navigation.search-recent: the room on screen behind the search (its place is left out of "Recentes"). */
+    currentRoom: String? = null,
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -158,6 +162,15 @@ fun HomeScreen(
     val query by model.query.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
+    // navigation.search-recent (web SearchPalette): while the search is on and nothing is typed, the places you had on
+    // screen last, as they were when the search opened (web search.ts `recent`).
+    var searching by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val owner = state.me?.email.orEmpty()
+    val recent = remember(searching, owner, currentRoom) {
+        if (searching) RecentPlaces.recent(RecentPlaces.of(context).places(owner), currentRoom) else emptyList()
+    }
+    val openPlace: (RecentPlaces.Place) -> Unit = { onOpenRoom(it.roomId, it.thread) }
 
     // Back from a room: unread counts moved.
     LaunchedEffect(model) { model.reappeared() }
@@ -192,7 +205,13 @@ fun HomeScreen(
                     onOpenArchived = onOpenArchived,
                     onOpenCompany = onOpenCompany,
                     onSignOut = onSignOut,
+                    onSearching = { searching = it },
+                    // Search with nothing typed opens the first recent place (web: Enter opens the first row).
+                    onSearch = { recent.firstOrNull()?.let(openPlace) },
                 )
+                if (searching && query.isEmpty() && me != null && recent.isNotEmpty()) {
+                    RecentSection(recent, me, openPlace)
+                }
                 when {
                     me == null && state.error != null ->
                         ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
@@ -239,6 +258,8 @@ private fun Header(
     onOpenArchived: () -> Unit,
     onOpenCompany: () -> Unit,
     onSignOut: () -> Unit,
+    onSearching: (Boolean) -> Unit = {},
+    onSearch: () -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val openingGuide by model.openingGuide.collectAsStateWithLifecycle()
@@ -335,7 +356,7 @@ private fun Header(
             }
         }
 
-        SearchPill(query, model::setQuery, focusSearch)
+        SearchPill(query, model::setQuery, focusSearch, onFocus = onSearching, onSearch = onSearch)
         Spacer(Modifier.height(10.dp))
 
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -352,8 +373,15 @@ private fun Header(
 }
 
 @Composable
-private fun SearchPill(query: String, onChange: (String) -> Unit, focus: Boolean = false) {
+private fun SearchPill(
+    query: String,
+    onChange: (String) -> Unit,
+    focus: Boolean = false,
+    onFocus: (Boolean) -> Unit = {},
+    onSearch: () -> Unit = {},
+) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focuser = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(focus) { if (focus) runCatching { focuser.requestFocus() } }
     Row(
@@ -373,7 +401,13 @@ private fun SearchPill(query: String, onChange: (String) -> Unit, focus: Boolean
                 singleLine = true,
                 textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                modifier = Modifier.fillMaxWidth().focusRequester(focuser).testTag(A11y.Home.SEARCH),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                    if (query.isBlank()) onSearch()
+                    keyboard?.hide()
+                }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focuser)
+                    .onFocusChanged { onFocus(it.isFocused) }.testTag(A11y.Home.SEARCH),
             )
         }
         if (query.isNotEmpty()) {
@@ -754,4 +788,43 @@ private fun RoundButton(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/**
+ * navigation.search-recent: "Recentes" over the list while the search is on and empty (web SearchPalette `recentRow`).
+ * Title: the DM's person ("Você" for your own), else the room's name now, else the one saved. Detail: "sala principal"
+ * for main (nothing for a DM), else the thread's saved title, else "Thread".
+ */
+@Composable
+private fun RecentSection(places: List<RecentPlaces.Place>, me: cx.deco.android.core.chat.Me, onOpen: (RecentPlaces.Place) -> Unit) {
+    val you = stringResource(R.string.home_you)
+    val main = stringResource(R.string.home_search_main)
+    val thread = stringResource(R.string.home_search_thread)
+    Column(Modifier.fillMaxWidth().testTag(A11y.Home.SEARCH_RECENT)) {
+        SectionHeader(stringResource(R.string.home_search_recent))
+        places.forEach { place ->
+            val book = me.books.firstOrNull { it.id == place.roomId }
+            val dm = book?.isDM == true
+            val title = book?.let { roomTitle(it, me, you) }?.takeIf { it.isNotBlank() } ?: place.room.ifBlank { "deco.chat" }
+            val detail = when {
+                place.thread == MAIN_THREAD -> if (dm) "" else main
+                else -> place.title.ifBlank { thread }
+            }
+            Column(
+                Modifier.fillMaxWidth().clickable { onOpen(place) }.padding(horizontal = Spacing.screen, vertical = 8.dp)
+                    .testTag(A11y.Home.searchRecent(place.roomId, place.thread)),
+            ) {
+                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (detail.isNotEmpty()) {
+                    Text(
+                        detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }
