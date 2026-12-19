@@ -136,6 +136,12 @@ data class ChatUi(
     val history: Pair<Long, List<MessageVersion>>? = null,
     /** chat.typing-indicator: who types in this room now, by email (web root-room/typers.ts). */
     val typers: Map<String, Typing.Typer> = emptyMap(),
+    /**
+     * chat.attention-rows: the messages you just reacted to, before the room's `reactions` event says so: their purple
+     * mention or orange wait goes at once (web optimisticReactions in answeredByReader). Taking the reaction back
+     * drops it again.
+     */
+    val reactedNow: Set<Long> = emptySet(),
 ) {
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
@@ -391,7 +397,16 @@ class ChatModel(
     }
 
     /** Toggles your reaction; the new map comes back as a `reactions` event. */
-    fun react(id: Long, emoji: String) = launchCommand("react", params { put("id", id); put("emoji", emoji) })
+    fun react(id: Long, emoji: String) {
+        val state = room.state.value
+        val me = state.me
+        val message = state.message(id)
+        if (me != null && message != null) {
+            val taking = me in message.reactions[emoji].orEmpty()
+            _ui.update { it.copy(reactedNow = if (taking) it.reactedNow - id else it.reactedNow + id) }
+        }
+        launchCommand("react", params { put("id", id); put("emoji", emoji) })
+    }
 
     fun open(thread: String) {
         if (thread == currentThread()) return

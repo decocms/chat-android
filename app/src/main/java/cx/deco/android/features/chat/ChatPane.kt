@@ -259,8 +259,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
 
     val account by container.me.state.collectAsStateWithLifecycle()
     val waits = account.me?.takeIf { it.email == state.me }?.waits.orEmpty()
-    val attention = remember(messages, state.me, thread, roomId, waits, rich.context.me, ui.sendingThread) {
-        unansweredRows(messages, state.me, thread, roomId, waits, rich.context, ui.sendingThread)
+    val attention = remember(messages, state.me, thread, roomId, waits, rich.context.me, ui.sendingThread, ui.reactedNow) {
+        unansweredRows(messages, state.me, thread, roomId, waits, rich.context, ui.sendingThread, ui.reactedNow)
     }
 
     // Older pages as the top comes near (chat.scroll-history).

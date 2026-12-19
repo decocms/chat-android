@@ -239,7 +239,7 @@ object Footers {
     }
 }
 
-/** Only the open thread, oldest first. A personal reply clears earlier rows, a reaction only its row. */
+/** Only the open thread, oldest first. A personal reply clears earlier rows, a reaction only its row (also one still on its way: [reactedNow]). */
 enum class RowAttention { Mention, Wait }
 
 fun unansweredRows(
@@ -250,6 +250,7 @@ fun unansweredRows(
     waits: List<Me.Wait>,
     context: RichContext,
     sendingThread: String?,
+    reactedNow: Set<Long> = emptySet(),
 ): Map<Long, RowAttention> {
     if (reader.isNullOrEmpty() || thread == sendingThread) return emptyMap()
     val pending = waits.filter { it.bookId == room && it.ref.startsWith("m") }.mapTo(mutableSetOf()) { it.ref }
@@ -260,7 +261,7 @@ fun unansweredRows(
             if (line.kind.isNullOrEmpty()) break
             continue
         }
-        if (line.reactions.values.any { reader in it }) continue
+        if (line.id in reactedNow || line.reactions.values.any { reader in it }) continue
         if ("m${line.id}" in pending) {
             result[line.id] = RowAttention.Wait
         } else if ('@' in line.text && InlineMarkdown.parse(line.text, context).any { span ->
