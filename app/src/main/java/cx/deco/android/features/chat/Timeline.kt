@@ -179,6 +179,22 @@ object Footers {
             previous.tag == current.tag && current.ts - previous.ts < GROUP_MS && previous.poll == null && current.poll == null &&
             InboxChat.isNotice(previous) == InboxChat.isNotice(current)
 
+    /** Who the open threads started from message [msgId] wait on: their open tasks' owners (web model.ts ackStatuses). */
+    fun owners(state: RoomState, msgId: Long): List<String> =
+        state.epics.filter { it.fromMsg == msgId && !it.done }
+            .flatMap { e -> e.tasks.filter { it.status != "done" && !it.done }.mapNotNull { it.owner } }
+            .distinct()
+
+    /** What an agent's latest [ack] means now (web model.ts ackStatuses): blocked, doing (under 20 minutes), done,
+     *  waiting (on the open tasks of a thread it started, [owners]) or idle. */
+    fun kind(ack: Ack, owners: List<String>, now: Long): Kind = when {
+        ack.status == "blocked" -> Kind.Blocked
+        ack.status == "doing" && isFresh(ack, now) -> Kind.Doing
+        ack.status == "done" -> Kind.Done
+        owners.isNotEmpty() -> Kind.Waiting
+        else -> Kind.Idle
+    }
+
     /** Every footer of [thread], by message id. */
     fun of(state: RoomState, thread: String, now: Long): Map<Long, Footer> {
         val footers = LinkedHashMap<Long, Building>()
@@ -189,16 +205,8 @@ object Footers {
             val key = "${ack.msgId}|${agentOf(ack.name, ack.who)}|${ack.email}"
             if (!latest.add(key)) continue
             if (ack.status == "dismissed") continue
-            val owners = state.epics.filter { it.fromMsg == ack.msgId && !it.done }
-                .flatMap { e -> e.tasks.filter { it.status != "done" && !it.done }.mapNotNull { it.owner } }
-                .distinct()
-            val kind = when {
-                ack.status == "blocked" -> Kind.Blocked
-                ack.status == "doing" && isFresh(ack, now) -> Kind.Doing
-                ack.status == "done" -> Kind.Done
-                owners.isNotEmpty() -> Kind.Waiting
-                else -> Kind.Idle
-            }
+            val owners = owners(state, ack.msgId)
+            val kind = kind(ack, owners, now)
             seen += key
             val status = Status(ack, kind, owners)
             // An agent that looked and stopped, or finished, is a face beside the readers, not a line.

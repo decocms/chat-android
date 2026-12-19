@@ -1,6 +1,9 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.core.chat.Ack
+import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.RoomState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -142,5 +145,40 @@ class SystemLinesTest {
     @Test fun span() {
         assertEquals("13:01", SystemLines.span(listOf(presence(1, "x")), zone))
         assertEquals("13:01–13:03", SystemLines.span(listOf(presence(1, "x"), presence(3, "y")), zone))
+    }
+
+    /** web SystemLine.svelte stateLabel over model.ts ackStatuses: a run that stopped while the thread it started
+     *  still has open tasks with an owner is "aguardando", not "parou". */
+    @Test fun reminderRunsWaitOnTheThreadTheyStarted() {
+        val line = reminder(5)
+        val now = (t0 + 60 * 60_000).toLong()
+        val acks = listOf(
+            Ack(5, email = "claude@deco.cx", who = "claude", status = "seen", ts = t0 + 6 * 60_000, name = "claude-1"),
+            Ack(5, email = "codex@deco.cx", who = "codex", status = "done", ts = t0 + 7 * 60_000),
+            Ack(5, email = "gemini@deco.cx", who = "gemini", status = "doing", ts = t0 + 8 * 60_000), // over 20 min ago
+            Ack(5, email = "bot@deco.cx", who = "bot", status = "blocked", ts = t0 + 9 * 60_000),
+            Ack(5, email = "old@deco.cx", who = "old", status = "dismissed", ts = t0 + 10 * 60_000),
+            Ack(6, email = "claude@deco.cx", who = "claude", status = "done", ts = t0 + 11 * 60_000, name = "claude-1"),
+        )
+        val open = Epic("e1", tasks = listOf(Epic.Task("t1", owner = ana), Epic.Task("t2", owner = me, done = true)), fromMsg = 5)
+        fun kinds(state: RoomState) = SystemLines.runs(state, line, now).map { it.ack.who to it.kind }
+
+        // No thread from the reminder: the stopped run is "parou".
+        assertEquals(
+            listOf("claude" to Footers.Kind.Idle, "codex" to Footers.Kind.Done, "gemini" to Footers.Kind.Idle, "bot" to Footers.Kind.Blocked),
+            kinds(RoomState(acks = acks)),
+        )
+        // Its thread still has Ana's open task: the stopped runs wait on her.
+        val waiting = RoomState(acks = acks, epics = listOf(open))
+        assertEquals(
+            listOf("claude" to Footers.Kind.Waiting, "codex" to Footers.Kind.Done, "gemini" to Footers.Kind.Waiting, "bot" to Footers.Kind.Blocked),
+            kinds(waiting),
+        )
+        assertEquals(listOf(ana), SystemLines.runs(waiting, line, now).first().owners)
+        // A done thread, or one with no open owned task, waits on nobody.
+        assertEquals(Footers.Kind.Idle, SystemLines.runs(RoomState(acks = acks, epics = listOf(open.copy(done = true))), line, now).first().kind)
+        assertEquals(Footers.Kind.Idle, SystemLines.runs(RoomState(acks = acks, epics = listOf(open.copy(tasks = listOf(Epic.Task("t3"))))), line, now).first().kind)
+        // A fresh "doing" stays "fazendo".
+        assertEquals(Footers.Kind.Doing, SystemLines.runs(waiting, line, (t0 + 9 * 60_000).toLong()).first { it.ack.who == "gemini" }.kind)
     }
 }
