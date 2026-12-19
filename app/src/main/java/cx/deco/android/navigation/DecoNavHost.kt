@@ -306,6 +306,7 @@ fun DecoNavHost(
             }
         }
         composable<Conversations> { entry ->
+            val shown by shell.shell.collectAsStateWithLifecycle()
             HomeScreen(
                 model = homeModel(container),
                 onOpenSettings = { nav.navigate(Settings) },
@@ -318,7 +319,7 @@ fun DecoNavHost(
                 focusSearch = entry.toRoute<Conversations>().search,
                 onRoomDeleted = shell::forget,
                 onOpenLink = openLink,
-                currentRoom = shell.shell.value.room?.roomId,
+                currentRoom = shown.room?.roomId,
             )
         }
         composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom, onOpenItem = openItem) }
