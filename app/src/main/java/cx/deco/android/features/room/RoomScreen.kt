@@ -149,6 +149,8 @@ fun RoomScreen(
     workspace: Boolean = false,
     /** navigation.deep-links: a new value = the room was asked for again while open (RoomNav reuses this screen). */
     asked: Long = 0,
+    /** navigation.resume-thread: [threadId] is the thread you left here (ThreadVisits); deleted since, main opens. */
+    resumed: Boolean = false,
     /**
      * navigation.rail: the room sits in the app's shell. An ask with no thread, message or pane (a rail tap) shows
      * the main conversation with nothing over it.
@@ -210,6 +212,13 @@ fun RoomScreen(
     val notice by model.notice.collectAsStateWithLifecycle()
     val meState by container.me.state.collectAsStateWithLifecycle()
     val me = meState.me
+    // navigation.resume-thread: the thread on screen is where this room reopens (web visits.enter); a resumed one
+    // the room no longer has (deleted on another device) gives way to main.
+    val visits = remember { cx.deco.android.navigation.ThreadVisits.of(context) }
+    LaunchedEffect(me?.email, roomId, thread) { me?.email?.let { visits.enter(it, roomId, thread) } }
+    LaunchedEffect(resumed, asked, thread, state.loaded, state.cached, state.epics) {
+        if (cx.deco.android.navigation.ThreadVisits.gone(resumed && thread == threadId, thread, state)) model.open(MAIN_THREAD, record = false)
+    }
     // Your Inbox's row in /api/me is a DM with chat (decocms/chat #1460, for the lists' "chat"); open, it stays your
     // Inbox's room (its panes, its threads, its bar), not a DM.
     val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }

@@ -159,8 +159,9 @@ fun RailShell(
     }
 
     // Wide (web's computer, AppShell): a conversation opened from the home's lists opens beside them (list-detail), the
-    // sidebar kept; the room it is. One opened from the rail, a link or Back takes the whole width, as before.
-    var besideHome by rememberSaveable { mutableStateOf<String?>(null) }
+    // sidebar kept; every room opened that way, so Back to an earlier one reopens it beside them too. One opened from
+    // the rail or a link takes the whole width, as before.
+    var besideHome by rememberSaveable { mutableStateOf(emptyList<String>()) }
     // The sidebar's tabs beside a conversation switch the list and keep the conversation open (web SmartSidebar).
     val pickBeside: (PhoneTab) -> Unit = { picked ->
         if (picked == PhoneTab.Inbox) pickTab(picked) else {
@@ -196,7 +197,7 @@ fun RailShell(
                 model = homeModel,
                 selected = ShellNav.selected(shell),
                 onHome = { peek = false; shellModel.home() },
-                onOpenRoom = { id -> peek = false; besideHome = null; onOpenRoom(Room(id), ShellNav.From.Rail) },
+                onOpenRoom = { id -> peek = false; besideHome = besideHome - id; onOpenRoom(Room(id), ShellNav.From.Rail) },
                 onCompany = onCompany,
                 onSearch = onSearch,
                 onNewRoom = onNewRoom,
@@ -229,11 +230,11 @@ fun RailShell(
                     onPick = if (beside) pickBeside else pickTab,
                     onOpenInbox = { pickTab(PhoneTab.Inbox) },
                     onOpenRoom = { roomId, thread ->
-                        besideHome = roomId.takeIf { wide }
+                        besideHome = ShellNav.besideHome(besideHome, roomId, wide)
                         onOpenRoom(Room(roomId, thread), ShellNav.From.Inside)
                     },
                     onOpenThread = { roomId, thread, message ->
-                        besideHome = roomId.takeIf { wide }
+                        besideHome = ShellNav.besideHome(besideHome, roomId, wide)
                         onOpenRoom(Room(roomId, thread, message), ShellNav.From.Inside)
                     },
                     onEdit = onEdit,
