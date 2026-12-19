@@ -3,6 +3,7 @@ package cx.deco.android.features.home
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -21,10 +22,14 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.content.edit
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.InboxAgents
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.chat.RoomMachine
 import kotlin.math.roundToInt
 
@@ -65,7 +70,15 @@ object PhoneTabStore {
  * the foot, and no other mark (no Material pill, no news bar: news is the number).
  */
 @Composable
-fun PhoneTabsBar(current: PhoneTab, threads: Int, onPick: (PhoneTab) -> Unit, modifier: Modifier = Modifier, dms: Int = 0) {
+fun PhoneTabsBar(
+    current: PhoneTab,
+    threads: Int,
+    onPick: (PhoneTab) -> Unit,
+    modifier: Modifier = Modifier,
+    dms: Int = 0,
+    me: Me? = null,
+    onProfile: (() -> Unit)? = null,
+) {
     PhoneBar(modifier.testTag(A11y.Tabs.BAR)) {
         PhoneTab.entries.forEach { tab ->
             val open = current == tab
@@ -81,7 +94,21 @@ fun PhoneTabsBar(current: PhoneTab, threads: Int, onPick: (PhoneTab) -> Unit, mo
                 modifier = Modifier.testTag(A11y.Tabs.tab(tab.key)),
             ) { PhoneTabIcon(tab, open) }
         }
+        // You, the bar's last item, after the tabs (web PhoneTabs `profile`, decocms/chat #1484): your face, "Você",
+        // opens your settings as your face on the old top bar did. Never open: it leaves the home.
+        if (onProfile != null) YouItem(me, onProfile)
     }
+}
+
+@Composable
+private fun RowScope.YouItem(me: Me?, onClick: () -> Unit) {
+    val name = me?.name ?: me?.email
+    PhoneBarItem(
+        label = stringResource(R.string.home_you),
+        open = false,
+        onClick = onClick,
+        modifier = Modifier.testTag(A11y.Tabs.PROFILE).then(if (name != null) Modifier.semantics { contentDescription = name } else Modifier),
+    ) { Avatar(me?.email.orEmpty(), name ?: "?", size = PhoneTabLayout.icon, photoVersion = me?.avatar) }
 }
 
 /** A tab's 24dp icon: the cube for Inbox, layers or a grid (filled when [open]) for the others. */

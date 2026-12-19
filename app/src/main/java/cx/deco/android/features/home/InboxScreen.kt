@@ -114,6 +114,8 @@ fun InboxList(
     modifier: Modifier = Modifier,
     /** Rows above the filter (the rail's Inbox: requests, invites, "Seu agent"). */
     header: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
+    /** The room at the list's foot (the phone home's floating + needs the last row clear of it). */
+    bottom: androidx.compose.ui.unit.Dp = 80.dp,
     onOpen: (InboxItem) -> Unit,
 ) {
     val me by model.me.collectAsStateWithLifecycle()
@@ -194,7 +196,7 @@ fun InboxList(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
-                item(key = "bottom") { Spacer(Modifier.height(80.dp)) }
+                item(key = "bottom") { Spacer(Modifier.height(bottom)) }
             }
         }
         AnimatedVisibility(

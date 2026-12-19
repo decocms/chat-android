@@ -27,6 +27,9 @@
     <string name="home_wants_to_talk">wants to talk to you</string>
     <string name="home_accept">Accept</string>
     <string name="home_decline">Decline</string>
+    <!-- The phone home's notices (web #1484): more invites and requests in place; more company rooms in their list. -->
+    <string name="home_requests_all">See all (%1$d)</string>
+    <string name="home_company_all">See all (%1$d)</string>
     <string name="home_sent_waiting">waiting for an answer</string>
     <string name="home_sent_declined">declined</string>
     <string name="home_threads">Threads</string>

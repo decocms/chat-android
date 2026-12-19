@@ -51,6 +51,15 @@ object A11y {
         /** No rooms yet: "Criar sua primeira sala" under "Nada espera você." (chat-ios A11y.Home.firstRoom). */
         const val FIRST_ROOM = "home.firstRoom"
         const val CENTER_COUNT = "home.centerCount"
+        /** The phone home (web #1484): the sticky search on top, the floating + and the notices' rows. */
+        const val TOP_SEARCH = "home.topSearch"
+        const val FAB = "home.fab"
+        const val NOTICES = "home.notices"
+        const val NOTICES_ALL = "home.noticesAll"
+        const val COMPANY_ROW = "home.companyRow"
+        fun inviteJoin(roomId: String) = "home.inviteJoin.$roomId"
+        fun inviteDecline(roomId: String) = "home.inviteDecline.$roomId"
+        fun companyCard(roomId: String) = "home.companyCard.$roomId"
         fun row(roomId: String) = "home.row.$roomId"
         fun unread(roomId: String) = "home.unread.$roomId"
         fun preview(roomId: String) = "home.preview.$roomId"
@@ -80,6 +89,8 @@ object A11y {
     /** The phone's bar at the foot: Inbox · Threads · Salas · DMs (iOS A11y.Tabs). */
     object Tabs {
         const val BAR = "tabs.bar"
+        /** "Você", the bar's last item: your settings (web PhoneTabs `profile`). */
+        const val PROFILE = "tabs.profile"
         fun tab(id: String) = "tabs.$id"
         /** Salas: the list, its search and "Não lidas". */
         const val ROOMS = "tabs.rooms.list"

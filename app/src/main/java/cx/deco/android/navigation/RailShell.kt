@@ -119,7 +119,7 @@ fun RailShell(
     val routes = remember { mutableMapOf<String, Room>() }
     current?.let { routes[it.roomId] = it }
 
-    // The bar at the foot (Inbox · Threads · Salas, decocms/chat #1238): the home shows Threads or Salas, the last one
+    // The bar at the foot (Inbox · Threads · Salas · DMs, decocms/chat #1238, #1489, then you: Você, #1484): the home shows Threads or Salas, the last one
     // picked kept on this device. The cube or a `/?inbox` link ([ShellModel.homeAsked]) goes back to Threads.
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(PhoneTabStore.load(context)) }
@@ -223,6 +223,10 @@ fun RailShell(
                                 onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
                                 onOpenItem = onOpenItem,
                                 onEdit = onEdit,
+                                onSearch = onSearch,
+                                onCompany = onCompany,
+                                onNewRoom = onNewRoom,
+                                onNewMessage = onNewMessage,
                                 userCenter = userCenter,
                             )
                         } else {
@@ -240,7 +244,16 @@ fun RailShell(
                         }
                     }
                 }
-                if (barShown) PhoneTabsBar(current = if (inboxOpen) PhoneTab.Inbox else tab, threads = threadsCount, onPick = pickTab, dms = dmsUnread(me.me))
+                if (barShown) {
+                    PhoneTabsBar(
+                        current = if (inboxOpen) PhoneTab.Inbox else tab,
+                        threads = threadsCount,
+                        onPick = pickTab,
+                        dms = dmsUnread(me.me),
+                        me = me.me,
+                        onProfile = onOpenSettings,
+                    )
+                }
             }
         }
 
