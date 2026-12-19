@@ -37,3 +37,29 @@ object SentActivity {
         return threads.map { t -> activity[key(t.bookId, t.thread)]?.takeIf { it > t.ts }?.let { t.copy(ts = it) } ?: t }
     }
 }
+
+/**
+ * inbox.wait-badges (web home/personal.ts `alerted`, waits/optimistic.ts `arrive`): a /ws-me alert said a conversation
+ * became unread for you; its red number shows at once, before the "me" poke, the debounce and /api/me. Pure; [MeRepository]
+ * keeps the map ("room/thread" → when it arrived, ms) until a read that started after it.
+ */
+object Arrived {
+    /** How long an alert waits for a "me" poke before it reads /api/me itself (web CONFIRM_MS). */
+    const val CONFIRM_MS = 10_000L
+
+    /** [counts] with each arrived conversation counted 1. Null (an older server, no counts): nothing to add to. */
+    fun counts(counts: Map<String, Map<String, Int>>?, arrived: Map<String, Long>): Map<String, Map<String, Int>>? {
+        if (counts == null || arrived.isEmpty()) return counts
+        val out = counts.mapValues { it.value.toMutableMap() }.toMutableMap()
+        for (key in arrived.keys) {
+            val room = key.substringBefore('/')
+            val thread = key.substringAfter('/')
+            val threads = out.getOrPut(room) { mutableMapOf() }
+            if ((threads[thread] ?: 0) <= 0) threads[thread] = 1
+        }
+        return out
+    }
+
+    /** What a read of /api/me asked at [asked] (ms) leaves: only the alerts that came after it asked. */
+    fun after(arrived: Map<String, Long>, asked: Long): Map<String, Long> = arrived.filterValues { it > asked }
+}

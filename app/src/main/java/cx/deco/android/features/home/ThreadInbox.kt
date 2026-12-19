@@ -89,7 +89,7 @@ object ThreadInbox {
         val byThread = waits.groupBy { it.key() }
         val level = me?.notificationLevel ?: "mentions"
         fun row(item: InboxThread): Row {
-            val count = me?.counts?.get(item.bookId)?.get(item.thread) ?: 0
+            val count = me?.threadCount(item.bookId, item.thread) ?: 0
             val here = byThread[item.key].orEmpty()
             return Row(item, count > 0, StateBadge.of(here.map { it.ref }, count, level), ask(here), here.any(::urgentThreadWait))
         }

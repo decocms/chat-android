@@ -210,7 +210,7 @@ object Rail {
 
     fun signals(me: Me?, rooms: List<Book>): Signals {
         val ids = rooms.map { it.id }.toSet()
-        val waits = me?.waits.orEmpty().count { it.bookId in ids }
+        val waits = ids.sumOf { me?.waitCount(it) ?: 0 }
         val human = rooms.mapNotNull { it.unread as? Book.Unread.Human }
         val unread = when {
             human.isNotEmpty() -> Book.Unread.Human(human.sumOf { it.count })

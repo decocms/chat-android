@@ -90,6 +90,31 @@ class MeRepository(
         }
     }
 
+    /** The room on screen (DeviceAlerts.openRoom): its alerts draw nothing (web onAlert skips the current room). */
+    var openRoom: () -> String? = { null }
+
+    /** inbox.wait-badges: conversations an alert said are unread for you, "room/thread" → when (ms), until a read has them. */
+    private var arrived: Map<String, Long> = emptyMap()
+    private var arrivedCheck: Job? = null
+
+    /**
+     * A /ws-me alert said (room, thread) is unread for you now (web personal.ts `alerted`): the same tick moves it to
+     * the top (as [sent]) and shows its red number, with the chime. The next /api/me that asked after it replaces it;
+     * without a "me" poke, a read after [Arrived.CONFIRM_MS] does.
+     */
+    fun alerted(room: String, thread: String) {
+        sent(room, thread)
+        val me = _state.value.me ?: return
+        if (me.counts == null || (me.counts[room]?.get(thread) ?: 0) > 0) return
+        arrived = arrived + (SentActivity.key(room, thread) to now())
+        update { it.copy(counts = Arrived.counts(it.counts, arrived)) }
+        if (arrivedCheck?.isActive != true) arrivedCheck = scope.launch {
+            delay(Arrived.CONFIRM_MS)
+            arrivedCheck = null
+            if (arrived.isNotEmpty()) load()
+        }
+    }
+
     private var socket: RoomSocket? = null
     private var liveJob: Job? = null
     private var reload: Job? = null
@@ -109,7 +134,11 @@ class MeRepository(
         try {
             val (fresh, raw) = api.meWithBytes()
             cache?.write(CACHE, raw)
-            _state.value = State(me = fresh.copy(books = SentActivity.books(fresh.books, _activity.value)), loading = false)
+            arrived = Arrived.after(arrived, asked)
+            _state.value = State(
+                me = fresh.copy(books = SentActivity.books(fresh.books, _activity.value), counts = Arrived.counts(fresh.counts, arrived)),
+                loading = false,
+            )
             // navigation.room-cache (docs/replica.md "Prune"): a room no longer in your list leaves the device.
             cache?.let { runCatching { RoomCache(it).keep(fresh.books.map { b -> b.id }) } }
             Fresh(fresh, asked).also { _fresh.tryEmit(it) }
@@ -129,7 +158,10 @@ class MeRepository(
         socket.onEvent = { event ->
             when (event) {
                 RoomEvent.MeChanged -> scheduleLoad()
-                is RoomEvent.Alert -> _alerts.tryEmit(event.book)
+                is RoomEvent.Alert -> {
+                    if (event.unread && event.book != openRoom()) alerted(event.book, event.thread ?: MAIN_THREAD)
+                    _alerts.tryEmit(event.book)
+                }
                 is RoomEvent.AgentsChanged -> _agentsChanged.tryEmit(event.book)
                 is RoomEvent.Ring -> _rings.tryEmit(event)
                 is RoomEvent.Presence -> _online.update { current ->
@@ -162,6 +194,8 @@ class MeRepository(
         cache?.clear()
         _state.value = State()
         _online.value = emptySet()
+        arrived = emptyMap()
+        arrivedCheck?.cancel()
     }
 
     fun scheduleLoad() {

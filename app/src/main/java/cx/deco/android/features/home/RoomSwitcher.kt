@@ -54,7 +54,7 @@ fun RoomSwitcher(current: String?, onDismiss: () -> Unit, onHome: () -> Unit, on
         val open = { id: String -> close { onOpen(id) } }
         LazyColumn(Modifier.fillMaxWidth().testTag(A11y.Nav.SWITCHER)) {
             item(key = "home") {
-                val waits = me?.waits?.size ?: 0
+                val waits = me?.waitTotal() ?: 0
                 Row(
                     Modifier.fillMaxWidth().clickable { close(onHome) }.padding(horizontal = Spacing.screen, vertical = 12.dp)
                         .testTag(A11y.Nav.SWITCHER_HOME),

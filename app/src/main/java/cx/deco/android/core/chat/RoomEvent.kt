@@ -66,8 +66,11 @@ sealed interface RoomEvent {
     data class Older(val thread: String, val messages: List<Message>, val more: Boolean) : RoomEvent
     /** /ws-me: something in /api/me changed. */
     data object MeChanged : RoomEvent
-    /** /ws-me: something in a room you don't have open is for you (the chime). */
-    data class Alert(val book: String) : RoomEvent
+    /**
+     * /ws-me: something in a room you don't have open is for you (the chime). [unread]: the conversation (room's
+     * [thread], null = main) became unread for you (decocms/chat src/book.ts pingUnread): its red number shows at once.
+     */
+    data class Alert(val book: String, val thread: String? = null, val unread: Boolean = false) : RoomEvent
     /** /ws-me: a room's agents or sandboxes changed ("*" = every room): refetch `GET /api/books/<id>/agents`. */
     data class AgentsChanged(val book: String) : RoomEvent
     /** /ws-me: which DM contacts have the app open; `all` = the full list. */
@@ -177,7 +180,7 @@ sealed interface RoomEvent {
                     avatar = (p["avatar"] as? JsonPrimitive)?.doubleOrNull,
                 )
                 "me" -> MeChanged
-                "alert" -> Alert(str("book") ?: return null)
+                "alert" -> Alert(str("book") ?: return null, str("thread"), bool("unread") == true || (p["unread"] as? JsonPrimitive)?.intOrNull == 1)
                 "agents" -> AgentsChanged(str("book") ?: "*")
                 "presence" -> Presence(
                     people = (p["people"] as? JsonArray).orEmpty().mapNotNull { row ->
