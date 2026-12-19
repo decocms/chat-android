@@ -4,6 +4,7 @@
     <string name="inbox_tab_threads">Threads</string>
     <string name="inbox_tab_rooms">Rooms</string>
     <string name="inbox_tab_dms">DMs</string>
+    <string name="inbox_tab_for_you">For you</string>
     <string name="inbox_dms_empty">No DMs yet.</string>
     <string name="inbox_rooms_search">Search</string>
     <string name="inbox_rooms_clear">Clear search</string>

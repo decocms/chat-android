@@ -85,6 +85,9 @@ object ShellNav {
     /** Whether a room's main conversation has the rail beside it at [widthDp]; on a phone it doesn't (its ← brings the rail). */
     fun railBesideRoom(widthDp: Int): Boolean = widthDp >= COMPACT_DP
 
+    /** Whether the home has the phone's bar at its foot (Inbox · Threads · Salas · DMs · Você); from [WIDE_DP] it doesn't (web AppNavigation on a computer). */
+    fun phoneBar(widthDp: Int): Boolean = widthDp < WIDE_DP
+
     fun railVisible(widthDp: Int, room: Room?, focused: Boolean): Boolean =
         widthDp >= WIDE_DP || room == null || (railBesideRoom(widthDp) && !focused)
 

@@ -109,6 +109,8 @@ object A11y {
         /** "Você", the bar's last item: your settings (web PhoneTabs `profile`). */
         const val PROFILE = "tabs.profile"
         fun tab(id: String) = "tabs.$id"
+        /** A wide screen's home: the sidebar's tabs, Pra você | DMs (web SmartSidebar `data-home-tab`). */
+        fun sidebarTab(id: String) = "tabs.sidebar.$id"
         /** Salas: the list, its search and "Não lidas". */
         const val ROOMS = "tabs.rooms.list"
         const val ROOMS_SEARCH = "tabs.rooms.search"
