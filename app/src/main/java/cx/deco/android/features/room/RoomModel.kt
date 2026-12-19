@@ -63,10 +63,6 @@ class RoomModel(
     /** The open pane's [RoomPane.id]; null = just the chat. */
     val pane: StateFlow<String?> = _pane.asStateFlow()
 
-    private val _tab = MutableStateFlow(RoomShell.Tab.Open)
-    /** The sidebar's tab, kept while the room is open (room-sidebar.tabs). */
-    val tab: StateFlow<RoomShell.Tab> = _tab.asStateFlow()
-
     private val _notice = MutableStateFlow<Notice?>(null)
     val notice: StateFlow<Notice?> = _notice.asStateFlow()
 
@@ -118,10 +114,6 @@ class RoomModel(
 
     fun closePane() {
         _pane.value = null
-    }
-
-    fun selectTab(tab: RoomShell.Tab) {
-        _tab.value = tab
     }
 
     /**
@@ -283,15 +275,6 @@ class RoomModel(
         throw e
     } catch (_: Exception) {
         false
-    }
-
-    /** room-sidebar.reorder: the room's thread order, for everyone. */
-    fun reorder(ids: List<String>, settled: () -> Unit = {}) = run(ok = R.string.threads_order_updated) {
-        try {
-            session.command("epic.order", params { putJsonArray("ids") { ids.forEach { add(JsonPrimitive(it)) } } })
-        } finally {
-            settled()
-        }
     }
 
     /** room-sidebar.suggestions: accept (your agent is asked to make it) or dismiss, by index with what we saw. */

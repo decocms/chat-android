@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
@@ -96,8 +97,10 @@ fun ThreadsPanel(
     var pages by rememberSaveable(roomId, forYou) { mutableIntStateOf(1) }
     var preview by remember { mutableStateOf<Int?>(null) }
 
-    val mine = remember(state, me) { PhoneThreads.forYou(state, me, roomId) }
-    val all = remember(state, me) { PhoneThreads.all(state, me, roomId) }
+    val activity by LocalAppContainer.current.me.activity.collectAsStateWithLifecycle()
+    val sending = remember(activity, roomId) { PhoneThreads.sending(activity, roomId) }
+    val mine = remember(state, me, sending) { PhoneThreads.forYou(state, me, roomId, sending) }
+    val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
     val rows = if (forYou) mine else all
     val shown = rows.take(PhoneThreads.PAGE * pages)
 
@@ -211,7 +214,10 @@ fun ThreadsPanel(
     }
 }
 
-/** The panel's lists (web InboxList on a phone): pure, so the order and the filter can be tested. */
+/**
+ * The room's thread lists (web InboxList, inbox.ts inboxView): the phone's panel and the wide sidebar (ThreadsList) both
+ * read them. Pure, so the order and the filter can be tested.
+ */
 object PhoneThreads {
     /** One page of the list (web INBOX_PAGE grows the preview a page at a time). */
     const val PAGE = 20
@@ -225,8 +231,17 @@ object PhoneThreads {
 
     private fun ms(ts: Double) = if (ts in 1.0..1e12) ts * 1000 else ts
 
-    private fun rows(state: RoomState, me: Me?, roomId: String, epics: List<Epic>): List<Row> {
-        val latest = HashMap<String, Double>()
+    /**
+     * inbox.send-to-top in the room (web inboxRows `sending`): this room's threads you just sent in, thread → when (ms),
+     * from the home's send activity (MeRepository.sent, SentActivity): a send, or a "Tentar de novo".
+     */
+    fun sending(activity: Map<String, Double>, roomId: String): Map<String, Double> {
+        val prefix = "$roomId/"
+        return activity.entries.filter { it.key.startsWith(prefix) }.associate { it.key.removePrefix(prefix) to it.value }
+    }
+
+    private fun rows(state: RoomState, me: Me?, roomId: String, epics: List<Epic>, sending: Map<String, Double>): List<Row> {
+        val latest = HashMap<String, Double>(sending)
         for (m in state.byId.values) latest[m.thread] = maxOf(latest[m.thread] ?: 0.0, ms(m.ts))
         return epics.map { epic ->
             val badge = RoomShell.badge(me, roomId, epic.id)
@@ -243,7 +258,7 @@ object PhoneThreads {
     val conversationOrder = cx.deco.android.features.home.conversationOrder<Row>({ it.unread }, { it.at })
 
     /** Pra você: the open threads that are yours (you own one of its tasks or it), wait on you, or you wrote in. */
-    fun forYou(state: RoomState, me: Me?, roomId: String): List<Row> {
+    fun forYou(state: RoomState, me: Me?, roomId: String, sending: Map<String, Double> = emptyMap()): List<Row> {
         val email = state.me
         val wrote = state.byId.values.asSequence().filter { !it.deleted && email != null && it.author == email }.map { it.thread }.toSet()
         val waiting = me?.waits?.filter { it.bookId == roomId }?.map { it.thread ?: MAIN_THREAD }?.toSet().orEmpty()
@@ -251,16 +266,34 @@ object PhoneThreads {
             !e.isDone && !e.archived &&
                 (e.owner == email || e.tasks.any { it.owner == email } || e.id in wrote || e.id in waiting)
         }
-        return rows(state, me, roomId, epics)
+        return rows(state, me, roomId, epics, sending)
     }
 
     /** Todas: every thread of the room; a done one stays, muted. */
-    fun all(state: RoomState, me: Me?, roomId: String): List<Row> =
-        rows(state, me, roomId, state.epics.filter { !it.archived })
+    fun all(state: RoomState, me: Me?, roomId: String, sending: Map<String, Double> = emptyMap()): List<Row> =
+        rows(state, me, roomId, state.epics.filter { !it.archived }, sending)
 }
 
 /** A done thread's face (web InboxRow `opacity-45`). */
 internal const val DONE_FACE_ALPHA = 0.45f
+
+/**
+ * room-sidebar.thread-row: whoever opened the thread (web inbox.ts `creator`: the owner, else the first message's
+ * author; an agent's tile when an agent opened it); a done thread's at 45% (web InboxRow). The phone's panel and the
+ * wide sidebar draw it.
+ */
+@Composable
+internal fun OpenerFace(epic: Epic, state: RoomState, size: androidx.compose.ui.unit.Dp) {
+    val first = state.messages(epic.id).firstOrNull()
+    val who = epic.owner ?: first?.author.orEmpty()
+    Box(Modifier.alpha(if (epic.isDone) DONE_FACE_ALPHA else 1f)) {
+        if (first?.isAgent == true) {
+            AgentTile(first.via ?: first.agentKind.orEmpty(), size)
+        } else {
+            Avatar(who, state.displayName(who), size = size, photoVersion = state.avatars[who])
+        }
+    }
+}
 
 @Composable
 private fun EpicPanelRow(
@@ -301,19 +334,7 @@ private fun EpicPanelRow(
             badge = row.badge,
             muted = epic.isDone,
             id = epic.id,
-            // room-sidebar.thread-row: whoever opened the thread (web inbox.ts `creator`: the owner, else the first
-            // message's author; an agent's tile when an agent opened it); a done thread's at 45% (web InboxRow).
-            face = {
-                val first = state.messages(epic.id).firstOrNull()
-                val who = epic.owner ?: first?.author.orEmpty()
-                Box(Modifier.alpha(if (epic.isDone) DONE_FACE_ALPHA else 1f)) {
-                    if (first?.isAgent == true) {
-                        AgentTile(first.via ?: first.agentKind.orEmpty(), AvatarSize.row)
-                    } else {
-                        Avatar(who, state.displayName(who), size = AvatarSize.row, photoVersion = state.avatars[who])
-                    }
-                }
-            },
+            face = { OpenerFace(epic, state, AvatarSize.row) },
             onClick = onOpen,
             onLongClick = { menu = true },
         )

@@ -1,6 +1,5 @@
 package cx.deco.android.features.room
 
-import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.RoomState
@@ -8,8 +7,7 @@ import cx.deco.android.core.ui.StateBadge
 
 /**
  * The room shell's decisions, pure so they are unit-tested: how the screen is
- * laid out at a width, what the header says, which threads each tab lists and
- * where ← goes.
+ * laid out at a width, what the header says and where ← goes.
  */
 object RoomShell {
     const val SIDEBAR_DP = 300
@@ -110,68 +108,6 @@ object RoomShell {
 
     /** The room's name before the thread's title on the bar (web `roomCrumb`): a room's thread, not a DM or a group. */
     fun roomCrumb(conversation: Boolean, thread: String): Boolean = !conversation && thread != MAIN_THREAD
-
-    /** The sidebar's tabs (room-sidebar.tabs). */
-    enum class Tab(val key: String) { Mine("mine"), Open("open"), Done("done") }
-
-    fun threads(epics: List<Epic>, tab: Tab, me: String?): List<Epic> = when (tab) {
-        Tab.Mine -> epics.filter { e -> !e.isDone && !e.archived && (e.owner == me || e.tasks.any { it.owner == me }) }
-        Tab.Open -> epics.filter { !it.isDone && !it.archived }
-        Tab.Done -> epics.filter { it.isDone && !it.archived }
-    }
-
-    /**
-     * The list as drawn: sub-threads under their parent (room-sidebar.nested),
-     * at most [limit] rows unless [expanded] ("Ver mais (n)"), and the open
-     * thread always in. Returns the rows and how many were left out.
-     */
-    fun visibleThreads(
-        state: RoomState,
-        tab: Tab,
-        open: String,
-        expanded: Boolean,
-        limit: Int = 10,
-    ): Pair<List<Pair<Epic, Int>>, Int> {
-        val rows = state.nested(threads(state.epics, tab, state.me))
-        if (expanded || rows.size <= limit) return rows to 0
-        val shown = rows.take(limit).toMutableList()
-        rows.drop(limit).firstOrNull { it.first.id == open }?.let { shown += it }
-        return shown to rows.size - shown.size
-    }
-
-    /** The open list's new order after moving [id] one step (room-sidebar.reorder): only among siblings. */
-    fun move(epics: List<Epic>, id: String, up: Boolean): List<String>? {
-        val ids = epics.map { it.id }
-        val item = epics.firstOrNull { it.id == id } ?: return null
-        val parent = item.parent?.takeIf { p -> p in ids }
-        val siblings = epics.filter { (it.parent?.takeIf { p -> p in ids }) == parent && !it.isDone }
-        val i = siblings.indexOfFirst { it.id == id }
-        val j = if (up) i - 1 else i + 1
-        if (i < 0 || j !in siblings.indices) return null
-        val other = siblings[j].id
-        return ids.map { if (it == id) other else if (it == other) id else it }
-    }
-
-    /**
-     * The order after dragging [id] onto [over]'s place (room-sidebar.reorder): it takes that
-     * slot and the siblings between shift by one. Only open siblings (same parent) trade
-     * places; anything else, or no move, is null.
-     */
-    fun place(epics: List<Epic>, id: String, over: String): List<String>? {
-        if (id == over) return null
-        val ids = epics.map { it.id }
-        fun parentOf(e: Epic) = e.parent?.takeIf { p -> p in ids }
-        val item = epics.firstOrNull { it.id == id } ?: return null
-        val target = epics.firstOrNull { it.id == over } ?: return null
-        if (item.isDone || target.isDone || parentOf(item) != parentOf(target)) return null
-        val slots = epics.indices.filter { parentOf(epics[it]) == parentOf(item) && !epics[it].isDone }
-        val siblings = slots.map { epics[it].id }.toMutableList()
-        siblings.remove(id)
-        siblings.add(siblings.indexOf(over).let { if (ids.indexOf(id) < ids.indexOf(over)) it + 1 else it }, id)
-        val out = ids.toMutableList()
-        slots.forEachIndexed { k, slot -> out[slot] = siblings[k] }
-        return out
-    }
 
     /** Where ← goes (room-shell.phone-header / phone-sheet). */
     enum class Back { ClosePane, PreviousThread, MainThread, LeaveRoom }

@@ -6,7 +6,6 @@ import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.ControlSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.PaddingValues
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
@@ -16,7 +15,6 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -44,24 +41,18 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -75,7 +66,6 @@ import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
-import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.Pin
@@ -91,10 +81,10 @@ import androidx.compose.ui.res.pluralStringResource
 import cx.deco.android.designsystem.DecoColors
 
 /**
- * The room's threads (room-sidebar.*): the room itself on top, the tabs
- * Minhas / Abertas / Feitas, the threads with their sub-threads under them,
- * @vibe's suggestions and Fixados. A tablet shows it as the sidebar; a phone has
- * no threads drawer (msg 3135), its threads are in the room's main chat and Home.
+ * The room's threads on a wide screen (room-sidebar.*, web Sidebar + InboxList): the room itself on top, then one
+ * segmented control Pra você | Todas (web inboxChips; done threads stay in Todas, muted), the threads unread first, then
+ * by their latest activity (web conversationOrder, PhoneThreads; a thread you just sent in goes up at once), @vibe's
+ * suggestions and Fixados. No manual order (decocms/chat#961, #1090). The list grows a page at a time as it scrolls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,65 +97,30 @@ fun ThreadsList(
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tab by model.tab.collectAsStateWithLifecycle()
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var reordering by rememberSaveable { mutableStateOf(false) }
+    val roomId = model.roomId
+    var forYou by rememberSaveable(roomId) { mutableStateOf(true) }
+    var pages by rememberSaveable(roomId, forYou) { mutableIntStateOf(1) }
     var preview by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
-    val origin = LocalAppContainer.current.api.origin.toString()
-    val roomId = model.roomId
+    val container = LocalAppContainer.current
+    val origin = container.api.origin.toString()
     val book = me?.books?.firstOrNull { it.id == roomId }
     // pins.list: the same as a tap in Fixados (features/pins).
     val openPin = rememberOpenPin(roomId, state.files, { state.displayName(it) }, model::openPane, model::notify)
     // room-sidebar.draft-row: the threads with an unsent draft here, but the open one (web Sidebar `unsent`).
     val unsent = DraftMark.unsent(roomId, thread)
+    val activity by container.me.activity.collectAsStateWithLifecycle()
 
     if (!state.loaded) {
         ThreadsSkeleton(modifier)
         return
     }
-    // room-sidebar.reorder: in "Ordenar", a row's handle drags it among its open siblings. While
-    // dragging (and until the room answers) the list draws [draft]; the drop sends epic.order once.
-    val list = rememberLazyListState()
-    var draft by remember { mutableStateOf<List<String>?>(null) }
-    var dragId by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    val epicsNow by rememberUpdatedState(state.epics)
-    fun ordered(ids: List<String>): List<Epic> {
-        val byId = epicsNow.associateBy { it.id }
-        return ids.mapNotNull { byId[it] } + epicsNow.filter { it.id !in ids }
-    }
-    val shown = draft?.let { state.copy(epics = ordered(it)) } ?: state
-    val drag = remember(model) {
-        object : ThreadDrag {
-            override fun start(id: String) {
-                dragId = id
-                dragOffset = 0f
-                draft = draft ?: epicsNow.map { it.id }
-            }
-
-            override fun by(dy: Float) {
-                val id = dragId ?: return
-                dragOffset += dy
-                val items = list.layoutInfo.visibleItemsInfo
-                val me = items.firstOrNull { it.key == id } ?: return
-                val center = me.offset + dragOffset + me.size / 2f
-                val over = items.firstOrNull { it.key != id && center > it.offset && center < it.offset + it.size } ?: return
-                val next = RoomShell.place(ordered(draft ?: return), id, over.key as? String ?: return) ?: return
-                draft = next
-                dragOffset += me.offset - over.offset
-            }
-
-            override fun end() {
-                val ids = draft
-                dragId = null
-                dragOffset = 0f
-                if (ids != null && ids != epicsNow.map { it.id }) model.reorder(ids) { draft = null } else draft = null
-            }
-        }
-    }
-    val (rows, hidden) = RoomShell.visibleThreads(shown, tab, thread, expanded)
-    LazyColumn(modifier.fillMaxWidth().testTag(A11y.Room.THREADS + ".list"), state = list) {
+    val sending = remember(activity, roomId) { PhoneThreads.sending(activity, roomId) }
+    val mine = remember(state, me, sending) { PhoneThreads.forYou(state, me, roomId, sending) }
+    val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
+    val rows = if (forYou) mine else all
+    val shown = rows.take(PhoneThreads.PAGE * pages)
+    LazyColumn(modifier.fillMaxWidth().testTag(A11y.Room.THREADS + ".list")) {
         // room-sidebar.header: the room's own row opens the main conversation.
         item(key = "main") {
             ThreadRow(
@@ -180,39 +135,23 @@ fun ThreadsList(
             )
         }
         item(key = "tabs") {
-            // Minhas / Abertas / Concluídas and "Reordenar" beside them: one height (ControlSize.button), one outline.
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            val labels = listOf(
+                stringResource(R.string.threads_panel_for_you) to mine.size,
+                stringResource(R.string.threads_panel_all) to all.size,
+            )
+            SingleChoiceSegmentedButtonRow(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).height(ControlSize.button)
+                    .testTag(A11y.Room.THREAD_TABS),
             ) {
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f).height(ControlSize.button).testTag(A11y.Room.THREAD_TABS)) {
-                    RoomShell.Tab.entries.forEachIndexed { i, t ->
-                        val count = RoomShell.threads(state.epics, t, state.me).size
-                        SegmentedButton(
-                            selected = t == tab,
-                            onClick = { model.selectTab(t); reordering = false },
-                            shape = SegmentedButtonDefaults.itemShape(i, RoomShell.Tab.entries.size),
-                            icon = {},
-                            modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.tab(t.key)),
-                        ) {
-                            Text("${stringResource(tabLabel(t))} $count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-                if (tab == RoomShell.Tab.Open && rows.size > 1) {
-                    OutlinedButton(
-                        onClick = { reordering = !reordering; expanded = expanded || !reordering },
-                        modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.REORDER),
-                        contentPadding = PaddingValues(horizontal = Spacing.lg),
-                        border = SegmentedButtonDefaults.borderStroke(SegmentedButtonDefaults.colors().inactiveBorderColor),
+                labels.forEachIndexed { i, (label, count) ->
+                    SegmentedButton(
+                        selected = (i == 0) == forYou,
+                        onClick = { forYou = i == 0 },
+                        shape = SegmentedButtonDefaults.itemShape(i, labels.size),
+                        icon = {},
+                        modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
                     ) {
-                        Text(
-                            stringResource(if (reordering) R.string.threads_reorder_done else R.string.threads_reorder),
-                            maxLines = 1,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -220,40 +159,23 @@ fun ThreadsList(
         if (rows.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    stringResource(
-                        when (tab) {
-                            RoomShell.Tab.Mine -> R.string.threads_empty_mine
-                            RoomShell.Tab.Open -> R.string.threads_empty_open
-                            RoomShell.Tab.Done -> R.string.threads_empty_done
-                        },
-                    ),
+                    stringResource(if (forYou) R.string.threads_panel_empty_for_you else R.string.threads_panel_empty_all),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg),
                 )
             }
         }
-        uniqueItems(rows, key = { it.first.id }) { (epic, depth) ->
-            val dragging = epic.id == dragId
+        uniqueItems(shown, key = { it.epic.id }) { row ->
+            val epic = row.epic
             EpicRow(
-                modifier = if (dragging) {
-                    Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset; shadowElevation = 8f }
-                } else {
-                    Modifier.animateItem()
-                },
-                drag = drag,
-                epic = epic,
-                depth = depth,
+                modifier = Modifier.animateItem(),
+                row = row,
                 state = state,
                 selected = thread == epic.id,
                 draft = unsent[epic.id],
-                badge = RoomShell.badge(me, roomId, epic.id),
-                reordering = reordering,
                 onOpen = { onOpen(epic.id) },
                 onStatus = { model.setStatus(epic.id, it) },
-                onMove = { up ->
-                    RoomShell.move(state.epics, epic.id, up)?.let { model.reorder(it) }
-                },
                 onCopyLink = {
                     copyText(context, RoomShell.threadLink(origin, roomId, epic.id))
                     model.notify(R.string.link_copied)
@@ -265,15 +187,17 @@ fun ThreadsList(
                 onKill = { model.kill(epic.id, ThreadActions.VIA_MENU) },
             )
         }
-        if (hidden > 0 || (expanded && rows.size > 10)) {
+        // The list's foot (web `data-inbox-more`): composed when it scrolls near, it grows the list by a page.
+        if (shown.size < rows.size) {
             item(key = "more") {
-                TextButton(onClick = { expanded = !expanded }, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Room.MORE_THREADS)) {
-                    Text(if (hidden > 0) stringResource(R.string.threads_more, hidden) else stringResource(R.string.threads_less))
+                LaunchedEffect(pages, forYou) { pages++ }
+                Box(Modifier.fillMaxWidth().height(32.dp).testTag(A11y.Room.MORE_THREADS), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 }
             }
         }
-        // room-sidebar.suggestions: at the end of Abertas.
-        if (tab == RoomShell.Tab.Open && state.suggestions.isNotEmpty()) {
+        // room-sidebar.suggestions: @vibe's suggestions under the list.
+        if (state.suggestions.isNotEmpty()) {
             item(key = "suggestions") { SectionTitle(stringResource(R.string.suggestions_title)) }
             itemsIndexed(state.suggestions, key = { i, s -> "s$i:${s.title}" }) { i, s ->
                 ThreadRow(
@@ -305,11 +229,6 @@ fun ThreadsList(
     }
 }
 
-private fun tabLabel(tab: RoomShell.Tab) = when (tab) {
-    RoomShell.Tab.Mine -> R.string.tab_mine
-    RoomShell.Tab.Open -> R.string.tab_open
-    RoomShell.Tab.Done -> R.string.tab_done
-}
 
 /** Puts [text] on the clipboard (a thread's link, here and in the room bar's ⋮). */
 internal fun copyText(context: Context, text: String) {
@@ -327,39 +246,27 @@ internal fun SectionTitle(text: String) {
 }
 
 /**
- * room-sidebar.thread-row: status icon, title (bold when unread), "d/n
- * tarefas" with its bar, what waits on you; a long press opens the
- * thread menu (room-sidebar.thread-menu); in "Ordenar", ↑ ↓.
+ * room-sidebar.thread-row: the opener's face (OpenerFace, 45% when done), the title (bold when unread, muted when done),
+ * "d/n tarefas" with its bar or the last line, the red badge; a long press opens the thread menu
+ * (room-sidebar.thread-menu).
  */
-/** What a row's drag handle reports while it is dragged (room-sidebar.reorder). */
-private interface ThreadDrag {
-    fun start(id: String)
-    fun by(dy: Float)
-    fun end()
-}
-
 @Composable
 private fun EpicRow(
     modifier: Modifier,
-    drag: ThreadDrag,
-    epic: Epic,
-    depth: Int,
+    row: PhoneThreads.Row,
     state: RoomState,
     selected: Boolean,
     draft: String?,
-    badge: StateBadge.Mark?,
-    reordering: Boolean,
     onOpen: () -> Unit,
     onStatus: (String) -> Unit,
-    onMove: (up: Boolean) -> Unit,
     onCopyLink: () -> Unit,
     canDismiss: Boolean,
     onDismiss: () -> Unit,
     canKill: Boolean,
     onKill: () -> Unit,
 ) {
+    val epic = row.epic
     var menu by remember { mutableStateOf(false) }
-    val status = epic.displayStatus
     val subtitle = if (epic.tasks.isNotEmpty()) {
         stringResource(R.string.thread_tasks_progress, epic.tasksDone, epic.tasks.size)
     } else {
@@ -367,61 +274,20 @@ private fun EpicRow(
             "${state.displayName(m.author).substringBefore(' ')}: ${cx.deco.android.core.chat.stripMarkdownForPreview(m.text)}"
         }
     }
-    val up = stringResource(R.string.thread_move_up, epic.title)
-    val down = stringResource(R.string.thread_move_down, epic.title)
-    Box(
-        modifier.then(
-            if (reordering) {
-                // TalkBack can't drag: the same moves as custom actions.
-                Modifier.semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(up) { onMove(true); true },
-                        CustomAccessibilityAction(down) { onMove(false); true },
-                    )
-                }
-            } else {
-                Modifier
-            },
-        ),
-    ) {
+    Box(modifier) {
         ThreadRow(
             title = epic.title,
             subtitle = subtitle,
-            leading = {
-                Icon(painterResource(ThreadStatus.icon(status)), contentDescription = stringResource(ThreadStatus.label(status)), tint = ThreadStatus.color(status), modifier = Modifier.size(IconSize.md))
-            },
-            unread = epic.id in state.unreadThreads,
+            leading = { OpenerFace(epic, state, AvatarSize.sm) },
+            unread = row.unread,
             selected = selected,
             draft = draft,
-            badge = badge,
+            badge = row.badge,
+            muted = epic.isDone,
             progress = if (epic.tasks.isEmpty()) null else epic.tasksDone.toFloat() / epic.tasks.size,
-            depth = depth,
             id = epic.id,
             onClick = onOpen,
             onLongClick = { menu = true },
-            trailing = if (reordering) {
-                {
-                    Icon(
-                        painterResource(R.drawable.ic_room_drag),
-                        contentDescription = stringResource(R.string.thread_drag, epic.title),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .pointerInput(epic.id) {
-                                detectDragGestures(
-                                    onDragStart = { drag.start(epic.id) },
-                                    onDragEnd = { drag.end() },
-                                    onDragCancel = { drag.end() },
-                                    onDrag = { change, amount -> change.consume(); drag.by(amount.y) },
-                                )
-                            }
-                            .padding(Spacing.sm)
-                            .testTag(A11y.Room.threadDrag(epic.id)),
-                    )
-                }
-            } else {
-                null
-            },
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.testTag(A11y.Room.threadMenu(epic.id))) {
             if (epic.isDone) {
@@ -481,10 +347,10 @@ private fun ThreadRow(
     draft: String? = null,
     badge: StateBadge.Mark? = null,
     progress: Float? = null,
-    depth: Int = 0,
+    /** A done thread: its title in gray (web InboxRow). */
+    muted: Boolean = false,
     tag: String = A11y.Room.thread(id),
     onLongClick: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -493,7 +359,7 @@ private fun ThreadRow(
             .clip(Radius.controlShape)
             .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(start = Spacing.md + (depth * 18).dp, end = Spacing.md, top = Spacing.md, bottom = Spacing.md)
+            .padding(Spacing.md)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -504,6 +370,7 @@ private fun ThreadRow(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -528,7 +395,6 @@ private fun ThreadRow(
             }
         }
         if (badge != null) ThreadBadge(badge, id)
-        trailing?.invoke()
     }
 }
 
