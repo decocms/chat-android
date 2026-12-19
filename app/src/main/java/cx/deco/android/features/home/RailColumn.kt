@@ -96,6 +96,7 @@ fun RailColumn(
     onSearch: () -> Unit,
     onNewRoom: () -> Unit,
     onNewMessage: () -> Unit,
+    onNewBroadcast: () -> Unit = {},
     onEdit: (Book) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
@@ -225,6 +226,11 @@ fun RailColumn(
                     text = { Text(stringResource(R.string.home_new_room)) },
                     onClick = { plus = false; onNewRoom() },
                     modifier = Modifier.testTag(A11y.Home.NEW_ROOM),
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.broadcast_new)) },
+                    onClick = { plus = false; onNewBroadcast() },
+                    modifier = Modifier.testTag(A11y.Home.NEW_BROADCAST),
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.home_new_message)) },

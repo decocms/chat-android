@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.combine
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import cx.deco.android.core.chat.Book
+import cx.deco.android.features.home.BroadcastComposerSheet
 import cx.deco.android.features.home.EditRoomSheet
 import cx.deco.android.features.home.NewMessageSheet
 import cx.deco.android.features.home.NewRoomSheet
@@ -262,6 +263,7 @@ fun DecoNavHost(
                 onSearch = { nav.navigate(Conversations(search = true)) },
                 onNewRoom = { sheet = ShellSheet.NewRoom },
                 onNewMessage = { sheet = ShellSheet.NewMessage },
+                onNewBroadcast = { sheet = ShellSheet.NewBroadcast },
                 onEdit = { sheet = ShellSheet.Edit(it) },
                 onOpenSettings = { nav.navigate(Settings) },
                 onOpenArchived = { nav.navigate(Archived) },
@@ -272,6 +274,10 @@ fun DecoNavHost(
                 null -> Unit
                 ShellSheet.NewRoom -> NewRoomSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
                 ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
+                // Sent: the broadcast's thread in your smart Inbox (web AppShell openSentBroadcast).
+                ShellSheet.NewBroadcast -> BroadcastComposerSheet(home, onDismiss = { sheet = null }) { id, thread ->
+                    sheet = null; open(Room(id, thread), ShellNav.From.Rail)
+                }
                 is ShellSheet.Edit -> EditRoomSheet(home, s.book, onDismiss = { sheet = null })
             }
         }
@@ -315,6 +321,7 @@ fun DecoNavHost(
 private sealed interface ShellSheet {
     data object NewRoom : ShellSheet
     data object NewMessage : ShellSheet
+    data object NewBroadcast : ShellSheet
     data class Edit(val book: Book) : ShellSheet
 }
 
