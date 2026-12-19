@@ -183,6 +183,18 @@ object ComposerAsks {
         return messages.filter { it.thread == thread && heldByComposer(me, members, it, replies, now) }.sortedBy { it.id }
     }
 
+    /**
+     * web threadBody (the held half; the answers are Timeline's): the thread body without the questions the composer
+     * holds. It does not depend on whether the composer shows: in a receive-only channel ("Esta conversa é só para
+     * receber.") or in the Inbox with no agent on ("Ligue seu agent para conversar aqui") web draws its notice in the
+     * composer's place, no ComposerAsk, and the waiting question still leaves the body (RoomScene.svelte,
+     * SmartComposer.svelte, chat-viewport/controller.ts); its compact line shows once answered, closed or expired.
+     */
+    fun threadBody(me: String?, members: Collection<String>, all: Collection<Message>, list: List<Message>, now: Double): List<Message> {
+        val replies = replies(all)
+        return list.filterNot { heldByComposer(me, members, it, replies, now) }
+    }
+
     enum class Kind { Permission, Plan, Question }
 
     /** web askView: its kind, an optional short header (a permission's tool, a question's header) and the body (Markdown). */

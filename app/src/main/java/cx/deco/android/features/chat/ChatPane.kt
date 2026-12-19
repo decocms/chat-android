@@ -214,19 +214,17 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     // composer.agent-ask (web asks.ts composerAsks, Composer.svelte): your Claude's questions that wait on you here take
     // the composer's place (oldest first) and leave the thread body while they wait (heldByComposer); one whose answer
     // or close the room took, or whose typed answer is on its way, leaves at once. `now` moves every 30 s: one older
-    // than ASK_LIFE_MS leaves by itself. Only where the composer shows (not a receive-only channel, nor an Inbox whose
-    // agent is off): there it stays in the body with its options.
+    // than ASK_LIFE_MS leaves by itself. Where the composer does not show (a receive-only channel, an Inbox whose agent
+    // is off) its notice keeps the place and there is no card, as on the web (RoomScene.svelte, SmartComposer.svelte),
+    // but the waiting question still leaves the body (ComposerAsks.threadBody).
     val askHere = !receiveOnly && smartComposer != InboxChat.Composer.Off
     val composerAsks = remember(state.byId, state.members, state.me, thread, now, ui.askSent, ui.outbox, askHere) {
         if (!askHere) emptyList()
         else ComposerAsks.composerAsks(state.me, state.members, state.byId.values, thread, now.toDouble())
             .filter { ask -> ask.id !in ui.askSent && ui.outbox.none { it.replyTo == ask.id } }
     }
-    val bodyMessages = remember(messages, state.byId, state.members, state.me, now, askHere) {
-        if (!askHere) messages else {
-            val replies = ComposerAsks.replies(state.byId.values)
-            messages.filterNot { ComposerAsks.heldByComposer(state.me, state.members, it, replies, now.toDouble()) }
-        }
+    val bodyMessages = remember(messages, state.byId, state.members, state.me, now) {
+        ComposerAsks.threadBody(state.me, state.members, state.byId.values, messages, now.toDouble())
     }
     val items = remember(bodyMessages, state.me, started, now / 60_000) {
         Timeline.build(bodyMessages, state.me, zone, started, now.toDouble()).asReversed()

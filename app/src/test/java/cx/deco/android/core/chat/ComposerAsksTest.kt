@@ -64,6 +64,19 @@ class ComposerAsksTest {
         assertFalse(ComposerAsks.heldByComposer("ana@x.com", members, waiting, replies, now))
     }
 
+    // web threadBody: the waiting question leaves the body whether or not the composer shows (a receive-only channel or
+    // the Inbox with the agent off draw a notice there and no card); answered, closed or expired, it comes back as a line.
+    @Test fun threadBodyLeavesTheWaitingAskOutEvenWithoutTheComposer() {
+        val waiting = ask(1)
+        val answered = ask(2)
+        val answer = Message(id = 3, thread = "main", author = me, ts = now, text = "Aprovar", replyTo = 2)
+        val closed = ask(4, choices = """{"options":["Aprovar","Negar"],"closed":true}""")
+        val old = ask(5, ts = now - ComposerAsks.ASK_LIFE_MS - 1)
+        val other = Message(id = 6, thread = "main", author = "ana@x.com", ts = now, text = "oi")
+        val all = listOf(waiting, answered, answer, closed, old, other)
+        assertEquals(listOf(2L, 3L, 4L, 5L, 6L), ComposerAsks.threadBody(me, members, all, all, now).map { it.id })
+    }
+
     @Test fun askViewReadsKindHeaderAndBody() {
         assertEquals(ComposerAsks.View(Kind.Permission, "Bash", "Publica o tema\n\n`shopify theme push`"), ComposerAsks.askView(ask(1)))
         assertEquals(
