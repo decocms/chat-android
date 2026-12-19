@@ -136,4 +136,23 @@ class RoomForYouTest {
         delay(RoomForYou.AGAIN_MS + 100)
         assertEquals(2, reads)
     }
+
+    /** web InboxList + RoomScene `retry`: a failed read keeps the preview, says so, and "Tentar de novo" reads again. */
+    @Test fun aFailedReadKeepsThePreview_andTryAgainReadsAgain() = runBlocking {
+        var fail = true
+        val reader = RoomForYou.Reader(this, "r") { _, _ ->
+            if (fail) error("offline")
+            InboxThreadsPage(listOf(InboxThread(bookId = "r", thread = "theirs")), next = null, scopeComplete = true)
+        }
+        assertFalse(RoomForYou.failed(reader.state.value))
+        reader.open()
+        delay(20)
+        assertTrue(RoomForYou.failed(reader.state.value))
+        assertEquals(listOf("asks", "mine"), ids(reader.state.value))
+        fail = false
+        reader.refresh()
+        delay(20)
+        assertFalse(RoomForYou.failed(reader.state.value))
+        assertEquals(listOf("asks", "theirs"), ids(reader.state.value))
+    }
 }

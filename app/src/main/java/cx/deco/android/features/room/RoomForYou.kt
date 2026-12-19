@@ -43,6 +43,13 @@ object RoomForYou {
         val dismissals: Map<String, Dismissal> = emptyMap(),
     )
 
+    /**
+     * The last read failed (web RoomScene `retry`, set while `roomInbox` is in phase "error"): the list's foot offers
+     * "Tentar de novo" in place of the next page, and an empty Pra você says "Não deu para carregar as threads."
+     * (web InboxList). The preview keeps drawing what the room's copy knows.
+     */
+    fun failed(scope: Scope): Boolean = scope.phase == Phase.Error
+
     /** The threads that wait on you here (/api/me `waits`, web InboxRow `need`). */
     fun waiting(me: Me?, roomId: String): Set<String> =
         me?.waits?.filter { it.bookId == roomId }?.map { it.thread ?: MAIN_THREAD }?.toSet().orEmpty()
