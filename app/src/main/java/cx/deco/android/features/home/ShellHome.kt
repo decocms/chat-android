@@ -47,6 +47,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.platform.LocalDensity
+import cx.deco.android.designsystem.Motion
+import cx.deco.android.designsystem.rememberReducedMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -157,6 +169,22 @@ fun ShellHome(
         Column(Modifier.fillMaxSize().padding(padding)) {
             // Wide: the tabs' row has the search button (web SmartSidebar), not the phone's field on top.
             if (wide) WideTabs(tab, onPick, onNewMessage, onSearch) else TopSearch(tab, query, { query = it }, onSearch)
+            // Wide: the list comes in from the side of the tab you went to, fading in (web SmartSidebar `data-enter`, 200ms,
+            // 0.75rem); none with reduced motion. The phone switches at once, as before.
+            val reduced = rememberReducedMotion()
+            val shift = with(LocalDensity.current) { 12.dp.roundToPx() }
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    if (!wide || reduced) EnterTransition.None togetherWith ExitTransition.None
+                    else {
+                        val right = targetState.ordinal > initialState.ordinal
+                        (slideInHorizontally(tween(200, easing = Motion.EaseOut)) { if (right) shift else -shift } +
+                            fadeIn(tween(200, easing = Motion.EaseOut))) togetherWith fadeOut(snap())
+                    }
+                },
+                label = "homeTab",
+            ) { tab ->
             when {
                 // Not loaded yet, or /api/me failed with nothing to show: say so (with a retry), not "nothing here".
                 me == null && state.error != null ->
@@ -178,6 +206,7 @@ fun ShellHome(
                     conversations = if (wide) phoneDms(me) else emptyList(),
                     conversation = { book, modifier -> WideConversation(model, book, me, modifier) { onOpenRoom(book.id, null) } },
                 )
+            }
             }
         }
     }
