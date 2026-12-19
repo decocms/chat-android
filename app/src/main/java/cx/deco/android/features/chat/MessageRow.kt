@@ -103,6 +103,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.InboxBrief
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.InboxChat
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.features.home.InboxBriefView
 import cx.deco.android.core.chat.RoomState
@@ -435,6 +436,34 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+        InboxChat.mark(LocalRichEnv.current.roomId, message)?.let { ChatMarkPill(it, Modifier.align(Alignment.CenterVertically)) }
+    }
+}
+
+/**
+ * inbox.chat-room: chat's lines in your Inbox (web Message.svelte chatMark): an official notice has "Aviso oficial"
+ * (bell, lime), the summary and chat's other lines "só você vê" (lock, muted), beside the time.
+ */
+@Composable
+private fun ChatMarkPill(mark: InboxChat.Mark, modifier: Modifier = Modifier) {
+    val notice = mark == InboxChat.Mark.Notice
+    val tint = if (notice) DecoColors.success else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (notice) DecoColors.success.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+            .testTag(if (notice) A11y.Chat.MARK_NOTICE else A11y.Chat.MARK_PRIVATE),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(painterResource(if (notice) R.drawable.ic_inbox_bell else R.drawable.ic_room_lock), null, Modifier.size(12.dp), tint = tint)
+        Text(
+            stringResource(if (notice) R.string.inbox_chat_mark_notice else R.string.inbox_chat_mark_private),
+            style = MaterialTheme.typography.labelSmall,
+            color = tint,
+            maxLines = 1,
         )
     }
 }

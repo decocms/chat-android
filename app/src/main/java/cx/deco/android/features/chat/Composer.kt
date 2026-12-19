@@ -127,6 +127,8 @@ fun Composer(
     focus: FocusRequester,
     slots: ComposerSlots = ComposerSlots(),
     listening: Boolean = false,
+    /** In place of the thread's own ("Fale com @claude…" in your Inbox, inbox.agent-off-composer). */
+    placeholder: String? = null,
 ) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val small = MaterialTheme.typography.labelMedium
@@ -204,7 +206,7 @@ fun Composer(
                 Box(Modifier.weight(1f).padding(vertical = TOUCH_SLACK).heightIn(min = RoomLayout.fieldControl).padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
                     if (draft.isEmpty()) {
                         Text(
-                            epic?.let { stringResource(R.string.chat_write_in, it.title) } ?: stringResource(R.string.chat_placeholder),
+                            placeholder ?: epic?.let { stringResource(R.string.chat_write_in, it.title) } ?: stringResource(R.string.chat_placeholder),
                             style = MaterialTheme.typography.bodyLarge, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }

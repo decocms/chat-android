@@ -1,6 +1,10 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.chat.isChatChannelId
+import cx.deco.android.core.chat.isSmartInboxId
+import cx.deco.android.core.chat.InboxChat
+import cx.deco.android.features.home.InboxAgentsModel
+import cx.deco.android.features.home.InboxAgentsPane
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
@@ -14,6 +18,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +97,7 @@ import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.ZoneId
 import androidx.activity.compose.BackHandler
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
@@ -116,11 +122,19 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val receiveOnly = isChatChannelId(roomId)
     val session = LocalRoomSession.current ?: return
     val container = LocalAppContainer.current
+    // inbox.agent-off-composer: in your Inbox the composer follows your agents there (web SmartComposer), read by the
+    // same model as the agents' pane (switching one there changes the composer here) and again as who is here changes.
+    val smartInbox = isSmartInboxId(roomId)
+    val inboxAgents = if (smartInbox) viewModel(key = "inboxAgents/$roomId") { InboxAgentsModel(container.api, roomId) } else null
+    val inboxAgentsState = inboxAgents?.state?.collectAsStateWithLifecycle()?.value
     val model: ChatModel = viewModel(key = "chat:$roomId") { ChatModel(SessionRoom(session, container.api), onSent = container.me::sent) }
     LaunchedEffect(threadId) { model.open(threadId) }
 
     val state by model.state.collectAsStateWithLifecycle()
     val thread by model.thread.collectAsStateWithLifecycle()
+    LaunchedEffect(inboxAgents, state.online) { inboxAgents?.load() }
+    // Unknown (not read yet, or unreadable): the composer as it is.
+    val smartComposer = if (smartInbox) InboxChat.composer(inboxAgentsState?.data) else InboxChat.Composer.Unknown
     val ui by model.ui.collectAsStateWithLifecycle()
     val loadingOlder by session.loadingOlder.collectAsStateWithLifecycle()
     val focusTarget by session.focus.collectAsStateWithLifecycle()
@@ -467,6 +481,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            } else if (smartComposer == InboxChat.Composer.Off) {
+                AgentOffBar(onTurnOn = { roomActions?.openPane(InboxAgentsPane.id) })
             } else {
                 val origin = container.api.origin.toString().trimEnd('/')
                 val emojiLabel = stringResource(R.string.chat_emoji)
@@ -474,6 +490,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 Composer(
                     model, ui, state, thread, composerFocus,
                     listening = dictation.listening,
+                    placeholder = (smartComposer as? InboxChat.Composer.On)?.let { stringResource(R.string.inbox_agent_talk, it.name) },
                     slots = ComposerSlots(
                         above = {
                             if (dictation.listening) Listening(onDiscard = dictation::discard)
@@ -779,5 +796,32 @@ private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard:
                 }
             }
         }
+    }
+}
+
+/**
+ * inbox.agent-off-composer (web SmartComposer): in your Inbox with no agent of yours on, a quiet bar in the composer's
+ * place: "Ligue seu agent para conversar aqui", that the notices and the summary arrive anyway, and "Ligar", which
+ * opens the Inbox's agents (the same way in as the bar's ✦).
+ */
+@Composable
+private fun AgentOffBar(onTurnOn: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom)
+            .clip(RoundedCornerShape(RoomLayout.fieldCorner))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(RoomLayout.fieldCorner))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            .padding(horizontal = Spacing.lg, vertical = 10.dp)
+            .testTag(A11y.Chat.AGENT_OFF),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.inbox_agent_off_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.inbox_agent_off_line), style = MaterialTheme.typography.labelSmall, color = muted)
+        }
+        OutlinedButton(onClick = onTurnOn, Modifier.testTag(A11y.Chat.AGENT_OFF_ON)) { Text(stringResource(R.string.inbox_agent_off_on)) }
     }
 }

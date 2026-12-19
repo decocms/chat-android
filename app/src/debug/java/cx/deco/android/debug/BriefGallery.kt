@@ -78,6 +78,7 @@ private object Nowhere : BriefPort {
     override suspend fun done(rows: List<InboxBrief.Row>) = true
     override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = true
     override suspend fun remind(row: InboxBrief.Row, text: String) = true
+    override suspend fun keep(row: InboxBrief.Row) = true
 }
 
 private fun sample(now: Long): InboxBrief {

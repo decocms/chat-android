@@ -109,7 +109,7 @@ object Brief {
     /** A row that left the summary: what you did, for its receipt and the end's counts. */
     data class Receipt(val key: String, val title: String, val did: Did, val n: Int? = null, val who: String? = null)
 
-    enum class Did { Done, Snoozed, Replied, Reminded }
+    enum class Did { Done, Snoozed, Replied, Reminded, Kept }
 
     data class Groups(
         val needs: List<InboxBrief.Need>,
@@ -136,10 +136,40 @@ object Brief {
         )
     }
 
-    /** The triage's rows, most urgent first: what needs you, then what is stuck. What looks done has its own button. */
+    /**
+     * The triage's rows, most urgent first: what needs you, then what looks done (Concluir, Manter aberta; web
+     * brief.ts triageRows, decocms/chat #1379), then what is stuck.
+     */
     fun triageRows(brief: InboxBrief, gone: Collection<String>): List<InboxBrief.Row> {
         val g = groups(brief, gone)
-        return g.needs + g.stuck
+        return g.needs + g.done + g.stuck
+    }
+
+    /** Why a row looks done, in a few words (web SmartBrief proofText): the quote, "tarefas feitas" or "entregue". */
+    enum class Proof { Said, Tasks, Delivered }
+
+    fun proof(done: InboxBrief.Done): Proof = when (done.proof) {
+        "said" -> Proof.Said
+        "tasks" -> Proof.Tasks
+        else -> Proof.Delivered
+    }
+
+    /** A "Parecem concluídas" row and, when it was just handled here, what was done (its receipt in its place). */
+    data class DoneItem(val row: InboxBrief.Done, val did: Did?)
+
+    /**
+     * The "Parecem concluídas" list (web SmartBrief doneList): the rows still there, and in the place of the one just
+     * concluded or kept open here ([inline], waiting its "Desfazer"), its receipt.
+     */
+    fun doneList(brief: InboxBrief, gone: Collection<String>, inline: Pair<String, Did>?): List<DoneItem> {
+        val out = gone.toSet()
+        return brief.done.mapNotNull { d ->
+            when {
+                d.key !in out -> DoneItem(d, null)
+                inline?.first == d.key -> DoneItem(d, inline.second)
+                else -> null
+            }
+        }
     }
 
     /** About half a minute a row. */
@@ -150,7 +180,7 @@ object Brief {
 
     data class Counts(val done: Int, val snoozed: Int, val replied: Int)
 
-    /** The end's counts: done, snoozed, replied (a reminder is a reply). */
+    /** The end's counts: done, snoozed, replied (a reminder is a reply; kept open counts in none). */
     fun counts(receipts: List<Receipt>): Counts {
         fun sum(vararg dids: Did) = receipts.filter { it.did in dids }.sumOf { it.n ?: 1 }
         return Counts(sum(Did.Done), sum(Did.Snoozed), sum(Did.Replied, Did.Reminded))

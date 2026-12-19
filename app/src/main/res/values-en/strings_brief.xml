@@ -84,4 +84,12 @@
     <string name="brief_end_left">%1$d for later</string>
     <string name="brief_end_next">next summary tomorrow</string>
     <string name="brief_back">back to the summary</string>
+    <string name="brief_done_hint">Tap one to open its thread</string>
+    <string name="brief_conclude_all">Complete all (%1$d)</string>
+    <string name="brief_keep">Keep open</string>
+    <string name="brief_done_kept">Kept open</string>
+    <string name="brief_did_kept">kept open</string>
+    <string name="brief_act_keep">Keep open</string>
+    <string name="brief_act_open">Open</string>
+    <string name="brief_looks_done">looks done</string>
 </resources>

@@ -1,6 +1,7 @@
 package cx.deco.android.features.chat
 
 import cx.deco.android.core.chat.Ack
+import cx.deco.android.core.chat.InboxChat
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Receipt
@@ -58,7 +59,9 @@ object Timeline {
                 previous.author == message.author && previous.kind == message.kind &&
                 previous.agentName == message.agentName && message.ts - previous.ts < GROUP_MS &&
                 previous.poll == null && message.poll == null &&
-                !isNotice(previous) && !isNotice(message)
+                !isNotice(previous) && !isNotice(message) &&
+                // In your Inbox, chat's official notice and chat's summary are two lines, each with its own mark.
+                InboxChat.isNotice(previous) == InboxChat.isNotice(message)
             out += TimelineItem.Line(message, grouped, runs)
             previous = shown[i + runs - 1]
             i += runs
@@ -136,7 +139,8 @@ object Footers {
     /** The web's `continues`: the "seen" of a run of one person's messages goes to the run's last one. */
     private fun continues(previous: Message, current: Message) =
         current.replyTo == null && previous.author == current.author && previous.kind == current.kind &&
-            previous.tag == current.tag && current.ts - previous.ts < GROUP_MS && previous.poll == null && current.poll == null
+            previous.tag == current.tag && current.ts - previous.ts < GROUP_MS && previous.poll == null && current.poll == null &&
+            InboxChat.isNotice(previous) == InboxChat.isNotice(current)
 
     /** Every footer of [thread], by message id. */
     fun of(state: RoomState, thread: String, now: Long): Map<Long, Footer> {
