@@ -324,11 +324,15 @@ class ChatModel(
         post(item)
     }
 
-    /** "Tentar de novo" on a message that did not go: the same client id, so the room keeps one if the first landed. */
+    /**
+     * "Tentar de novo" on a message that did not go: the same client id, so the room keeps one if the first landed. As a
+     * send, it moves its thread to the top again (inbox.send-to-top: web retry re-sends through the outbox, `sending`).
+     */
     fun retry(clientId: String) {
         val item = _ui.value.outbox.firstOrNull { it.clientId == clientId && it.failed } ?: return
         val again = item.copy(failed = false)
         _ui.update { it.copy(outbox = Outbox.replace(it.outbox, again)) }
+        onSent(room.roomId, item.thread)
         post(again)
     }
 
