@@ -3,7 +3,18 @@ package cx.deco.android.features.home
 import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,7 +64,14 @@ import kotlinx.coroutines.launch
  * navigation.rail: the main area when nothing is selected on the rail. The bar at its foot ([PhoneTabsBar], drawn by
  * the shell) picks what it shows, as the web's phone (decocms/chat #1238 "Inbox novo"): [PhoneTab.Threads], what waits
  * on you in threads across rooms ("Esperando você", with "Seu agent" on top), or [PhoneTab.Rooms] ("Salas"), every
- * room, group and DM, with a search and "Não lidas". Requests and invites come first on both.
+ * room, group and DM, with "Não lidas".
+ *
+ * Only search on top (web HomePanel, decocms/chat #1484, Gimenes df22340d msg 3388): no title (the bar names the list;
+ * the tab's name stays the pane's title for TalkBack) and no buttons. The field stays at the top while the list
+ * scrolls: on Salas it filters the list in place, on Threads it opens the search ("Conversas"). Under it the notices
+ * ([HomeNotices]): invites, message requests and company rooms as one-line cards. + is the floating round button at
+ * the bottom end ([HomeFab], the rail's + menu), and you are the bar's last item ("Você", [PhoneTabsBar]).
+ * The loading state draws the same top and + (web #1490: no stale header while your account loads).
  */
 @Composable
 fun ShellHome(
@@ -63,55 +80,63 @@ fun ShellHome(
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
     onOpenItem: (InboxItem) -> Unit,
     onEdit: (Book) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onCompany: () -> Unit = {},
+    onNewRoom: () -> Unit = {},
+    onNewMessage: () -> Unit = {},
     userCenter: @Composable () -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
+    val company by model.company.collectAsStateWithLifecycle()
     val me = state.me
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(model) {
         model.reappeared()
         model.loadInbox()
     }
+    LaunchedEffect(model) { model.loadCompany() }
     LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(it) } }
     val scope = rememberCoroutineScope()
+    var query by rememberSaveable { mutableStateOf("") }
 
-    // Requests and invites come first wherever you land (dms.requests, auth.invite-accept).
-    val waitingOnYou: LazyListScope.() -> Unit = {
-        uniqueItems(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
-            RequestRow(
-                request,
-                onAccept = { scope.launch { model.accept(request.email)?.let { onOpenRoom(it, null) } } },
-                onDecline = { model.decline(request.email) },
+    // Invites, requests and company rooms come first wherever you land (dms.requests, auth.invite-accept), as cards.
+    val notices: LazyListScope.() -> Unit = {
+        item(key = "notices") {
+            HomeNotices(
+                me = me,
+                company = company,
+                onInvite = { id, yes -> scope.launch { if (model.answerInvite(id, yes)) onOpenRoom(id, null) } },
+                onAccept = { email -> scope.launch { model.accept(email)?.let { onOpenRoom(it, null) } } },
+                onDecline = model::decline,
+                onJoinCompany = { id -> scope.launch { if (model.joinCompany(id)) onOpenRoom(id, null) } },
+                onCompanyList = onCompany,
             )
         }
-        uniqueItems(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
     }
+    val title = stringResource(tab.label)
 
     Scaffold(
-        modifier = Modifier.testTag(A11y.Rail.HOME),
+        modifier = Modifier.testTag(A11y.Rail.HOME).semantics { paneTitle = title },
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
         snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = { HomeFab(onNewRoom, onNewMessage) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Text(
-                stringResource(tab.label),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg),
-            )
+            TopSearch(tab, query, { query = it }, onSearch)
             when {
                 // Not loaded yet, or /api/me failed with nothing to show: say so (with a retry), not "nothing here".
                 me == null && state.error != null ->
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
-                tab == PhoneTab.Rooms -> RoomList(model, onEdit, waitingOnYou, dms = false) { onOpenRoom(it, null) }
-                tab == PhoneTab.Dms -> RoomList(model, onEdit, waitingOnYou, dms = true) { onOpenRoom(it, null) }
+                tab == PhoneTab.Rooms -> RoomList(model, query, onEdit, notices, dms = false) { onOpenRoom(it, null) }
+                tab == PhoneTab.Dms -> RoomList(model, query, onEdit, notices, dms = true) { onOpenRoom(it, null) }
                 else -> InboxList(
                     model,
                     header = {
                         item(key = "userCenter") { userCenter() }
-                        waitingOnYou()
+                        notices()
                     },
+                    bottom = HomeFabLayout.clearance,
                     onOpen = onOpenItem,
                 )
             }
@@ -120,13 +145,87 @@ fun ShellHome(
 }
 
 /**
+ * The top of the phone home: the search field alone, full width, outside the list so it stays (web `sticky top-0`).
+ * Salas and DMs filter in place; Threads has no list of its own to filter, so a tap opens the search, as the web's field.
+ */
+@Composable
+private fun TopSearch(tab: PhoneTab, query: String, onQuery: (String) -> Unit, onSearch: () -> Unit) {
+    val filters = tab == PhoneTab.Rooms || tab == PhoneTab.Dms
+    val press = remember { MutableInteractionSource() }
+    if (!filters) {
+        LaunchedEffect(press) {
+            press.interactions.collect { if (it is PressInteraction.Release) onSearch() }
+        }
+    }
+    OutlinedTextField(
+        value = if (filters) query else "",
+        onValueChange = onQuery,
+        readOnly = !filters,
+        interactionSource = press,
+        placeholder = { Text(stringResource(R.string.inbox_rooms_search)) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+        trailingIcon = {
+            if (filters && query.isNotEmpty()) {
+                IconButton(onClick = { onQuery("") }) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.inbox_rooms_clear))
+                }
+            }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md)
+            .testTag(if (filters) A11y.Tabs.ROOMS_SEARCH else A11y.Home.TOP_SEARCH),
+    )
+}
+
+/**
+ * + as the web's floating button (decocms/chat #1484): 56, round, at the bottom end over the bar and the navigation
+ * bar (the Scaffold puts it there), with its shadow. It opens the same menu as the rail's + (Nova sala, Nova mensagem).
+ */
+@Composable
+private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        FloatingActionButton(
+            onClick = { menu = true },
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+            modifier = Modifier.size(HomeFabLayout.size).testTag(A11y.Home.FAB),
+        ) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.home_new), modifier = Modifier.size(IconSize.lg))
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_new_room)) },
+                onClick = { menu = false; onNewRoom() },
+                modifier = Modifier.testTag(A11y.Home.NEW_ROOM),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_new_message)) },
+                onClick = { menu = false; onNewMessage() },
+                modifier = Modifier.testTag(A11y.Home.NEW_MESSAGE),
+            )
+        }
+    }
+}
+
+internal object HomeFabLayout {
+    val size = 56.dp
+    /** The list's room at its foot so the last row scrolls clear of the + (56 + its 16 margin + a gap). */
+    val clearance = 88.dp
+}
+
+/**
  * Salas ([dms] false): your rooms; DMs ([dms] true): your DMs and groups. Both unread first, then newest. Each
- * with the list's marks; a long press has the room menu.
+ * with the list's marks; a long press has the room menu. [query] is the top search's text.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RoomList(
     model: HomeModel,
+    query: String,
     onEdit: (Book) -> Unit,
     header: LazyListScope.() -> Unit,
     dms: Boolean,
@@ -136,7 +235,6 @@ private fun RoomList(
     val online by model.online.collectAsStateWithLifecycle()
     val me = state.me
     val now = System.currentTimeMillis()
-    var query by rememberSaveable { mutableStateOf("") }
     var unreadOnly by rememberSaveable { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     var moveFor by remember { mutableStateOf<String?>(null) }
@@ -148,33 +246,15 @@ private fun RoomList(
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag(A11y.Tabs.ROOMS)) {
             header()
-            item(key = "tools") {
-                Column(Modifier.padding(horizontal = Spacing.screen), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text(stringResource(R.string.inbox_rooms_search)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                        trailingIcon = {
-                            if (query.isNotEmpty()) {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.inbox_rooms_clear))
-                                }
-                            }
-                        },
-                        singleLine = true,
-                        shape = CircleShape,
-                        modifier = Modifier.fillMaxWidth().testTag(A11y.Tabs.ROOMS_SEARCH),
-                    )
-                    if (unread > 0 || unreadOnly) {
-                        Row {
-                            FilterChip(
-                                selected = unreadOnly,
-                                onClick = { unreadOnly = !unreadOnly },
-                                label = { Text(stringResource(R.string.inbox_rooms_unread) + " $unread") },
-                                modifier = Modifier.testTag(A11y.Tabs.ROOMS_UNREAD),
-                            )
-                        }
+            if (unread > 0 || unreadOnly) {
+                item(key = "tools") {
+                    Row(Modifier.padding(horizontal = Spacing.screen)) {
+                        FilterChip(
+                            selected = unreadOnly,
+                            onClick = { unreadOnly = !unreadOnly },
+                            label = { Text(stringResource(R.string.inbox_rooms_unread) + " $unread") },
+                            modifier = Modifier.testTag(A11y.Tabs.ROOMS_UNREAD),
+                        )
                     }
                 }
             }
@@ -218,6 +298,7 @@ private fun RoomList(
                     )
                 }
             }
+            item(key = "bottom") { Spacer(Modifier.height(HomeFabLayout.clearance)) }
         }
     }
     confirm?.let { c -> ConfirmDialog(c, model) { confirm = null } }

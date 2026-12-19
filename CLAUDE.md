@@ -222,6 +222,9 @@ features/home/             Home (rooms list, chips, search, room menu, sheets), 
                            InboxBrief* = chat's summary of the day in the smart Inbox (decocms/chat#1355): the card's
                            `inbox_brief` state (core/chat/InboxBrief.kt) drawn by MessageRow, Concluir/Adiar with 5 s of
                            Desfazer, Lembrar after a confirm, the triage; debug `--es brief summary|remind|triage|end|shortcut`
+                           ShellHome = the phone home (web #1484/#1485): only the search on top, the floating + (HomeFab,
+                           the rail's + menu), "Você" last on the bar (PhoneTabsBar → Settings); HomeNotices = invites,
+                           requests and company rooms as one-line cards, 2 at most ("Ver todos", "Salas da empresa")
 features/room/             RoomScreen (adaptive shell, top bar, status pill), RoomPane + RoomPanes
                            (the pane registry), ThreadsList (tablet sidebar; on a phone the foot bar's Threads opens it
                            in a sheet), PeoplePane, RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession.

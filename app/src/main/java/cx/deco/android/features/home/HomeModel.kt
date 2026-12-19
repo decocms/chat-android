@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.CompanyRooms
 import cx.deco.android.core.chat.Inbox
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
@@ -65,6 +66,10 @@ class HomeModel(
 
     private val _inbox = MutableStateFlow<Inbox?>(null)
     val inbox: StateFlow<Inbox?> = _inbox.asStateFlow()
+
+    private val _company = MutableStateFlow<List<CompanyRooms.Room>>(emptyList())
+    /** Rooms open to your company that you did not join (`/api/org/rooms`): cards in the home's notices. */
+    val company: StateFlow<List<CompanyRooms.Room>> = _company.asStateFlow()
 
     private val _refreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
@@ -135,6 +140,30 @@ class HomeModel(
 
     suspend fun loadInbox() {
         quiet { api.inbox() }?.let { _inbox.value = it }
+    }
+
+    /** The home's company cards (web HomePanel `$company`): quiet, an address with no company domain has none. */
+    suspend fun loadCompany() {
+        quiet { api.companyRooms() }?.let { _company.value = it.rooms }
+    }
+
+    /** "Entrar" on a company card: a company room lets you in at once; true = you are in (open it). */
+    suspend fun joinCompany(roomId: String): Boolean {
+        val member = attempt { api.join(roomId) }?.value ?: return false
+        _company.update { rooms -> rooms.filter { it.id != roomId } }
+        repo.load()
+        return member
+    }
+
+    /** A room invite's card: "Entrar" (true: open the room) or ✕ Recusar, gone from the list at once. */
+    suspend fun answerInvite(roomId: String, yes: Boolean): Boolean {
+        if (!yes) {
+            change({ me -> me.copy(invites = me.invites.filter { it.bookId != roomId }) }) { api.answerInvite(roomId, false) }
+            return false
+        }
+        val done = attempt { api.answerInvite(roomId, true) } != null
+        repo.load()
+        return done
     }
 
     fun setFilter(filter: HomeFilter) {
