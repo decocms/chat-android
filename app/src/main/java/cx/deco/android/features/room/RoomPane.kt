@@ -137,6 +137,11 @@ interface RoomActions {
     fun openPane(id: String)
     fun closePane()
     fun notify(text: String)
+
+    // The thread card's menu in the chat (web ThreadCards → ThreadMenu `actions.threadMenu`): copy, dismiss, kill.
+    fun copyThreadLink(thread: String) {}
+    fun dismissThread(thread: String, seenId: Long) {}
+    fun killThread(thread: String) {}
 }
 
 /**
