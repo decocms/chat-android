@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.navigation.AppLink
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.AvatarSize
@@ -298,6 +299,22 @@ fun SearchThreadRow(thread: SearchResult.Thread, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.searchThread(thread.id))) {
         Text(thread.title)
         Text(thread.room, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/**
+ * navigation.search-paste-link: a pasted link's row, named by what this device knows (web SearchPalette `linkRow`): the
+ * room's name and "Abrir este link", or the link itself when the room is not in your list.
+ */
+@Composable
+fun SearchLinkRow(target: AppLink.Room, me: Me?, onOpen: () -> Unit) {
+    val book = me?.books?.find { it.id == target.roomId }
+    val open = stringResource(R.string.home_search_open_link)
+    val title = book?.let { roomTitle(it, me, stringResource(R.string.home_you)).ifBlank { stringResource(R.string.home_untitled) } } ?: open
+    val detail = if (book != null) open else "/b/${target.roomId}" + target.thread?.let { "?t=$it" }.orEmpty()
+    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.SEARCH_LINK)) {
+        Text(title)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

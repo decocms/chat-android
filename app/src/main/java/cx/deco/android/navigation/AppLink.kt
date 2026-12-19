@@ -41,7 +41,7 @@ sealed interface AppLink {
             val host = uri.host?.lowercase() ?: return null
             val ours = runCatching { URI(origin).host?.lowercase() }.getOrNull() ?: return null
             if (host != ours && !host.endsWith(".$ours")) return null
-            if (uri.scheme !in setOf("https", "http")) return null
+            if (uri.scheme?.lowercase() !in setOf("https", "http")) return null
             val path = uri.rawPath.orEmpty().ifEmpty { "/" }
             val query = query(uri.rawQuery)
             val hash = uri.rawFragment.orEmpty()
@@ -69,6 +69,20 @@ sealed interface AppLink {
                     )
                 }
             }
+        }
+
+        /**
+         * navigation.search-paste-link: a link to a room of this app pasted in the search (on [origin]'s host, with or
+         * without the scheme), as the room it opens; null for other text (that is a search), text with spaces, a
+         * foreign host or a page that is not a room. Web `linkTarget` (web/features/app-navigation/search.ts).
+         */
+        fun fromQuery(query: String, origin: String): Room? {
+            val text = query.trim()
+            if (text.isEmpty() || text.any { it.isWhitespace() }) return null
+            val scheme = origin.substringBefore("//", "https:")
+            val hrefs = if (Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(text)) listOf(text)
+            else listOf("$scheme//$text", "https://$text").distinct()
+            return hrefs.firstNotNullOfOrNull { parse(it, origin) as? Room }
         }
 
         private val FILE = Regex("^f([a-z0-9]+)$")

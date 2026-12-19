@@ -1,6 +1,7 @@
 package cx.deco.android.features.home
 
 import cx.deco.android.core.ui.uniqueItems
+import cx.deco.android.navigation.AppLink
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.features.chat.Drafts
@@ -147,6 +148,8 @@ fun HomeScreen(
     focusSearch: Boolean = false,
     /** navigation.room-delete: a room deleted from this list (the shell drops it if it was open). */
     onRoomDeleted: (roomId: String) -> Unit = {},
+    /** navigation.search-paste-link: a pasted link's room, opened where the link says (thread, message, pane). */
+    onOpenLink: (AppLink.Room) -> Unit = { onOpenRoom(it.roomId, it.thread) },
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val filter by model.filter.collectAsStateWithLifecycle()
@@ -201,6 +204,7 @@ fun HomeScreen(
                     else -> RoomList(
                         model,
                         onOpenRoom = onOpenRoom,
+                        onOpenLink = onOpenLink,
                         onEdit = { sheet = HomeSheet.Edit(it) },
                         userCenter = userCenter,
                         onNewRoom = { sheet = HomeSheet.NewRoom },
@@ -436,6 +440,7 @@ private fun RoomList(
     onEdit: (Book) -> Unit,
     userCenter: @Composable () -> Unit = {},
     onNewRoom: () -> Unit = {},
+    onOpenLink: (AppLink.Room) -> Unit = { onOpenRoom(it.roomId, it.thread) },
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val online by model.online.collectAsStateWithLifecycle()
@@ -446,6 +451,8 @@ private fun RoomList(
     val me = state.me
     val you = stringResource(R.string.home_you)
     val shown = shownRooms(homeRooms(me), filter, query) { roomTitle(it, me, you) }
+    // navigation.search-paste-link: a pasted link to a room of this app is one row on top (web search.ts linkTarget).
+    val link = remember(query) { AppLink.fromQuery(query, model.api.origin.toString()) }
     val now = System.currentTimeMillis()
     val scope = rememberCoroutineScope()
     var menuFor by remember { mutableStateOf<String?>(null) }
@@ -455,6 +462,10 @@ private fun RoomList(
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = model::refresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag(A11y.Home.LIST)) {
             item(key = "userCenter") { userCenter() }
+            link?.let { target ->
+                item(key = "h:link") { SectionHeader(stringResource(R.string.home_search_link)) }
+                item(key = "link") { SearchLinkRow(target, me) { onOpenLink(target) } }
+            }
             // Message requests and invites waiting on you come first (dms.requests, auth.invite-accept).
             uniqueItems(me?.requests.orEmpty(), key = { "req:" + it.email }) { request ->
                 RequestRow(
@@ -515,7 +526,7 @@ private fun RoomList(
                 }
             }
         }
-        when (homeEmpty(me, shown, query, search != null)) {
+        when (homeEmpty(me, shown, query, search != null || link != null)) {
             null -> Unit
             // No rooms yet (the web's Home): nothing waits, and the first room is one tap away.
             HomeEmpty.NoRooms -> Column(

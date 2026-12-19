@@ -34,6 +34,9 @@
     <string name="home_sent_declined">declined</string>
     <string name="home_threads">Threads</string>
     <string name="home_messages">Messages</string>
+    <!-- navigation.search-paste-link (web copy.ts searchLink / searchOpenLink) -->
+    <string name="home_search_link">Link</string>
+    <string name="home_search_open_link">Open this link</string>
     <string name="home_main_thread">main</string>
     <string name="home_mark_read_short">Read</string>
     <string name="home_mark_read">Mark as read</string>

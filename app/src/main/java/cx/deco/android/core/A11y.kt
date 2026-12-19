@@ -92,6 +92,7 @@ object A11y {
         fun restore(roomId: String) = "home.restore.$roomId"
         fun join(roomId: String) = "home.join.$roomId"
         fun searchThread(id: String) = "home.searchThread.$id"
+        const val SEARCH_LINK = "home.searchLink"
         fun searchMessage(id: Long) = "home.searchMessage.$id"
         fun invite(roomId: String) = "home.invite.$roomId"
         fun chip(filter: String) = "home.chip.$filter"
