@@ -12,7 +12,8 @@ import okhttp3.Route
 /**
  * The client for the REST routes (`/api/...`), as the person. No cookies (see
  * [ChatOAuth.newHttpClient]); every request to the origin carries the Bearer.
- * A 401 refreshes once and retries; a second 401 signs out.
+ * A 401 goes to the session gate (session.expiry, [cx.deco.android.core.auth.SessionGate]): one shared refresh
+ * and a retry; it signs out only when the refresh is refused or /api/me answers 401. A second 401 is not retried.
  *
  * OkHttp runs interceptors on its own threads, so blocking on the auth model
  * there is fine; the model's mutex keeps it to one refresh at a time.
@@ -42,12 +43,12 @@ object ChatHttp {
     class RefreshAuthenticator(private val auth: AuthModel) : Authenticator {
         override fun authenticate(route: Route?, response: Response): Request? {
             val rejected = bearer(response.request) ?: return null
-            // Already retried once with a fresh token: the server does not want this session.
-            if (response.priorResponse != null) {
-                runBlocking { auth.signOut(revoke = false) }
-                return null
-            }
+            // A 401 from another host (an app's or MCP's own sign-in) says nothing about this session.
+            val url = response.request.url
+            if (url.scheme != auth.originUrl.scheme || url.host != auth.originUrl.host || url.port != auth.originUrl.port) return null
             val next = runBlocking { auth.tokenAfterRejection(rejected) } ?: return null
+            // Already retried once: let this call fail (the gate has checked the session; a transient 401 is not a sign-out).
+            if (response.priorResponse != null) return null
             return response.request.newBuilder().header("Authorization", "Bearer $next").build()
         }
     }

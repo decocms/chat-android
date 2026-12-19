@@ -28,6 +28,8 @@ class ChatRealtime(
     private val http: OkHttpClient,
     private val token: suspend () -> String,
     private val backoff: RoomSocket.Backoff = RoomSocket.Backoff(),
+    /** session.expiry: a socket closed 4401 (the session ended): the auth gate checks it. */
+    private val unauthorized: suspend (String) -> Unit = {},
 ) {
     /**
      * A plain WebSocket on the server as the person (Bearer), for a protocol that is not the room's
@@ -40,10 +42,10 @@ class ChatRealtime(
     }
 
     /** The person's channel: `me`, `presence`, `alert`. */
-    fun me(): RoomSocket = RoomSocket(http, origin, "/ws-me", token = token, backoff = backoff)
+    fun me(): RoomSocket = RoomSocket(http, origin, "/ws-me", token = token, backoff = backoff, unauthorized = unauthorized)
 
     /** A room; the server opens it on main (`thread.open` moves it). */
-    fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff)
+    fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff, unauthorized = unauthorized)
 
     /**
      * The call's own socket to a room (`call=1`, decocms/chat Book.isCallSocket): it hears only the
@@ -51,7 +53,7 @@ class ChatRealtime(
      * the room's own socket is closed (another screen, the app in the background).
      */
     fun call(roomId: String): RoomSocket =
-        RoomSocket(http, origin, "/ws/$roomId", token = token, backoff = backoff, query = mapOf("call" to "1"))
+        RoomSocket(http, origin, "/ws/$roomId", token = token, backoff = backoff, unauthorized = unauthorized, query = mapOf("call" to "1"))
 
     /**
      * One command to a room you are not looking at (the user center's "Aprovar"):
@@ -61,7 +63,7 @@ class ChatRealtime(
      * [SocketException.Unconfirmed] / [SocketException.Refused] as [RoomSocket.send].
      */
     suspend fun once(roomId: String, thread: String, method: String, params: JsonObject, openTimeoutMs: Long = 8_000) {
-        val socket = RoomSocket(http, origin, "/ws/$roomId", thread = thread, token = token, backoff = backoff, query = mapOf("peek" to "1"))
+        val socket = RoomSocket(http, origin, "/ws/$roomId", thread = thread, token = token, backoff = backoff, unauthorized = unauthorized, query = mapOf("peek" to "1"))
         val ready = CompletableDeferred<Unit>()
         socket.onEvent = { if (it is RoomEvent.State) ready.complete(Unit) }
         coroutineScope {

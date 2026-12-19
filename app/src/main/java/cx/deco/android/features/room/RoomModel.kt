@@ -8,6 +8,7 @@ import cx.deco.android.core.chat.InboxThreadsPage
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.Suggestion
 import cx.deco.android.core.chat.params
@@ -205,12 +206,12 @@ class RoomModel(
             clearNotice(notice)
         }
         viewModelScope.launch {
-            val sent = attempt { session.command("epic.kill", params { put("id", epic); put("via", via) }) }
-            if (sent) {
+            val refused = refusal { session.command("epic.kill", params { put("id", epic); put("via", via) }) }
+            if (refused == null) {
                 // The room's copy drops it with its answer; until then (or a lost answer) it stays hidden.
                 withTimeoutOrNull(CONFIRM_MS) { session.state.first { it.epic(epic) == null } }
             } else if (_drawn.value.killed.contains(epic)) {
-                notify(R.string.thread_kill_failed)
+                notify(R.string.room_mutation_failed, refused)
             }
             _drawn.update { it.copy(killed = it.killed - epic) }
         }
@@ -270,26 +271,35 @@ class RoomModel(
         val title = ThreadActions.renamedTitle(draft, from ?: drawnTitle)?.take(ThreadActions.MAX_TITLE) ?: return
         _drawn.update { it.copy(titles = it.titles + (epic to title)) }
         viewModelScope.launch {
-            val sent = attempt { session.command("epic.rename", params { put("id", epic); put("title", title) }) }
-            if (sent) {
+            val refused = refusal { session.command("epic.rename", params { put("id", epic); put("title", title) }) }
+            if (refused == null) {
                 withTimeoutOrNull(CONFIRM_MS) { session.state.first { s -> s.epic(epic).let { it == null || it.title == title } } }
             } else {
-                notify(R.string.thread_rename_failed)
+                notify(R.string.room_mutation_failed, refused)
             }
             _drawn.update { d -> if (d.titles[epic] == title) d.copy(titles = d.titles - epic) else d }
         }
     }
 
     /** The web's optimistic outcome (web/features/optimistic classify): false = surely not done; an unanswered one may have landed. */
-    private suspend fun attempt(block: suspend () -> Unit): Boolean = try {
-        block()
-        true
-    } catch (_: SocketException.Unconfirmed) {
-        true
-    } catch (e: kotlinx.coroutines.CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        false
+    private suspend fun attempt(block: suspend () -> Unit): Boolean = refusal(block) == null
+
+    /**
+     * system.unconfirmed (web room-sidebar/session.ts + MutationStatus.svelte): the refusal's error when the room
+     * surely did not take it ([Optimistic.classify] Refused: the drawn change rolls back and the notice says
+     * "Não deu pra enviar agora. Tente de novo." with it); null when done or maybe done (lost: it stays drawn until
+     * the room's copy shows it, [CONFIRM_MS] at most).
+     */
+    private suspend fun refusal(block: suspend () -> Unit): String? {
+        val error = try {
+            block()
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e
+        }
+        return if (Optimistic.classify(error) == Optimistic.Outcome.Refused) error?.message.orEmpty() else null
     }
 
     /** room-sidebar.suggestions: accept (your agent is asked to make it) or dismiss, by index with what we saw. */

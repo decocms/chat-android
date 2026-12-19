@@ -1,5 +1,11 @@
 package cx.deco.android.core.chat
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 /**
  * system.unconfirmed, the one optimistic rule (web features/optimistic/index.ts): every change drawn before the room
  * answers (a reaction chip, a pin) reads its answer the same way, once:
@@ -32,5 +38,65 @@ object Optimistic {
         is SocketException.Refused -> if (error.lost || error.reason in LOST) Outcome.Lost else Outcome.Refused
         is ApiException -> if (error.status in REFUSED_STATUS) Outcome.Refused else Outcome.Lost
         else -> Outcome.Lost
+    }
+
+    /**
+     * web `createAction`: one action at a time with a phase on screen. [Phase.Pending] while it goes (and, answered,
+     * until [confirm] says the room's copy shows it); refused → [Phase.Error] (the caller rolls back); lost, or no
+     * confirmation in [CONFIRM_MS] → [Phase.Unconfirmed]: it may have run, so with [review] it stays busy until the
+     * person reviews it ("Conferi o estado atual" → [reset]). Pure (no Android): JVM-tested.
+     */
+    class Action(private val review: Boolean = true, private val wait: suspend (Long) -> Unit = { delay(it) }) {
+        enum class Phase { Idle, Pending, Error, Unconfirmed }
+        data class View(val phase: Phase = Phase.Idle, val error: String = "")
+
+        private val _view = MutableStateFlow(View())
+        val view: StateFlow<View> = _view.asStateFlow()
+        @Volatile private var current: Any? = null
+
+        val busy: Boolean get() = current != null
+
+        /** Sends; [confirmed] says whether the room's copy already shows it. Suspends up to [CONFIRM_MS] after an answer. */
+        suspend fun run(confirmed: () -> Boolean = { false }, send: suspend () -> Unit): Outcome {
+            val me = Any()
+            current = me
+            _view.value = View(Phase.Pending)
+            val error = try {
+                send()
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                e
+            }
+            val outcome = classify(error)
+            if (current !== me) return outcome
+            val message = error?.message ?: "failed"
+            when {
+                outcome == Outcome.Refused -> reset(Phase.Error, message)
+                outcome == Outcome.Lost -> unconfirmed(message)
+                confirmed() -> reset()
+                else -> {
+                    wait(CONFIRM_MS)
+                    if (current === me) unconfirmed("unconfirmed")
+                }
+            }
+            return outcome
+        }
+
+        /** The room's copy shows it: done. */
+        fun confirm() {
+            if (current != null) reset()
+        }
+
+        /** Forget it (reviewed, settled, disposed). */
+        fun reset(phase: Phase = Phase.Idle, error: String = "") {
+            current = null
+            _view.value = View(phase, error)
+        }
+
+        private fun unconfirmed(error: String) {
+            if (review) _view.value = View(Phase.Unconfirmed, error) else reset(Phase.Unconfirmed, error)
+        }
     }
 }

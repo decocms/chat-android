@@ -107,6 +107,19 @@ class ChatOAuth(
         call(Request.Builder().url(origin.resolve("/oauth/token")!!).post(form).build(), step = "revoke")
     }
 
+    /**
+     * session.expiry: `GET /api/me` with [token], its HTTP status; null when it never answered. On the plain
+     * client (no refresh on 401): [cx.deco.android.core.auth.SessionGate] asks it whether a session has ended.
+     */
+    suspend fun meStatus(token: String): Int? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(origin.resolve("/api/me")!!).header("Authorization", "Bearer $token").build()
+        try {
+            http.newCall(request).execute().use { it.code }
+        } catch (_: IOException) {
+            null
+        }
+    }
+
     private suspend fun token(clientId: String, now: Long, vararg fields: Pair<String, String>): ChatSession {
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
         val request = Request.Builder().url(origin.resolve("/oauth/token")!!).post(form).build()
@@ -202,7 +215,10 @@ sealed class AuthException(message: String) : IOException(message) {
     /** A non-2xx answer; [error] is the OAuth `error` code when the body had one. */
     class Http(val step: String, val status: Int, val error: String?, val body: String) :
         AuthException("$step failed (HTTP $status): $body") {
-        /** The grant or client is gone for good (RFC 6749 §5.2): only a new sign-in helps. */
-        val isPermanent: Boolean get() = status in 400..499
+        /**
+         * The grant or client is gone for good (RFC 6749 §5.2): only a new sign-in helps. A 408 or 429 is the server
+         * busy, not a refusal: session.expiry signs out only on a refused grant, never on a transient answer.
+         */
+        val isPermanent: Boolean get() = status in 400..499 && status != 408 && status != 429
     }
 }

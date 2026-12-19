@@ -47,7 +47,12 @@ private fun failureText(error: Throwable): String = when (error) {
  * loopback OAuth flow in [AuthModel]; the browser is a Custom Tab.
  */
 @Composable
-fun LoginScreen(state: AuthModel.State, onSignIn: () -> Unit) {
+fun LoginScreen(
+    state: AuthModel.State,
+    onSignIn: () -> Unit,
+    /** session.expiry (decocms/chat#1495): the server ended the session; say so instead of a bare sign-in. */
+    sessionEnded: Boolean = false,
+) {
     val signingIn = state == AuthModel.State.SigningIn
     val failed = state as? AuthModel.State.Failed
     Scaffold { padding ->
@@ -68,6 +73,15 @@ fun LoginScreen(state: AuthModel.State, onSignIn: () -> Unit) {
                 )
             }
             Spacer(Modifier.weight(1f))
+            if (failed == null && sessionEnded && !signingIn) {
+                Text(
+                    stringResource(R.string.login_session_ended),
+                    color = DecoColors.destructive,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag(A11y.Auth.ERROR).padding(bottom = 14.dp),
+                )
+            }
             if (failed != null) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

@@ -48,6 +48,9 @@
     <string name="agents_queue_doing">doing</string>
     <string name="agents_queue_queued">queued</string>
     <string name="agents_queue_dismiss">Remove from queue (already solved)</string>
+    <string name="agents_queue_failed">Couldn\'t finish. Try again.</string>
+    <string name="agents_queue_unconfirmed">No confirmation yet. Check the current state before trying again.</string>
+    <string name="agents_queue_reviewed">I checked the current state</string>
     <string name="agents_queue_dismissed">Removed from the queue</string>
     <string name="agents_add">Add agent</string>
     <string name="agents_place_cloud">Cloud</string>
