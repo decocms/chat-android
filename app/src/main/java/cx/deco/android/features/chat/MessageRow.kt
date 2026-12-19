@@ -301,12 +301,14 @@ private fun FullRow(
                 if (reacted) {
                     // One bar under the message (web): reactions on the left, who saw it on the right (chat.receipts).
                     // Its chips are 48 tall to the finger and 24 drawn: the bar is lifted by the 12 above the chips
-                    // (they stay 4 under the text) and keeps the 12 below, which the next row takes off its gap.
+                    // and keeps the 12 below, which the next row takes off its gap. Under text it hugs the text (web
+                    // `mb-0`: the parts' 4 goes too); under an image, choices or a thread card it keeps 8 (`mt-2`).
+                    val glue = if (mediaLast(state, message)) RoomLayout.parts - RoomLayout.underMedia else RoomLayout.parts
                     Row(
                         Modifier.fillMaxWidth()
                             .layout { measurable, constraints ->
                                 val bar = measurable.measure(constraints)
-                                val lift = CHIP_SLACK.roundToPx().coerceAtMost(bar.height / 2)
+                                val lift = CHIP_SLACK.roundToPx().coerceAtMost(bar.height / 2) + glue.roundToPx()
                                 layout(bar.width, bar.height - lift) { bar.place(0, -lift) }
                             }
                             .heightIn(min = RoomLayout.chip).then(
@@ -341,9 +343,11 @@ private fun FullRow(
                 }
             }
             if (faces && !reacted) {
-                // Faces only: right-aligned in the 24 under the message, where the next group's gap is (hangBelow).
+                // Faces only: the same 24 row under the message, right-aligned (web `data-faces-only`); the next
+                // message's gap comes after it, so they never touch it. Under media it keeps 8, as the chips.
+                if (mediaLast(state, message)) Spacer(Modifier.height(RoomLayout.underMedia))
                 Box(
-                    Modifier.fillMaxWidth().height(RoomLayout.groupTop).then(
+                    Modifier.fillMaxWidth().height(RoomLayout.chip).then(
                         if (footer!!.statuses.isEmpty()) Modifier.testTag(A11y.Interactive.footer(message.id)) else Modifier,
                     ),
                     contentAlignment = Alignment.CenterEnd,
@@ -447,19 +451,19 @@ private fun focusColor(): Color = if (decoDark()) DecoColors.Dark.highlight else
 private val CHIP_SLACK = (TouchSize.min - RoomLayout.chip) / 2
 
 /**
- * How much of the gap under [message] it already drew, for the next row to leave out: its seen faces hanging there
- * (all of it), or the touch area under its reaction chips ([CHIP_SLACK]).
+ * How much of the gap under [message] it already drew, for the next row to leave out: the touch area under its
+ * reaction chips ([CHIP_SLACK]). Seen faces alone sit in a row of their own under it (web `data-faces-only`), not in
+ * the gap.
  */
-fun hangBelow(message: Message, footer: Footers.Footer?): Dp = when {
-    hangsFaces(message, footer) -> RoomLayout.groupTop
+fun hangBelow(message: Message, @Suppress("UNUSED_PARAMETER") footer: Footers.Footer?): Dp = when {
     message.reactions.isNotEmpty() && message.tag != "call" && !Timeline.isNotice(message) -> CHIP_SLACK
     else -> 0.dp
 }
 
-/** Whether [message]'s seen faces hang in the gap under it (no reaction row to sit in): the next row leaves it. */
-fun hangsFaces(message: Message, footer: Footers.Footer?): Boolean =
-    footer != null && (footer.readers.isNotEmpty() || footer.passed.isNotEmpty()) && message.reactions.isEmpty() &&
-        message.tag != "call" && !Timeline.isNotice(message)
+/** Whether [message] ends in media (an image or file, choices, a thread card): the row under it keeps 8 (web `mt-2`). */
+private fun mediaLast(state: RoomState, message: Message): Boolean =
+    ThreadCardInfo.of(state, message.id) != null || (message.files.isNotEmpty() && !message.edited) ||
+        (message.files.isEmpty() && Choices.of(message) != null && !message.edited)
 
 /** An agent's name in the colour of its model (web `--vb-agent-*-text`). */
 @Composable

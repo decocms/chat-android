@@ -128,8 +128,13 @@ object RoomLayout {
     fun faceGap(stacked: Boolean) = if (stacked) stackedFaceGap else faceGap
     /** Above a new group (face and name): `mt-5 pt-1`. Also the gap the seen faces hang in. */
     val groupTop = 24.dp
-    /** Above the same person's next message in a run (`pt-1.5`). */
-    val followTop = 6.dp
+    /**
+     * Above the same person's next message in a run: none (web Message.svelte `pt-0`, Gimenes): its first line comes
+     * one line after the last line of the message before it, like a new line of the same message.
+     */
+    val followTop = 0.dp
+    /** Between a message's media (image, choices, a thread card) and the row of chips and faces under it (`mt-2`). */
+    val underMedia = 8.dp
     /** Between a message's parts: head, text, files, reactions (`space-y-1`). */
     val parts = 4.dp
     /** The author's name to the time. */
