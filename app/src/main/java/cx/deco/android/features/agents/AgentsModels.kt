@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.AgentsRoom
 import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.ChatApi
+import cx.deco.android.core.chat.RoomAgentsReads
 import cx.deco.android.core.chat.SandboxCard
 import cx.deco.android.core.chat.SandboxList
 import cx.deco.android.core.chat.StudioProject
@@ -51,7 +52,7 @@ class AgentsModel(
     private var waited = false
 
     init {
-        if (changes != null) viewModelScope.launch { changes.collect { if (it == roomId || it == "*") load() } }
+        if (changes != null) viewModelScope.launch { RoomAgentsReads.notices(changes, roomId).collect { load() } }
     }
 
     fun load() {
@@ -162,7 +163,7 @@ class SandboxesModel(
     val state: StateFlow<State> = _state.asStateFlow()
 
     init {
-        if (changes != null) viewModelScope.launch { changes.collect { if (it == roomId || it == "*") load() } }
+        if (changes != null) viewModelScope.launch { RoomAgentsReads.notices(changes, roomId).collect { load() } }
     }
 
     fun load() {

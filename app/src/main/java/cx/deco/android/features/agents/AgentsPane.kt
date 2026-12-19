@@ -73,6 +73,7 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.AgentsRoom
+import cx.deco.android.core.chat.RoomAgentsReads
 import cx.deco.android.core.chat.RoomAgent
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.params
@@ -113,10 +114,17 @@ object AgentsPane : RoomPane("agents", R.string.pane_agents, R.drawable.ic_room_
         val agents = ui.room
         val hasAgent = agents != null && Agents.hasAgent(agents, state.me)
         LaunchedEffect(model) { model.refresh() }
-        // Waiting for the agent to connect: look again every 5 s (/ws-me also says when it does).
+        // Waiting for the agent to connect: /ws-me says when it does; in case that notice is missed, look again every
+        // 30 s for at most 10 min (web room.ts `tick`), not every 5 s for as long as the pane is open.
         LaunchedEffect(model, hasAgent, agents == null) {
-            while (agents != null && !hasAgent) {
-                delay(Sandboxes.POLL_MS)
+            if (agents == null || hasAgent) return@LaunchedEffect
+            val since = System.currentTimeMillis()
+            var last = since
+            while (true) {
+                delay(RoomAgentsReads.OPENING_EVERY_MS)
+                val now = System.currentTimeMillis()
+                if (!RoomAgentsReads.waitRead(since, last, now)) break
+                last = now
                 model.refresh()
             }
         }

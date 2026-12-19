@@ -340,7 +340,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         decode(send("POST", url("api/books", bookId, "org"), json { put("open", open) }))
 
     /** The agents connected to a room, with listening/seen and context (room-sidebar.agent-presence). */
-    suspend fun roomAgents(bookId: String): List<RoomAgent> = decode<RoomAgentsResult>(get(url("api/books", bookId, "agents"))).agents
+    suspend fun roomAgents(bookId: String): List<RoomAgent> = decode<RoomAgentsResult>(agentReads.read(bookId)).agents
 
     /** A DM with someone: its room id when it opens at once, null when it became a message request. */
     suspend fun connect(email: String, text: String? = null): String? =
@@ -383,18 +383,28 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 
     // A room's agents (agents.*): the ✻ pane. iOS: ChatAPI "MARK: Agents".
 
+    /**
+     * Every `GET /api/books/:id/agents` goes through here: one read per room shared and kept a few seconds, dropped by
+     * the /ws-me `agents` notice and by your own agent actions below ([changedAgents]).
+     */
+    val agentReads = RoomAgentsReads(fetch = { bookId -> get(url("api/books", bookId, "agents")) })
+
+    /** Your own change to agents: [bookId]'s copy (or, "*", every room's) is read again next time (web room.ts `agentCall`). */
+    private suspend fun <T> changedAgents(bookId: String, block: suspend () -> T): T =
+        try { block() } finally { agentReads.invalidate(bookId) }
+
     /** The whole `GET /api/books/:id/agents`: your switch, everyone's agents, your machines and agents. */
-    suspend fun agentsRoom(bookId: String): AgentsRoom = decode(get(url("api/books", bookId, "agents")))
+    suspend fun agentsRoom(bookId: String): AgentsRoom = decode(agentReads.read(bookId))
 
     /** "Seus agents" of the Inbox: the same answer, read for your agents' switches and plan usage ([InboxAgents]). */
-    suspend fun inboxAgents(bookId: String): InboxAgents = decode(get(url("api/books", bookId, "agents")))
+    suspend fun inboxAgents(bookId: String): InboxAgents = decode(agentReads.read(bookId))
 
     /** "Ligar / Desligar agent" (agents.toggle): your seats here; returns the new state. */
     suspend fun setClaude(bookId: String, on: Boolean): Boolean =
-        decode<ClaudeResult>(send("POST", url("api/books", bookId, "claude"), json { put("on", on) })).claudeOn
+        changedAgents(bookId) { decode<ClaudeResult>(send("POST", url("api/books", bookId, "claude"), json { put("on", on) })).claudeOn }
 
     /** One switch of yours here: an agent (persona), a machine (`sb_<id>` = a sandbox), a one-off session; or all. */
-    suspend fun setDelivery(bookId: String, on: Boolean, persona: String? = null, machine: String? = null, agent: String? = null, all: Boolean = false) {
+    suspend fun setDelivery(bookId: String, on: Boolean, persona: String? = null, machine: String? = null, agent: String? = null, all: Boolean = false): Unit = changedAgents(bookId) {
         send(
             "POST",
             url("api/books", bookId, "delivery"),
@@ -409,7 +419,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     }
 
     /** "Adicionar agent" on a computer (agents.personas): on in [book] when given; returns its id. */
-    suspend fun createPersona(machine: String, kind: String, name: String?, book: String?): String? =
+    suspend fun createPersona(machine: String, kind: String, name: String?, book: String?): String? = changedAgents(book ?: "*") {
         decode<PersonaResult>(
             send(
                 "POST",
@@ -422,13 +432,14 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 },
             ),
         ).id
+    }
 
     /**
      * agents.add-wizard: an agent of yours on [machine] (a [kind] it has), on in [bookId]
      * (`POST /api/books/:id/room-agents`, decocms/chat#717). A blank name lets the server pick
      * (kind, kind-2, …). 409 = you already have that name, 400 = a bad name or kind.
      */
-    suspend fun addRoomAgent(bookId: String, machine: String, kind: String, name: String?): RoomAgentAdded =
+    suspend fun addRoomAgent(bookId: String, machine: String, kind: String, name: String?): RoomAgentAdded = changedAgents(bookId) {
         decode(
             send(
                 "POST",
@@ -440,22 +451,23 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 },
             ),
         )
+    }
 
     /** Renames one of your agents ([RoomAgentRow.id]); its @ changes in every room. */
-    suspend fun renameRoomAgent(bookId: String, id: String, name: String) {
+    suspend fun renameRoomAgent(bookId: String, id: String, name: String): Unit = changedAgents(bookId) {
         send("PATCH", url("api/books", bookId, "room-agents", id), json { put("name", name) })
     }
 
     /** Removes one of your agents; its runner closes it. */
-    suspend fun removeRoomAgent(bookId: String, id: String) {
+    suspend fun removeRoomAgent(bookId: String, id: String): Unit = changedAgents(bookId) {
         send("DELETE", url("api/books", bookId, "room-agents", id), json {})
     }
 
-    suspend fun renamePersona(id: String, name: String) {
+    suspend fun renamePersona(id: String, name: String): Unit = changedAgents("*") {
         send("PATCH", url("api/personas", id), json { put("name", name) })
     }
 
-    suspend fun deletePersona(id: String) {
+    suspend fun deletePersona(id: String): Unit = changedAgents("*") {
         send("DELETE", url("api/personas", id), json {})
     }
 
@@ -464,7 +476,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun sandboxes(bookId: String): SandboxList = decode(get(url("api/books", bookId, "sandboxes")))
 
     /** A freestyle.sh machine for the room, or a deco Studio agent ([studioOrg] + [studioProject]; no project = the org's). */
-    suspend fun createSandbox(bookId: String, name: String? = null, studioOrg: String? = null, studioProject: String? = null) {
+    suspend fun createSandbox(bookId: String, name: String? = null, studioOrg: String? = null, studioProject: String? = null): Unit = changedAgents(bookId) {
         send(
             "POST",
             url("api/books", bookId, "sandboxes"),
@@ -480,13 +492,13 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** [action]: pause or start. */
     suspend fun sandboxPower(id: String, action: String) {
         require(action == "pause" || action == "start") { "pause or start" }
-        send("POST", url("api/sandboxes", id, action), json {})
+        changedAgents("*") { send("POST", url("api/sandboxes", id, action), json {}) }
     }
 
     /** "Rodar setup": runs the machine's setup again; the log comes back. */
     suspend fun sandboxSetup(id: String): SandboxSetup = decode(send("POST", url("api/sandboxes", id, "setup"), json {}))
 
-    suspend fun deleteSandbox(id: String) {
+    suspend fun deleteSandbox(id: String) = changedAgents("*") {
         send("DELETE", url("api/sandboxes", id), json {})
     }
 

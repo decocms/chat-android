@@ -169,9 +169,16 @@ data class ChatUi(
     /** composer.agent-ask: an answer or a close on its way (the card's options and × wait). */
     val askBusy: Boolean = false,
     val askError: AskError? = null,
+    /**
+     * composer.agent-ask with several questions (web ComposerAsk.svelte `answers`, `currentId`): the answers kept for
+     * "Enviar tudo" by question id, and the tab on screen (a question's id, [ComposerAsks.REVIEW], null = the first).
+     * Here, not in the card, so they stay while "Outra coisa…" hands the turn to the composer.
+     */
+    val askAnswers: Map<Long, String> = emptyMap(),
+    val askAt: Long? = null,
 ) {
     /** composer.agent-ask: the card's error line (web ComposerAsk.svelte `failed`). */
-    enum class AskError { Send, Close }
+    enum class AskError { Send, Close, Rule }
 
     /** The composer has the turn to answer [answering] (its reply is still that question). */
     val typingAnswer: Boolean get() = answering != null && replyingTo == answering
@@ -699,18 +706,58 @@ class ChatModel(
     private val askClientIds = HashMap<Long, String>()
 
     /** An answer picked in the card: sent at once as a reply to the question, in its thread (no confirmation, #718). */
-    fun answerAsk(ask: Message, text: String) {
-        if (_ui.value.askBusy || text.isBlank()) return
+    fun answerAsk(ask: Message, text: String) = answerAsks(listOf(ask to text))
+
+    /**
+     * "Enviar tudo" of several questions (web ComposerAsk.svelte `send`): each answer as a reply to its question, in
+     * the order given (the thread's), one after the other; the first refusal stops the rest, which stay in the card.
+     */
+    fun answerAsks(list: List<Pair<Message, String>>) {
+        val answers = list.filter { it.second.isNotBlank() }
+        if (_ui.value.askBusy || answers.isEmpty()) return
         askRun(ChatUi.AskError.Send) {
-            room.command("msg", params {
-                put("thread", ask.thread)
-                put("text", text)
-                put("files", kotlinx.serialization.json.JsonArray(emptyList()))
-                put("reply_to", ask.id)
-                put("client_id", askClientIds.getOrPut(ask.id) { UUID.randomUUID().toString() })
-                put("sent_via", SentVia.ANDROID)
-            })
-            listOf(ask.id)
+            val done = mutableListOf<Long>()
+            for ((ask, text) in answers) {
+                val ok = runCatching {
+                    room.command("msg", params {
+                        put("thread", ask.thread)
+                        put("text", text)
+                        put("files", kotlinx.serialization.json.JsonArray(emptyList()))
+                        put("reply_to", ask.id)
+                        put("client_id", askClientIds.getOrPut(ask.id) { UUID.randomUUID().toString() })
+                        put("sent_via", SentVia.ANDROID)
+                    })
+                }.onFailure { if (it is CancellationException) throw it }.isSuccess
+                if (!ok) {
+                    if (done.isNotEmpty()) _ui.update { it.copy(askError = ChatUi.AskError.Send) }
+                    break
+                }
+                done += ask.id
+            }
+            done
+        }
+    }
+
+    /**
+     * "Aprovar sempre para <host>" (web ComposerAsk.svelte `always`): the room keeps the rule (yours, for your agents in
+     * this room, `approveRule.add`), then [approved] answers the question as Aprovar. A refusal says so in the card.
+     */
+    fun approveAlways(rule: ComposerAsks.Rule, approved: () -> Unit) {
+        if (_ui.value.askBusy) return
+        _ui.update { it.copy(askBusy = true, askError = null) }
+        scope.launch {
+            val ok = try {
+                room.command("approveRule.add", params {
+                    put("tool", rule.tool)
+                    if (rule.host != null) put("host", rule.host) else put("host", kotlinx.serialization.json.JsonNull)
+                })
+                true
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                false
+            }
+            _ui.update { it.copy(askBusy = false, askError = if (ok) null else ChatUi.AskError.Rule) }
+            if (ok) approved()
         }
     }
 
@@ -742,8 +789,22 @@ class ChatModel(
                     askBusy = false,
                     askSent = it.askSent + done,
                     askError = if (done.isEmpty()) error else it.askError,
+                    askAnswers = it.askAnswers - done.toSet(),
+                    askAt = if (done.isEmpty()) it.askAt else null,
                 )
             }
+        }
+    }
+
+    /** The slider's tab: a question ([id]) or Revisar ([ComposerAsks.REVIEW]). */
+    fun askGo(id: Long) = _ui.update { it.copy(askAt = id, askError = null) }
+
+    /** An answer in the slider: kept for "Enviar tudo"; the next question without one, else Revisar (web `advance`). */
+    fun askKeep(open: List<Long>, id: Long, text: String) {
+        if (_ui.value.askBusy || text.isBlank()) return
+        _ui.update {
+            val answers = it.askAnswers + (id to text)
+            it.copy(askAnswers = answers, askAt = ComposerAsks.advance(open, answers.keys, id), askError = null)
         }
     }
 

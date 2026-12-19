@@ -54,6 +54,9 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.InboxAgents
+import cx.deco.android.core.chat.RoomAgentsReads
+import cx.deco.android.core.LocalAppContainer
+import kotlinx.coroutines.flow.Flow
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.glyph
 import cx.deco.android.designsystem.AgentColors
@@ -83,13 +86,14 @@ import kotlin.math.roundToInt
 object InboxAgentsPane : RoomPane("inboxAgents", R.string.inbox_agents_title, R.drawable.ic_room_sparkles, PaneSlot.Bar) {
     @Composable
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
-        val model = viewModel(key = "inboxAgents/${room.roomId}") { InboxAgentsModel(room.api, room.roomId) }
+        val changes = LocalAppContainer.current.me.agentsChanged
+        val model = viewModel(key = "inboxAgents/${room.roomId}") { InboxAgentsModel(room.api, room.roomId, changes) }
         LaunchedEffect(model) { model.load() }
         InboxAgentsView(model, modifier)
     }
 }
 
-class InboxAgentsModel(private val api: ChatApi, private val roomId: String) : ViewModel() {
+class InboxAgentsModel(private val api: ChatApi, private val roomId: String, changes: Flow<String>? = null) : ViewModel() {
     data class State(
         val data: InboxAgents? = null,
         val error: String? = null,
@@ -100,6 +104,11 @@ class InboxAgentsModel(private val api: ChatApi, private val roomId: String) : V
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+
+    init {
+        // /ws-me's `agents` notice for this room (debounced like web personal-channel.ts), not presence changes.
+        if (changes != null) viewModelScope.launch { RoomAgentsReads.notices(changes, roomId).collect { refresh() } }
+    }
 
     fun load() {
         viewModelScope.launch { refresh() }

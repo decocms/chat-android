@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,9 +20,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -45,7 +49,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,37 +83,63 @@ private fun optionLabel(option: String) = when (option) {
 
 /**
  * composer.agent-ask (decocms/chat `web/features/composer/ComposerAsk.svelte`): your Claude's questions that wait on
- * you in this thread ([asks], oldest first), in the composer's place. The first one shows; its options are numbered:
- * a tap, or 1–9 on a hardware keyboard, sends it at once (one question, no confirmation, #718) as your reply to it.
- * A multi-select toggles its options and sends them joined with " · " (Enviar). "Outra coisa…" (the last option)
- * hands the turn to the composer, whose draft then answers the question ([ComposerAskPill]). × (or Esc) closes every
- * question on screen without an answer (`ask.dismiss`). While an answer goes out, options, × and Esc wait.
- * Not here yet: the web's slider for several questions (←/→, Revisar, Enviar tudo) and "Aprovar sempre para <host>".
+ * you in this thread ([asks], oldest first), in the composer's place. Its options are numbered: a tap, or 1–9 on a
+ * hardware keyboard, picks. One question alone is sent at once (no confirmation, #718) as your reply to it. Several are
+ * a slider (tabs, ←/→ on a keyboard): an answer is kept and the next question without one shows, then Revisar, whose
+ * "Enviar tudo" sends only the answered ones, in the thread's order (docs/agents_deliberate_decisions.md
+ * "2026-12-01 · feat/composer-ask"). A multi-select toggles its options and sends them joined with " · " (Enviar, or
+ * Próxima in a slider). On a permission whose hook said its tool and hosts, "Aprovar sempre para <host>" (right after
+ * Aprovar) makes the room's rule (`approveRule.add`) and then approves it. "Outra coisa…" (the last option) hands the
+ * turn to the composer, whose draft then answers the question ([ComposerAskPill]). × (or Esc) closes every question on
+ * screen without an answer (`ask.dismiss`). While an answer goes out, options, × and Esc wait.
  */
 @Composable
 fun ComposerAskCard(model: ChatModel, ui: ChatUi, asks: List<Message>) {
-    val ask = asks.firstOrNull() ?: return
-    val view = remember(ask.id, ask.text) { ComposerAsks.askView(ask) }
-    val choices = remember(ask.id, ask.choices) { ComposerAsks.choicesOf(ask.choices) } ?: return
-    var picked by remember(ask.id) { mutableStateOf(emptyList<Int>()) }
+    if (asks.isEmpty()) return
+    val slider = asks.size > 1
+    val reviewing = slider && ui.askAt == ComposerAsks.REVIEW
+    val ask = if (reviewing) null else asks.firstOrNull { it.id == ui.askAt } ?: asks.first()
+    val open = asks.map { it.id }
+    val answers = ui.askAnswers.filterKeys { it in open }
     val busy = ui.askBusy
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val label = stringResource(R.string.composer_ask_label)
     val focus = remember { FocusRequester() }
-    LaunchedEffect(ask.id) { runCatching { focus.requestFocus() } }
-    val other = choices.options.size
+    LaunchedEffect(ask?.id, reviewing) { runCatching { focus.requestFocus() } }
 
+    val view = ask?.let { remember(it.id, it.text) { ComposerAsks.askView(it) } }
+    val choices = ask?.let { remember(it.id, it.choices) { ComposerAsks.choicesOf(it.choices) } }
+    if (ask != null && choices == null) return
+    val rule = ask?.let { remember(it.id, it.text, it.choices) { ComposerAsks.askRule(it) } }
+    val rows = if (choices != null) ComposerAsks.rows(choices, rule) else emptyList()
+    var picked by remember(ask?.id) { mutableStateOf(emptyList<Int>()) }
+
+    fun step(by: Int) {
+        if (slider && !busy) model.askGo(ComposerAsks.step(open, if (reviewing) ComposerAsks.REVIEW else ask!!.id, by))
+    }
+    /** web `answer`: sent at once when it is the only question, else kept for "Enviar tudo". */
+    fun answer(text: String) {
+        val a = ask ?: return
+        if (busy || text.isBlank()) return
+        if (slider) model.askKeep(open, a.id, text) else model.answerAsk(a, text)
+    }
     fun choose(index: Int) {
-        if (busy) return
-        when {
-            index == other -> model.typeAskAnswer(ask)
-            index !in choices.options.indices -> Unit
-            choices.multi -> picked = if (index in picked) picked - index else picked + index
-            else -> model.answerAsk(ask, choices.options[index])
+        val a = ask ?: return
+        if (busy || choices == null) return
+        when (val row = rows.getOrNull(index)) {
+            null -> Unit
+            ComposerAsks.Row.Type -> model.typeAskAnswer(a)
+            ComposerAsks.Row.Always -> rule?.let { model.approveAlways(it) { answer("Aprovar") } }
+            is ComposerAsks.Row.Option ->
+                if (choices.multi) picked = if (row.at in picked) picked - row.at else picked + row.at
+                else answer(choices.options[row.at])
         }
     }
     fun confirmMulti() {
-        if (!busy && picked.isNotEmpty()) model.answerAsk(ask, ComposerAsks.answerText(choices, picked, ""))
+        if (choices != null && picked.isNotEmpty()) answer(ComposerAsks.answerText(choices, picked, ""))
+    }
+    fun sendAll() {
+        if (!busy) model.answerAsks(ComposerAsks.toSend(asks, { it.id }, answers))
     }
 
     val shape = RoundedCornerShape(RoomLayout.fieldCorner)
@@ -119,12 +151,17 @@ fun ComposerAskCard(model: ChatModel, ui: ChatUi, asks: List<Message>) {
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || event.isAltPressed || event.isCtrlPressed || event.isMetaPressed) return@onPreviewKeyEvent false
                 val code = event.key.nativeKeyCode
+                val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
                 when {
-                    event.key == Key.Escape -> { model.dismissAsks(asks.map { it.id }); true }
-                    code in AndroidKeyEvent.KEYCODE_1..AndroidKeyEvent.KEYCODE_9 && code - AndroidKeyEvent.KEYCODE_1 <= other -> {
+                    event.key == Key.Escape -> { model.dismissAsks(open); true }
+                    slider && (event.key == Key.DirectionLeft || event.key == Key.DirectionRight) -> {
+                        step(if (event.key == Key.DirectionRight) 1 else -1); true
+                    }
+                    reviewing -> { if (enter && answers.isNotEmpty()) sendAll(); enter }
+                    code in AndroidKeyEvent.KEYCODE_1..AndroidKeyEvent.KEYCODE_9 && code - AndroidKeyEvent.KEYCODE_1 < rows.size -> {
                         choose(code - AndroidKeyEvent.KEYCODE_1); true
                     }
-                    (event.key == Key.Enter || event.key == Key.NumPadEnter) && choices.multi -> { confirmMulti(); true }
+                    enter && choices?.multi == true -> { confirmMulti(); true }
                     else -> false
                 }
             }
@@ -133,69 +170,197 @@ fun ComposerAskCard(model: ChatModel, ui: ChatUi, asks: List<Message>) {
             .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                askTitle(view), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            if (asks.size > 1) {
-                // Several wait: how many (web Composer.svelte's pill count); the slider is not here yet.
-                Text("${asks.size}", Modifier.padding(horizontal = Spacing.xs), style = MaterialTheme.typography.labelMedium, color = muted)
+        if (slider) AskTabs(asks, ask?.id, reviewing, answers.keys, busy, onGo = model::askGo, onClose = { model.dismissAsks(open) })
+        if (reviewing) {
+            AskReview(asks, answers, busy, onGo = model::askGo, onSendAll = ::sendAll)
+        } else if (ask != null && view != null && choices != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    askTitle(view), Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (!slider) CloseAsks(busy) { model.dismissAsks(open) }
             }
-            IconButton(onClick = { model.dismissAsks(asks.map { it.id }) }, enabled = !busy, modifier = Modifier.size(32.dp).testTag("$TAG.close")) {
-                Icon(painterResource(R.drawable.ic_chat_close), stringResource(R.string.composer_ask_close), Modifier.size(IconSize.sm), tint = muted)
+            if (view.body.isNotEmpty()) {
+                Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { MarkdownText(view.body) }
             }
-        }
-        if (view.body.isNotEmpty()) {
-            Box(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) { MarkdownText(view.body) }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            for (index in 0..other) {
-                val on = index in picked
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Radius.controlShape)
-                        .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.background)
-                        .border(1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background, Radius.controlShape)
-                        .clickable(enabled = !busy) { choose(index) }
-                        .padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                        .testTag("$TAG.option.$index"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    Box(
-                        Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (on) {
-                            Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                        } else if (index < 9) {
-                            Text("${index + 1}", style = MaterialTheme.typography.labelSmall, color = muted)
-                        }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                rows.forEachIndexed { index, row ->
+                    val on = row is ComposerAsks.Row.Option &&
+                        (if (choices.multi) row.at in picked else answers[ask.id] == choices.options[row.at])
+                    val text = when (row) {
+                        ComposerAsks.Row.Type -> stringResource(R.string.composer_ask_other)
+                        ComposerAsks.Row.Always -> stringResource(R.string.composer_ask_always, ComposerAsks.alwaysTarget(rule!!))
+                        is ComposerAsks.Row.Option -> optionLabel(choices.options[row.at])
                     }
-                    Text(
-                        if (index == other) stringResource(R.string.composer_ask_other) else optionLabel(choices.options[index]),
-                        Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                    )
+                    AskOption(index, text, on, busy) { choose(index) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(if (slider) R.string.composer_ask_keys_slider else R.string.composer_ask_keys),
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = muted,
+                )
+                if (choices.multi) {
+                    Button(onClick = ::confirmMulti, enabled = !busy && picked.isNotEmpty(), modifier = Modifier.testTag("$TAG.send")) {
+                        Text(stringResource(if (slider) R.string.composer_ask_next else R.string.chat_send))
+                    }
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.composer_ask_keys), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = muted)
-            if (choices.multi) {
-                Button(onClick = ::confirmMulti, enabled = !busy && picked.isNotEmpty(), modifier = Modifier.testTag("$TAG.send")) {
-                    Text(stringResource(R.string.chat_send))
-                }
-            }
-        }
-        if (busy) Text(stringResource(R.string.composer_ask_sending), style = MaterialTheme.typography.labelSmall, color = muted)
+        if (busy && !reviewing) Text(stringResource(R.string.composer_ask_sending), style = MaterialTheme.typography.labelSmall, color = muted)
         ui.askError?.let {
             Text(
-                stringResource(if (it == ChatUi.AskError.Close) R.string.composer_ask_close_failed else R.string.composer_ask_send_failed),
+                stringResource(
+                    when (it) {
+                        ChatUi.AskError.Close -> R.string.composer_ask_close_failed
+                        ChatUi.AskError.Rule -> R.string.composer_ask_rule_failed
+                        ChatUi.AskError.Send -> R.string.composer_ask_send_failed
+                    },
+                ),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error,
             )
         }
+    }
+}
+
+@Composable
+private fun CloseAsks(busy: Boolean, onClose: () -> Unit) {
+    IconButton(onClick = onClose, enabled = !busy, modifier = Modifier.size(32.dp).testTag("$TAG.close")) {
+        Icon(
+            painterResource(R.drawable.ic_chat_close), stringResource(R.string.composer_ask_close), Modifier.size(IconSize.sm),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** web ComposerAsk.svelte `tabOf`: a question's header, else its kind (Plano, Permissão, Pergunta). */
+@Composable
+private fun tabOf(ask: Message): String {
+    val view = remember(ask.id, ask.text) { ComposerAsks.askView(ask) }
+    return view.header.ifEmpty {
+        stringResource(
+            when (view.kind) {
+                ComposerAsks.Kind.Plan -> R.string.chat_system_ask_plan
+                ComposerAsks.Kind.Permission -> R.string.chat_system_ask_permission
+                ComposerAsks.Kind.Question -> R.string.chat_system_ask_question
+            },
+        )
+    }
+}
+
+/** The slider's tabs (web `data-ask-tabs`): each question (✓ once answered, else its number), then Revisar, and ×. */
+@Composable
+private fun AskTabs(asks: List<Message>, at: Long?, reviewing: Boolean, answered: Set<Long>, busy: Boolean, onGo: (Long) -> Unit, onClose: () -> Unit) {
+    val tabs = stringResource(R.string.composer_ask_tabs)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()).semantics { contentDescription = tabs },
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            asks.forEachIndexed { index, ask ->
+                AskTab(ask.id == at || (at == null && index == 0 && !reviewing), busy, "$TAG.tab.${ask.id}", { onGo(ask.id) }) {
+                    if (ask.id in answered) {
+                        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(12.dp), tint = LocalContentColor.current)
+                    } else {
+                        Text("${index + 1}", style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(tabOf(ask), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            AskTab(reviewing, busy, "$TAG.tab.review", { onGo(ComposerAsks.REVIEW) }) {
+                Text(stringResource(R.string.composer_ask_review), style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        CloseAsks(busy, onClose)
+    }
+}
+
+@Composable
+private fun AskTab(on: Boolean, busy: Boolean, tag: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val fg = if (on) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.onSurfaceVariant
+    CompositionLocalProvider(LocalContentColor provides fg) {
+        Row(
+            Modifier.clip(RoundedCornerShape(50))
+                .background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.background)
+                .clickable(enabled = !busy, onClick = onClick)
+                .semantics { selected = on }
+                .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
+                .testTag(tag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) { content() }
+    }
+}
+
+/** Revisar (web `data-ask-review`): each question and its kept answer (or "sem resposta"); a tap goes back to it. */
+@Composable
+private fun AskReview(asks: List<Message>, answers: Map<Long, String>, busy: Boolean, onGo: (Long) -> Unit, onSendAll: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.testTag("$TAG.review"), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(stringResource(R.string.composer_ask_review_title), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        for (ask in asks) {
+            val answer = answers[ask.id]
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Radius.controlShape).background(MaterialTheme.colorScheme.background)
+                    .clickable(enabled = !busy) { onGo(ask.id) }
+                    .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                    .testTag("$TAG.review.${ask.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                Text(tabOf(ask), style = MaterialTheme.typography.bodySmall, color = muted)
+                Text(
+                    answer?.let { optionLabel(it) } ?: stringResource(R.string.composer_ask_no_answer),
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (answer != null) FontWeight.Medium else null,
+                    fontStyle = if (answer == null) FontStyle.Italic else null,
+                    color = if (answer != null) Color.Unspecified else muted,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Icon(painterResource(R.drawable.ic_chat_edit), null, Modifier.size(14.dp), tint = muted)
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (asks.any { it.id !in answers }) {
+                Text(stringResource(R.string.composer_ask_only_answered), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = muted)
+            } else {
+                Box(Modifier.weight(1f))
+            }
+            Button(onClick = onSendAll, enabled = !busy && answers.isNotEmpty(), modifier = Modifier.testTag("$TAG.sendAll")) {
+                Text(stringResource(if (busy) R.string.composer_ask_sending else R.string.composer_ask_send_all))
+            }
+        }
+    }
+}
+
+/** One numbered option (a radio, a multi-select's checkbox, "Aprovar sempre…", "Outra coisa…"). */
+@Composable
+private fun AskOption(index: Int, text: String, on: Boolean, busy: Boolean, onClick: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(Radius.controlShape)
+            .background(if (on) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else MaterialTheme.colorScheme.background)
+            .border(1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background, Radius.controlShape)
+            .clickable(enabled = !busy, onClick = onClick)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
+            .testTag("$TAG.option.$index"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Box(
+            Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
+                .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (on) {
+                Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimary)
+            } else if (index < 9) {
+                Text("${index + 1}", style = MaterialTheme.typography.labelSmall, color = muted)
+            }
+        }
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

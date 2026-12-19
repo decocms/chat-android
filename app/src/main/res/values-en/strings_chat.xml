@@ -196,4 +196,14 @@
     <string name="composer_ask_deny_hint">The text counts as Deny (the hook only passes the decision on).</string>
     <string name="composer_ask_approve">Approve</string>
     <string name="composer_ask_deny">Deny</string>
+    <string name="composer_ask_keys_slider">1–9 picks · ←/→ switches request · Esc closes</string>
+    <string name="composer_ask_tabs">Your Claude\'s requests</string>
+    <string name="composer_ask_review">Review</string>
+    <string name="composer_ask_review_title">Review your answers</string>
+    <string name="composer_ask_no_answer">no answer</string>
+    <string name="composer_ask_only_answered">Only the answered ones go now.</string>
+    <string name="composer_ask_send_all">Send all</string>
+    <string name="composer_ask_next">Next</string>
+    <string name="composer_ask_always">Always approve for %1$s</string>
+    <string name="composer_ask_rule_failed">Could not make the rule. Try again.</string>
 </resources>
