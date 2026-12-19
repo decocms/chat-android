@@ -3,7 +3,6 @@ package cx.deco.android.features.account
 import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -92,20 +90,13 @@ class UserCenterModel(private val api: ChatApi, private val me: MeRepository) : 
 }
 
 /**
- * "Seu agent" (user-center.box) on the home. Your agents' questions are one quiet line, "N precisam de você ·
- * Abrir Inbox", that opens the smart Inbox: its summary is the one place to act on them (decocms/chat #1355, web
- * `InboxShortcut`; it replaced the inline Aprovar / Responder of each ask). With no question and no Claude connected,
- * the box says so. Draws nothing otherwise.
+ * "Seu agent" (user-center.box) on the home: with no Claude connected, the box says so. Draws nothing otherwise. No
+ * "N precisam de você · Abrir Inbox" here: the bar's Inbox tab carries that number and opens the Inbox (decocms/chat
+ * #1493, Gimenes msg 3484; the web keeps it on a computer's sidebar only).
  */
 @Composable
-fun UserCenterBox(model: UserCenterModel, onOpenInbox: () -> Unit, modifier: Modifier = Modifier) {
+fun UserCenterBox(model: UserCenterModel, modifier: Modifier = Modifier) {
     val state by model.state.collectAsStateWithLifecycle()
-    val account by model.account.collectAsStateWithLifecycle()
-    val asks = AccountRules.agentAsks(account.me)
-    if (asks.isNotEmpty()) {
-        InboxShortcut(asks.size, onOpenInbox, modifier)
-        return
-    }
     if (state.agentConnected != false) return
     Surface(modifier.fillMaxWidth().testTag(A11y.Home.USER_CENTER), shape = Radius.cardShape, color = MaterialTheme.colorScheme.surfaceVariant) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -114,37 +105,5 @@ fun UserCenterBox(model: UserCenterModel, onOpenInbox: () -> Unit, modifier: Mod
             Text(stringResource(R.string.your_agent), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(stringResource(R.string.agent_not_connected), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-/** "2 precisam de você · Abrir Inbox": a red dot, the count, and the link (web `user-center/InboxShortcut.svelte`). */
-@Composable
-fun InboxShortcut(count: Int, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier.fillMaxWidth()
-            .clip(Radius.controlShape)
-            .clickable(onClick = onOpen)
-            .heightIn(min = 36.dp)
-            .padding(horizontal = 10.dp)
-            .testTag(A11y.Brief.INBOX_SHORTCUT),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(DecoColors.destructive))
-        Text(
-            pluralStringResource(R.plurals.inbox_shortcut_needs, count, count),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
-        )
-        Text("·", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            stringResource(R.string.inbox_shortcut_open),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

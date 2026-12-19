@@ -587,8 +587,6 @@ object A11y {
         const val BACK = "brief.back"
         const val UNDO = "brief.undo"
         const val ERROR = "brief.error"
-        /** Outside the Inbox: "N precisam de você · Abrir Inbox". */
-        const val INBOX_SHORTCUT = "inbox.shortcut"
     }
 
     object Interactive {

@@ -235,8 +235,8 @@ object PhoneThreads {
         }.sortedWith(conversationOrder)
     }
 
-    /** web conversationOrder: the unread first, then the latest activity. */
-    val conversationOrder = compareByDescending<Row> { it.unread }.thenByDescending { it.at }
+    /** web conversationOrder: the unread first, then the latest activity (the home's rule, HomeLogic.kt). */
+    val conversationOrder = cx.deco.android.features.home.conversationOrder<Row>({ it.unread }, { it.at })
 
     /** Pra você: the open threads that are yours (you own one of its tasks or it), wait on you, or you wrote in. */
     fun forYou(state: RoomState, me: Me?, roomId: String): List<Row> {

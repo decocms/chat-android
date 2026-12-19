@@ -17,6 +17,13 @@ import java.util.Locale
 enum class HomeFilter(val key: String) { All("all"), Unread("unread"), Waiting("waiting") }
 
 /** Rooms and DMs, newest activity first. Your self-DM only once it has a line. */
+/**
+ * web `conversationOrder` (lib/conversationOrder.ts): the unread first, then the newest. One rule for every list of
+ * threads and conversations, the home's Salas and DMs and a room's threads (decocms/chat #1493).
+ */
+fun <T> conversationOrder(unread: (T) -> Boolean, at: (T) -> Double): Comparator<T> =
+    compareByDescending(unread).thenByDescending(at)
+
 fun homeRooms(me: Me?): List<Book> =
     me?.books.orEmpty()
         .filter { it.id != me?.dm || !it.lastText.isNullOrEmpty() }
@@ -31,7 +38,7 @@ fun isConversation(book: Book): Boolean = book.isDM || book.group || book.isChat
 
 private fun phoneList(me: Me?, dms: Boolean): List<Book> = homeRooms(me)
     .filter { !isSmartInboxId(it.id) && isConversation(it) == dms }
-    .sortedWith(compareByDescending<Book> { it.unread != Book.Unread.None }.thenByDescending { it.updatedAt })
+    .sortedWith(conversationOrder({ it.unread != Book.Unread.None }, { it.updatedAt }))
 
 /** Salas: your rooms, unread first. */
 fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
