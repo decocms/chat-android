@@ -21,14 +21,36 @@ object ThreadInbox {
         /** Unread for you (the room's count for the thread, /api/me `counts`): bold, with the red number. */
         val unread: Boolean,
         val badge: StateBadge.Mark?,
+        /** The most urgent thing that waits on you there (web `inboxAsk`), or null: you only follow it. */
+        val ask: Ask? = null,
     ) {
         val key: String get() = item.key
+
+        /** The message a tap opens at (web `inboxTarget`): the one that asks you; null opens the thread as it is. */
+        val target: Long? get() = ask?.messageId
+
+        /**
+         * What you had seen when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message, else
+         * the last line. A newer message than this brings the thread back (the server refuses with "thread changed").
+         */
+        val seenId: Long get() = if (ask != null) ask.messageId ?: 0L else item.last?.id ?: 0L
     }
+
+    /** An ask (web threadInbox.ts `InboxAsk`): how urgent ([high]: your agent waits) and the message to open. */
+    data class Ask(val ref: String, val high: Boolean, val ts: Double, val messageId: Long?)
 
     /** What asks something of you (web threadInbox.ts `waitAsk`): your agent (a, b), a person (m), a review (t), a broadcast (c). */
     private fun asks(wait: Me.Wait) = wait.ref.firstOrNull() in ASK_REFS
 
     private val ASK_REFS = setOf('a', 'b', 'm', 't', 'c')
+
+    private val MESSAGE_REF = Regex("^[mab](\\d+)$")
+
+    /** The most urgent ask among a thread's waits, then the newest (web `inboxAsk`); null: none. */
+    fun ask(waits: List<Me.Wait>): Ask? = waits.filter(::asks)
+        .map { Ask(it.ref, it.ref[0] == 'a' || it.ref[0] == 'b', it.ts, MESSAGE_REF.find(it.ref)?.groupValues?.get(1)?.toLongOrNull()) }
+        .sortedWith(compareByDescending<Ask> { it.high }.thenByDescending { it.ts })
+        .firstOrNull()
 
     private fun Me.Wait.key() = "$bookId/${thread ?: MAIN_THREAD}"
 
@@ -36,27 +58,28 @@ object ThreadInbox {
      * The rows (web `followedThreadRows`): your Inbox room's own threads, the ones you dismissed and the done ones are
      * left out ([done]: marked done here a moment ago, before the next read has it). A thread whose ask is not on a
      * page yet is a row of its own, from its wait, so everything that waits on you is in the list from the start
-     * (web `threadInboxRows`). Never main: main and DMs are the other tabs'.
+     * (web `threadInboxRows`). Never main: main and DMs are the other tabs'. [dismissed]: "Não tenho interesse" said
+     * here, before /api/me has it (web `dismissals`).
      */
-    fun rows(threads: List<InboxThread>, me: Me?, done: Set<String> = emptySet()): List<Row> {
+    fun rows(threads: List<InboxThread>, me: Me?, done: Set<String> = emptySet(), dismissed: Set<String> = emptySet()): List<Row> {
         val waits = me?.waits.orEmpty()
-        val dismissed = waits.filter { it.threadDismissed == 1 }.mapTo(HashSet()) { it.key() }
+        val gone = waits.filter { it.threadDismissed == 1 }.mapTo(HashSet()) { it.key() } + dismissed + done
         val byThread = waits.groupBy { it.key() }
         val level = me?.notificationLevel ?: "mentions"
         fun row(item: InboxThread): Row {
             val count = me?.counts?.get(item.bookId)?.get(item.thread) ?: 0
-            val refs = byThread[item.key].orEmpty().map { it.ref }
-            return Row(item, count > 0, StateBadge.of(refs, count, level))
+            val here = byThread[item.key].orEmpty()
+            return Row(item, count > 0, StateBadge.of(here.map { it.ref }, count, level), ask(here))
         }
         val seen = HashSet<String>()
         val out = ArrayList<Row>()
         for (item in threads) {
-            if (isSmartInboxId(item.bookId) || item.key in dismissed || item.key in done) continue
+            if (isSmartInboxId(item.bookId) || item.key in gone) continue
             if (item.done || item.status == "done" || !seen.add(item.key)) continue
             out += row(item)
         }
         for ((key, list) in byThread) {
-            if (key in seen || key in dismissed || key in done) continue
+            if (key in seen || key in gone) continue
             val asking = list.filter(::asks)
             val first = asking.firstOrNull() ?: continue
             val thread = first.thread ?: MAIN_THREAD

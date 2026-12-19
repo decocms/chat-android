@@ -221,6 +221,7 @@ fun RailShell(
                                 model = homeModel,
                                 tab = tab,
                                 onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
+                                onOpenThread = { roomId, thread, message -> onOpenRoom(Room(roomId, thread, message), ShellNav.From.Inside) },
                                 onEdit = onEdit,
                                 onSearch = onSearch,
                                 onCompany = onCompany,

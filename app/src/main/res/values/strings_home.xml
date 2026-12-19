@@ -128,4 +128,7 @@
     <!-- The phone home's Threads tab (web ThreadInbox). -->
     <string name="threads_inbox_empty">Nada pra você agora.</string>
     <string name="threads_inbox_failed">Não deu pra carregar suas threads</string>
+    <string name="threads_inbox_dismiss">Não tenho interesse</string>
+    <string name="threads_inbox_dismiss_changed">A thread tem mensagens novas. Abra a thread e tente de novo.</string>
+    <string name="threads_inbox_dismiss_failed">Não deu pra dispensar as notificações. Tente de novo.</string>
 </resources>
