@@ -18,6 +18,13 @@ class ShellModel(private val clock: () -> Long = System::currentTimeMillis) : Vi
     /** A new value: the main area with nothing open goes back to its first tab (the cube, a `/?inbox` link). */
     val homeAsked: StateFlow<Long> = _homeAsked.asStateFlow()
 
+    private val _alone = MutableStateFlow<Pair<String, Long>?>(null)
+    /**
+     * The last room opened by itself (a link, a notification, the rail), with when: the home's lists do not stay
+     * beside it on a wide screen, even if it was opened from them before ([RailShell] `besideHome`).
+     */
+    val alone: StateFlow<Pair<String, Long>?> = _alone.asStateFlow()
+
     val stores = RoomStores()
 
     private var last = 0L
@@ -26,7 +33,9 @@ class ShellModel(private val clock: () -> Long = System::currentTimeMillis) : Vi
     private fun tick(): Long = maxOf(clock(), last + 1).also { last = it }
 
     fun open(target: Room, from: ShellNav.From) {
-        _shell.value = ShellNav.open(_shell.value, target, from, tick())
+        val at = tick()
+        if (from != ShellNav.From.Inside) _alone.value = target.roomId to at
+        _shell.value = ShellNav.open(_shell.value, target, from, at)
     }
 
     fun home() {

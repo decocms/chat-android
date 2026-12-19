@@ -162,6 +162,10 @@ fun RailShell(
     // sidebar kept; every room opened that way, so Back to an earlier one reopens it beside them too. One opened from
     // the rail or a link takes the whole width, as before.
     var besideHome by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // A room opened by itself (a link from outside, a notification, the rail) takes the whole width, even one opened
+    // from the lists before.
+    val alone by shellModel.alone.collectAsStateWithLifecycle()
+    LaunchedEffect(alone) { alone?.let { (id, _) -> besideHome = besideHome - id } }
     // The sidebar's tabs beside a conversation switch the list and keep the conversation open (web SmartSidebar).
     val pickBeside: (PhoneTab) -> Unit = { picked ->
         if (picked == PhoneTab.Inbox) pickTab(picked) else {
