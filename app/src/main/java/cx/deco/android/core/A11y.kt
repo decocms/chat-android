@@ -180,6 +180,11 @@ object A11y {
         const val INBOX_CHAT_SUBTITLE = "room.inboxChatSubtitle"
         /** chat.typing-indicator: "Ana está digitando…" over the composer (iOS A11y.Room.typing). */
         const val TYPING = "room.typing"
+        /** chat.unread-divider: "N mensagens não lidas" over the first unread message (iOS A11y.Room.unreadDivider). */
+        const val UNREAD_DIVIDER = "room.unreadDivider"
+        /** chat.new-messages-pill: ↓ to the newest message, @ to your next unread mention (iOS latest, mentionNext). */
+        const val LATEST = "room.latest"
+        const val MENTION_NEXT = "room.mentionNext"
         const val ROOT = "room.root"
         const val BACK = "room.back"
         const val DM_FACE = "room.dmFace"

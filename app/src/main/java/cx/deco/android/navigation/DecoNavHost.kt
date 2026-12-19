@@ -220,7 +220,8 @@ fun DecoNavHost(
         if (!signedIn) return@LaunchedEffect
         NotificationLinks.pending.filterNotNull().collect { link ->
             NotificationLinks.pending.value = null
-            open(Room(link.roomId, link.threadOrNull, link.messageId), ShellNav.From.Outside)
+            val target = NotificationLinks.opening(link)
+            open(Room(target.roomId, target.threadOrNull), ShellNav.From.Outside)
         }
     }
     LaunchedEffect(nav) {

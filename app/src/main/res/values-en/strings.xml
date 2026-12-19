@@ -24,4 +24,12 @@
     <string name="sign_out">Sign out</string>
     <string name="placeholder_soon">Under construction</string>
     <string name="login_channel">Sign-in</string>
+    <!-- chat.new-messages-pill / chat.unread-divider (decocms/chat#1498, web JumpToLatest.svelte, UnreadDivider.svelte) -->
+    <string name="chat_latest_one">1 new message. Go to the latest</string>
+    <string name="chat_latest_many">%1$d new messages. Go to the latest</string>
+    <string name="chat_latest">Go to the latest message</string>
+    <string name="chat_mention_one">1 mention of you. Go to it</string>
+    <string name="chat_mention_many">%1$d mentions of you. Go to the next</string>
+    <string name="chat_unread_one">1 unread message</string>
+    <string name="chat_unread_many">%1$d unread messages</string>
 </resources>

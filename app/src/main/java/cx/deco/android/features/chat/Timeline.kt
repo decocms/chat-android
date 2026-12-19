@@ -246,6 +246,17 @@ object Footers {
 /** Only the open thread, oldest first. A personal reply clears earlier rows, a reaction only its row (also one still on its way: [reactedNow]). */
 enum class RowAttention { Mention, Wait }
 
+/** The text names you: an @mention of yours, or a link to your profile written as @you. */
+private fun mentionsText(text: String, context: RichContext): Boolean =
+    '@' in text && InlineMarkdown.parse(text, context).any { span ->
+        span.mine || (span.link?.startsWith("https://chat.decocms.com/u/") == true &&
+            span.text.startsWith("@") && span.text.drop(1).lowercase() in context.me)
+    }
+
+/** A line that mentions you, not yours, not deleted (web chat/model.ts `mentionsReader`): what the @ button counts. */
+fun mentionsReader(line: Message, reader: String?, context: RichContext): Boolean =
+    !reader.isNullOrEmpty() && line.author != reader && !line.deleted && mentionsText(line.text, context)
+
 fun unansweredRows(
     messages: List<Message>,
     reader: String?,
@@ -268,11 +279,7 @@ fun unansweredRows(
         if (line.id in reactedNow || line.reactions.values.any { reader in it }) continue
         if ("m${line.id}" in pending) {
             result[line.id] = RowAttention.Wait
-        } else if ('@' in line.text && InlineMarkdown.parse(line.text, context).any { span ->
-                span.mine || (span.link?.startsWith("https://chat.decocms.com/u/") == true &&
-                    span.text.startsWith("@") && span.text.drop(1).lowercase() in context.me)
-            }
-        ) {
+        } else if (mentionsText(line.text, context)) {
             result[line.id] = RowAttention.Mention
         }
     }

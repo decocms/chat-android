@@ -26,4 +26,12 @@
     <string name="sign_out">Sair</string>
     <string name="placeholder_soon">Em construção</string>
     <string name="login_channel">Login</string>
+    <!-- chat.new-messages-pill / chat.unread-divider (decocms/chat#1498, web JumpToLatest.svelte, UnreadDivider.svelte) -->
+    <string name="chat_latest_one">1 mensagem nova. Ir para a mais recente</string>
+    <string name="chat_latest_many">%1$d mensagens novas. Ir para a mais recente</string>
+    <string name="chat_latest">Ir para a mensagem mais recente</string>
+    <string name="chat_mention_one">1 menção a você. Ir para ela</string>
+    <string name="chat_mention_many">%1$d menções a você. Ir para a próxima</string>
+    <string name="chat_unread_one">1 mensagem não lida</string>
+    <string name="chat_unread_many">%1$d mensagens não lidas</string>
 </resources>
