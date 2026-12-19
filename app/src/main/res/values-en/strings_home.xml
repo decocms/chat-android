@@ -123,4 +123,7 @@
     </plurals>
     <string name="inbox_priority_high">High</string>
     <string name="inbox_priority_medium">Medium</string>
+    <!-- The phone home's Threads tab (web ThreadInbox). -->
+    <string name="threads_inbox_empty">Nothing for you right now.</string>
+    <string name="threads_inbox_failed">Could not load your threads</string>
 </resources>

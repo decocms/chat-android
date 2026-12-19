@@ -65,7 +65,6 @@ import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.RailLayout
 import cx.deco.android.designsystem.Motion
 import cx.deco.android.features.home.HomeModel
-import cx.deco.android.features.home.InboxItem
 import cx.deco.android.features.home.PhoneTab
 import cx.deco.android.features.home.PhoneTabStore
 import cx.deco.android.features.home.PhoneTabsBar
@@ -95,7 +94,6 @@ fun RailShell(
     /** [railBeside]: the main conversation has the rail beside it (not on a phone: the room shows its own ← then). */
     room: @Composable (route: Room, railBeside: Boolean, onFocus: (thread: String, paneOpen: Boolean) -> Unit) -> Unit,
     onOpenRoom: (Room, ShellNav.From) -> Unit,
-    onOpenItem: (InboxItem) -> Unit,
     onCompany: () -> Unit,
     onSearch: () -> Unit,
     onNewRoom: () -> Unit,
@@ -223,7 +221,6 @@ fun RailShell(
                                 model = homeModel,
                                 tab = tab,
                                 onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
-                                onOpenItem = onOpenItem,
                                 onEdit = onEdit,
                                 onSearch = onSearch,
                                 onCompany = onCompany,

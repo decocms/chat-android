@@ -259,7 +259,6 @@ fun DecoNavHost(
                     homeModel = home,
                     room = { route, railBeside, onFocus -> ShellRoom(container, nav, route, railBeside, shell, open, onFocus) },
                     onOpenRoom = open,
-                    onOpenItem = openItem,
                     onCompany = { nav.navigate(Company) },
                     onSearch = { nav.navigate(Conversations(search = true)) },
                     onNewRoom = { sheet = ShellSheet.NewRoom },
