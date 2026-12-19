@@ -1,0 +1,109 @@
+package cx.deco.android.features.room
+
+import cx.deco.android.core.chat.Epic
+import cx.deco.android.core.chat.InboxThread
+import cx.deco.android.core.chat.InboxThreadsPage
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.RoomState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The room's Pra você follows the server (web room-sidebar/inbox.ts `scopedForYou` + `scopedForYouPreview`,
+ * application/inbox.ts with a room): a thread is in iff open, not dismissed and (the server lists it, it waits on you,
+ * or it is in the room copy's bounded preview while the server's scope is incomplete); a pending dismissal hides it.
+ */
+class RoomForYouTest {
+    private val T = 1_700_000_000.0
+
+    /** "mine" is mine by the room's copy; "theirs" only the server says is for me; "asks" waits on me (its badge puts it first). */
+    private val state = RoomState(
+        me = "me@x",
+        loaded = true,
+        epics = listOf(
+            Epic("mine", owner = "me@x", created = T + 300),
+            Epic("theirs", owner = "ana@x", created = T + 200),
+            Epic("asks", owner = "ana@x", created = T + 100),
+            Epic("closed", owner = "me@x", created = T + 400, done = true),
+            Epic("nope", owner = "me@x", created = T + 50),
+        ),
+        byId = mapOf(7L to Message(7, thread = "theirs", author = "ana@x", ts = (T + 200) * 1000)),
+        dismissedThreads = setOf("nope"),
+    )
+    private val me = Me(email = "me@x", waits = listOf(Me.Wait(bookId = "r", ref = "m1", thread = "asks")))
+
+    private fun ids(scope: RoomForYou.Scope, limit: Int = RoomForYou.PAGE) =
+        RoomForYou.tab(state, me, "r", scope, limit).rows.map { it.epic.id }
+
+    @Test fun beforeTheFirstReadTheRoomCopyPreviewsAndWaitsAreIn() {
+        assertEquals(listOf("asks", "mine"), ids(RoomForYou.Scope()))
+    }
+
+    @Test fun theServerAddsWhatTheRoomCopyDoesNotKnow_butNeverDoneOrDismissed() {
+        val scope = RoomForYou.Scope(ids = setOf("theirs", "closed", "nope"), phase = RoomForYou.Phase.Ready)
+        assertEquals(listOf("asks", "mine", "theirs"), ids(scope))
+    }
+
+    @Test fun aCompleteScopeDropsThePreview() {
+        val scope = RoomForYou.Scope(ids = setOf("theirs"), complete = true, phase = RoomForYou.Phase.Ready)
+        assertEquals(listOf("asks", "theirs"), ids(scope))
+    }
+
+    @Test fun thePreviewIsBounded_andSaysWhenTheRoomCopyHasMore() {
+        val scope = RoomForYou.Scope()
+        val local = PhoneThreads.forYou(state, me, "r")
+        val need = RoomForYou.waiting(me, "r")
+        assertEquals(emptySet<String>(), RoomForYou.preview(local, need, complete = false, limit = 0))
+        assertTrue(RoomForYou.tab(state, me, "r", scope, 0).localMore)
+        assertFalse(RoomForYou.tab(state, me, "r", scope, 1).localMore)
+        assertEquals(listOf("asks"), ids(scope, limit = 0))
+    }
+
+    @Test fun aPendingDismissalHidesTheRow_untilSomethingNewer() {
+        val at = (T + 200) * 1000
+        val pending = RoomForYou.Scope(ids = setOf("theirs"), dismissals = mapOf("theirs" to RoomForYou.Dismissal(at, seenId = 7)))
+        assertFalse("theirs" in ids(pending))
+        val older = pending.copy(dismissals = mapOf("theirs" to RoomForYou.Dismissal(at - 1, seenId = 6)))
+        assertTrue("theirs" in ids(older))
+        val confirmed = pending.copy(dismissals = mapOf("theirs" to RoomForYou.Dismissal(0.0, 0, confirmed = true)))
+        assertFalse("theirs" in ids(confirmed))
+    }
+
+    @Test fun theReaderKeepsTheRoomsIds_pagesAndScopeComplete() = runBlocking {
+        val asked = mutableListOf<Pair<Int, String?>>()
+        val reader = RoomForYou.Reader(this, "r") { limit, cursor ->
+            asked += limit to cursor
+            if (cursor == null) {
+                InboxThreadsPage(listOf(InboxThread(bookId = "r", thread = "a")), next = "c1", scopeComplete = false)
+            } else {
+                InboxThreadsPage(listOf(InboxThread(bookId = "r", thread = "b")), next = null, scopeComplete = true)
+            }
+        }
+        reader.open()
+        delay(20)
+        assertEquals(setOf("a"), reader.state.value.ids)
+        assertEquals("c1", reader.state.value.next)
+        assertFalse(reader.state.value.complete)
+        reader.more()
+        delay(20)
+        assertEquals(setOf("a", "b"), reader.state.value.ids)
+        assertTrue(reader.state.value.complete)
+        assertEquals(listOf(RoomForYou.PAGE to null, RoomForYou.PAGE to "c1"), asked)
+    }
+
+    @Test fun aPageWithAnotherRoomsRowIsNeverComplete() = runBlocking {
+        val reader = RoomForYou.Reader(this, "r") { _, _ ->
+            InboxThreadsPage(listOf(InboxThread(bookId = "x", thread = "a")), next = "c", scopeComplete = true)
+        }
+        reader.open()
+        delay(20)
+        assertEquals(emptySet<String>(), reader.state.value.ids)
+        assertFalse(reader.state.value.complete)
+        assertEquals(null, reader.state.value.next)
+    }
+}

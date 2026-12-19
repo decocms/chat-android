@@ -171,7 +171,12 @@ fun RoomScreen(
         // navigation.room-cache: a room opened before draws at once from the device, and its socket resumes from it.
         val account = container.me.state.value.me?.email
         val rooms = container.rooms
-        RoomModel(roomId, start, container.foreground, persist = { rooms.save(account, roomId, it) }) { scope ->
+        val api = container.api
+        RoomModel(
+            roomId, start, container.foreground,
+            persist = { rooms.save(account, roomId, it) },
+            readForYou = { limit, cursor -> api.inboxThreads(limit, cursor, roomId) },
+        ) { scope ->
             container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState())
         }.also { it.followed = asked }
     }
