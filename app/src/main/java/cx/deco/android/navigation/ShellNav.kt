@@ -93,11 +93,15 @@ object ShellNav {
 
     /**
      * Whether the home's lists stay beside the room on screen (list-detail, web AppShell on a computer): from [WIDE_DP],
-     * for the conversation last opened from those lists ([besideHome]). On a phone, and for a room opened from the rail,
-     * a link or Back, the room takes the whole width.
+     * for every conversation opened from those lists ([besideHome]), so Back to an earlier one has them beside it too.
+     * On a phone, and for a room opened from the rail or a link, the room takes the whole width.
      */
-    fun homeBeside(widthDp: Int, room: Room?, besideHome: String?): Boolean =
-        widthDp >= WIDE_DP && room != null && room.roomId == besideHome
+    fun homeBeside(widthDp: Int, room: Room?, besideHome: Collection<String>): Boolean =
+        widthDp >= WIDE_DP && room != null && room.roomId in besideHome
+
+    /** [roomId] opened from the home's lists: remembered beside them when [wide] (the newest last, at most [HISTORY]). */
+    fun besideHome(rooms: List<String>, roomId: String, wide: Boolean): List<String> =
+        if (wide) ((rooms - roomId) + roomId).takeLast(HISTORY) else rooms - roomId
 
     fun railVisible(widthDp: Int, room: Room?, focused: Boolean): Boolean =
         widthDp >= WIDE_DP || room == null || (railBesideRoom(widthDp) && !focused)
