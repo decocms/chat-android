@@ -596,15 +596,6 @@ class ChatModel(
         put("multi", multi)
     })
 
-    /** composer.mark-done: every task done and the thread still open. */
-    fun suggestsDone(thread: String = currentThread()): Boolean {
-        val epic = room.state.value.epic(thread) ?: return false
-        return epic.tasks.isNotEmpty() && !epic.isDone && epic.tasksDone == epic.tasks.size
-    }
-
-    fun markDone(thread: String = currentThread()) =
-        launchCommand("epic.status", params { put("id", thread); put("status", "done"); put("via", "menu") })
-
     /**
      * A broadcast's "Marcar como feito" / "Ciente" (core/chat/Broadcast.kt): the thread done, as its recipient. False
      * when the room refused it (the notice says why).

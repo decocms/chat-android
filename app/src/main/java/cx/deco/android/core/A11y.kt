@@ -560,7 +560,6 @@ object A11y {
         const val ATTACH = "room.attach"
         const val EMOJI = "room.emoji"
         const val DICTATE = "room.dictate"
-        const val MARK_DONE = "room.markDone"
         const val THREAD_END = "room.threadEnd"
         const val SKELETON = "room.skeleton"
         const val NOTICE = "room.notice"

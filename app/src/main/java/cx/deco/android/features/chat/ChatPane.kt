@@ -482,7 +482,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                 onDiscard = { model.discardDraft(it) },
                             )
                             MentionSuggestions(model, state, ui.draft(thread), origin, roomId)
-                            if (state.epic(thread)?.isDone != true && model.suggestsDone(thread)) MarkDone { model.markDone(thread) }
+                            // composer.mark-done is gone, as on the web (ComposerAsk.svelte has no done mode, decocms/chat#954):
+                            // a thread is closed from its menu / status ("Marcar como feita").
                             AttachmentCards(ui) { model.detach(it) }
                             QuoteChips(ui.quotes[thread].orEmpty()) { model.removeQuote(it) }
                         },

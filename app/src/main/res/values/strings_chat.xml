@@ -118,7 +118,6 @@
     <string name="chat_no_dictation">Ditado indisponível neste aparelho.</string>
     <string name="chat_copy">Copiar</string>
     <string name="chat_selected">%1$d selecionadas</string>
-    <string name="chat_mark_done">Todas as tarefas feitas. Marcar como concluída</string>
     <string name="chat_action_select">Selecionar</string>
     <string name="chat_action_forward">Encaminhar</string>
     <string name="chat_forward_title">Encaminhar</string>
