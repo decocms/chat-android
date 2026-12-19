@@ -54,6 +54,12 @@ object PhoneTabIcons {
             "0 1.395.102 1.777a3 3 0 0 0 2.122 2.12C5.605 18 6.07 18 7 18Zm1-7.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0Zm4.5 0a.5.5 " +
             "0 1 1-1 0 .5.5 0 0 1 1 0Zm4.5 0a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0Z",
     )
+    /** DMs (phone home bar): Untitled UI `message-circle-01`, one closed path, so it fills when open. */
+    private val MESSAGE_CIRCLE_01 = listOf(
+        "M21 11.5a8.5 8.5 0 0 1-11.555 7.934c-.174-.066-.26-.1-.33-.116a.901.901 0 0 0-.186-.024 2.314 2.314 0 0 0-.303" +
+            ".021l-5.12.53c-.49.05-.733.075-.877-.013a.5.5 0 0 1-.234-.35c-.026-.166.09-.382.324-.814l1.636-3.027c.134-.25" +
+            ".202-.374.232-.494a.899.899 0 0 0 .028-.326c-.01-.123-.064-.283-.172-.604A8.5 8.5 0 1 1 21 11.5Z",
+    )
     private val SEARCH_MD = listOf("m21 21-4.35-4.35M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z")
     private val DOTS_HORIZONTAL = listOf(
         "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm7 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM5 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
@@ -63,6 +69,9 @@ object PhoneTabIcons {
     val layersFilled: ImageVector by lazy { icon("layers-two-01-filled", LAYERS_TWO_01, filled = true) }
     val grid: ImageVector by lazy { icon("grid-01", GRID_01, filled = false) }
     val gridFilled: ImageVector by lazy { icon("grid-01-filled", GRID_01, filled = true) }
+
+    val dms: ImageVector by lazy { icon("message-circle-01", MESSAGE_CIRCLE_01, filled = false) }
+    val dmsFilled: ImageVector by lazy { icon("message-circle-01-filled", MESSAGE_CIRCLE_01, filled = true) }
 
     val doc: ImageVector by lazy { icon("file-02", FILE_02, filled = false) }
     val docFilled: ImageVector by lazy { icon("file-02-filled", FILE_02, filled = true) }

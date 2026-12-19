@@ -36,7 +36,8 @@ import kotlin.math.roundToInt
 enum class PhoneTab(val key: String, @param:StringRes val label: Int) {
     Inbox("inbox", R.string.inbox_tab_inbox),
     Threads("threads", R.string.inbox_tab_threads),
-    Rooms("rooms", R.string.inbox_tab_rooms);
+    Rooms("rooms", R.string.inbox_tab_rooms),
+    Dms("dms", R.string.inbox_tab_dms);
 
     companion object {
         /** The home shows Threads or Salas (Inbox is a room, never the home's tab); Threads first, as the web. */
@@ -64,7 +65,7 @@ object PhoneTabStore {
  * the foot, and no other mark (no Material pill, no news bar: news is the number).
  */
 @Composable
-fun PhoneTabsBar(current: PhoneTab, threads: Int, onPick: (PhoneTab) -> Unit, modifier: Modifier = Modifier) {
+fun PhoneTabsBar(current: PhoneTab, threads: Int, onPick: (PhoneTab) -> Unit, modifier: Modifier = Modifier, dms: Int = 0) {
     PhoneBar(modifier.testTag(A11y.Tabs.BAR)) {
         PhoneTab.entries.forEach { tab ->
             val open = current == tab
@@ -72,7 +73,11 @@ fun PhoneTabsBar(current: PhoneTab, threads: Int, onPick: (PhoneTab) -> Unit, mo
                 label = stringResource(tab.label),
                 open = open,
                 onClick = { if (current != tab || tab == PhoneTab.Inbox) onPick(tab) },
-                count = if (tab == PhoneTab.Threads) threads else 0,
+                count = when (tab) {
+                    PhoneTab.Threads -> threads
+                    PhoneTab.Dms -> dms
+                    else -> 0
+                },
                 modifier = Modifier.testTag(A11y.Tabs.tab(tab.key)),
             ) { PhoneTabIcon(tab, open) }
         }
@@ -94,6 +99,7 @@ private fun PhoneTabIcon(tab: PhoneTab, open: Boolean) {
         }
         PhoneTab.Threads -> Icon(if (open) PhoneTabIcons.layersFilled else PhoneTabIcons.layers, contentDescription = null)
         PhoneTab.Rooms -> Icon(if (open) PhoneTabIcons.gridFilled else PhoneTabIcons.grid, contentDescription = null)
+        PhoneTab.Dms -> Icon(if (open) PhoneTabIcons.dmsFilled else PhoneTabIcons.dms, contentDescription = null)
     }
 }
 
