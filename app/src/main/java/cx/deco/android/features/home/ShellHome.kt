@@ -61,7 +61,7 @@ import cx.deco.android.designsystem.Motion
 import cx.deco.android.designsystem.rememberReducedMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -131,8 +131,8 @@ fun ShellHome(
             snackbar.showSnackbar(if (it == HomeModel.DismissFailure.Changed) dismissChanged else dismissFailed)
         }
     }
-    val context = LocalContext.current
-    LaunchedEffect(model) { model.said.collect { snackbar.showSnackbar(context.getString(it)) } }
+    val resources = LocalResources.current
+    LaunchedEffect(model) { model.said.collect { snackbar.showSnackbar(resources.getString(it)) } }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
 
