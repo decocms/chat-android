@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -258,6 +259,9 @@ object PhoneThreads {
         rows(state, me, roomId, state.epics.filter { !it.archived })
 }
 
+/** A done thread's face (web InboxRow `opacity-45`). */
+internal const val DONE_FACE_ALPHA = 0.45f
+
 @Composable
 private fun EpicPanelRow(
     row: PhoneThreads.Row,
@@ -297,12 +301,17 @@ private fun EpicPanelRow(
             badge = row.badge,
             muted = epic.isDone,
             id = epic.id,
+            // room-sidebar.thread-row: whoever opened the thread (web inbox.ts `creator`: the owner, else the first
+            // message's author; an agent's tile when an agent opened it); a done thread's at 45% (web InboxRow).
             face = {
-                val who = last?.author ?: epic.owner.orEmpty()
-                if (last?.isAgent == true) {
-                    AgentTile(last.via ?: last.agentKind.orEmpty(), AvatarSize.row)
-                } else {
-                    Avatar(who, state.displayName(who), size = AvatarSize.row, photoVersion = state.avatars[who])
+                val first = state.messages(epic.id).firstOrNull()
+                val who = epic.owner ?: first?.author.orEmpty()
+                Box(Modifier.alpha(if (epic.isDone) DONE_FACE_ALPHA else 1f)) {
+                    if (first?.isAgent == true) {
+                        AgentTile(first.via ?: first.agentKind.orEmpty(), AvatarSize.row)
+                    } else {
+                        Avatar(who, state.displayName(who), size = AvatarSize.row, photoVersion = state.avatars[who])
+                    }
                 }
             },
             onClick = onOpen,
