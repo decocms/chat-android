@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.chat.MessageVersion
 import cx.deco.android.core.chat.RoomEvent
 import cx.deco.android.core.chat.RoomSession
@@ -155,6 +156,8 @@ data class ChatUi(
      * copy (PendingReactions.apply) until its echo; a refusal rolls the chip back.
      */
     val pendingReactions: Map<PendingReactions.Key, PendingReactions.Pending> = emptyMap(),
+    /** Chips whose toggle the room refused: they shake for [PendingReactions.SHAKE_MS] (web REACTION_SHAKE_MS). */
+    val shaking: Set<PendingReactions.Key> = emptySet(),
 ) {
     /** The message as it goes: the app quotes of [thread], then its draft. */
     fun composed(thread: String) = ComposerInbox.composed(quotes[thread].orEmpty(), draft(thread))
@@ -475,39 +478,77 @@ class ChatModel(
     }
 
     private var reactionSeq = 0L
+    private val reactionLines = HashMap<PendingReactions.Key, PendingReactions.Line>()
 
     /**
-     * Toggles your reaction (web optimisticReactions.toggle): the chip's count and your highlight change at once, and
-     * the room's `reactions` event confirms it. A refusal puts the chip back (and the toast says why).
+     * Toggles your reaction (web optimisticReactions.toggle, system.unconfirmed): the chip's count and your highlight
+     * change at once. One toggle is in flight per chip; taps meanwhile change what it is drawn as, and when it is answered
+     * ok one more goes only if you changed your mind (the last click wins). Refused: the chip rolls back at once, shakes
+     * for 600 ms and the toast says why. Ok or lost (no answer): it stays drawn until the room's `reactions` event
+     * says the same, or [PendingReactions.CONFIRM_MS] as a backstop.
      */
     fun react(id: Long, emoji: String) {
         val state = room.state.value
         val me = state.me
         val message = state.message(id)
-        val args = params { put("id", id); put("emoji", emoji) }
-        if (me == null || message == null || id <= 0) return launchCommand("react", args)
+        if (me == null || message == null || id <= 0) return launchCommand("react", params { put("id", id); put("emoji", emoji) })
         val key = PendingReactions.Key(id, emoji)
-        val before = _ui.value
-        val want = PendingReactions.want(message, emoji, me, before.pendingReactions)
+        val want = PendingReactions.want(message, emoji, me, _ui.value.pendingReactions)
+        val line = PendingReactions.tap(reactionLines, key, want)
+        if (line == null) {
+            // Coalesced: the toggle in flight is drawn as your last click.
+            _ui.update { ui ->
+                val p = ui.pendingReactions[key] ?: return@update ui
+                ui.copy(
+                    pendingReactions = ui.pendingReactions + (key to p.copy(want = want)),
+                    reactedNow = if (want) ui.reactedNow + id else ui.reactedNow - id,
+                )
+            }
+            return
+        }
+        toggle(key, line, id in _ui.value.reactedNow)
+    }
+
+    private fun toggle(key: PendingReactions.Key, line: PendingReactions.Line, wasReacted: Boolean) {
         val seq = ++reactionSeq
+        line.inflight = seq
+        val want = line.want
         _ui.update {
             it.copy(
-                reactedNow = if (want) it.reactedNow + id else it.reactedNow - id,
+                reactedNow = if (want) it.reactedNow + key.id else it.reactedNow - key.id,
                 pendingReactions = it.pendingReactions + (key to PendingReactions.Pending(want, seq)),
             )
         }
         scope.launch {
-            if (command("react", args)) {
-                delay(PendingReactions.CONFIRM_MS)
-                _ui.update { it.copy(pendingReactions = PendingReactions.settle(it.pendingReactions, key, seq)) }
+            val error = try {
+                room.command("react", params { put("id", key.id); put("emoji", key.emoji) })
+                null
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                e
+            }
+            val outcome = Optimistic.classify(error)
+            val again = PendingReactions.answered(reactionLines, key, line, outcome)
+            val state = room.state.value
+            _ui.update { ui ->
+                val p = ui.pendingReactions[key]
+                val confirmed = p != null && PendingReactions.confirmed(key, p, state::message, state.me)
+                val settled = PendingReactions.settle(ui.pendingReactions, key, seq, outcome, confirmed)
+                if (outcome != Optimistic.Outcome.Refused) return@update ui.copy(pendingReactions = settled)
+                ui.copy(
+                    pendingReactions = settled,
+                    reactedNow = if (wasReacted) ui.reactedNow + key.id else ui.reactedNow - key.id,
+                    shaking = ui.shaking + key,
+                    notice = if (error is SocketException.Offline) ChatNotice.Offline else ChatNotice.Failed(error?.message ?: "erro"),
+                )
+            }
+            if (again) return@launch toggle(key, line, wasReacted)
+            if (outcome == Optimistic.Outcome.Refused) {
+                delay(PendingReactions.SHAKE_MS)
+                _ui.update { it.copy(shaking = it.shaking - key) }
             } else {
-                _ui.update {
-                    if (it.pendingReactions[key]?.seq != seq) it
-                    else it.copy(
-                        pendingReactions = it.pendingReactions - key,
-                        reactedNow = if (id in before.reactedNow) it.reactedNow + id else it.reactedNow - id,
-                    )
-                }
+                delay(PendingReactions.CONFIRM_MS)
+                _ui.update { it.copy(pendingReactions = PendingReactions.expire(it.pendingReactions, key, seq)) }
             }
         }
     }

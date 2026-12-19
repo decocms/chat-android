@@ -133,6 +133,8 @@ class RowActions(
     val onBroadcastDone: (suspend (String) -> Boolean)? = null,
     /** The thread card's menu (web ThreadCards `actions.threadMenu`); null: the cards have none. */
     val threadMenu: RoomActions? = null,
+    /** A chip whose toggle the room refused (system.unconfirmed): it shakes (web optimisticReactions `failed`). */
+    val shaking: (Long, String) -> Boolean = { _, _ -> false },
 )
 
 /** "claude-2 de Gui" for an agent, the person's name otherwise. */
@@ -609,6 +611,17 @@ private fun Reactions(state: RoomState, message: Message, actions: RowActions, f
                 LaunchedEffect(Unit) {
                     if (pop && reduced) alpha.animateTo(1f, tween(Motion.REDUCED)) else if (pop) scale.animateTo(1f, Motion.popScale)
                 }
+                // Refused: the chip (rolled back) shakes for 600 ms (web REACTION_SHAKE_MS); reduced motion: still.
+                val refused = actions.shaking(message.id, emoji)
+                val shake = remember { Animatable(0f) }
+                LaunchedEffect(refused) {
+                    if (!refused || reduced) return@LaunchedEffect
+                    repeat(3) {
+                        shake.animateTo(4f, tween(50))
+                        shake.animateTo(-4f, tween(50))
+                    }
+                    shake.animateTo(0f, tween(50))
+                }
                 val press = remember { MutableInteractionSource() }
                 Box(
                     Modifier
@@ -628,6 +641,7 @@ private fun Reactions(state: RoomState, message: Message, actions: RowActions, f
                             .graphicsLayer {
                                 scaleX = scale.value
                                 scaleY = scale.value
+                                translationX = shake.value * density
                                 this.alpha = alpha.value
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                             }

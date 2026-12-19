@@ -308,6 +308,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onToggleSelected = { model.toggleSelected(it) },
             onBroadcastDone = { model.markBroadcastDone(it) },
             threadMenu = roomActions,
+            shaking = { id, emoji -> PendingReactions.Key(id, emoji) in ui.shaking },
         )
     }
     // An unsent row has no room id yet: nothing to reply to, react to, pick or open a menu on (web: no actions).

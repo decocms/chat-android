@@ -43,6 +43,10 @@
     <string name="pins_http_only">Use um link http(s).</string>
     <string name="pins_pin">Fixar</string>
     <string name="pins_unpin">Desafixar</string>
+    <!-- system.unconfirmed (web pins/PinnedItems.svelte issueTitle) -->
+    <string name="pins_offline">Sem conexão. Seu rascunho foi mantido.</string>
+    <string name="pins_unconfirmed">Ainda não recebi confirmação. Confira os fixados antes de tentar de novo.</string>
+    <string name="pins_rejected">Não deu pra atualizar os fixados. Tente de novo.</string>
     <string name="pins_open_browser">Abrir no navegador</string>
     <string name="pins_copy_link">Copiar link</string>
     <string name="pins_live">Ao vivo · %1$s</string>
