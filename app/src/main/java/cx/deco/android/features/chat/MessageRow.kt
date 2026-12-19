@@ -111,7 +111,10 @@ import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.ChatMark
+import cx.deco.android.features.room.RoomActions
+import cx.deco.android.features.room.ThreadActions
 import cx.deco.android.features.room.ThreadCard
+import cx.deco.android.features.room.ThreadCardMenu
 import cx.deco.android.features.room.ThreadCardInfo
 import cx.deco.android.core.ui.RelativeTime
 import kotlin.math.roundToInt
@@ -128,6 +131,8 @@ class RowActions(
     val onToggleSelected: (Long) -> Unit,
     /** A broadcast's "Marcar como feito" / "Ciente" from its thread card (ChatModel.markBroadcastDone); false: refused. */
     val onBroadcastDone: (suspend (String) -> Boolean)? = null,
+    /** The thread card's menu (web ThreadCards `actions.threadMenu`); null: the cards have none. */
+    val threadMenu: RoomActions? = null,
 )
 
 /** "claude-2 de Gui" for an agent, the person's name otherwise. */
@@ -271,6 +276,19 @@ private fun FullRow(
                         info,
                         onOpen = { actions.onThread(info.epic.id) },
                         onBroadcastDone = actions.onBroadcastDone?.let { done -> { done(info.epic.id) } },
+                        menu = actions.threadMenu?.let { room ->
+                            val id = info.epic.id
+                            // web ThreadCards: "Não tenho interesse" and "Matar thread" only when ThreadMenu would show them.
+                            ThreadCardMenu(
+                                onCopyLink = { room.copyThreadLink(id) },
+                                onDismiss = if (ThreadActions.canDismiss(state, info.epic)) {
+                                    { room.dismissThread(id, ThreadActions.dismissSeenId(state, id)) }
+                                } else null,
+                                onKill = if (ThreadActions.canKill(info.epic, state.me)) {
+                                    { room.killThread(id) }
+                                } else null,
+                            )
+                        },
                         onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) },
                         face = { Avatar(owner, state.displayName(owner), size = THREAD_FACE, photoVersion = state.avatars[owner]) },
                     )

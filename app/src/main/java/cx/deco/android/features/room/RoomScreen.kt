@@ -280,6 +280,12 @@ fun RoomScreen(
                 override fun openPane(id: String) = model.openPane(id)
                 override fun closePane() = model.closePane()
                 override fun notify(text: String) = model.notify(text)
+                override fun copyThreadLink(thread: String) {
+                    copyText(context, RoomShell.threadLink(container.api.origin.toString(), roomId, thread))
+                    model.notify(R.string.link_copied)
+                }
+                override fun dismissThread(thread: String, seenId: Long) = model.dismiss(thread, seenId)
+                override fun killThread(thread: String) = model.kill(thread, ThreadActions.VIA_CARD)
             }
         }
         val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }

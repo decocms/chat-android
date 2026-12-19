@@ -23,6 +23,8 @@ object ThreadActions {
     /** Where "Deletar thread" was chosen (`epic.kill` `via`). */
     const val VIA_MENU = "menu"
     const val VIA_HEADER = "header"
+    /** The thread card under a message (web ThreadCards → killThread(…, "card")). */
+    const val VIA_CARD = "card"
 
     private fun person(email: String?): String? = email?.takeIf { it.contains('@') }?.lowercase()
 

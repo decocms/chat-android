@@ -288,7 +288,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         }
     }
 
-    val rowActions = remember(model, navigator, receiveOnly) {
+    val rowActions = remember(model, navigator, receiveOnly, roomActions) {
         RowActions(
             onReply = if (receiveOnly) null else ({ model.reply(it.id); runCatching { composerFocus.requestFocus() } }),
             onQuote = { scrollTo(it) },
@@ -299,6 +299,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onReact = { m, emoji -> model.react(m.id, emoji) },
             onToggleSelected = { model.toggleSelected(it) },
             onBroadcastDone = { model.markBroadcastDone(it) },
+            threadMenu = roomActions,
         )
     }
 
