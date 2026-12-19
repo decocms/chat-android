@@ -21,8 +21,15 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -71,6 +78,12 @@ object Motion {
     const val MESSAGE_FOLD = 320
     /** What is left of a motion with "reduce motion" on: a short fade (web `motion-reduce`). */
     const val REDUCED = 140
+
+    /** inbox.send-to-top (web flipList.ts FLIP_MS): a row sliding to its new place in a list. */
+    const val FLIP = 220
+    /** Web flipList.ts: `cubic-bezier(0.23, 1, 0.32, 1)`. */
+    val EaseFlip: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+    fun flip(): FiniteAnimationSpec<IntOffset> = tween(FLIP, easing = EaseFlip)
 
     /** `--vb-ease-out-cubic`: most things. */
     val EaseOut: Easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)
@@ -139,3 +152,25 @@ object Motion {
     fun navigate(forward: Boolean): ContentTransform =
         if (forward) push togetherWith pushOut else (popIn togetherWith pop).apply { targetContentZIndex = -1f }
 }
+
+/**
+ * inbox.send-to-top (web lib/components/flipList.ts): a row that moved in a list (a thread or a room that got news goes
+ * to the top) slides from its old place to its new one in [Motion.FLIP] ms on [Motion.EaseFlip]; nothing fades. No slide
+ * with reduced motion, and none for the frame where [scope] (a filter, a tab, another room) changed: a new list is drawn
+ * in place, not slid into. Use with [rowSlide] on each row of a keyed LazyColumn.
+ */
+@Composable
+fun rememberRowSlide(vararg scope: Any?): FiniteAnimationSpec<IntOffset>? {
+    val reduced = rememberReducedMotion()
+    var settled by remember(*scope) { mutableStateOf(false) }
+    LaunchedEffect(*scope) {
+        withFrameNanos { }
+        withFrameNanos { }
+        settled = true
+    }
+    return if (reduced || !settled) null else Motion.flip()
+}
+
+/** A row of a keyed LazyColumn that slides when it moves ([rememberRowSlide]); it neither fades in nor out. */
+fun LazyItemScope.rowSlide(slide: FiniteAnimationSpec<IntOffset>?): Modifier =
+    Modifier.animateItem(fadeInSpec = null, placementSpec = slide, fadeOutSpec = null)

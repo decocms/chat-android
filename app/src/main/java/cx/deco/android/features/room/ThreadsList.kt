@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.designsystem.rowSlide
+import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.features.chat.DraftMark
 import androidx.compose.ui.text.buildAnnotatedString
 import cx.deco.android.core.ui.uniqueItems
@@ -129,6 +131,9 @@ fun ThreadsList(
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
     val rows = if (forYou) mine else all
     val shown = rows.take(PhoneThreads.PAGE * pages)
+    // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
+    // tab or another room is drawn in place.
+    val slide = rememberRowSlide(roomId, forYou)
     LazyColumn(modifier.fillMaxWidth().testTag(A11y.Room.THREADS + ".list")) {
         // room-sidebar.header: the room's own row opens the main conversation.
         item(key = "main") {
@@ -178,7 +183,7 @@ fun ThreadsList(
         uniqueItems(shown, key = { it.epic.id }) { row ->
             val epic = row.epic
             EpicRow(
-                modifier = Modifier.animateItem(),
+                modifier = rowSlide(slide),
                 row = row,
                 state = state,
                 selected = thread == epic.id,

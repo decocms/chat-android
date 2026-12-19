@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.designsystem.rowSlide
+import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -365,6 +367,9 @@ private fun RoomList(
     val rooms = if (dms) phoneDms(me) else phoneRooms(me)
     val unread = rooms.count { it.unread != Book.Unread.None }
     val shown = shownRooms(rooms, if (unreadOnly) HomeFilter.Unread else HomeFilter.All, query) { roomTitle(it, me, you) }
+    // inbox.send-to-top (web flipList.ts in ChatList): a room with news slides to the top; another tab, filter or
+    // search is drawn in place.
+    val slide = rememberRowSlide(dms, unreadOnly, query)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag(A11y.Tabs.ROOMS)) {
             header()
@@ -399,7 +404,7 @@ private fun RoomList(
                 }
             }
             uniqueItems(shown, key = { "room:" + it.id }) { book ->
-                Box {
+                Box(rowSlide(slide)) {
                     RoomRow(
                         book, me, online, now,
                         Modifier.combinedClickable(onClick = { onOpen(book.id) }, onLongClick = { menuFor = book.id })

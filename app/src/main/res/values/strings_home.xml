@@ -38,6 +38,10 @@
     <!-- navigation.search-paste-link (web copy.ts searchLink / searchOpenLink) -->
     <string name="home_search_link">Link</string>
     <string name="home_search_open_link">Abrir este link</string>
+    <!-- navigation.search-recent (web copy.ts searchRecent / searchThread / main) -->
+    <string name="home_search_recent">Recentes</string>
+    <string name="home_search_thread">Thread</string>
+    <string name="home_search_main">sala principal</string>
     <string name="home_main_thread">principal</string>
     <string name="home_mark_read_short">Lida</string>
     <string name="home_mark_read">Marcar como lida</string>
