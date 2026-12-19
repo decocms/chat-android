@@ -93,6 +93,9 @@ import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.DecoBadge
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import cx.deco.android.core.chat.BroadcastAudience
 
 /** The home's model for this nav entry, built from the app's container. */
 @Composable
@@ -110,8 +113,15 @@ fun homeModel(container: AppContainer): HomeModel {
 private sealed interface HomeSheet {
     data object NewRoom : HomeSheet
     data object NewMessage : HomeSheet
+    data class NewBroadcast(val room: BroadcastAudience.Room? = null) : HomeSheet
     data class Edit(val book: Book) : HomeSheet
 }
+
+/**
+ * "Comunicado para a sala" in a room's menu (web RoomMenu): opens "Novo comunicado" with that room's chip. Given by the
+ * screen that draws the sheet (the shell, the home); null = not offered.
+ */
+internal val LocalRoomBroadcast = staticCompositionLocalOf<((BroadcastAudience.Room) -> Unit)?> { null }
 
 /**
  * Home: the PWA's phone chat list. "Conversas", + (new room / new message),
@@ -161,38 +171,41 @@ fun HomeScreen(
         return
     }
 
-    Scaffold(
-        modifier = Modifier.testTag(A11y.Home.ROOT),
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Header(
-                model,
-                onBack = onBack,
-                focusSearch = focusSearch,
-                onNewRoom = { sheet = HomeSheet.NewRoom },
-                onNewMessage = { sheet = HomeSheet.NewMessage },
-                onOpenGuide = { model.openGuide { id -> onOpenRoom(id, null) } },
-                onOpenSettings = onOpenSettings,
-                onOpenArchived = onOpenArchived,
-                onOpenCompany = onOpenCompany,
-                onSignOut = onSignOut,
-            )
-            when {
-                me == null && state.error != null ->
-                    ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
-                me == null -> LoadingState(tag = A11y.Home.LOADING)
-                filter == HomeFilter.Waiting -> InboxList(model) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }
-                // No rooms yet: the plain list, which says so ("Nada espera você.") and offers the first room.
-                filter == HomeFilter.All && order == HomeOrder.Mine && query.isBlank() && homeRooms(me).isNotEmpty() ->
-                    RailList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
-                else -> RoomList(
+    CompositionLocalProvider(LocalRoomBroadcast provides { sheet = HomeSheet.NewBroadcast(it) }) {
+        Scaffold(
+            modifier = Modifier.testTag(A11y.Home.ROOT),
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Header(
                     model,
-                    onOpenRoom = onOpenRoom,
-                    onEdit = { sheet = HomeSheet.Edit(it) },
-                    userCenter = userCenter,
+                    onBack = onBack,
+                    focusSearch = focusSearch,
                     onNewRoom = { sheet = HomeSheet.NewRoom },
+                    onNewMessage = { sheet = HomeSheet.NewMessage },
+                    onNewBroadcast = { sheet = HomeSheet.NewBroadcast() },
+                    onOpenGuide = { model.openGuide { id -> onOpenRoom(id, null) } },
+                    onOpenSettings = onOpenSettings,
+                    onOpenArchived = onOpenArchived,
+                    onOpenCompany = onOpenCompany,
+                    onSignOut = onSignOut,
                 )
+                when {
+                    me == null && state.error != null ->
+                        ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
+                    me == null -> LoadingState(tag = A11y.Home.LOADING)
+                    filter == HomeFilter.Waiting -> InboxList(model) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }
+                    // No rooms yet: the plain list, which says so ("Nada espera você.") and offers the first room.
+                    filter == HomeFilter.All && order == HomeOrder.Mine && query.isBlank() && homeRooms(me).isNotEmpty() ->
+                        RailList(model, onOpenRoom = onOpenRoom, onEdit = { sheet = HomeSheet.Edit(it) }, userCenter = userCenter)
+                    else -> RoomList(
+                        model,
+                        onOpenRoom = onOpenRoom,
+                        onEdit = { sheet = HomeSheet.Edit(it) },
+                        userCenter = userCenter,
+                        onNewRoom = { sheet = HomeSheet.NewRoom },
+                    )
+                }
             }
         }
     }
@@ -201,6 +214,10 @@ fun HomeScreen(
         null -> Unit
         HomeSheet.NewRoom -> NewRoomSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
         HomeSheet.NewMessage -> NewMessageSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
+        // Sent: the broadcast's thread in your smart Inbox (web AppShell openSentBroadcast).
+        is HomeSheet.NewBroadcast -> BroadcastComposerSheet(model, onDismiss = { sheet = null }, room = s.room) { id, thread ->
+            sheet = null; onOpenRoom(id, thread)
+        }
         is HomeSheet.Edit -> EditRoomSheet(model, s.book, onDismiss = { sheet = null })
     }
 }
@@ -212,6 +229,7 @@ private fun Header(
     focusSearch: Boolean,
     onNewRoom: () -> Unit,
     onNewMessage: () -> Unit,
+    onNewBroadcast: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
@@ -261,6 +279,11 @@ private fun Header(
                         text = { Text(stringResource(R.string.home_new_room)) },
                         onClick = { plusMenu = false; onNewRoom() },
                         modifier = Modifier.testTag(A11y.Home.NEW_ROOM),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.broadcast_new)) },
+                        onClick = { plusMenu = false; onNewBroadcast() },
+                        modifier = Modifier.testTag(A11y.Home.NEW_BROADCAST),
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.home_new_message)) },
@@ -662,6 +685,16 @@ internal fun RoomMenu(
         if (onReorder != null && !book.isDM) {
             DropdownMenuItem(text = { Text(stringResource(R.string.nav_reorder)) }, onClick = { onDismiss(); onReorder() },
                 modifier = Modifier.testTag(A11y.Nav.REORDER))
+        }
+        // web RoomMenu: "Novo comunicado" with this room's members, in any room that is not a DM, a smart Inbox or a
+        // chat channel.
+        val broadcast = LocalRoomBroadcast.current
+        if (broadcast != null && !book.isDM && !book.isOfficialChat) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.broadcast_to_room)) },
+                onClick = { onDismiss(); broadcast(BroadcastAudience.Room(book.id, book.title.trim().ifEmpty { book.id })) },
+                modifier = Modifier.testTag(A11y.Home.ROOM_BROADCAST),
+            )
         }
         DropdownMenuItem(text = { Text(stringResource(R.string.home_archive)) }, onClick = { onDismiss(); onArchive() },
             modifier = Modifier.testTag(A11y.Home.ARCHIVE))

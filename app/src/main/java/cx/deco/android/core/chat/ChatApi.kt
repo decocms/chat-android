@@ -319,7 +319,10 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     // Broadcasts ("Novo comunicado", decocms/chat web/features/broadcasts/api.ts). iOS: ChatAPI "MARK: Broadcasts".
 
     /** Your own company's domains (the domain chips); empty on a free provider. Also the screen's open event. */
-    suspend fun broadcastDomains(): List<String> = decode<BroadcastDomainsResult>(get(url("api/broadcasts/domains"))).domains
+    /** Also the screen's open event on the server; [from] says which entry opened it ("room": a room's menu). */
+    suspend fun broadcastDomains(from: String? = null): List<String> = decode<BroadcastDomainsResult>(
+        get(url("api/broadcasts/domains").newBuilder().apply { from?.let { addQueryParameter("from", it) } }.build()),
+    ).domains
 
     /** People you can DM whose name, handle or email has [query], past the 200 people of /api/me. */
     suspend fun broadcastPeople(query: String): List<Me.Person> =

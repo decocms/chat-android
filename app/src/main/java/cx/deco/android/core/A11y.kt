@@ -30,6 +30,8 @@ object A11y {
         const val NEW_MESSAGE = "home.newMessage"
         /** "Novo comunicado" on the +, and its sheet (web broadcasts/BroadcastComposer). */
         const val NEW_BROADCAST = "home.newBroadcast"
+        /** "Comunicado para a sala" in a room's menu. */
+        const val ROOM_BROADCAST = "home.roomBroadcast"
         const val BROADCAST = "home.broadcast"
         const val BROADCAST_SEARCH = "home.broadcast.search"
         const val BROADCAST_CHIPS = "home.broadcast.chips"

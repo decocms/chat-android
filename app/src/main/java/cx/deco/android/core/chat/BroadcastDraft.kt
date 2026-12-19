@@ -59,6 +59,29 @@ data class BroadcastCreated(val id: String, val total: Int = 0)
 @Serializable
 data class BroadcastTracker(@SerialName("book_id") val bookId: String, val thread: String)
 
+/**
+ * The create screen's draft: it stays while the sheet is closed, until it is sent (web BroadcastComposer, drawn once for
+ * the whole app, keeps it the same way). One per account, for as long as the app runs. iOS: `BroadcastSavedDraft`.
+ */
+data class BroadcastSavedDraft(
+    val writing: Boolean = false,
+    val audience: BroadcastAudience = BroadcastAudience(),
+    val title: String = "",
+    val body: String = "",
+    val mode: String = "done",
+    val due: String? = null,
+    /** One id per draft: a retry of the same send gets the first broadcast. */
+    val clientId: String = java.util.UUID.randomUUID().toString(),
+) {
+    companion object {
+        private val byAccount = java.util.concurrent.ConcurrentHashMap<String, BroadcastSavedDraft>()
+        fun load(account: String): BroadcastSavedDraft = byAccount[account] ?: BroadcastSavedDraft()
+        fun save(account: String, draft: BroadcastSavedDraft?) {
+            if (draft == null) byAccount.remove(account) else byAccount[account] = draft
+        }
+    }
+}
+
 /** The web's rules for the create screen (shared/broadcast.ts, web/features/broadcasts/model.ts). */
 object BroadcastDraft {
     const val MAX_PEOPLE = 200

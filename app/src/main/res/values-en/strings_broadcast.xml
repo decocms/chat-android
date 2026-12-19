@@ -19,6 +19,7 @@
     <string name="broadcast_got">%1$s got it</string>
     <!-- "Novo comunicado", the sender's side (features/home/BroadcastComposer.kt; web BroadcastComposer.svelte) -->
     <string name="broadcast_new">New announcement</string>
+    <string name="broadcast_to_room">Announcement to the room</string>
     <string name="broadcast_back">Back</string>
     <string name="broadcast_write">Write</string>
     <string name="broadcast_to">To</string>

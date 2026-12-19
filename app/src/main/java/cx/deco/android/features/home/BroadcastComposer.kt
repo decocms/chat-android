@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.BroadcastAudience
 import cx.deco.android.core.chat.BroadcastDraft
+import cx.deco.android.core.chat.BroadcastSavedDraft
 import cx.deco.android.core.chat.BroadcastPreview
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.ui.Avatar
@@ -82,20 +84,40 @@ import java.util.UUID
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BroadcastComposerSheet(model: HomeModel, onDismiss: () -> Unit, opened: (roomId: String, thread: String) -> Unit) {
+fun BroadcastComposerSheet(
+    model: HomeModel,
+    onDismiss: () -> Unit,
+    /** "Comunicado para a sala" (a room's menu): the room it was opened from, its chip already in the draft. */
+    room: BroadcastAudience.Room? = null,
+    opened: (roomId: String, thread: String) -> Unit,
+) {
     val me = model.me.collectAsStateWithLifecycle().value.me
     val api = model.api
     val scope = rememberCoroutineScope()
     val english = LocalConfiguration.current.locales[0].language == "en"
 
-    var writing by remember { mutableStateOf(false) }
-    var audience by remember { mutableStateOf(BroadcastAudience()) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var body by rememberSaveable { mutableStateOf("") }
-    var mode by rememberSaveable { mutableStateOf("done") }
-    var due by rememberSaveable { mutableStateOf<String?>(null) }
+    // The draft stays until it is sent (BroadcastSavedDraft); the room's chip joins it, once (web broadcastComposerRoom).
+    val account = me?.email.orEmpty()
+    val saved = remember {
+        BroadcastSavedDraft.load(account).let { draft ->
+            if (room == null) draft
+            else draft.copy(
+                writing = false,
+                audience = if (draft.audience.rooms.any { it.id == room.id }) draft.audience
+                else draft.audience.copy(rooms = draft.audience.rooms + room),
+            )
+        }
+    }
+    var writing by remember { mutableStateOf(saved.writing) }
+    var audience by remember { mutableStateOf(saved.audience) }
+    var title by remember { mutableStateOf(saved.title) }
+    var body by remember { mutableStateOf(saved.body) }
+    var mode by remember { mutableStateOf(saved.mode) }
+    var due by remember { mutableStateOf(saved.due) }
     var picking by remember { mutableStateOf(false) }
-    var clientId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
+    var clientId by remember { mutableStateOf(saved.clientId) }
+    val draft = BroadcastSavedDraft(writing, audience, title, body, mode, due, clientId)
+    SideEffect { BroadcastSavedDraft.save(account, draft) }
 
     var query by rememberSaveable { mutableStateOf("") }
     var domains by remember { mutableStateOf(emptyList<String>()) }
@@ -137,8 +159,8 @@ fun BroadcastComposerSheet(model: HomeModel, onDismiss: () -> Unit, opened: (roo
     fun addRoom(room: BroadcastAudience.Room) { audience = audience.copy(rooms = audience.rooms + room); query = "" }
     fun addDomain(domain: String) { audience = audience.copy(domains = audience.domains + domain); query = "" }
 
-    // Your company's domains, once per opening.
-    LaunchedEffect(Unit) { domains = runCatching { api.broadcastDomains() }.getOrDefault(emptyList()) }
+    // Your company's domains, once per opening (the server counts it as the screen being opened, and from where).
+    LaunchedEffect(Unit) { domains = runCatching { api.broadcastDomains(if (room == null) null else "room") }.getOrDefault(emptyList()) }
     // The server's people search, past the 200 of /api/me: 250 ms after the last key, two characters at least.
     LaunchedEffect(typed) {
         if (typed.length < 2) { found = emptyList(); return@LaunchedEffect }
@@ -160,7 +182,11 @@ fun BroadcastComposerSheet(model: HomeModel, onDismiss: () -> Unit, opened: (roo
         sending = true
         try {
             val created = api.sendBroadcast(clientId, title.trim(), body.trim(), mode, due, audience)
+            // Sent: a new, empty draft (web reset).
+            writing = false; audience = BroadcastAudience(); title = ""; body = ""; query = ""; mode = "done"; due = null
+            preview = null
             clientId = UUID.randomUUID().toString()
+            BroadcastSavedDraft.save(account, null)
             // Its thread in your smart Inbox opens; nothing opens when the read fails (web openSentBroadcast).
             val tracker = runCatching { api.broadcastTracker(created.id) }.getOrNull()
             close { tracker?.let { opened(it.bookId, it.thread) } }
