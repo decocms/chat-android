@@ -78,6 +78,8 @@ fun ShellHome(
     model: HomeModel,
     tab: PhoneTab,
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
+    /** A Threads row: its thread, at the message that asks you when there is one (web `inboxTarget`). */
+    onOpenThread: (roomId: String, threadId: String, messageId: Long?) -> Unit = { room, thread, _ -> onOpenRoom(room, thread) },
     onEdit: (Book) -> Unit = {},
     onSearch: () -> Unit = {},
     onCompany: () -> Unit = {},
@@ -96,6 +98,13 @@ fun ShellHome(
     }
     LaunchedEffect(model) { model.loadCompany() }
     LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(it) } }
+    val dismissChanged = stringResource(R.string.threads_inbox_dismiss_changed)
+    val dismissFailed = stringResource(R.string.threads_inbox_dismiss_failed)
+    LaunchedEffect(model) {
+        model.dismissFailures.collect {
+            snackbar.showSnackbar(if (it == HomeModel.DismissFailure.Changed) dismissChanged else dismissFailed)
+        }
+    }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
 
@@ -137,7 +146,7 @@ fun ShellHome(
                         notices()
                     },
                     bottom = HomeFabLayout.clearance,
-                    onOpen = { roomId, thread -> onOpenRoom(roomId, thread) },
+                    onOpen = onOpenThread,
                 )
             }
         }

@@ -10,6 +10,7 @@ import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.chat.SearchResult
+import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.params
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -171,6 +172,55 @@ class HomeModel(
         } catch (e: Exception) {
             if (read == threadsRead && _threads.value.threads.isEmpty()) {
                 _threads.value = Threads(ready = true, error = e.message ?: e.toString())
+            }
+        }
+    }
+
+    private val _dismissed = MutableStateFlow<Set<String>>(emptySet())
+    /**
+     * The Threads rows you said "Não tenho interesse" to on this device (web ApplicationInbox `dismissals`): they leave
+     * the list at once, and stay out after the server says yes (its next /api/me marks them `thread_dismissed`).
+     */
+    val dismissed: StateFlow<Set<String>> = _dismissed.asStateFlow()
+
+    /** Why a "Não tenho interesse" did not go through: [Changed] the thread has newer messages than you had seen. */
+    enum class DismissFailure { Changed, Failed }
+
+    private val _dismissFailures = MutableSharedFlow<DismissFailure>(extraBufferCapacity = 4)
+    /** A refused "Não tenho interesse", said once (a snackbar); its row is back in the list. */
+    val dismissFailures: SharedFlow<DismissFailure> = _dismissFailures.asSharedFlow()
+
+    /**
+     * "Não tenho interesse" on a Threads row (web ThreadMenu `ondismiss`, ApplicationInbox.dismiss): the room command
+     * `thread.dismiss` with what you had seen ([ThreadInbox.Row.seenId]). The row goes at once; a refusal brings it back.
+     */
+    fun dismissThread(row: ThreadInbox.Row) {
+        val key = row.key
+        if (key in _dismissed.value) return
+        _dismissed.update { it + key }
+        viewModelScope.launch {
+            val failure = try {
+                commands.send(
+                    row.item.bookId,
+                    "thread.dismiss",
+                    params {
+                        put("id", row.item.thread)
+                        put("client_id", java.util.UUID.randomUUID().toString().replace("-", ""))
+                        put("seen_id", row.seenId)
+                    },
+                )
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SocketException.Refused) {
+                if (e.reason == "thread changed") DismissFailure.Changed else DismissFailure.Failed
+            } catch (e: Exception) {
+                DismissFailure.Failed
+            }
+            if (failure != null) {
+                _dismissed.update { it - key }
+                _dismissFailures.tryEmit(failure)
+                if (failure == DismissFailure.Changed) loadThreads()
             }
         }
     }

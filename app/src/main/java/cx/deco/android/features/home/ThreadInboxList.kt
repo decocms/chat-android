@@ -1,7 +1,8 @@
 package cx.deco.android.features.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +35,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -73,12 +78,14 @@ fun ThreadInboxList(
     header: LazyListScope.() -> Unit,
     /** The room at the list's foot (the floating + needs the last row clear of it). */
     bottom: Dp,
-    onOpen: (roomId: String, thread: String) -> Unit,
+    /** [messageId]: the message that asks you (web `inboxTarget`), the room scrolls to it; null opens the thread. */
+    onOpen: (roomId: String, thread: String, messageId: Long?) -> Unit,
 ) {
     val meState by model.me.collectAsStateWithLifecycle()
     val state by model.threads.collectAsStateWithLifecycle()
     val me = meState.me
-    val rows = remember(state.threads, me) { ThreadInbox.rows(state.threads, me) }
+    val dismissed by model.dismissed.collectAsStateWithLifecycle()
+    val rows = remember(state.threads, me, dismissed) { ThreadInbox.rows(state.threads, me, dismissed = dismissed) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { model.loadThreads() }
@@ -126,7 +133,12 @@ fun ThreadInboxList(
             }
             items(rows.size, key = { "thread:" + rows[it].key }) { i ->
                 val row = rows[i]
-                ThreadInboxRow(row, me, Modifier.animateItem()) { onOpen(row.item.bookId, row.item.thread) }
+                ThreadInboxRow(
+                    row,
+                    me,
+                    Modifier.animateItem(),
+                    onDismiss = { model.dismissThread(row) },
+                ) { onOpen(row.item.bookId, row.item.thread, row.target) }
             }
             // The list's foot (web `data-thread-inbox-more`): composed when it scrolls near, it asks for the next page.
             // Each page is a new key, so a short page still fills the screen; a failed page keeps the cursor.
@@ -143,8 +155,18 @@ fun ThreadInboxList(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ThreadInboxRow(row: ThreadInbox.Row, me: Me?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun ThreadInboxRow(
+    row: ThreadInbox.Row,
+    me: Me?,
+    modifier: Modifier = Modifier,
+    /** "Não tenho interesse" (web ThreadMenu `ondismiss`): the row's long-press menu. */
+    onDismiss: () -> Unit,
+    onClick: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
     val item = row.item
     val gray = MaterialTheme.colorScheme.onSurfaceVariant
     val you = stringResource(R.string.home_you)
@@ -167,11 +189,29 @@ private fun ThreadInboxRow(row: ThreadInbox.Row, me: Me?, modifier: Modifier = M
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    menu = true
+                },
+                onLongClickLabel = stringResource(R.string.threads_inbox_dismiss),
+            )
             .padding(horizontal = Spacing.screen, vertical = 8.dp)
             .testTag(A11y.Inbox.item(item.key)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The row's menu (web ThreadMenu: a long press opens it at the row). Only its dismiss item here.
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.threads_inbox_dismiss)) },
+                onClick = {
+                    menu = false
+                    onDismiss()
+                },
+                modifier = Modifier.testTag(A11y.Inbox.DISMISS),
+            )
+        }
         Box {
             Face(item, me)
             val book = me?.books?.firstOrNull { it.id == item.bookId }

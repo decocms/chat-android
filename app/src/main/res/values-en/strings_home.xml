@@ -126,4 +126,7 @@
     <!-- The phone home's Threads tab (web ThreadInbox). -->
     <string name="threads_inbox_empty">Nothing for you right now.</string>
     <string name="threads_inbox_failed">Could not load your threads</string>
+    <string name="threads_inbox_dismiss">Not interested</string>
+    <string name="threads_inbox_dismiss_changed">There are new messages. Open the thread and try again.</string>
+    <string name="threads_inbox_dismiss_failed">Couldn\'t dismiss notifications. Try again.</string>
 </resources>

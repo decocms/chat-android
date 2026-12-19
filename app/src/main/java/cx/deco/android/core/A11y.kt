@@ -145,6 +145,8 @@ object A11y {
         /** The phone home's Threads tab (web ThreadInbox, iOS `A11y.Inbox`): its list's foot and a row's red number. */
         const val THREADS = "inbox.threads"
         const val MORE = "inbox.more"
+        /** A Threads row's long-press menu: "Não tenho interesse". */
+        const val DISMISS = "inbox.dismiss"
         fun unread(id: String) = "inbox.unread.$id"
     }
 
