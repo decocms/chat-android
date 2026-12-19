@@ -56,6 +56,8 @@ sealed interface RoomEvent {
     data class Acks(val acks: List<Ack>, val merge: Boolean) : RoomEvent
     data class Receipts(val receipts: List<Receipt>) : RoomEvent
     data class Typing(val id: Long, val mode: String?, val note: String?) : RoomEvent
+    /** chat.typing-indicator: a person started ([start]) or stopped typing in a thread (typingStart / typingEnd). */
+    data class Typer(val by: String, val thread: String, val start: Boolean) : RoomEvent
     data class Delta(val id: Long, val text: String) : RoomEvent
     data class Closed(val id: Long, val choices: String) : RoomEvent
     data class Card(val id: Long, val card: String) : RoomEvent
@@ -154,6 +156,7 @@ sealed interface RoomEvent {
                 "acks", "ackRows" -> Acks(decode(p["acks"] ?: return null), merge = method == "ackRows")
                 "receipts" -> Receipts(decode(p["receipts"] ?: return null))
                 "typing" -> Typing(long("id") ?: return null, str("mode"), str("note"))
+                "typingStart", "typingEnd" -> Typer(str("by") ?: return null, str("thread") ?: return null, method == "typingStart")
                 "delta" -> Delta(long("id") ?: return null, str("text").orEmpty())
                 "closed" -> Closed(long("id") ?: return null, str("choices") ?: return null)
                 "msgCard" -> Card(long("id") ?: return null, str("card") ?: return null)

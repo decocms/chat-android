@@ -143,4 +143,8 @@
     <string name="chat_app_drafted">The app\'s text is in the composer.</string>
     <string name="chat_expand_message">Expand message</string>
     <string name="chat_collapse_message">Collapse message</string>
+    <!-- chat.typing-indicator -->
+    <string name="chat_typing_one">%1$s is typing…</string>
+    <string name="chat_typing_two">%1$s and %2$s are typing…</string>
+    <string name="chat_typing_many">Several people are typing…</string>
 </resources>

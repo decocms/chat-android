@@ -1,5 +1,8 @@
 package cx.deco.android.features.chat
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.layout.layout
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RoomLayout
@@ -158,6 +161,7 @@ fun Composer(
         ui.sendError?.let {
             Text(noticeText(it), Modifier.testTag(A11y.Chat.SEND_ERROR), style = small, color = MaterialTheme.colorScheme.error)
         }
+        Box(Modifier.fillMaxWidth()) {
         Column(
             Modifier.fillMaxWidth().clip(field).background(MaterialTheme.colorScheme.surfaceVariant)
                 .border(1.dp, if (focused) RoomColors.input(dark) else Color.Transparent, field),
@@ -200,7 +204,11 @@ fun Composer(
                         value = draft,
                         onValueChange = { model.setDraft(it, thread) },
                         modifier = Modifier.fillMaxWidth().heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
-                            .focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag(A11y.Room.COMPOSER),
+                            .focusRequester(focus).onFocusChanged {
+                                // chat.typing-indicator: leaving the field is a typing.end (web: on blur).
+                                if (focused && !it.isFocused) model.typingStopped()
+                                focused = it.isFocused
+                            }.testTag(A11y.Room.COMPOSER),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
                         visualTransformation = mentionTint,
@@ -233,6 +241,31 @@ fun Composer(
                         }
                     }
                 }
+            }
+        }
+            // chat.typing-indicator: "Ana está digitando…" just over the field, out of the layout (web TypingLine.svelte),
+            // so the chat does not move when it shows or goes.
+            model.typingLine(thread)?.let { line ->
+                val text = when (line) {
+                    is Typing.Line.One -> stringResource(R.string.chat_typing_one, line.name)
+                    is Typing.Line.Two -> stringResource(R.string.chat_typing_two, line.a, line.b)
+                    Typing.Line.Many -> stringResource(R.string.chat_typing_many)
+                }
+                Text(
+                    text,
+                    Modifier
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                            layout(placeable.width, 0) { placeable.place(0, -placeable.height - Spacing.xs.roundToPx()) }
+                        }
+                        .padding(start = Spacing.md)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(horizontal = Spacing.sm, vertical = Spacing.xxs)
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(A11y.Room.TYPING),
+                    style = small, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
