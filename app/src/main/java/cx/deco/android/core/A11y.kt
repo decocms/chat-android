@@ -356,6 +356,8 @@ object A11y {
         const val KIND = "agents.kind"
         const val CREATE = "agents.create"
         const val QUEUE_EMPTY = "agents.queueEmpty"
+        const val QUEUE_DISMISS_STATUS = "agents.queueDismissStatus"
+        const val QUEUE_REVIEWED = "agents.queueReviewed"
         const val ERROR = "agents.error"
         /** Configurações › Seus agents conectados (track D). */
         const val GRANTS = "agents.grants"

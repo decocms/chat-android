@@ -55,6 +55,9 @@
     <string name="agents_queue_doing">fazendo</string>
     <string name="agents_queue_queued">na fila</string>
     <string name="agents_queue_dismiss">Tirar da fila (já resolvido)</string>
+    <string name="agents_queue_failed">Não foi possível concluir. Tente novamente.</string>
+    <string name="agents_queue_unconfirmed">Ainda sem confirmação. Confira o estado atual antes de tentar novamente.</string>
+    <string name="agents_queue_reviewed">Conferi o estado atual</string>
     <string name="agents_queue_dismissed">Tirado da fila</string>
     <!-- agents.where -->
     <string name="agents_add">Adicionar agent</string>

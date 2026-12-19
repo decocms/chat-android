@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.AgentsRoom
 import cx.deco.android.core.chat.RoomAgent
@@ -150,7 +151,18 @@ private fun AgentsList(
     val me = state.me
     val mine = Agents.mine(agents, me)
     val others = Agents.others(agents, me)
-    val queue = Agents.queue(state)
+    // system.unconfirmed (web agents/room.ts `dismissing`, AgentQueue.svelte): the dismissed row leaves at once; refused
+    // it comes back with "Não foi possível concluir"; unanswered it stays away as "Ainda sem confirmação" until you
+    // review it ("Conferi o estado atual").
+    val dismissing = remember { Optimistic.Action() }
+    val dismissView by dismissing.view.collectAsStateWithLifecycle()
+    var dismissId by remember { mutableStateOf<Long?>(null) }
+    val fullQueue = Agents.queue(state)
+    LaunchedEffect(fullQueue, dismissId) {
+        if (dismissId != null && fullQueue.none { it.message.id == dismissId }) dismissing.confirm()
+    }
+    val hidden = dismissId.takeIf { dismissView.phase == Optimistic.Action.Phase.Pending || dismissView.phase == Optimistic.Action.Phase.Unconfirmed }
+    val queue = fullQueue.filter { it.message.id != hidden }
     val summary = Agents.summary(agents, state)
     val hasAgent = Agents.hasAgent(agents, me)
     val scope = rememberCoroutineScope()
@@ -244,15 +256,36 @@ private fun AgentsList(
                     )
                     TextButton(
                         onClick = {
+                            if (dismissing.busy) return@TextButton
+                            dismissId = item.message.id
                             scope.launch {
-                                runCatching { room.session.command("ack.dismiss", params { put("id", item.message.id) }) }
-                                    .onSuccess { room.notify(dismissed) }
-                                    .onFailure { room.notify(it.message ?: dismissed) }
+                                val id = item.message.id
+                                val outcome = dismissing.run(confirmed = { Agents.queue(room.session.state.value).none { it.message.id == id } }) {
+                                    room.session.command("ack.dismiss", params { put("id", id) })
+                                }
+                                if (outcome == Optimistic.Outcome.Ok) room.notify(dismissed)
                             }
                         },
+                        enabled = !dismissing.busy || dismissView.phase == Optimistic.Action.Phase.Error,
                         // A button's text (labelLarge, 14), not a footer's 11; TextButton keeps the 48 touch area.
                         modifier = Modifier.height(ControlSize.button).testTag(A11y.Agents.dismiss(item.message.id)),
                     ) { Text(stringResource(R.string.agents_queue_dismiss), style = MaterialTheme.typography.labelLarge) }
+                }
+            }
+        }
+
+        if (dismissView.phase == Optimistic.Action.Phase.Error || dismissView.phase == Optimistic.Action.Phase.Unconfirmed) {
+            item(key = "queueDismiss") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.xs).testTag(A11y.Agents.QUEUE_DISMISS_STATUS)) {
+                    if (dismissView.phase == Optimistic.Action.Phase.Error) {
+                        Text(stringResource(R.string.agents_queue_failed), color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(stringResource(R.string.agents_queue_unconfirmed), style = MaterialTheme.typography.bodySmall)
+                        OutlinedButton(
+                            onClick = { dismissing.reset() },
+                            modifier = Modifier.padding(top = Spacing.xs).testTag(A11y.Agents.QUEUE_REVIEWED),
+                        ) { Text(stringResource(R.string.agents_queue_reviewed)) }
+                    }
                 }
             }
         }
