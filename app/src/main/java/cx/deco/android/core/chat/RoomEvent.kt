@@ -73,6 +73,11 @@ sealed interface RoomEvent {
     data class Alert(val book: String, val thread: String? = null, val unread: Boolean = false) : RoomEvent
     /** /ws-me: a room's agents or sandboxes changed ("*" = every room): refetch `GET /api/books/<id>/agents`. */
     data class AgentsChanged(val book: String) : RoomEvent
+    /**
+     * /ws-me: the server projected the threads you follow in [book] (src/book.ts `followingProjected`, a `{t:"room",
+     * kind:"state", what:"threadFollowProjected"}` poke): that room's Pra você reads again (web application/inbox.ts).
+     */
+    data class FollowingProjected(val book: String) : RoomEvent
     /** /ws-me: which DM contacts have the app open; `all` = the full list. */
     data class Presence(val people: Map<String, Boolean>, val all: Boolean) : RoomEvent
     /** Who is in the room's call, and the call's thread, ring and recording consent (src/calls.ts). */
@@ -182,6 +187,12 @@ sealed interface RoomEvent {
                 "me" -> MeChanged
                 "alert" -> Alert(str("book") ?: return null, str("thread"), bool("unread") == true || (p["unread"] as? JsonPrimitive)?.intOrNull == 1)
                 "agents" -> AgentsChanged(str("book") ?: "*")
+                // web ws-me-dataflow/dataflow.ts + application/services.ts `roomEvent`: of the room notices, only this one.
+                "room" -> if (str("kind") == "state" && str("what") == "threadFollowProjected") {
+                    FollowingProjected(str("book") ?: return null)
+                } else {
+                    null
+                }
                 "presence" -> Presence(
                     people = (p["people"] as? JsonArray).orEmpty().mapNotNull { row ->
                         val o = row as? JsonObject ?: return@mapNotNull null

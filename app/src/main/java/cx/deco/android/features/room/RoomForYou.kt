@@ -168,6 +168,15 @@ object RoomForYou {
             if (before != null && before != signature && _state.value.phase != Phase.Idle) refreshSoon()
         }
 
+        /**
+         * The server projected the threads you follow in [book] (/ws-me `{t:"room", kind:"state",
+         * what:"threadFollowProjected"}`, src/book.ts `followingProjected`): this room's list reads again, once per
+         * burst (web application/inbox.ts `stopFollowing`). Before the first read there is nothing to redo.
+         */
+        fun followingProjected(book: String) {
+            if (book == roomId && _state.value.phase != Phase.Idle) refreshSoon()
+        }
+
         /** The next page (web `loadMore`): its rows join, once each. */
         fun more() {
             val read = read ?: return
