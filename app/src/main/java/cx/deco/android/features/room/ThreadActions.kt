@@ -27,10 +27,6 @@ object ThreadActions {
     private fun person(email: String?): String? = email?.takeIf { it.contains('@') }?.lowercase()
 
     /**
-     * canKillThread: with `can_kill`, your email (lowercase) is in it; without, only the thread's owner; no email of
-     * yours, nobody. The server checks the same list (threadKillers).
-     */
-    /**
      * "Não tenho interesse" is in a thread's menu (web Sidebar/ThreadCards `ondismiss`): an open thread, you are a
      * member, and you have not dismissed it already.
      */
@@ -43,6 +39,10 @@ object ThreadActions {
      */
     fun dismissSeenId(state: RoomState, epic: String): Long = state.messages(epic).lastOrNull()?.id ?: 0L
 
+    /**
+     * canKillThread: with `can_kill`, your email (lowercase) is in it; without, only the thread's owner; no email of
+     * yours, nobody. The server checks the same list (threadKillers).
+     */
     fun canKill(epic: Epic, me: String?): Boolean {
         val email = me.orEmpty().lowercase()
         if (email.isEmpty()) return false
