@@ -316,6 +316,30 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun connect(email: String, text: String? = null): String? =
         decode<ConnectResult>(send("POST", url("api/friends"), json { put("email", email); if (text != null) put("text", text) })).id
 
+    // Broadcasts ("Novo comunicado", decocms/chat web/features/broadcasts/api.ts). iOS: ChatAPI "MARK: Broadcasts".
+
+    /** Your own company's domains (the domain chips); empty on a free provider. Also the screen's open event. */
+    suspend fun broadcastDomains(): List<String> = decode<BroadcastDomainsResult>(get(url("api/broadcasts/domains"))).domains
+
+    /** People you can DM whose name, handle or email has [query], past the 200 people of /api/me. */
+    suspend fun broadcastPeople(query: String): List<Me.Person> =
+        decode<BroadcastPeopleResult>(get(url("api/broadcasts/people").newBuilder().addQueryParameter("q", query).build())).people
+
+    /** POST /api/broadcasts/preview: the audience as the server resolves it. */
+    suspend fun broadcastPreview(audience: BroadcastAudience): BroadcastPreview =
+        decode(send("POST", url("api/broadcasts/preview"), json { put("audience", audience.wire()) }))
+
+    /** POST /api/broadcasts. [clientId] is the draft's: a retry with it gets the first broadcast. */
+    suspend fun sendBroadcast(clientId: String, title: String, body: String, mode: String, due: String?, audience: BroadcastAudience): BroadcastCreated =
+        decode(send("POST", url("api/broadcasts"), json {
+            put("client_id", clientId); put("title", title); put("body", body); put("mode", mode)
+            put("due", due); put("audience", audience.wire())
+        }))
+
+    /** GET /api/broadcasts/:id: its thread in your smart Inbox, or null while it has none. */
+    suspend fun broadcastTracker(id: String): BroadcastTracker? =
+        decode<BroadcastResult>(get(url("api/broadcasts", id))).broadcast.tracker
+
     /** In-room search (room-shell.room-search): words and/or a person, paged by [before]. */
     suspend fun roomSearch(bookId: String, query: String, from: String? = null, before: Long? = null): RoomSearchResult {
         val u = url("api/books", bookId, "search").newBuilder().addQueryParameter("q", query)
@@ -655,6 +679,11 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
     @Serializable private data class SmartInboxResult(val id: String)
     @Serializable private data class ConnectResult(val id: String? = null)
+    @Serializable private data class BroadcastDomainsResult(val domains: List<String> = emptyList())
+    @Serializable private data class BroadcastPeopleResult(val people: List<Me.Person> = emptyList())
+    @Serializable private data class BroadcastResult(val broadcast: Summary) {
+        @Serializable data class Summary(val tracker: BroadcastTracker? = null)
+    }
     @Serializable private data class ConnectedResult(val connected: Boolean = false)
     @Serializable private data class ClaudeResult(@kotlinx.serialization.SerialName("claude_on") val claudeOn: Boolean = false)
     @Serializable private data class PersonaResult(val id: String? = null)

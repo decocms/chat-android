@@ -84,6 +84,7 @@ fun ShellHome(
     onCompany: () -> Unit = {},
     onNewRoom: () -> Unit = {},
     onNewMessage: () -> Unit = {},
+    onNewBroadcast: () -> Unit = {},
     userCenter: @Composable () -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
@@ -119,7 +120,7 @@ fun ShellHome(
         modifier = Modifier.testTag(A11y.Rail.HOME).semantics { paneTitle = title },
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = { HomeFab(onNewRoom, onNewMessage) },
+        floatingActionButton = { HomeFab(onNewRoom, onNewMessage, onNewBroadcast) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TopSearch(tab, query, { query = it }, onSearch)
@@ -180,10 +181,10 @@ private fun TopSearch(tab: PhoneTab, query: String, onQuery: (String) -> Unit, o
 
 /**
  * + as the web's floating button (decocms/chat #1484): 56, round, at the bottom end over the bar and the navigation
- * bar (the Scaffold puts it there), with its shadow. It opens the same menu as the rail's + (Nova sala, Nova mensagem).
+ * bar (the Scaffold puts it there), with its shadow. It opens the same menu as the rail's + (Nova sala, Novo comunicado, Nova mensagem).
  */
 @Composable
-private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit) {
+private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit, onNewBroadcast: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
         FloatingActionButton(
@@ -201,6 +202,11 @@ private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit) {
                 text = { Text(stringResource(R.string.home_new_room)) },
                 onClick = { menu = false; onNewRoom() },
                 modifier = Modifier.testTag(A11y.Home.NEW_ROOM),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.broadcast_new)) },
+                onClick = { menu = false; onNewBroadcast() },
+                modifier = Modifier.testTag(A11y.Home.NEW_BROADCAST),
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_new_message)) },

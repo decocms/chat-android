@@ -36,7 +36,8 @@ import kotlinx.serialization.json.put
  */
 class HomeModel(
     private val repo: MeRepository,
-    private val api: ChatApi,
+    /** Also the "Novo comunicado" sheet's (BroadcastComposer.kt). */
+    val api: ChatApi,
     private val commands: RoomCommands,
     private val onboarding: OnboardingStore,
     /** The list's order and open folders on this device (navigation.reorder / folders). */
