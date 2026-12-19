@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- notifications.app-icon: the silent notification that carries the icon's number (features/notifications/AppBadge.kt). -->
+<resources>
+    <string name="app_icon_channel">Número no ícone</string>
+    <string name="app_icon_channel_description">Mostra no ícone do app quantas conversas estão não lidas para você. Sem som.</string>
+    <plurals name="app_icon_unread">
+        <item quantity="one">%d conversa não lida para você</item>
+        <item quantity="other">%d conversas não lidas para você</item>
+    </plurals>
+</resources>

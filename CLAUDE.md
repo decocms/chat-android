@@ -260,6 +260,7 @@ features/notifications/    DeviceAlerts (context.deco.alerts: chime on /ws-me al
                            SystemNotifications (channel, permission, post) + NotificationLinks (tap → Room
                            route via DecoNavHost), DeviceAlertRows (Configurações › Este aparelho),
                            FcmPush + DecoMessagingService (FCM, only with app/google-services.json);
+                           AppBadge (notifications.app-icon: Σ /api/me counts as a silent notification's number);
                            no Android Auto (removed for the Play production review, with features/car; README › Android Auto);
                            Conversation notifications: a message/mention/ask push is a MessagingStyle
                            conversation per room:thread (Conversations: key, Speech, ConversationStore on disk;
