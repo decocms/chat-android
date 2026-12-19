@@ -44,7 +44,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 @Composable
 fun InboxGallery(activity: ComponentActivity, mode: String) {
     val now = remember { System.currentTimeMillis() }
-    val api = remember { ChatApi("https://example.invalid/".toHttpUrl(), sampleHttp(now)) }
+    val api = remember { ChatApi("https://example.invalid/".toHttpUrl(), sampleHttp(now, dms = mode != "dms-empty")) }
     when (mode) {
         "agents", "usage" -> {
             val model = remember { InboxAgentsModel(api, INBOX) }
@@ -67,7 +67,14 @@ fun InboxGallery(activity: ComponentActivity, mode: String) {
             val home = remember {
                 val rt = ChatRealtime(api.origin, OkHttpClient(), token = { "tok" })
                 val me = MeRepository(api, rt, activity.lifecycleScope)
-                PhoneTabStore.save(activity, if (mode == "rooms") PhoneTab.Rooms else PhoneTab.Threads)
+                PhoneTabStore.save(
+                    activity,
+                    when (mode) {
+                        "rooms" -> PhoneTab.Rooms
+                        "dms", "dms-empty" -> PhoneTab.Dms
+                        else -> PhoneTab.Threads
+                    },
+                )
                 HomeModel(me, api, { _, _, _ -> }, PrefsOnboardingStore(activity))
             }
             CompositionLocalProvider(LocalAppContainer provides activity.deco) {
@@ -95,7 +102,13 @@ fun InboxGallery(activity: ComponentActivity, mode: String) {
 
 private const val INBOX = "si0123456789abcdef0123"
 
-private fun sampleHttp(now: Long): OkHttpClient {
+/** The DMs and a group of the sample /api/me (`--es inbox dms-empty` leaves them out): one unread, the rest read. */
+private fun dmsJson(now: Long) = """,
+        {"id":"dm1","title":"x","dm":true,"peer_name":"Ana Souza","updated_at":${now - 600_000},"last_human_id":5,"read_id":2,"last_text":"Bora?"},
+        {"id":"dm2","title":"x","dm":true,"peer_name":"Gui Tavano","updated_at":${now - 7_200_000},"last_human_id":1,"read_id":1,"last_text":"Valeu"},
+        {"id":"g1","title":"Ana, Gui","group":true,"members":"dex@deco.cx,ana@deco.cx,gui@deco.cx","updated_at":${now - 3_000_000},"last_human_id":4,"read_id":4,"last_text":"Fechado, sexta então","last_by_name":"Gui"}"""
+
+private fun sampleHttp(now: Long, dms: Boolean = true): OkHttpClient {
     val s = now / 1000.0
     val day = 86_400.0
     val waits = """[
@@ -104,9 +117,7 @@ private fun sampleHttp(now: Long): OkHttpClient {
         {"book_id":"$INBOX","room":"Inbox","ref":"a7","thread":"ep9","text":"Revisão do dia pronta","ts":${now - 60_000}}]"""
     val me = """{"email":"dex@deco.cx","name":"Dex","dm":"self","books":[
         {"id":"r1","title":"Lançamento","updated_at":${now - 60_000},"last_human_id":9,"read_id":4,"last_text":"Subi a versão nova","last_by_name":"Ana"},
-        {"id":"r2","title":"Ação Comercial","updated_at":${now - 3_600_000},"last_human_id":3,"read_id":3,"last_text":"Fechado","last_by_name":"Gui"},
-        {"id":"dm1","title":"x","dm":true,"peer_name":"Ana Souza","updated_at":${now - 600_000},"last_human_id":5,"read_id":2,"last_text":"Bora?"},
-        {"id":"dm2","title":"x","dm":true,"peer_name":"Gui Tavano","updated_at":${now - 7_200_000},"last_human_id":1,"read_id":1,"last_text":"Valeu"}],
+        {"id":"r2","title":"Ação Comercial","updated_at":${now - 3_600_000},"last_human_id":3,"read_id":3,"last_text":"Fechado","last_by_name":"Gui"}${if (dms) dmsJson(now) else ""}],
         "waits":$waits}"""
     val agents = """{"claude_on":true,"agents":[],"mine":[
         {"id":"a_claude","name":"claude","kind":"claude","machine":"m1","machine_name":"MacBook do Dex","online":true,"on":true,"listening":true,

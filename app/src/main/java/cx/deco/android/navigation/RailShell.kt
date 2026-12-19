@@ -73,6 +73,7 @@ import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.features.home.inboxItems
 import cx.deco.android.features.home.RailColumn
 import cx.deco.android.features.home.ShellHome
+import cx.deco.android.features.home.dmsUnread
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -239,7 +240,7 @@ fun RailShell(
                         }
                     }
                 }
-                if (barShown) PhoneTabsBar(current = if (inboxOpen) PhoneTab.Inbox else tab, threads = threadsCount, onPick = pickTab)
+                if (barShown) PhoneTabsBar(current = if (inboxOpen) PhoneTab.Inbox else tab, threads = threadsCount, onPick = pickTab, dms = dmsUnread(me.me))
             }
         }
 

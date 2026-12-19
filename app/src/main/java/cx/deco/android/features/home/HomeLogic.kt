@@ -22,6 +22,26 @@ fun homeRooms(me: Me?): List<Book> =
         .filter { it.id != me?.dm || !it.lastText.isNullOrEmpty() }
         .sortedByDescending { it.updatedAt }
 
+/**
+ * The phone's foot bar splits the list (web `chatListOf`, decocms/chat #1489): Salas is your rooms, DMs your DMs and
+ * groups (and the old chat channel), each unread first, then newest (web `conversationOrder`). The smart Inbox is in
+ * neither: it is the bar's Inbox.
+ */
+fun isConversation(book: Book): Boolean = book.isDM || book.group || book.isChatChannel
+
+private fun phoneList(me: Me?, dms: Boolean): List<Book> = homeRooms(me)
+    .filter { !isSmartInboxId(it.id) && isConversation(it) == dms }
+    .sortedWith(compareByDescending<Book> { it.unread != Book.Unread.None }.thenByDescending { it.updatedAt })
+
+/** Salas: your rooms, unread first. */
+fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
+
+/** The DMs tab: your DMs and groups, unread first. */
+fun phoneDms(me: Me?): List<Book> = phoneList(me, dms = true)
+
+/** The DMs tab's number (web `unreadConversations`): how many DMs and groups have something unread. */
+fun dmsUnread(me: Me?): Int = phoneDms(me).count { it.unread != Book.Unread.None }
+
 /** A room's name on the list: the other person in a DM, [you] in your self-DM. */
 fun roomTitle(book: Book, me: Me?, you: String): String = when {
     book.isDM && book.id == me?.dm -> you

@@ -77,7 +77,7 @@ object A11y {
         fun askReply(id: String) = "home.askReply.$id"
     }
 
-    /** The phone's bar at the foot: Inbox · Threads · Salas (iOS A11y.Tabs). */
+    /** The phone's bar at the foot: Inbox · Threads · Salas · DMs (iOS A11y.Tabs). */
     object Tabs {
         const val BAR = "tabs.bar"
         fun tab(id: String) = "tabs.$id"
@@ -85,6 +85,8 @@ object A11y {
         const val ROOMS = "tabs.rooms.list"
         const val ROOMS_SEARCH = "tabs.rooms.search"
         const val ROOMS_UNREAD = "tabs.rooms.unread"
+        /** The list's empty line (Salas or DMs). */
+        const val EMPTY = "tabs.list.empty"
     }
 
     /** "Seus agents" of the Inbox: Agents and Uso e ritmo (iOS A11y.InboxAgents). */

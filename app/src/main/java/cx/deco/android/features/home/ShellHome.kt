@@ -104,7 +104,8 @@ fun ShellHome(
                 me == null && state.error != null ->
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
-                tab == PhoneTab.Rooms -> RoomList(model, onEdit, waitingOnYou) { onOpenRoom(it, null) }
+                tab == PhoneTab.Rooms -> RoomList(model, onEdit, waitingOnYou, dms = false) { onOpenRoom(it, null) }
+                tab == PhoneTab.Dms -> RoomList(model, onEdit, waitingOnYou, dms = true) { onOpenRoom(it, null) }
                 else -> InboxList(
                     model,
                     header = {
@@ -118,10 +119,19 @@ fun ShellHome(
     }
 }
 
-/** Salas: every room, group and DM, newest first, with the list's marks; a long press has the room menu. */
+/**
+ * Salas ([dms] false): your rooms; DMs ([dms] true): your DMs and groups. Both unread first, then newest. Each
+ * with the list's marks; a long press has the room menu.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RoomList(model: HomeModel, onEdit: (Book) -> Unit, header: LazyListScope.() -> Unit, onOpen: (String) -> Unit) {
+private fun RoomList(
+    model: HomeModel,
+    onEdit: (Book) -> Unit,
+    header: LazyListScope.() -> Unit,
+    dms: Boolean,
+    onOpen: (String) -> Unit,
+) {
     val state by model.me.collectAsStateWithLifecycle()
     val online by model.online.collectAsStateWithLifecycle()
     val me = state.me
@@ -132,7 +142,7 @@ private fun RoomList(model: HomeModel, onEdit: (Book) -> Unit, header: LazyListS
     var moveFor by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     val you = stringResource(R.string.home_you)
-    val rooms = homeRooms(me)
+    val rooms = if (dms) phoneDms(me) else phoneRooms(me)
     val unread = rooms.count { it.unread != Book.Unread.None }
     val shown = shownRooms(rooms, if (unreadOnly) HomeFilter.Unread else HomeFilter.All, query) { roomTitle(it, me, you) }
     Box(Modifier.fillMaxSize()) {
@@ -175,13 +185,14 @@ private fun RoomList(model: HomeModel, onEdit: (Book) -> Unit, header: LazyListS
                         stringResource(
                             when {
                                 query.isNotBlank() -> R.string.inbox_rooms_no_match
+                                rooms.isEmpty() && dms -> R.string.inbox_dms_empty
                                 rooms.isEmpty() -> R.string.inbox_rooms_empty
                                 else -> R.string.inbox_rooms_all_read
                             },
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(32.dp),
+                        modifier = Modifier.fillMaxWidth().padding(32.dp).testTag(A11y.Tabs.EMPTY),
                     )
                 }
             }
