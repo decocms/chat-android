@@ -326,11 +326,3 @@ fun SelectionBar(count: Int, onCancel: () -> Unit, onCopy: () -> Unit, onForward
         }
     }
 }
-
-/** composer.mark-done: every task done and the thread still open. */
-@Composable
-fun MarkDone(onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.testTag(A11y.Chat.MARK_DONE)) {
-        Text("✓ " + stringResource(R.string.chat_mark_done), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-    }
-}

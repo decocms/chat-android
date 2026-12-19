@@ -118,7 +118,6 @@
     <string name="chat_no_dictation">Dictation isn\'t available on this device.</string>
     <string name="chat_copy">Copy</string>
     <string name="chat_selected">%1$d selected</string>
-    <string name="chat_mark_done">All tasks done. Mark as done</string>
     <string name="chat_action_select">Select</string>
     <string name="chat_action_forward">Forward</string>
     <string name="chat_forward_title">Forward</string>
