@@ -167,6 +167,7 @@ class HomeModel(
             val page = api.inboxThreads(ThreadInbox.firstPageSize(_threads.value.threads.size))
             if (read != threadsRead) return
             _threads.value = Threads(ThreadInbox.joined(emptyList(), page.threads), page.next, ready = true)
+            followed(page.threads)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -179,9 +180,27 @@ class HomeModel(
     private val _dismissed = MutableStateFlow<Set<String>>(emptySet())
     /**
      * The Threads rows you said "Não tenho interesse" to on this device (web ApplicationInbox `dismissals`): they leave
-     * the list at once, and stay out after the server says yes (its next /api/me marks them `thread_dismissed`).
+     * the list at once, and stay out after the server says yes (its next /api/me marks them `thread_dismissed`), until
+     * a mention brings the thread back ([followed]).
      */
     val dismissed: StateFlow<Set<String>> = _dismissed.asStateFlow()
+
+    /** Each dismissed row's `follow_revision` when you dismissed it (null read as 0). */
+    private val dismissedAt = HashMap<String, Long>()
+
+    /**
+     * A row you dismissed here that a read returns with a newer `follow_revision` was brought back by the server (a new
+     * mention: src/book.ts restores the follow and bumps its revision; the inbox lists only followed threads): it shows
+     * again (web ApplicationInbox `confirmFollowing`).
+     */
+    private fun followed(threads: List<InboxThread>) {
+        if (dismissedAt.isEmpty()) return
+        val back = threads.filter { item -> dismissedAt[item.key]?.let { (item.followRevision ?: 0L) > it } == true }
+            .mapTo(HashSet()) { it.key }
+        if (back.isEmpty()) return
+        back.forEach(dismissedAt::remove)
+        _dismissed.update { it - back }
+    }
 
     /** Why a "Não tenho interesse" did not go through: [Changed] the thread has newer messages than you had seen. */
     enum class DismissFailure { Changed, Failed }
@@ -197,6 +216,7 @@ class HomeModel(
     fun dismissThread(row: ThreadInbox.Row) {
         val key = row.key
         if (key in _dismissed.value) return
+        dismissedAt[key] = row.item.followRevision ?: 0L
         _dismissed.update { it + key }
         viewModelScope.launch {
             val failure = try {
@@ -218,6 +238,7 @@ class HomeModel(
                 DismissFailure.Failed
             }
             if (failure != null) {
+                dismissedAt.remove(key)
                 _dismissed.update { it - key }
                 _dismissFailures.tryEmit(failure)
                 if (failure == DismissFailure.Changed) loadThreads()
@@ -235,6 +256,7 @@ class HomeModel(
             val page = quiet { api.inboxThreads(ThreadInbox.PAGE, cursor) } ?: return
             if (read != threadsRead) return
             _threads.update { it.copy(threads = ThreadInbox.joined(it.threads, page.threads), next = page.next) }
+            followed(page.threads)
         } finally {
             readingMore = false
         }

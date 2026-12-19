@@ -23,6 +23,11 @@ object ThreadInbox {
         val badge: StateBadge.Mark?,
         /** The most urgent thing that waits on you there (web `inboxAsk`), or null: you only follow it. */
         val ask: Ask? = null,
+        /**
+         * A thread wait of yours that asks you to close it (web `urgentThreadWait`: ready to close, or stalled): web's
+         * lowest ask ("close"/"stale"), which has no message.
+         */
+        val closeAsk: Boolean = false,
     ) {
         val key: String get() = item.key
 
@@ -33,7 +38,11 @@ object ThreadInbox {
          * What you had seen when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message, else
          * the last line. A newer message than this brings the thread back (the server refuses with "thread changed").
          */
-        val seenId: Long get() = if (ask != null) ask.messageId ?: 0L else item.last?.id ?: 0L
+        val seenId: Long get() = when {
+            ask != null -> ask.messageId ?: 0L
+            closeAsk -> 0L
+            else -> item.last?.id ?: 0L
+        }
     }
 
     /** An ask (web threadInbox.ts `InboxAsk`): how urgent ([high]: your agent waits) and the message to open. */
@@ -45,6 +54,18 @@ object ThreadInbox {
     private val ASK_REFS = setOf('a', 'b', 'm', 't', 'c')
 
     private val MESSAGE_REF = Regex("^[mab](\\d+)$")
+
+    private val THREAD_WAIT = Regex("^(todo|doing|review)\\|\\d+/\\d+$")
+
+    /**
+     * Your open thread's wait (`e` ref, shared/threadWait.ts) that asks you to act (web `urgentThreadWait`): all its
+     * tasks done ("review", ready to close) or @vibe called you because it stood still (author "ai", stalled).
+     */
+    fun urgentThreadWait(wait: Me.Wait): Boolean {
+        if (!wait.ref.startsWith("e")) return false
+        val status = THREAD_WAIT.find(wait.text.orEmpty())?.groupValues?.get(1) ?: return false
+        return status == "review" || wait.author == "ai"
+    }
 
     /** The most urgent ask among a thread's waits, then the newest (web `inboxAsk`); null: none. */
     fun ask(waits: List<Me.Wait>): Ask? = waits.filter(::asks)
@@ -69,7 +90,7 @@ object ThreadInbox {
         fun row(item: InboxThread): Row {
             val count = me?.counts?.get(item.bookId)?.get(item.thread) ?: 0
             val here = byThread[item.key].orEmpty()
-            return Row(item, count > 0, StateBadge.of(here.map { it.ref }, count, level), ask(here))
+            return Row(item, count > 0, StateBadge.of(here.map { it.ref }, count, level), ask(here), here.any(::urgentThreadWait))
         }
         val seen = HashSet<String>()
         val out = ArrayList<Row>()

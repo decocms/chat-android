@@ -25,6 +25,11 @@ data class InboxThread(
     val done: Boolean = false,
     /** todo | doing | review | done (shared/epicStatus.ts). */
     val status: String? = null,
+    /**
+     * The revision of your follow of the thread (src/forYou.ts `follow_revision`): "Não tenho interesse" and a mention
+     * that brings the thread back each bump it. Null: never dismissed.
+     */
+    @SerialName("follow_revision") val followRevision: Long? = null,
 ) {
     @Serializable
     data class Agent(val via: String? = null)

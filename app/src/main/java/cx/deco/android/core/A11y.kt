@@ -214,6 +214,7 @@ object A11y {
         fun threadMenu(epic: String) = "room.threadMenu.$epic"
         /** "Deletar thread" in a row's menu. */
         fun killThread(epic: String) = "room.killThread.$epic"
+        fun dismissThread(epic: String) = "room.dismissThread.$epic"
         fun threadDrag(epic: String) = "room.threadDrag.$epic"
         fun threadUp(epic: String) = "room.threadUp.$epic"
         fun threadDown(epic: String) = "room.threadDown.$epic"

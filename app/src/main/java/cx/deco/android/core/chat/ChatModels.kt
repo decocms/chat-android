@@ -331,6 +331,8 @@ data class RoomSnapshot(
     val avatars: Map<String, Double>? = null,
     /** Threads with a line you haven't seen. */
     val unread: List<String>? = null,
+    /** Threads you said "Não tenho interesse" to (src/book.ts `dismissedThreads`). */
+    val dismissedThreads: List<String>? = null,
     /** Threads sent whole: no older page to ask for. */
     val full: List<String>? = null,
     val pending: List<String>? = null,

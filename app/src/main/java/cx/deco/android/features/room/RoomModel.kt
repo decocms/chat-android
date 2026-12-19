@@ -213,6 +213,34 @@ class RoomModel(
         }
     }
 
+    /**
+     * "Não tenho interesse" on a thread's menu (web threadActions.ts dismissThreadNotification): the room command
+     * `thread.dismiss` with what you had seen ([seenId]); the room answers with its `threadFollow`. The notice says how
+     * it went, in web's words.
+     */
+    fun dismiss(epic: String, seenId: Long) {
+        viewModelScope.launch {
+            val res = try {
+                session.command(
+                    "thread.dismiss",
+                    params {
+                        put("id", epic)
+                        put("seen_id", seenId)
+                        put("client_id", java.util.UUID.randomUUID().toString().replace("-", ""))
+                    },
+                )
+                R.string.thread_dismissed
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: SocketException.Refused) {
+                if (e.reason == "thread changed") R.string.threads_inbox_dismiss_changed else R.string.threads_inbox_dismiss_failed
+            } catch (_: Exception) {
+                R.string.threads_inbox_dismiss_failed
+            }
+            notify(res)
+        }
+    }
+
     /** "Desfazer" on "Thread deletada": `epic.restore`; the thread comes back when the room sends its list. */
     private fun undoKill(epic: String) {
         _notice.value?.takeIf { it.action != null && it.res == R.string.thread_killed }?.let(::clearNotice)
