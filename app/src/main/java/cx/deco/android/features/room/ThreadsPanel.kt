@@ -1,0 +1,407 @@
+package cx.deco.android.features.room
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import cx.deco.android.R
+import cx.deco.android.core.A11y
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.Epic
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.stripMarkdownForPreview
+import cx.deco.android.core.ui.Avatar
+import cx.deco.android.core.ui.AvatarSize
+import cx.deco.android.core.ui.RelativeTime
+import cx.deco.android.core.ui.RoomIcon
+import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.StateBadge
+import cx.deco.android.designsystem.DecoSheet
+import cx.deco.android.features.home.AgentTile
+
+/**
+ * The phone's threads panel (web #1481, deco.chat msgs 3364, 3381): the foot bar's Threads opens the room's threads in
+ * the chat's place, under the top bar ("Threads", the room under it), and the foot bar stays with Threads open. The rows
+ * are the home's thread rows, 16 dp in, on the page's background. On top, the room's main conversation, then one
+ * full-width segmented control, 44 dp: Pra você | Todas. No "Não lidas" toggle (unread rows already come first, web
+ * conversationOrder) and no Fixados or "Ordenar" on a phone. The list loads as it scrolls: a page at a time from the
+ * room's local copy, with no "Mostrar mais" click; with nothing left the list's foot is gone, so it never loops. A tap on
+ * a row opens that thread (the caller closes the panel). A long press: done / reopen, the link and, for who may, delete.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThreadsPanel(
+    model: RoomModel,
+    state: RoomState,
+    roomTitle: String,
+    thread: String,
+    me: Me?,
+    onOpen: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!state.loaded) {
+        ThreadsSkeleton(modifier)
+        return
+    }
+    val roomId = model.roomId
+    val book = me?.books?.firstOrNull { it.id == roomId }
+    val context = LocalContext.current
+    val origin = LocalAppContainer.current.api.origin.toString()
+    var forYou by rememberSaveable(roomId) { mutableStateOf(true) }
+    var pages by rememberSaveable(roomId, forYou) { mutableIntStateOf(1) }
+    var preview by remember { mutableStateOf<Int?>(null) }
+
+    val mine = remember(state, me) { PhoneThreads.forYou(state, me, roomId) }
+    val all = remember(state, me) { PhoneThreads.all(state, me, roomId) }
+    val rows = if (forYou) mine else all
+    val shown = rows.take(PhoneThreads.PAGE * pages)
+
+    LazyColumn(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag(A11y.Room.THREADS_PANEL)) {
+        item(key = "main") {
+            PanelRow(
+                title = roomTitle,
+                preview = stringResource(R.string.room_main_conversation),
+                time = null,
+                unread = MAIN_THREAD in state.unreadThreads,
+                selected = thread == MAIN_THREAD,
+                badge = RoomShell.badge(me, roomId, MAIN_THREAD),
+                id = MAIN_THREAD,
+                face = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.row) },
+                onClick = { onOpen(MAIN_THREAD) },
+            )
+        }
+        item(key = "tabs") {
+            val labels = listOf(
+                stringResource(R.string.threads_panel_for_you) to mine.size,
+                stringResource(R.string.threads_panel_all) to all.size,
+            )
+            SingleChoiceSegmentedButtonRow(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md).height(44.dp)
+                    .testTag(A11y.Room.THREAD_TABS),
+            ) {
+                labels.forEachIndexed { i, (label, count) ->
+                    val on = (i == 0) == forYou
+                    SegmentedButton(
+                        selected = on,
+                        onClick = { forYou = i == 0 },
+                        shape = SegmentedButtonDefaults.itemShape(i, labels.size),
+                        icon = {},
+                        modifier = Modifier.height(44.dp).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
+                    ) {
+                        Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+        if (rows.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    stringResource(if (forYou) R.string.threads_panel_empty_for_you else R.string.threads_panel_empty_all),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.lg),
+                )
+            }
+        }
+        items(shown.size, key = { shown[it].epic.id }) { i ->
+            val row = shown[i]
+            EpicPanelRow(
+                row = row,
+                state = state,
+                selected = thread == row.epic.id,
+                onOpen = { onOpen(row.epic.id) },
+                onStatus = { model.setStatus(row.epic.id, it) },
+                onCopyLink = {
+                    copyText(context, RoomShell.threadLink(origin, roomId, row.epic.id))
+                    model.notify(R.string.link_copied)
+                },
+                canKill = ThreadActions.canKill(row.epic, state.me),
+                onKill = { model.kill(row.epic.id, ThreadActions.VIA_MENU) },
+            )
+        }
+        // The list's foot (web `data-inbox-more`): composed when it scrolls near, it grows the list by a page of the
+        // room's local copy. Each page is a new key, so a short list fills the screen; with no next page it is gone.
+        if (shown.size < rows.size) {
+            item(key = "more") {
+                LaunchedEffect(pages, forYou) { pages++ }
+                Box(Modifier.fillMaxWidth().height(32.dp).testTag(A11y.Room.MORE_THREADS), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
+            }
+        }
+        // room-sidebar.suggestions: @vibe's suggestions under the list.
+        if (state.suggestions.isNotEmpty()) {
+            item(key = "suggestions") { SectionTitle(stringResource(R.string.suggestions_title)) }
+            itemsIndexed(state.suggestions, key = { i, s -> "s$i:${s.title}" }) { i, s ->
+                PanelRow(
+                    title = s.title,
+                    preview = stringResource(R.string.suggestion_badge),
+                    time = null,
+                    id = "suggestion.$i",
+                    tag = A11y.Room.suggestion(i),
+                    face = {
+                        Box(Modifier.size(AvatarSize.row), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(R.drawable.ic_room_sparkles), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = { preview = i },
+                )
+            }
+        }
+    }
+
+    val index = preview
+    val suggestion = index?.let { state.suggestions.getOrNull(it) }
+    if (index != null && suggestion != null) {
+        DecoSheet(onDismiss = { preview = null }) {
+            SuggestionPreview(
+                suggestion,
+                onAccept = { model.answer(index, suggestion, accept = true); close() },
+                onDismiss = { model.answer(index, suggestion, accept = false); close() },
+            )
+        }
+    }
+}
+
+/** The panel's lists (web InboxList on a phone): pure, so the order and the filter can be tested. */
+object PhoneThreads {
+    /** One page of the list (web INBOX_PAGE grows the preview a page at a time). */
+    const val PAGE = 20
+
+    data class Row(
+        val epic: Epic,
+        val unread: Boolean,
+        val at: Double,
+        val badge: StateBadge.Mark?,
+    )
+
+    private fun ms(ts: Double) = if (ts in 1.0..1e12) ts * 1000 else ts
+
+    private fun rows(state: RoomState, me: Me?, roomId: String, epics: List<Epic>): List<Row> {
+        val latest = HashMap<String, Double>()
+        for (m in state.byId.values) latest[m.thread] = maxOf(latest[m.thread] ?: 0.0, ms(m.ts))
+        return epics.map { epic ->
+            val badge = RoomShell.badge(me, roomId, epic.id)
+            Row(
+                epic = epic,
+                unread = epic.id in state.unreadThreads || badge != null,
+                at = maxOf(ms(epic.created), latest[epic.id] ?: 0.0),
+                badge = badge,
+            )
+        }.sortedWith(conversationOrder)
+    }
+
+    /** web conversationOrder: the unread first, then the latest activity. */
+    val conversationOrder = compareByDescending<Row> { it.unread }.thenByDescending { it.at }
+
+    /** Pra você: the open threads that are yours (you own one of its tasks or it), wait on you, or you wrote in. */
+    fun forYou(state: RoomState, me: Me?, roomId: String): List<Row> {
+        val email = state.me
+        val wrote = state.byId.values.asSequence().filter { !it.deleted && email != null && it.author == email }.map { it.thread }.toSet()
+        val waiting = me?.waits?.filter { it.bookId == roomId }?.map { it.thread ?: MAIN_THREAD }?.toSet().orEmpty()
+        val epics = state.epics.filter { e ->
+            !e.isDone && !e.archived &&
+                (e.owner == email || e.tasks.any { it.owner == email } || e.id in wrote || e.id in waiting)
+        }
+        return rows(state, me, roomId, epics)
+    }
+
+    /** Todas: every thread of the room; a done one stays, muted. */
+    fun all(state: RoomState, me: Me?, roomId: String): List<Row> =
+        rows(state, me, roomId, state.epics.filter { !it.archived })
+}
+
+@Composable
+private fun EpicPanelRow(
+    row: PhoneThreads.Row,
+    state: RoomState,
+    selected: Boolean,
+    onOpen: () -> Unit,
+    onStatus: (String) -> Unit,
+    onCopyLink: () -> Unit,
+    canKill: Boolean,
+    onKill: () -> Unit,
+) {
+    val epic = row.epic
+    var menu by remember { mutableStateOf(false) }
+    val last = state.messages(epic.id).lastOrNull { !it.deleted && it.text.isNotBlank() }
+    val you = stringResource(R.string.home_you)
+    val preview = when {
+        last != null -> {
+            val name = when {
+                last.isAgent -> last.agentName ?: "agent"
+                last.author == state.me -> you
+                else -> state.displayName(last.author).substringBefore(' ')
+            }
+            "$name: ${stripMarkdownForPreview(last.text)}"
+        }
+        epic.tasks.isNotEmpty() -> stringResource(R.string.thread_tasks_progress, epic.tasksDone, epic.tasks.size)
+        else -> ""
+    }
+    Box {
+        PanelRow(
+            title = epic.title,
+            preview = preview,
+            time = row.at.takeIf { it > 0 },
+            unread = row.unread,
+            selected = selected,
+            badge = row.badge,
+            muted = epic.isDone,
+            id = epic.id,
+            face = {
+                val who = last?.author ?: epic.owner.orEmpty()
+                if (last?.isAgent == true) {
+                    AgentTile(last.via ?: last.agentKind.orEmpty(), AvatarSize.row)
+                } else {
+                    Avatar(who, state.displayName(who), size = AvatarSize.row, photoVersion = state.avatars[who])
+                }
+            },
+            onClick = onOpen,
+            onLongClick = { menu = true },
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.testTag(A11y.Room.threadMenu(epic.id))) {
+            if (epic.isDone) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_reopen)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_undo), contentDescription = null) },
+                    onClick = { menu = false; onStatus("todo") },
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_mark_done)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_check_circle), contentDescription = null) },
+                    onClick = { menu = false; onStatus("done") },
+                    modifier = Modifier.testTag(A11y.Room.threadDone(epic.id)),
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_copy_link)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
+                onClick = { menu = false; onCopyLink() },
+            )
+            if (canKill) {
+                HorizontalDivider()
+                val danger = MaterialTheme.colorScheme.error
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_kill)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_chat_delete), contentDescription = null) },
+                    onClick = { menu = false; onKill() },
+                    colors = MenuDefaults.itemColors(textColor = danger, leadingIconColor = danger),
+                    modifier = Modifier.testTag(A11y.Room.killThread(epic.id)),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The home's thread row (web InboxRow): a 48 dp face, then the title (bold when unread) and the time on line 1, the
+ * preview and the red badge on line 2; 16 dp in from the edges.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PanelRow(
+    title: String,
+    preview: String,
+    time: Double?,
+    id: String,
+    face: @Composable () -> Unit,
+    onClick: () -> Unit,
+    unread: Boolean = false,
+    selected: Boolean = false,
+    badge: StateBadge.Mark? = null,
+    muted: Boolean = false,
+    tag: String = A11y.Room.thread(id),
+    onLongClick: (() -> Unit)? = null,
+) {
+    val gray = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = Spacing.screen, vertical = 8.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        face()
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (muted) gray else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (time != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        RelativeTime.listTime(time),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (unread) MaterialTheme.colorScheme.onSurface else gray,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    preview,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = gray,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (badge != null) ThreadBadge(badge, id)
+            }
+        }
+    }
+}

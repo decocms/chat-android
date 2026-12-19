@@ -148,6 +148,7 @@ object A11y {
         const val PRESENCE = "room.presence"
         const val OFFLINE = "room.offline"
         const val THREADS = "room.threads"
+        const val THREADS_PANEL = "room.threadsPanel"
         const val THREAD_TABS = "room.threadTabs"
         const val SIDEBAR = "room.sidebar"
         const val STATUS = "room.status"

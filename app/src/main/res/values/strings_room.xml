@@ -45,6 +45,10 @@
     <string name="status_dismissed">Descartada</string>
     <string name="tab_mine">Minhas</string>
     <string name="tab_open">Abertas</string>
+    <string name="threads_panel_for_you">Pra você</string>
+    <string name="threads_panel_all">Todas</string>
+    <string name="threads_panel_empty_for_you">Nenhuma thread pra você agora.</string>
+    <string name="threads_panel_empty_all">Nenhuma thread nesta sala.</string>
     <string name="tab_done">Feitas</string>
     <string name="threads_empty_mine">Nenhuma thread sua aberta.</string>
     <string name="threads_empty_open">Nenhuma thread aberta.</string>

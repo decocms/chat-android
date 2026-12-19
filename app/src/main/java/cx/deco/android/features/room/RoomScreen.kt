@@ -283,10 +283,15 @@ fun RoomScreen(
             }
         }
         val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }
-        val back = RoomShell.back(paneOpenAlone = layout.compact && pane != null, thread = thread, previous = previous != null)
+        // The foot bar's Threads (web #1481, msgs 3364, 3381): the room's threads as a panel in the chat's place, the
+        // foot bar staying with Threads open; ←, Back, Chat and Threads again close it. Your Inbox has no thread list:
+        // there Threads goes back to the Inbox's list (home).
+        var showThreads by rememberSaveable { mutableStateOf(false) }
+        val threadsPanel = showThreads && layout.compact && !receiveOnly && !conversation && !isSmartInbox
+        val back = RoomShell.back(paneOpenAlone = layout.compact && (pane != null || threadsPanel), thread = thread, previous = previous != null)
         val goBack = {
             when (back) {
-                RoomShell.Back.ClosePane -> model.closePane()
+                RoomShell.Back.ClosePane -> if (threadsPanel) showThreads = false else model.closePane()
                 RoomShell.Back.PreviousThread -> model.back().let {}
                 RoomShell.Back.MainThread -> model.open(MAIN_THREAD, record = false)
                 RoomShell.Back.LeaveRoom -> if (inShell) onOpenHome() else onBack()
@@ -325,10 +330,6 @@ fun RoomScreen(
                 model.openPane(CallPane.id)
             }
         } else null
-        // The foot bar's Threads (msg 3325): the room's threads in a sheet, the open one marked. Your Inbox has no thread
-        // list: there Threads goes back to the Inbox's list (home).
-        var showThreads by rememberSaveable { mutableStateOf(false) }
-        val threadsSheet = showThreads && threadBar && !isSmartInbox
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
         CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions) {
@@ -353,6 +354,7 @@ fun RoomScreen(
                         title = {
                             // room-shell.phone-sheet: a pane open on a phone puts its name on the title, the room under it.
                             val sheetPane = pane?.takeIf { layout.compact }
+                            val sheetTitle = if (threadsPanel) stringResource(R.string.room_threads) else sheetPane?.let { stringResource(it.title) }
                             RoomTitle(
                                 modifier = Modifier.weight(1f),
                                 roomId = roomId,
@@ -362,10 +364,10 @@ fun RoomScreen(
                                 roomTitle = roomTitle,
                                 thread = thread,
                                 group = isGroup,
-                                crumb = sheetPane == null && !receiveOnly && !threadBar && RoomShell.roomCrumb(conversation, thread),
-                                stacked = threadBar && inThread && sheetPane == null,
+                                crumb = sheetTitle == null && !receiveOnly && !threadBar && RoomShell.roomCrumb(conversation, thread),
+                                stacked = threadBar && inThread && sheetTitle == null,
                                 crumbRoom = if (isSmartInbox) CHAT_NAME else roomTitle,
-                                paneTitle = sheetPane?.let { stringResource(it.title) },
+                                paneTitle = sheetTitle,
                                 subtitle = RoomShell.subtitle(state, thread, connected, dm = isDm || receiveOnly, agents = agentsListening),
                             )
                         },
@@ -417,16 +419,21 @@ fun RoomScreen(
                         open = pane,
                         state = state,
                         thread = thread,
-                        onPane = model::togglePane,
-                        onChat = model::closePane,
-                        threadsOpen = threadsSheet,
-                        onThreads = { if (isSmartInbox) onOpenHome() else showThreads = true },
+                        onPane = { showThreads = false; model.togglePane(it) },
+                        onChat = { showThreads = false; model.closePane() },
+                        threadsOpen = threadsPanel,
+                        onThreads = {
+                            when {
+                                isSmartInbox -> onOpenHome()
+                                threadsPanel -> showThreads = false
+                                else -> { model.closePane(); showThreads = true }
+                            }
+                        },
                         roomLink = !inThread,
                         onCopyLink = onCopyBarLink,
                     )
                 },
-                // The threads sheet covers the room: while it is open, the notice shows in it instead.
-                snackbarHost = { if (!threadsSheet) SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
+                snackbarHost = { SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
             ) { padding ->
                 val lost = state.lost
                 if (lost != null) {
@@ -440,6 +447,13 @@ fun RoomScreen(
                         }
                         VerticalDivider()
                     }
+                    if (threadsPanel) {
+                        ThreadsPanel(
+                            model, state, roomTitle, thread, me,
+                            onOpen = { model.open(it); showThreads = false },
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    } else
                     // A phone's pane covers the chat as a screen would (Motion.navigate): in from the end, back out.
                     AnimatedContent(
                         targetState = pane.takeIf { layout.compact },
@@ -531,18 +545,6 @@ fun RoomScreen(
                     onHome = { showSwitcher = false; onOpenHome() },
                     onOpen = { id -> showSwitcher = false; if (id != roomId) onOpenRoom(id, null) },
                 )
-            }
-
-            if (threadsSheet) {
-                DecoSheet(onDismiss = { showThreads = false }) {
-                    Box {
-                        ThreadsList(model, state, roomTitle, thread, me, onOpen = {
-                            model.open(it)
-                            close()
-                        })
-                        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).testTag(A11y.Room.NOTICE))
-                    }
-                }
             }
 
             val renamed = state.epic(thread)
@@ -1024,7 +1026,7 @@ private fun ThreadBar(
         PhoneBarItem(
             label = stringResource(R.string.thread_bar_chat),
             open = chatOpen,
-            onClick = { if (open != null) onChat() },
+            onClick = { if (open != null || threadsOpen) onChat() },
             modifier = Modifier.testTag(A11y.Room.threadBarItem("chat")),
         ) { Icon(if (chatOpen) PhoneTabIcons.chatFilled else PhoneTabIcons.chat, contentDescription = null) }
         val linkName = stringResource(if (roomLink) R.string.room_copy_link else R.string.thread_copy_link)
