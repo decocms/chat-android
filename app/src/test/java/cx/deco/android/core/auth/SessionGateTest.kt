@@ -1,6 +1,9 @@
 package cx.deco.android.core.auth
 
 import cx.deco.android.core.auth.SessionGate.Refresh
+import cx.deco.android.core.chat.AuthException
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -92,5 +95,14 @@ class SessionGateTest {
         val f = Fake().apply { token = null }
         assertNull(f.gate.unauthorized("t1"))
         assertEquals(0, f.refreshes)
+    }
+
+    /** A busy token endpoint (408/429) is not a refused grant: only a real refusal ends the session. */
+    @Test fun busyTokenEndpointIsNotARefusal() {
+        assertTrue(AuthException.Http("refresh", 400, "invalid_grant", "").isPermanent)
+        assertTrue(AuthException.Http("refresh", 401, null, "").isPermanent)
+        assertFalse(AuthException.Http("refresh", 429, null, "").isPermanent)
+        assertFalse(AuthException.Http("refresh", 408, null, "").isPermanent)
+        assertFalse(AuthException.Http("refresh", 503, null, "").isPermanent)
     }
 }

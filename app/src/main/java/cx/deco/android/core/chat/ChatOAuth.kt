@@ -215,7 +215,10 @@ sealed class AuthException(message: String) : IOException(message) {
     /** A non-2xx answer; [error] is the OAuth `error` code when the body had one. */
     class Http(val step: String, val status: Int, val error: String?, val body: String) :
         AuthException("$step failed (HTTP $status): $body") {
-        /** The grant or client is gone for good (RFC 6749 §5.2): only a new sign-in helps. */
-        val isPermanent: Boolean get() = status in 400..499
+        /**
+         * The grant or client is gone for good (RFC 6749 §5.2): only a new sign-in helps. A 408 or 429 is the server
+         * busy, not a refusal: session.expiry signs out only on a refused grant, never on a transient answer.
+         */
+        val isPermanent: Boolean get() = status in 400..499 && status != 408 && status != 429
     }
 }
