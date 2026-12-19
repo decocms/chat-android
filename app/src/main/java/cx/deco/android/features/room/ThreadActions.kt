@@ -65,14 +65,14 @@ object ThreadActions {
         return if (title.isEmpty() || title == shown.trim()) null else title
     }
 
+    /** web room-sidebar/session.ts `shows` for `epic.status`: the room's copy has the state (or the thread is gone). */
+    fun showsStatus(epic: Epic?, status: String): Boolean = epic == null || epic.status == status
+
     /**
      * The thread changes drawn at once (web RoomMutations), over the room's copy until the room answers: deleted
      * threads hidden, new titles and states shown. A refused one is dropped, so the room's copy shows again.
      * [statuses]: web room-sidebar/session.ts `patchOf` for `epic.status` (the state, and done when it is "done").
      */
-    /** web room-sidebar/session.ts `shows` for `epic.status`: the room's copy has the state (or the thread is gone). */
-    fun showsStatus(epic: Epic?, status: String): Boolean = epic == null || epic.status == status
-
     data class Drawn(
         val killed: Set<String> = emptySet(),
         val titles: Map<String, String> = emptyMap(),
