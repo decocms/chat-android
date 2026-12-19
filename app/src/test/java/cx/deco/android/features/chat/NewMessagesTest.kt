@@ -93,4 +93,37 @@ class NewMessagesTest {
         val parsed = NotificationLinks.parse(NotificationLinks.uri(RoomLink("r1", "t1", 42)))!!
         assertNull(NotificationLinks.opening(parsed).messageId)
     }
+
+    @Test fun theLatestButtonJumpsFirstOnlyFromMoreThanTwoScreensUp() {
+        // chat#1500: up to two chat heights it glides from where you are.
+        assertNull(NewMessages.glideJump(0f, 800))
+        assertNull(NewMessages.glideJump(1600f, 800))
+        // Further: at once to one chat height above the end, then the glide.
+        assertEquals(800, NewMessages.glideJump(1601f, 800))
+        assertEquals(800, NewMessages.glideJump(50_000f, 800))
+        // Not laid out yet: no jump.
+        assertNull(NewMessages.glideJump(50_000f, 0))
+    }
+
+    @Test fun aCachedOpenLandsOnTheLineWhenTheReadPointIsKnown() {
+        // From the device's copy with a read point: open now (the line shows offline).
+        assertTrue(NewMessages.opensNow(opened = false, openedCached = false, cached = true, point = 10, divider = null, moved = false))
+        // No read point: the copy draws at the end until the room answers.
+        assertFalse(NewMessages.opensNow(opened = false, openedCached = false, cached = true, point = null, divider = null, moved = false))
+        assertTrue(NewMessages.opensNow(opened = false, openedCached = false, cached = false, point = null, divider = null, moved = false))
+        // The room answers after a cached open with nothing unread: open again at its newer messages.
+        assertTrue(NewMessages.opensNow(opened = true, openedCached = true, cached = false, point = 10, divider = null, moved = false))
+        // ...not when the copy had a line, you moved, or the open was the room's.
+        assertFalse(NewMessages.opensNow(opened = true, openedCached = true, cached = false, point = 10, divider = 12, moved = false))
+        assertFalse(NewMessages.opensNow(opened = true, openedCached = true, cached = false, point = 10, divider = null, moved = true))
+        assertFalse(NewMessages.opensNow(opened = true, openedCached = false, cached = false, point = 10, divider = null, moved = false))
+    }
+
+    @Test fun theMentionButtonPagesOlderWhileAGapIsAfterTheReadPoint() {
+        assertTrue(NewMessages.needsOlder(oldestLoaded = 50, from = 10, hasOlder = true))
+        assertFalse(NewMessages.needsOlder(oldestLoaded = 10, from = 10, hasOlder = true))
+        assertFalse(NewMessages.needsOlder(oldestLoaded = 5, from = 10, hasOlder = true))
+        assertFalse(NewMessages.needsOlder(oldestLoaded = 50, from = 10, hasOlder = false))
+        assertFalse(NewMessages.needsOlder(oldestLoaded = 50, from = null, hasOlder = true))
+    }
 }

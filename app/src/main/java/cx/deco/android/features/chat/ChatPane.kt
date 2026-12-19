@@ -98,6 +98,8 @@ import cx.deco.android.features.account.PersonCardSheet
 import cx.deco.android.core.LocalRoomSession
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import java.net.URI
 import java.time.ZoneId
@@ -236,6 +238,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     // The unread line's message: found once when the thread opens (from the room, not the device's copy), kept while open.
     var divider by remember(thread) { mutableStateOf<Long?>(null) }
     var opened by remember(thread) { mutableStateOf(false) }
+    // The thread opened from the device's copy (offline or before the room answered): the room may open it again.
+    var openedCached by remember(thread) { mutableStateOf(false) }
     // You scrolled or jumped since the thread opened: the chat does not land on the line any more (web toDivider).
     var moved by remember(thread) { mutableStateOf(false) }
     // The @ button: your mentions after this point, less the ones you saw on screen or jumped to.
@@ -377,16 +381,18 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val currentLead by rememberUpdatedState(lead)
     // chat.unread-divider: a thread opens at the first message after what you had read (the room's read_id when it
     // opened, raised by what you saw in this thread since), that line ~48 dp from the top; all read, at the end. Also
-    // from a notification (NotificationLinks.opening). The device's copy draws at the end until the room answers.
+    // from a notification (NotificationLinks.opening). The device's copy (offline too) lands on the line from the
+    // read point kept on the device (/api/me's read_id); with none it draws at the end until the room answers.
     LaunchedEffect(thread, state.loaded, state.cached) {
-        if (opened || !state.loaded) return@LaunchedEffect
-        if (state.cached) {
-            if (!moved && currentItems.isNotEmpty()) listState.scrollToItem(0)
+        if (!state.loaded) return@LaunchedEffect
+        val point = NewMessages.readPoint(session.readPoint, session.seen(thread))
+        if (!NewMessages.opensNow(opened, openedCached, state.cached, point, divider, moved)) {
+            if (!opened && state.cached && !moved && currentItems.isNotEmpty()) listState.scrollToItem(0)
             return@LaunchedEffect
         }
         opened = true
+        openedCached = state.cached
         val list = currentRoomMessages
-        val point = NewMessages.readPoint(session.readPoint, session.seen(thread))
         mentionFrom = point ?: list.lastOrNull()?.id ?: 0L
         divider = NewMessages.firstUnread(list, point, state.me)
         if (moved) return@LaunchedEffect
@@ -631,12 +637,43 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                         onLatest = {
                             moved = true
                             pin()
-                            scope.launch { if (reduced) listState.scrollToItem(0) else listState.animateScrollToItem(0) }
+                            // decocms/chat#1500 (web surface.ts end()): a glide to the newest message; from more than
+                            // two chat heights up, at once to one height above it first. Reduced motion: at once.
+                            // Pinned meanwhile, a new line re-aims the glide at the new end (the newest effect above
+                            // animates too), so nothing cuts it into a snap.
+                            scope.launch {
+                                if (reduced) {
+                                    listState.scrollToItem(0)
+                                    return@launch
+                                }
+                                val info = listState.layoutInfo
+                                val shown = info.visibleItemsInfo
+                                val average = if (shown.isEmpty()) 0f else shown.sumOf { it.size }.toFloat() / shown.size
+                                val distance = NewMessages.distanceFromBottom(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, average)
+                                NewMessages.glideJump(distance, info.viewportSize.height)?.let { listState.scrollToItem(0, it) }
+                                listState.animateScrollToItem(0)
+                            }
                         },
                         onMention = {
-                            mentionIds.firstOrNull()?.let { id ->
-                                passed = passed + id
-                                scrollTo(id)
+                            // An earlier unread mention may be in a page not loaded yet (between the read point and
+                            // the oldest loaded message): load older pages until that gap closes, then jump.
+                            scope.launch {
+                                var pages = 0
+                                while (pages < 20 && NewMessages.needsOlder(
+                                        session.state.value.messages(thread).firstOrNull()?.id, mentionFrom, session.state.value.hasOlder(thread),
+                                    )
+                                ) {
+                                    val before = session.state.value.messages(thread).firstOrNull()?.id
+                                    model.loadOlder()
+                                    withTimeoutOrNull(8_000) { session.loadingOlder.first { !it } }
+                                    if (session.state.value.messages(thread).firstOrNull()?.id == before) break
+                                    pages++
+                                }
+                                if (pages > 0) withFrameNanos { }
+                                currentMentions.firstOrNull()?.let { id ->
+                                    passed = passed + id
+                                    scrollTo(id)
+                                }
                             }
                         },
                         modifier = Modifier.align(Alignment.BottomEnd).padding(end = Spacing.lg, bottom = Spacing.lg),
