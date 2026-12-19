@@ -164,6 +164,11 @@ fun DecoNavHost(
         open(Room(item.bookId, item.thread.takeIf { it != MAIN_THREAD }, Workspace.messageOf(item.ref), workspace = true), ShellNav.From.Inside)
     }
 
+    /** A link to a room opens where it says (thread, message, pane, file): from outside the app or pasted in the search. */
+    val openLink: (AppLink.Room) -> Unit = { target ->
+        open(Room(target.roomId, target.thread, target.message, target.pane, target.file), ShellNav.From.Outside)
+    }
+
     // navigation.deep-links: a link opens its screen once you are signed in (signed out, it waits for the sign-in).
     val pending by link.collectAsStateWithLifecycle()
     LaunchedEffect(pending, signedIn) {
@@ -177,7 +182,7 @@ fun DecoNavHost(
         nav.currentBackStackEntryFlow.first { it.destination.route?.endsWith("Login") != true }
         onLinkTaken()
         when (target) {
-            is AppLink.Room -> open(Room(target.roomId, target.thread, target.message, target.pane, target.file), ShellNav.From.Outside)
+            is AppLink.Room -> openLink(target)
             is AppLink.Home -> {
                 nav.popBackStack(Home, inclusive = false)
                 // With nothing selected the shell shows the home on Threads (what waits on you).
@@ -260,6 +265,7 @@ fun DecoNavHost(
                     onOpenItem = openItem,
                     userCenter = userCenter,
                     onRoomDeleted = shell::forget,
+                    onOpenLink = openLink,
                 )
                 return@composable
             }
@@ -304,6 +310,7 @@ fun DecoNavHost(
                 onBack = { nav.popBackStack() },
                 focusSearch = entry.toRoute<Conversations>().search,
                 onRoomDeleted = shell::forget,
+                onOpenLink = openLink,
             )
         }
         composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom, onOpenItem = openItem) }
