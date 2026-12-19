@@ -87,6 +87,7 @@ import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Broadcast
+import cx.deco.android.core.chat.ComposerAsks
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.features.files.FileViewer
@@ -210,8 +211,25 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     val messages = remember(roomMessages, ui.outbox, thread, state.me) { Outbox.withOutbox(roomMessages, ui.outbox, thread, state.me) }
     // chat.system-lines: a thread's origin keeps its system line apart (web standaloneLines, askLines).
     val started = remember(state.epics) { state.epics.mapNotNullTo(HashSet()) { it.fromMsg } }
-    val items = remember(messages, state.me, started, now / 60_000) {
-        Timeline.build(messages, state.me, zone, started, now.toDouble()).asReversed()
+    // composer.agent-ask (web asks.ts composerAsks, Composer.svelte): your Claude's questions that wait on you here take
+    // the composer's place (oldest first) and leave the thread body while they wait (heldByComposer); one whose answer
+    // or close the room took, or whose typed answer is on its way, leaves at once. `now` moves every 30 s: one older
+    // than ASK_LIFE_MS leaves by itself. Only where the composer shows (not a receive-only channel, nor an Inbox whose
+    // agent is off): there it stays in the body with its options.
+    val askHere = !receiveOnly && smartComposer != InboxChat.Composer.Off
+    val composerAsks = remember(state.byId, state.members, state.me, thread, now, ui.askSent, ui.outbox, askHere) {
+        if (!askHere) emptyList()
+        else ComposerAsks.composerAsks(state.me, state.members, state.byId.values, thread, now.toDouble())
+            .filter { ask -> ask.id !in ui.askSent && ui.outbox.none { it.replyTo == ask.id } }
+    }
+    val bodyMessages = remember(messages, state.byId, state.members, state.me, now, askHere) {
+        if (!askHere) messages else {
+            val replies = ComposerAsks.replies(state.byId.values)
+            messages.filterNot { ComposerAsks.heldByComposer(state.me, state.members, it, replies, now.toDouble()) }
+        }
+    }
+    val items = remember(bodyMessages, state.me, started, now / 60_000) {
+        Timeline.build(bodyMessages, state.me, zone, started, now.toDouble()).asReversed()
     }
     val of = stringResource(R.string.chat_agent_of)
     val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
@@ -711,7 +729,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 )
             } else if (smartComposer == InboxChat.Composer.Off) {
                 AgentOffBar(onTurnOn = { roomActions?.openPane(InboxAgentsPane.id) })
+            } else if (composerAsks.isNotEmpty() && !ui.typingAnswer) {
+                ComposerAskCard(model, ui, composerAsks)
             } else {
+                val answering = composerAsks.firstOrNull { it.id == ui.answering }?.takeIf { ui.typingAnswer }
+                BackHandler(enabled = answering != null) { model.backToAsk() }
                 val origin = container.api.origin.toString().trimEnd('/')
                 val emojiLabel = stringResource(R.string.chat_emoji)
                 val dictateLabel = stringResource(R.string.chat_dictate)
@@ -721,6 +743,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     placeholder = (smartComposer as? InboxChat.Composer.On)?.let { stringResource(R.string.inbox_agent_talk, it.name) },
                     slots = ComposerSlots(
                         above = {
+                            answering?.let { ComposerAskPill(model, it, composerAsks.size) }
                             if (dictation.listening) Listening(onDiscard = dictation::discard)
                             OrphanDrafts(
                                 remember(ui.drafts, state.epics, state.loaded) { Drafts.orphans(ui.drafts, state) },
