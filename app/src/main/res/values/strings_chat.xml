@@ -127,6 +127,8 @@
     <string name="chat_forwarded_from">Encaminhado de %1$s</string>
     <string name="chat_forward_attachment">Anexo: %1$s</string>
     <string name="chat_forward_attachments">Anexos: %1$s</string>
+    <string name="chat_draft">Rascunho</string>
+    <string name="chat_draft_unsent">Rascunho não enviado</string>
     <string name="chat_orphans">Rascunhos de conversas removidas: %1$d</string>
     <string name="chat_orphan_review">Revisar rascunho</string>
     <string name="chat_orphan_body">A conversa original não está disponível. Copie ou descarte este rascunho local. Nada será enviado ou movido.</string>

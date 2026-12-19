@@ -4,7 +4,11 @@ import cx.deco.android.core.LocalCache
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.stripMarkdownForPreview
 import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -29,6 +33,14 @@ object Drafts {
     private var rooms: MutableMap<String, Map<String, Stored>>? = null
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "drafts").apply { isDaemon = true } }
 
+    private val _changes = MutableStateFlow(0L)
+
+    /**
+     * Moves whenever a saved draft starts, changes or ends (web drafts.ts `unsentChanges`): the lists that mark a
+     * thread's row with its draft ([unsent]) read again.
+     */
+    val changes: StateFlow<Long> = _changes.asStateFlow()
+
     /** Where writes run: one background thread, in order (tests run them in place). */
     internal var write: (Runnable) -> Unit = { executor.execute(it) }
     internal var now: () -> Long = System::currentTimeMillis
@@ -47,6 +59,18 @@ object Drafts {
     /** A room's drafts, thread → text. */
     fun of(room: String): Map<String, String> = synchronized(lock) { loaded()[room].orEmpty().mapValues { it.value.text } }
 
+    /**
+     * room-sidebar.draft-row (web drafts.ts `unsent`): a room's threads with an unsent draft on this device, each with
+     * the one line a list shows for it; [except] (the thread open on the screen) is left out, as on the web.
+     */
+    fun unsent(room: String, except: String? = null): Map<String, String> =
+        of(room).mapNotNull { (thread, text) ->
+            if (thread == except) null else line(text).takeIf { it.isNotEmpty() }?.let { thread to it }
+        }.toMap()
+
+    /** The draft as one line (web drafts.ts `draftLine`): no markdown, whitespace runs as one space. */
+    fun line(text: String): String = stripMarkdownForPreview(text.replace(Regex("\\s+"), " ")).trim()
+
     /** Saves a room's drafts as they are now; an unchanged draft keeps its age. */
     fun save(room: String, drafts: Map<String, String>) {
         val snapshot = synchronized(lock) {
@@ -58,6 +82,7 @@ object Drafts {
             if (kept == before) return
             if (kept.isEmpty()) all.remove(room) else all[room] = kept
             prune(all)
+            _changes.value++
             all.toMap()
         }
         persist(snapshot)
@@ -65,7 +90,7 @@ object Drafts {
 
     /** Forgets every draft (sign-out). */
     fun clear() {
-        synchronized(lock) { rooms = mutableMapOf() }
+        synchronized(lock) { rooms = mutableMapOf(); _changes.value++ }
         val target = store ?: return
         write { target.clear() }
     }
