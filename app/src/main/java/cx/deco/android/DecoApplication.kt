@@ -12,6 +12,7 @@ import cx.deco.android.core.Connectivity
 import cx.deco.android.core.Prefs
 import cx.deco.android.core.FileCache
 import cx.deco.android.features.chat.Drafts
+import cx.deco.android.features.chat.OutboxStore
 import cx.deco.android.core.auth.AndroidExchangeGate
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.auth.DataStoreTokenStore
@@ -88,6 +89,8 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
         AppForeground.install()
         // composer.drafts: kept in the files dir (not the evictable cache), forgotten on sign-out.
         Drafts.install(FileCache(File(filesDir, "drafts")))
+        // chat.optimistic-send: the unsent messages, kept the same way and forgotten on sign-out.
+        OutboxStore.install(FileCache(File(filesDir, "outbox")))
         Connectivity.install(this)
         alerts.start()
         // The lock counts its 5 minutes from when the last screen left.
@@ -100,7 +103,7 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
             auth.state.collect { state ->
                 when (state) {
                     AuthModel.State.SignedIn -> me.start(foreground)
-                    AuthModel.State.SignedOut -> { me.clear(); Drafts.clear() }
+                    AuthModel.State.SignedOut -> { me.clear(); Drafts.clear(); OutboxStore.clear() }
                     else -> Unit
                 }
             }

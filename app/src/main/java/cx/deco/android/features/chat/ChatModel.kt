@@ -21,6 +21,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -164,7 +167,7 @@ class ChatModel(
     private val onSent: (room: String, thread: String) -> Unit = { _, _ -> },
 ) : ViewModel() {
     private val scope: CoroutineScope = scope ?: viewModelScope
-    private val _ui = MutableStateFlow(ChatUi(drafts = Drafts.of(room.roomId)))
+    private val _ui = MutableStateFlow(ChatUi(drafts = Drafts.of(room.roomId), outbox = OutboxStore.of(room.roomId)))
     val ui: StateFlow<ChatUi> = _ui.asStateFlow()
 
     val state get() = room.state
@@ -188,9 +191,18 @@ class ChatModel(
                 }
             }
         }
+        // chat.optimistic-send on disk (OutboxStore): each change of the outbox is kept, so a restart brings it back.
+        this.scope.launch {
+            _ui.map { it.outbox }.distinctUntilChanged().drop(1).collect { OutboxStore.save(room.roomId, it) }
+        }
         // The room's copy of a reaction you tapped arrived: its pending tap goes (the copy draws the same).
         this.scope.launch {
             room.state.collect { state ->
+                // An unsent message from before a restart that the room has after all: its copy takes its place.
+                if (_ui.value.outbox.any { it.failed }) {
+                    val echoed = state.byId.values.mapNotNullTo(HashSet()) { m -> m.clientId?.takeIf { m.author == state.me } }
+                    _ui.update { it.copy(outbox = Outbox.unechoed(it.outbox, echoed)) }
+                }
                 if (_ui.value.pendingReactions.isNotEmpty()) {
                     _ui.update { it.copy(pendingReactions = PendingReactions.unconfirmed(it.pendingReactions, state::message, state.me)) }
                 }
