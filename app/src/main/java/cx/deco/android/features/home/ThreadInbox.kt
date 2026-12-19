@@ -22,13 +22,11 @@ object ThreadInbox {
         /** Unread for you (the room's count for the thread, /api/me `counts`): bold, with the red number. */
         val unread: Boolean,
         val badge: StateBadge.Mark?,
-        /** The most urgent thing that waits on you there (web `inboxAsk`), or null: you only follow it. */
-        val ask: Ask? = null,
         /**
-         * A thread wait of yours that asks you to close it (web `urgentThreadWait`: ready to close, or stalled): web's
-         * lowest ask ("close"/"stale"), which has no message.
+         * The most urgent thing that waits on you there (web `inboxAsk`), a thread wait that asks you to close it
+         * included ([Kind.Close]/[Kind.Stale], no message), or null: you only follow it.
          */
-        val closeAsk: Boolean = false,
+        val ask: Ask? = null,
     ) {
         val key: String get() = item.key
 
@@ -39,24 +37,44 @@ object ThreadInbox {
          * What you had seen when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message, else
          * the last line. A newer message than this brings the thread back (the server refuses with "thread changed").
          */
-        val seenId: Long get() = when {
-            ask != null -> ask.messageId ?: 0L
-            closeAsk -> 0L
-            else -> item.last?.id ?: 0L
-        }
+        val seenId: Long get() = if (ask != null) ask.messageId ?: 0L else item.last?.id ?: 0L
     }
 
-    /** An ask (web threadInbox.ts `InboxAsk`): how urgent ([high]: your agent waits) and the message to open. */
-    data class Ask(val ref: String, val high: Boolean, val ts: Double, val messageId: Long?)
+    /** What an ask is (web threadInbox.ts `InboxAskKind`), most urgent first. */
+    enum class Kind { Blocked, Question, Ask, Review, Broadcast, Close, Stale }
 
-    /** What asks something of you (web threadInbox.ts `waitAsk`): your agent (a, b), a person (m), a review (t), a broadcast (c). */
-    private fun asks(wait: Me.Wait) = wait.ref.firstOrNull() in ASK_REFS
-
-    private val ASK_REFS = setOf('a', 'b', 'm', 't', 'c')
+    /**
+     * An ask (web threadInbox.ts `InboxAsk`): what kind, how urgent ([priority] 0 high: your agent waits; 1 medium: a
+     * person, a review, a broadcast; 2 low: close or stalled), who asks ([person]), what is
+     * asked ([text], flattened, none for a thread wait or a broadcast), the message to open, and how many more asks
+     * the thread has ([more]).
+     */
+    data class Ask(
+        val ref: String,
+        val kind: Kind,
+        val ts: Double,
+        val messageId: Long?,
+        /** The wait it was read from. */
+        val wait: Me.Wait? = null,
+        /** A person asks ([wait]'s author): a person's ask or broadcast, not an agent's. */
+        val person: Boolean = false,
+        val text: String = "",
+        val more: Int = 0,
+    ) {
+        val priority: Int get() = when (kind) {
+            Kind.Blocked, Kind.Question -> 0
+            Kind.Ask, Kind.Review, Kind.Broadcast -> 1
+            Kind.Close, Kind.Stale -> 2
+        }
+        val high: Boolean get() = priority == 0
+    }
 
     private val MESSAGE_REF = Regex("^[mab](\\d+)$")
 
     private val THREAD_WAIT = Regex("^(todo|doing|review)\\|\\d+/\\d+$")
+
+    /** An agent's opener before its question ("⏸ Seu agent espera você no terminal: …"): the row says it already. */
+    private val AGENT_OPENER = Regex("^(?:Seu|Your) (?:agent|Claude)[^:]{0,60}:\\s*")
 
     /**
      * Your open thread's wait (`e` ref, shared/threadWait.ts) that asks you to act (web `urgentThreadWait`): all its
@@ -68,11 +86,36 @@ object ThreadInbox {
         return status == "review" || wait.author == "ai"
     }
 
-    /** The most urgent ask among a thread's waits, then the newest (web `inboxAsk`); null: none. */
-    fun ask(waits: List<Me.Wait>): Ask? = waits.filter(::asks)
-        .map { Ask(it.ref, it.ref[0] == 'a' || it.ref[0] == 'b', it.ts, MESSAGE_REF.find(it.ref)?.groupValues?.get(1)?.toLongOrNull()) }
-        .sortedWith(compareByDescending<Ask> { it.high }.thenByDescending { it.ts })
-        .firstOrNull()
+    /** One wait as an ask, or null when it asks nothing of you (web `waitAsk`: `u` unread only; `e` not urgent). */
+    fun waitAsk(wait: Me.Wait): Ask? {
+        val kind = when (wait.ref.firstOrNull()) {
+            'b' -> Kind.Blocked
+            'a' -> Kind.Question
+            'm' -> Kind.Ask
+            't' -> Kind.Review
+            'c' -> Kind.Broadcast
+            else -> if (urgentThreadWait(wait)) (if (wait.author == "ai") Kind.Stale else Kind.Close) else null
+        } ?: return null
+        val person = (kind == Kind.Ask || kind == Kind.Broadcast) && !wait.author.isNullOrEmpty() && wait.author != "ai"
+        val text = if (kind == Kind.Close || kind == Kind.Stale || kind == Kind.Broadcast) "" else
+            wait.text.orEmpty().replace(Regex("\\s+"), " ").trim().replace(AGENT_OPENER, "")
+        return Ask(
+            wait.ref, kind, wait.ts,
+            MESSAGE_REF.find(wait.ref)?.groupValues?.get(1)?.toLongOrNull(),
+            wait = wait,
+            person = person,
+            text = text,
+        )
+    }
+
+    /** The most urgent ask among a thread's waits, then the newest, with how many more there are (web `inboxAsk`). */
+    fun ask(waits: List<Me.Wait>): Ask? {
+        val asks = waits.mapNotNull(::waitAsk).sortedWith(compareBy<Ask> { it.priority }.thenByDescending { it.ts })
+        return asks.firstOrNull()?.copy(more = asks.size - 1)
+    }
+
+    /** What asks something of you, for a row of its own (web `threadInboxRows`: `waitAsk` not null). */
+    private fun asks(wait: Me.Wait) = waitAsk(wait) != null
 
     private fun Me.Wait.key() = "$bookId/${thread ?: MAIN_THREAD}"
 
@@ -91,7 +134,7 @@ object ThreadInbox {
         fun row(item: InboxThread): Row {
             val count = me?.threadCount(item.bookId, item.thread) ?: 0
             val here = byThread[item.key].orEmpty()
-            return Row(item, count > 0, StateBadge.of(here.map { it.ref }, count, level), ask(here), here.any(::urgentThreadWait))
+            return Row(item, count > 0, StateBadge.of(here.map { it.ref }, count, level), ask(here))
         }
         val seen = HashSet<String>()
         val out = ArrayList<Row>()
