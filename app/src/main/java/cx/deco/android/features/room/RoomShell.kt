@@ -184,15 +184,13 @@ object RoomShell {
         else -> Back.LeaveRoom
     }
 
-    /** The count over ←: what waits on you in your other rooms. */
-    fun waitingElsewhere(me: Me?, roomId: String): Int = me?.waits?.count { it.bookId != roomId } ?: 0
-
     /**
-     * user-center.count on ← (web `userCenterCount`, the phone's bar): what waits
-     * on you in your other rooms, each room invite and each message request.
+     * user-center.count on ← (web `userCenterCount`, the phone's bar): each room invite and each message request, the
+     * home's notices. Not what waits on you in threads, nor your agents' questions: the bar's Inbox tab counts those
+     * (decocms/chat #1493, Gimenes msg 3484).
      */
     fun notices(me: Me?, roomId: String): Int =
-        waitingElsewhere(me, roomId) + (me?.invites?.count { it.bookId != roomId } ?: 0) + (me?.requests?.size ?: 0)
+        (me?.invites?.count { it.bookId != roomId } ?: 0) + (me?.requests?.size ?: 0)
 
     /** What waits on you in one thread of this room (room-sidebar.thread-row). */
     fun waits(me: Me?, roomId: String, thread: String): Int =

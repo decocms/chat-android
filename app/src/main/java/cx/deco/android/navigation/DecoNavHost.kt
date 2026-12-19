@@ -233,8 +233,6 @@ fun DecoNavHost(
             val userCenter: @Composable () -> Unit = {
                 UserCenterBox(
                     model = viewModel { UserCenterModel(container.api, container.me) },
-                    // "N precisam de você · Abrir Inbox": the smart Inbox, as the bar's Inbox tab opens it.
-                    onOpenInbox = { scope.launch { home.openSmartInbox()?.let { open(Room(it), ShellNav.From.Rail) } } },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }

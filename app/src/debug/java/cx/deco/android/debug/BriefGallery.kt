@@ -23,7 +23,6 @@ import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.InboxBrief
 import cx.deco.android.core.chat.Message
 import cx.deco.android.deco
-import cx.deco.android.features.account.InboxShortcut
 import cx.deco.android.features.home.BriefPort
 import cx.deco.android.features.home.InboxBriefModel
 import cx.deco.android.features.home.InboxBriefView
@@ -63,11 +62,6 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
                 Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (mode == "shortcut") {
-                    Text("Threads", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-                    InboxShortcut(2, onOpen = {})
-                    return@Column
-                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("chat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text("08:38", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -84,9 +84,4 @@
     <string name="brief_end_left">%1$d for later</string>
     <string name="brief_end_next">next summary tomorrow</string>
     <string name="brief_back">back to the summary</string>
-    <plurals name="inbox_shortcut_needs">
-        <item quantity="one">%1$d needs you</item>
-        <item quantity="other">%1$d need you</item>
-    </plurals>
-    <string name="inbox_shortcut_open">Open Inbox</string>
 </resources>
