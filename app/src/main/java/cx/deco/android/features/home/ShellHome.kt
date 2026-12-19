@@ -71,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
+import cx.deco.android.navigation.AppLink
 import cx.deco.android.core.A11y
 import cx.deco.android.core.ui.LoadingState
 import cx.deco.android.core.ui.ErrorState
@@ -122,6 +123,8 @@ fun ShellHome(
     /** Wide: the thread open beside the lists ("room/thread"), and how it closes (its row marked done). */
     selectedThread: String? = null,
     onCloseSelected: () -> Unit = {},
+    /** navigation.search-paste-link: a pasted link's room, opened where the link says (thread, message, pane). */
+    onOpenLink: (AppLink.Room) -> Unit = { onOpenRoom(it.roomId, it.thread) },
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val company by model.company.collectAsStateWithLifecycle()
@@ -177,6 +180,16 @@ fun ShellHome(
             )
         }
     }
+    // navigation.search-paste-link: a link to a room of this app pasted in the top search is one "Link" row on top that
+    // opens it (web search.ts linkTarget, SearchPalette `linkRow`), as on Conversas ([HomeScreen]); the text is not a
+    // filter then. Only the phone's field filters in place (wide has the search button instead).
+    val link = remember(query, wide) { if (wide) null else AppLink.fromQuery(query, model.api.origin.toString()) }
+    val linkRow: LazyListScope.() -> Unit = {
+        link?.let { target ->
+            item(key = "h:link") { SectionHeader(stringResource(R.string.home_search_link)) }
+            item(key = "link") { SearchLinkRow(target, me) { onOpenLink(target) } }
+        }
+    }
     val title = stringResource(if (wide && tab == PhoneTab.Threads) R.string.inbox_tab_for_you else tab.label)
 
     Scaffold(
@@ -230,8 +243,8 @@ fun ShellHome(
                 me == null && state.error != null ->
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null -> LoadingState(tag = A11y.Home.LOADING)
-                tab == PhoneTab.Rooms -> RoomList(model, query, onEdit, notices, dms = false) { onOpenRoom(it, null) }
-                tab == PhoneTab.Dms -> RoomList(model, if (wide) "" else query, onEdit, { pinned(); notices() }, dms = true) { onOpenRoom(it, null) }
+                tab == PhoneTab.Rooms -> RoomList(model, query, onEdit, { linkRow(); notices() }, dms = false, linked = link != null) { onOpenRoom(it, null) }
+                tab == PhoneTab.Dms -> RoomList(model, if (wide) "" else query, onEdit, { linkRow(); pinned(); notices() }, dms = true, linked = link != null) { onOpenRoom(it, null) }
                 else -> ThreadInboxList(
                     model,
                     header = {
@@ -396,6 +409,8 @@ private fun RoomList(
     onEdit: (Book) -> Unit,
     header: LazyListScope.() -> Unit,
     dms: Boolean,
+    /** A pasted link is the search's one result (its row is in [header]): no "nothing matches" line under it. */
+    linked: Boolean = false,
     onOpen: (String) -> Unit,
 ) {
     val state by model.me.collectAsStateWithLifecycle()
@@ -429,7 +444,7 @@ private fun RoomList(
                 }
             }
             // Empty: the line sits in the list, under any requests and invites, not over them.
-            if (shown.isEmpty()) {
+            if (shown.isEmpty() && !linked) {
                 item(key = "empty") {
                     Text(
                         stringResource(
