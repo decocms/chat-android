@@ -173,6 +173,9 @@ fun RailShell(
         val widthDp = maxWidth.value.toInt()
         val railShown = ShellNav.railVisible(widthDp, current, focused)
         val railBeside = ShellNav.railBesideRoom(widthDp)
+        // Wide (web's computer layout, AppNavigation + SmartSidebar): the rail's cube is the Inbox, its tiles the rooms and
+        // its last tile you, so no bar at the foot; the home has the sidebar's tabs, Pra você | DMs, on top.
+        val wide = !ShellNav.phoneBar(widthDp)
         LaunchedEffect(railShown) { if (railShown) peek = false }
 
         val rail: @Composable (Modifier) -> Unit = { modifier ->
@@ -203,7 +206,7 @@ fun RailShell(
             // On a phone a thread of your Inbox has the thread's bar (RoomScreen, as the web's AppShell `smartPhoneRoom`).
             val inboxMain = focusThread?.takeIf { it.first == current?.roomId }?.second.let { it == null || it == MAIN_THREAD } ||
                 widthDp >= cx.deco.android.features.room.RoomShell.PANE_DP + cx.deco.android.features.room.RoomShell.MIN_CHAT_DP
-            val barShown = (current == null || (inboxOpen && inboxMain)) && !WindowInsets.isImeVisible
+            val barShown = !wide && (current == null || (inboxOpen && inboxMain)) && !WindowInsets.isImeVisible
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth()
@@ -219,7 +222,9 @@ fun RailShell(
                         if (id == null) {
                             ShellHome(
                                 model = homeModel,
-                                tab = tab,
+                                tab = if (wide) PhoneTab.wide(tab) else tab,
+                                wide = wide,
+                                onPick = pickTab,
                                 onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
                                 onOpenThread = { roomId, thread, message -> onOpenRoom(Room(roomId, thread, message), ShellNav.From.Inside) },
                                 onEdit = onEdit,

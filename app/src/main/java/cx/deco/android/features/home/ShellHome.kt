@@ -15,6 +15,7 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import cx.deco.android.core.ui.IconSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -87,6 +88,9 @@ fun ShellHome(
     onNewMessage: () -> Unit = {},
     onNewBroadcast: () -> Unit = {},
     userCenter: @Composable () -> Unit = {},
+    /** A wide screen: no bar at the foot; the sidebar's tabs on top instead ([WideTabs], web SmartSidebar). */
+    wide: Boolean = false,
+    onPick: (PhoneTab) -> Unit = {},
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val company by model.company.collectAsStateWithLifecycle()
@@ -122,7 +126,7 @@ fun ShellHome(
             )
         }
     }
-    val title = stringResource(tab.label)
+    val title = stringResource(if (wide && tab == PhoneTab.Threads) R.string.inbox_tab_for_you else tab.label)
 
     Scaffold(
         modifier = Modifier.testTag(A11y.Rail.HOME).semantics { paneTitle = title },
@@ -131,6 +135,7 @@ fun ShellHome(
         floatingActionButton = { HomeFab(onNewRoom, onNewMessage, onNewBroadcast) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (wide) WideTabs(tab, onPick)
             TopSearch(tab, query, { query = it }, onSearch)
             when {
                 // Not loaded yet, or /api/me failed with nothing to show: say so (with a retry), not "nothing here".
@@ -149,6 +154,28 @@ fun ShellHome(
                     onOpen = onOpenThread,
                 )
             }
+        }
+    }
+}
+
+/**
+ * A wide screen's home tabs, as the web computer's sidebar (SmartSidebar): Pra você | DMs as filter pills, each as wide
+ * as its label, no summed number (the rows keep theirs). Pra você is the Threads list ([ThreadInboxList], web InboxNav);
+ * DMs the phone's DM list as it is.
+ */
+@Composable
+private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).padding(top = Spacing.md),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        listOf(PhoneTab.Threads to R.string.inbox_tab_for_you, PhoneTab.Dms to R.string.inbox_tab_dms).forEach { (id, label) ->
+            FilterChip(
+                selected = tab == id,
+                onClick = { if (tab != id) onPick(id) },
+                label = { Text(stringResource(label)) },
+                modifier = Modifier.testTag(A11y.Tabs.sidebarTab(id.key)),
+            )
         }
     }
 }

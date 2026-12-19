@@ -47,6 +47,12 @@ enum class PhoneTab(val key: String, @param:StringRes val label: Int) {
     companion object {
         /** The home shows Threads or Salas (Inbox is a room, never the home's tab); Threads first, as the web. */
         fun home(key: String?): PhoneTab = entries.firstOrNull { it.key == key && it != Inbox } ?: Threads
+
+        /**
+         * A wide screen's home has the web computer's two sidebar tabs (SmartSidebar): Pra você (the Threads list) | DMs.
+         * Inbox is the rail's cube and Salas are the rail's tiles there, so any other tab shows Pra você.
+         */
+        fun wide(tab: PhoneTab): PhoneTab = if (tab == Dms) Dms else Threads
     }
 }
 
