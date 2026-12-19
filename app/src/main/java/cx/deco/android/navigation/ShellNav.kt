@@ -88,6 +88,17 @@ object ShellNav {
     /** Whether the home has the phone's bar at its foot (Inbox · Threads · Salas · DMs · Você); from [WIDE_DP] it doesn't (web AppNavigation on a computer). */
     fun phoneBar(widthDp: Int): Boolean = widthDp < WIDE_DP
 
+    /** The home's lists beside a conversation, wide (web's computer sidebar): as wide as a room's threads sidebar. */
+    const val HOME_BESIDE_DP = 300
+
+    /**
+     * Whether the home's lists stay beside the room on screen (list-detail, web AppShell on a computer): from [WIDE_DP],
+     * for the conversation last opened from those lists ([besideHome]). On a phone, and for a room opened from the rail,
+     * a link or Back, the room takes the whole width.
+     */
+    fun homeBeside(widthDp: Int, room: Room?, besideHome: String?): Boolean =
+        widthDp >= WIDE_DP && room != null && room.roomId == besideHome
+
     fun railVisible(widthDp: Int, room: Room?, focused: Boolean): Boolean =
         widthDp >= WIDE_DP || room == null || (railBesideRoom(widthDp) && !focused)
 

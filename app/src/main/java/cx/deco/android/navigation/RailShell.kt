@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
@@ -156,6 +158,17 @@ fun RailShell(
         }
     }
 
+    // Wide (web's computer, AppShell): a conversation opened from the home's lists opens beside them (list-detail), the
+    // sidebar kept; the room it is. One opened from the rail, a link or Back takes the whole width, as before.
+    var besideHome by rememberSaveable { mutableStateOf<String?>(null) }
+    // The sidebar's tabs beside a conversation switch the list and keep the conversation open (web SmartSidebar).
+    val pickBeside: (PhoneTab) -> Unit = { picked ->
+        if (picked == PhoneTab.Inbox) pickTab(picked) else {
+            tab = picked
+            PhoneTabStore.save(context, picked)
+        }
+    }
+
     // A room past the last few used closes: its ViewModels, its saved UI state and its route all go.
     SideEffect {
         shellModel.stores.trim(setOfNotNull(current?.roomId)).forEach { id ->
@@ -183,7 +196,7 @@ fun RailShell(
                 model = homeModel,
                 selected = ShellNav.selected(shell),
                 onHome = { peek = false; shellModel.home() },
-                onOpenRoom = { id -> peek = false; onOpenRoom(Room(id), ShellNav.From.Rail) },
+                onOpenRoom = { id -> peek = false; besideHome = null; onOpenRoom(Room(id), ShellNav.From.Rail) },
                 onCompany = onCompany,
                 onSearch = onSearch,
                 onNewRoom = onNewRoom,
@@ -207,6 +220,35 @@ fun RailShell(
             val inboxMain = focusThread?.takeIf { it.first == current?.roomId }?.second.let { it == null || it == MAIN_THREAD } ||
                 widthDp >= cx.deco.android.features.room.RoomShell.PANE_DP + cx.deco.android.features.room.RoomShell.MIN_CHAT_DP
             val barShown = !wide && (current == null || (inboxOpen && inboxMain)) && !WindowInsets.isImeVisible
+            val homeBeside = ShellNav.homeBeside(widthDp, current, besideHome)
+            val home: @Composable (beside: Boolean) -> Unit = { beside ->
+                ShellHome(
+                    model = homeModel,
+                    tab = if (wide) PhoneTab.wide(tab) else tab,
+                    wide = wide,
+                    onPick = if (beside) pickBeside else pickTab,
+                    onOpenInbox = { pickTab(PhoneTab.Inbox) },
+                    onOpenRoom = { roomId, thread ->
+                        besideHome = roomId.takeIf { wide }
+                        onOpenRoom(Room(roomId, thread), ShellNav.From.Inside)
+                    },
+                    onOpenThread = { roomId, thread, message ->
+                        besideHome = roomId.takeIf { wide }
+                        onOpenRoom(Room(roomId, thread, message), ShellNav.From.Inside)
+                    },
+                    onEdit = onEdit,
+                    onSearch = onSearch,
+                    onCompany = onCompany,
+                    onNewRoom = onNewRoom,
+                    onNewMessage = onNewMessage,
+                    onNewBroadcast = onNewBroadcast,
+                    userCenter = userCenter,
+                )
+            }
+            if (homeBeside) {
+                Box(Modifier.width(ShellNav.HOME_BESIDE_DP.dp).fillMaxHeight().testTag(A11y.Rail.HOME_BESIDE)) { home(true) }
+                VerticalDivider()
+            }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Box(
                     Modifier.weight(1f).fillMaxWidth()
@@ -220,22 +262,7 @@ fun RailShell(
                         label = "shell",
                     ) { id ->
                         if (id == null) {
-                            ShellHome(
-                                model = homeModel,
-                                tab = if (wide) PhoneTab.wide(tab) else tab,
-                                wide = wide,
-                                onPick = pickTab,
-                                onOpenInbox = { pickTab(PhoneTab.Inbox) },
-                                onOpenRoom = { roomId, thread -> onOpenRoom(Room(roomId, thread), ShellNav.From.Inside) },
-                                onOpenThread = { roomId, thread, message -> onOpenRoom(Room(roomId, thread, message), ShellNav.From.Inside) },
-                                onEdit = onEdit,
-                                onSearch = onSearch,
-                                onCompany = onCompany,
-                                onNewRoom = onNewRoom,
-                                onNewMessage = onNewMessage,
-                                onNewBroadcast = onNewBroadcast,
-                                userCenter = userCenter,
-                            )
+                            home(false)
                         } else {
                             val route = shell.room?.takeIf { it.roomId == id } ?: routes[id] ?: Room(id)
                             CompositionLocalProvider(LocalViewModelStoreOwner provides shellModel.stores.owner(id)) {
