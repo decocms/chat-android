@@ -454,9 +454,9 @@ fun RoomScreen(
                             onOpen = { model.open(it); showThreads = false },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
-                    } else
+                    }
                     // A phone's pane covers the chat as a screen would (Motion.navigate): in from the end, back out.
-                    AnimatedContent(
+                    if (!threadsPanel) AnimatedContent(
                         targetState = pane.takeIf { layout.compact },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         transitionSpec = { Motion.navigate(forward = targetState != null) },
