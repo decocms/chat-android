@@ -85,8 +85,8 @@ import cx.deco.android.designsystem.DecoColors
 
 /**
  * The room's threads on a wide screen (room-sidebar.*, web Sidebar + InboxList): the room itself on top, then one
- * segmented control Pra você | Todas (web inboxChips; done threads stay in Todas, muted), the threads unread first, then
- * by their latest activity (web conversationOrder, PhoneThreads; a thread you just sent in goes up at once), @vibe's
+ * segmented control Pra você | Todas (web inboxChips; done threads stay in Todas, muted), the threads by their latest
+ * activity alone, unread or not (web conversationOrder, decocms/chat#1523, PhoneThreads; a thread you just sent in goes up at once), @vibe's
  * suggestions and Fixados. No manual order (decocms/chat#961, #1090). The list grows a page at a time as it scrolls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -130,7 +130,8 @@ fun ThreadsList(
     }
     val mine = tab.rows
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
-    val rows = if (forYou) mine else all
+    // decocms/chat#1523: the open thread keeps the place it was drawn at, read or not, until another one opens.
+    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", if (forYou) mine else all, all)
     val shown = rows.take(PhoneThreads.PAGE * pages)
     // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
     // tab or another room is drawn in place.

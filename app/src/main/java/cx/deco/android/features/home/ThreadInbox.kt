@@ -9,7 +9,7 @@ import cx.deco.android.core.ui.StateBadge
 
 /**
  * The phone home's Threads tab (web ThreadInbox + threadInbox.ts `followedThreadRows`, decocms/chat #1493): one row per
- * thread that is for you across your rooms, unread first, then newest (`conversationOrder`). Pure, so the list can be
+ * thread that is for you across your rooms, newest first, unread or not (`conversationOrder`). Pure, so the list can be
  * tested. iOS: `HomeModel.forYouRows` + `InboxList.swift`.
  */
 object ThreadInbox {
@@ -169,8 +169,8 @@ object ThreadInbox {
         return out.sortedWith(order)
     }
 
-    /** web conversationOrder: unread first, then the newest. */
-    val order: Comparator<Row> = conversationOrder({ it.unread }, { it.item.ts })
+    /** web conversationOrder: the newest first, unread or not (decocms/chat#1523). */
+    val order: Comparator<Row> = conversationOrder { it.item.ts }
 
     /** A line of a list of threads that has DMs and groups among them (web ThreadInbox `lines`). */
     sealed interface Line {
@@ -191,11 +191,11 @@ object ThreadInbox {
         }
     }
 
-    /** The threads and the conversations in one list, web conversationOrder: unread first, then the newest. */
+    /** The threads and the conversations in one list, web conversationOrder: the newest first, unread or not. */
     fun lines(rows: List<Row>, conversations: List<Book>): List<Line> =
         if (conversations.isEmpty()) rows.map(Line::Thread)
         else (rows.map(Line::Thread) + conversations.map(Line::Conversation))
-            .sortedWith(conversationOrder({ it.unread }, { it.at }))
+            .sortedWith(conversationOrder { it.at })
 
     /**
      * The order drawn last, kept while a page is on its way (web ThreadInbox `holding`, decocms/chat#1516): the lines

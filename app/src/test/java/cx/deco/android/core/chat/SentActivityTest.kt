@@ -23,7 +23,7 @@ class SentActivityTest {
         assertEquals(listOf("b", "c", "a"), homeRooms(Me(email = "me", books = SentActivity.books(books, activity))).map { it.id })
     }
 
-    @Test fun theInboxThreadGoesToTheTopOfTheReadRows_unreadStayAbove() {
+    @Test fun theInboxThreadGoesToTheTop_unreadOrNot() {
         val threads = listOf(
             InboxThread(bookId = "a", thread = "t1", ts = 3_000.0),
             InboxThread(bookId = "b", thread = "t2", ts = 2_000.0),
@@ -32,6 +32,7 @@ class SentActivityTest {
         val me = Me(email = "me", counts = mapOf("b" to mapOf("t2" to 1)))
         val activity = SentActivity.bump(emptyMap(), books, "c", "t3", now = 500.0)
         val rows = ThreadInbox.rows(SentActivity.threads(threads, activity), me)
-        assertEquals(listOf("t2", "t3", "t1"), rows.map { it.item.thread })
+        // decocms/chat#1523: the newest first, unread or not.
+        assertEquals(listOf("t3", "t1", "t2"), rows.map { it.item.thread })
     }
 }

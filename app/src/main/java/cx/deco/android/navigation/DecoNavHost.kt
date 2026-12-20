@@ -88,6 +88,8 @@ import cx.deco.android.features.home.LocalRoomBroadcast
     val fileId: String? = null,
     /** inbox.workspace: opened from an Inbox item, so what it is about opens beside the thread. */
     val workspace: Boolean = false,
+    /** The room's threads list (web `?threads=1`, decocms/chat#1522): where a room opened by itself lands. */
+    val threads: Boolean = false,
     /**
      * navigation.deep-links: when this room was asked for again while open (ShellNav). The screen is
      * reused, not stacked, so a new value tells it to follow this route's thread, message and pane.
@@ -144,10 +146,10 @@ fun DecoNavHost(
     /** Every room opens in the shell, on Home: what was over it (Settings, a profile…) goes. */
     val open: (Room, ShellNav.From) -> Unit = { target, from ->
         if (nav.currentBackStackEntry?.destination?.hasRoute<Home>() != true) nav.popBackStack(Home, inclusive = false)
-        shell.open(target, from)
+        // A room opened by itself (the rail, the home's lists, search, the switcher) opens on its threads list (web
+        // services.ts `roomHome`, decocms/chat#1522; Gimenes, deco.chat msg 4096). A link from outside goes where it says.
+        shell.open(if (from == ShellNav.From.Outside) target else ShellNav.roomHome(target, container.me.state.value.me), from)
     }
-    // A room opened by itself (the rail, the home's lists, search) opens on its main thread, not on the thread you
-    // left there (web decocms/chat#1514 drops resumeRoom; Gimenes, deco.chat msg 4047). A thread's row opens its thread.
 
     LaunchedEffect(signedIn) {
         val target: Any = if (signedIn) Home else Login
@@ -227,7 +229,7 @@ fun DecoNavHost(
     // call.persist / call.ring: the "Na call" strip above every screen and the ring's card over them.
     val openCall: (String) -> Unit = { roomId ->
         val here = nav.currentBackStackEntry?.destination?.hasRoute<Home>() == true && shell.shell.value.room?.roomId == roomId
-        if (!here) open(Room(roomId), ShellNav.From.Inside)
+        if (!here) open(Room(roomId, MAIN_THREAD), ShellNav.From.Inside)
     }
     cx.deco.android.features.call.CallChrome(onOpenRoom = openCall, enabled = signedIn) {
     // Screens push from the end and pop back to it (designsystem Motion), instead of the library's 700 ms fade.
@@ -293,8 +295,9 @@ fun DecoNavHost(
             }
             when (val s = sheet) {
                 null -> Unit
-                ShellSheet.NewRoom -> NewRoomSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
-                ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id), ShellNav.From.Rail) }
+                // A new room opens on its main chat, where you write first (web session.ts, decocms/chat#1522).
+                ShellSheet.NewRoom -> NewRoomSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id, MAIN_THREAD), ShellNav.From.Rail) }
+                ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id, MAIN_THREAD), ShellNav.From.Rail) }
                 // Sent: the broadcast's thread in your smart Inbox (web AppShell openSentBroadcast).
                 is ShellSheet.NewBroadcast -> BroadcastComposerSheet(home, onDismiss = { sheet = null }, room = s.room) { id, thread ->
                     sheet = null; open(Room(id, thread), ShellNav.From.Rail)
@@ -368,7 +371,8 @@ private fun ShellRoom(
     // Where the chat sends you: another room (a link, with its message), a person's card (a face).
     val chatNavigator = remember(nav) {
         object : ChatNavigator {
-            override fun openRoom(roomId: String, threadId: String?, messageId: Long?) = open(Room(roomId, threadId, messageId), ShellNav.From.Inside)
+            // A link in the chat goes where it says: a bare room link is its main chat (web: a link is not `roomHome`'s).
+            override fun openRoom(roomId: String, threadId: String?, messageId: Long?) = open(Room(roomId, threadId ?: MAIN_THREAD, messageId), ShellNav.From.Inside)
             override fun openProfile(who: String) = nav.navigate(Profile(who))
         }
     }
@@ -389,6 +393,7 @@ private fun ShellRoom(
                 pane = route.pane,
                 fileId = route.fileId,
                 workspace = route.workspace,
+                threads = route.threads,
                 asked = route.asked,
                 onBack = { if (!shell.back()) shell.home() },
                 onOpenProfile = { who -> nav.navigate(Profile(who)) },

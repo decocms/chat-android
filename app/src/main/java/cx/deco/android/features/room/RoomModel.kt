@@ -69,6 +69,18 @@ class RoomModel(
     /** The thread system back returns to (null = none: back leaves the thread or the room). */
     val previous: StateFlow<String?> = _previous.asStateFlow()
 
+    /**
+     * The main entry in [history] is the room's threads list, not its main chat (web `?threads=1`, decocms/chat#1522):
+     * a thread opened from the list goes back to the list.
+     */
+    private var mainIsList = false
+
+    /** True when back returns to the room's threads list ([open] `fromList`). */
+    val backToList: Boolean get() = history.lastOrNull() == MAIN_THREAD && mainIsList
+
+    /** The room's lists as drawn: the open thread keeps its place (decocms/chat#1523, PhoneThreads.Hold). */
+    val hold = PhoneThreads.Hold()
+
     private val _pane = MutableStateFlow<String?>(null)
     /** The open pane's [RoomPane.id]; null = just the chat. */
     val pane: StateFlow<String?> = _pane.asStateFlow()
@@ -130,12 +142,14 @@ class RoomModel(
 
     /**
      * Switches the thread on screen (RoomSession.open: the server reads it for
-     * you). [record] = it enters the history, so back returns to the one before.
+     * you). [record] = it enters the history, so back returns to the one before. [fromList] = opened from the room's
+     * threads list over main, so back returns to the list.
      */
-    fun open(thread: String, record: Boolean = true) {
+    fun open(thread: String, record: Boolean = true, fromList: Boolean = false) {
         val current = session.thread.value
         if (thread == current) return
         if (record) {
+            if (current == MAIN_THREAD) mainIsList = fromList
             history.remove(thread)
             history.addLast(current)
             while (history.size > HISTORY) history.removeFirst()

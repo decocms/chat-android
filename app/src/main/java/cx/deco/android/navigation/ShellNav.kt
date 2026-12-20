@@ -1,6 +1,9 @@
 package cx.deco.android.navigation
 
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.isSmartInboxId
+import cx.deco.android.features.home.isConversationRoom
 import cx.deco.android.core.ui.WindowWidth
 
 /**
@@ -52,6 +55,16 @@ object ShellNav {
             else -> Shell(asked)
         }
     }
+
+    /**
+     * web services.ts `roomHome` (decocms/chat#1522; Gimenes, deco.chat msg 4096): a room opened by itself (only a room,
+     * no thread, message, file, pane or Inbox item) opens on its threads list. A DM, a group, a chat channel and the
+     * smart Inbox have none.
+     */
+    fun roomHome(target: Room, me: Me?): Room =
+        if (target.threadId != null || target.messageId != null || target.fileId != null || target.pane != null ||
+            target.workspace || target.threads || isSmartInboxId(target.roomId) || isConversationRoom(me, target.roomId)
+        ) target else target.copy(threads = true)
 
     /** The cube: nothing selected, the Inbox. */
     fun home(): Shell = Shell()

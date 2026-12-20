@@ -98,7 +98,7 @@ fun ThreadInboxList(
     onOpen: (roomId: String, thread: String) -> Unit,
     /**
      * DMs and groups listed among the threads (a wide screen's Pra você, web InboxNav `conversations`), each drawn by
-     * [conversation]; one list, unread first, then newest. None on a phone.
+     * [conversation]; one list, newest first. None on a phone.
      */
     conversations: List<Book> = emptyList(),
     conversation: @Composable (Book, Modifier) -> Unit = { _, _ -> },

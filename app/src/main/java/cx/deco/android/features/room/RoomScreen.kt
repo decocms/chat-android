@@ -149,6 +149,8 @@ fun RoomScreen(
     fileId: String? = null,
     /** inbox.workspace: opened from an Inbox item: what it is about opens beside the thread. */
     workspace: Boolean = false,
+    /** The room opened by itself: on its threads list (web `?threads=1`, decocms/chat#1522; ShellNav.roomHome). */
+    threads: Boolean = false,
     /** navigation.deep-links: a new value = the room was asked for again while open (RoomNav reuses this screen). */
     asked: Long = 0,
     /**
@@ -186,13 +188,19 @@ fun RoomScreen(
     }
     val previous by model.previous.collectAsStateWithLifecycle()
     var showSwitcher by rememberSaveable { mutableStateOf(false) }
+    // The foot bar's Threads (web #1481, msgs 3364, 3381): the room's threads as a panel in the chat's place, the
+    // foot bar staying with Threads open. Over the main chat it is the room's page (web `?threads=1`, decocms/chat#1522):
+    // where a room opened by itself lands; Chat and Threads swap it in place, ← and Back leave it as they leave the
+    // page. Over a thread, ←, Back, Chat and Threads again close it. Your Inbox has no thread list: there Threads goes
+    // back to the Inbox's list (home). Each ask of the room starts over from its route.
+    var showThreads by rememberSaveable(asked) { mutableStateOf(threads) }
     // navigation.deep-links: a link or notification for this room while it is open reuses the screen;
     // it goes to the link's thread (the model started on the first route's, so only a later ask moves it).
     // Followed while composing, before the chat below reads the thread: in the shell the model may be older than
     // this screen, and an effect would run after ChatPane's own (which would put the old thread back).
     if (asked != model.followed) {
         model.followed = asked
-        if (inShell && threadId == null && messageId == null && pane == null) {
+        if (inShell && (threadId == null || threadId == MAIN_THREAD) && messageId == null && pane == null) {
             model.closePane()
             model.open(MAIN_THREAD, record = false)
         } else {
@@ -315,17 +323,25 @@ fun RoomScreen(
             }
         }
         val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }
-        // The foot bar's Threads (web #1481, msgs 3364, 3381): the room's threads as a panel in the chat's place, the
-        // foot bar staying with Threads open; ←, Back, Chat and Threads again close it. Your Inbox has no thread list:
-        // there Threads goes back to the Inbox's list (home).
-        var showThreads by rememberSaveable { mutableStateOf(false) }
-        val threadsPanel = showThreads && layout.compact && !receiveOnly && !conversation && !isSmartInbox
-        val back = RoomShell.back(paneOpenAlone = layout.compact && (pane != null || threadsPanel), thread = thread, previous = previous != null)
+        val threadsList = !receiveOnly && !conversation && !isSmartInbox
+        val threadsPanel = showThreads && layout.compact && threadsList
+        // The list over main is the room's page, not a panel to close: ← goes back as from the main chat.
+        val listPage = threadsPanel && thread == MAIN_THREAD
+        val back = RoomShell.back(paneOpenAlone = layout.compact && (pane != null || (threadsPanel && !listPage)), thread = thread, previous = previous != null)
         val goBack = {
             when (back) {
                 RoomShell.Back.ClosePane -> if (threadsPanel) showThreads = false else model.closePane()
-                RoomShell.Back.PreviousThread -> model.back().let {}
-                RoomShell.Back.MainThread -> model.open(MAIN_THREAD, record = false)
+                RoomShell.Back.PreviousThread -> {
+                    // A thread opened from the list goes back to the list (web Back to `?threads=1`).
+                    val toList = model.backToList
+                    model.back()
+                    showThreads = toList
+                }
+                // A thread with nothing before it: the room's threads list (web RoomScene back's fallback, #1522).
+                RoomShell.Back.MainThread -> {
+                    model.open(MAIN_THREAD, record = false)
+                    showThreads = threadsList
+                }
                 RoomShell.Back.LeaveRoom -> if (inShell) onOpenHome() else onBack()
             }
         }
@@ -374,7 +390,7 @@ fun RoomScreen(
                                 description = when (back) {
                                     RoomShell.Back.ClosePane -> stringResource(R.string.room_back_to_chat)
                                     RoomShell.Back.PreviousThread -> stringResource(R.string.nav_back_previous)
-                                    RoomShell.Back.MainThread -> stringResource(R.string.room_back_to_main)
+                                    RoomShell.Back.MainThread -> stringResource(if (threadsList) R.string.room_back_to_threads else R.string.room_back_to_main)
                                     RoomShell.Back.LeaveRoom -> RoomShell.notices(me, roomId).let { n ->
                                         // "Suas salas", and user-center.count: "· {n} avisos pra você" on ←.
                                         if (n > 0) pluralStringResource(R.plurals.nav_notices_cd, n, n) else stringResource(R.string.rail_rooms)
@@ -404,12 +420,11 @@ fun RoomScreen(
                                 // inbox.chat-room: your Inbox's main is the conversation "chat" (web RoomHeader soloMain).
                                 inboxChat = isSmartInbox && thread == MAIN_THREAD,
                                 wide = !layout.compact,
-                                // The room's icon in a thread opens the room's main thread (web RoomCrumbLink,
-                                // decocms/chat#1514; Gimenes, deco.chat msg 4039), by the crumb's rule (web backLink): a
-                                // new history entry, so ← returns to the thread; when the thread before is main, it
-                                // goes back to it instead.
-                                onRoomMain = if (sheetTitle == null && !receiveOnly && RoomShell.roomCrumb(conversation, thread)) {
-                                    { if (previous == MAIN_THREAD) model.back().let {} else model.open(MAIN_THREAD) }
+                                // The room's icon in a thread opens the room on its threads list, as a tap on a room
+                                // does (web RoomCrumbLink, decocms/chat#1522; Gimenes, deco.chat msgs 4039, 4096): a
+                                // new history entry, so ← returns to the thread.
+                                onRoomThreads = if (sheetTitle == null && !receiveOnly && RoomShell.roomCrumb(conversation, thread)) {
+                                    { model.open(MAIN_THREAD); showThreads = threadsList }
                                 } else null,
                             )
                         },
@@ -493,7 +508,7 @@ fun RoomScreen(
                     if (threadsPanel) {
                         ThreadsPanel(
                             model, state, roomTitle, thread, me,
-                            onOpen = { model.open(it); showThreads = false },
+                            onOpen = { model.open(it, fromList = thread == MAIN_THREAD); showThreads = false },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -683,8 +698,8 @@ private fun RoomTitle(
     crumbRoom: String = roomTitle,
     inboxChat: Boolean = false,
     wide: Boolean = false,
-    /** A room's thread: its icon is a link to the room's main thread (web RoomCrumbLink, decocms/chat#1514). */
-    onRoomMain: (() -> Unit)? = null,
+    /** A room's thread: its icon opens the room on its threads list (web RoomCrumbLink, decocms/chat#1522). */
+    onRoomThreads: (() -> Unit)? = null,
 ) {
     val epic = state.epic(thread)
     // room-sidebar.draft-row: main has an unsent draft while a thread is open (web RoomBarTitle `mainDraft`).
@@ -710,15 +725,15 @@ private fun RoomTitle(
             )
             // A group conversation: two of its people's faces.
             group -> GroupFaces(state, me)
-            onRoomMain != null -> {
-                val name = stringResource(R.string.room_open_main, roomTitle)
+            onRoomThreads != null -> {
+                val name = stringResource(R.string.room_open_threads, roomTitle)
                 // A 44 dp hit area around the bar's icon (web: 36 px, a 44 px hit area).
                 Box(
                     Modifier
                         .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
-                        .clickable(role = Role.Button, onClick = onRoomMain)
+                        .clickable(role = Role.Button, onClick = onRoomThreads)
                         .semantics { contentDescription = name }
-                        .testTag(A11y.Room.ROOM_MAIN_LINK),
+                        .testTag(A11y.Room.ROOM_THREADS_LINK),
                     contentAlignment = Alignment.Center,
                 ) {
                     RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)

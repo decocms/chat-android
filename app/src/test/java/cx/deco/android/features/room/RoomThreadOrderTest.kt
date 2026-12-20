@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * room-sidebar.order (web inbox.ts inboxView + lib/conversationOrder.ts): the wide sidebar and the phone's panel list
- * the room's threads unread first, then by their latest activity, done and open mixed in Todas; a thread you just sent
+ * the room's threads by their latest activity alone, unread or not (decocms/chat#1523), done and open mixed in Todas; a thread you just sent
  * in (inbox.send-to-top, web inboxRows `sending`) goes up at once.
  */
 class RoomThreadOrderTest {
@@ -30,21 +30,21 @@ class RoomThreadOrderTest {
         unreadThreads = setOf("unread"),
     )
 
-    @Test fun todasIsUnreadFirstThenLatestActivity_doneMixedIn() {
+    @Test fun todasIsByLatestActivityAlone_unreadOrNot_doneMixedIn() {
         val ids = PhoneThreads.all(state, null, "r").map { it.epic.id }
-        assertEquals(listOf("unread", "done", "new", "old"), ids)
+        assertEquals(listOf("done", "new", "old", "unread"), ids)
     }
 
     @Test fun paraVoceLeavesTheDoneOut() {
         assertEquals(listOf("new", "old"), PhoneThreads.forYou(state, null, "r").map { it.epic.id })
     }
 
-    @Test fun aSendInAThreadMovesItUpAtOnce_belowTheUnread() {
+    @Test fun aSendInAThreadMovesItUpAtOnce() {
         val activity = SentActivity.bump(emptyMap(), emptyList(), "r", "old", now = (T + 1_000) * 1000) +
             (SentActivity.key("other", "new") to (T + 2_000) * 1000)
         val sending = PhoneThreads.sending(activity, "r")
         assertEquals(mapOf("old" to (T + 1_000) * 1000), sending)
-        assertEquals(listOf("unread", "old", "done", "new"), PhoneThreads.all(state, null, "r", sending).map { it.epic.id })
+        assertEquals(listOf("old", "done", "new", "unread"), PhoneThreads.all(state, null, "r", sending).map { it.epic.id })
         assertEquals(listOf("old", "new"), PhoneThreads.forYou(state, null, "r", sending).map { it.epic.id })
     }
 }
