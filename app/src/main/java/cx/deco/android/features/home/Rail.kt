@@ -2,6 +2,7 @@ package cx.deco.android.features.home
 
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.isSmartInboxId
 import kotlin.random.Random
 
 /**
@@ -232,17 +233,18 @@ object Rail {
         else -> Pill.Idle
     }
 
-    /** A DM with something new, under the cube: the room and how many new messages (at least 1). */
-    data class FreshDm(val book: Book, val count: Long)
+    /** A DM with something new, under the cube: the room and its row's red number (0: none). */
+    data class FreshDm(val book: Book, val count: Int)
 
     /**
-     * DMs with news (web `unreadDms`): a person or an agent wrote since you read; not the one open,
-     * not your self-DM. Newest first.
+     * The DM list's unread rows (web AppNavigation `freshDms`, decocms/chat#1517: [roomUnread]), "Você" too (its news are
+     * your agents'); not the one open, not the smart Inbox. Newest first. Each one's number is its row's red number
+     * ([Me.waitCount], 1 per unread DM), not a count of new messages.
      */
     fun freshDms(me: Me?, current: String?): List<FreshDm> = me?.books.orEmpty()
-        .filter { it.isDM && it.id != current && it.id != me?.dm && it.unread != Book.Unread.None }
+        .filter { it.isDM && it.id != current && !isSmartInboxId(it.id) && roomUnread(me, it) }
         .sortedByDescending { it.updatedAt }
-        .map { FreshDm(it, maxOf(1L, (it.unread as? Book.Unread.Human)?.count ?: 1L)) }
+        .map { FreshDm(it, me?.waitCount(it.id) ?: 0) }
 
     /** The cube turns (or wears ✻ where it cannot turn) while an agent works in any of your rooms (web: some `busy_until` ahead of now). */
     fun working(me: Me?, nowMs: Long): Boolean = me?.books.orEmpty().any { (it.busyUntil ?: 0.0) > nowMs }

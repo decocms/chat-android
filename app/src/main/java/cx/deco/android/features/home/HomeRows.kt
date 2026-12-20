@@ -63,7 +63,8 @@ import cx.deco.android.core.ui.IconSize
 fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Modifier = Modifier) {
     val you = stringResource(R.string.home_you)
     val title = roomTitle(book, me, you).ifBlank { stringResource(R.string.home_untitled) }
-    val unread = book.unread != Book.Unread.None
+    // Bold is the row's unread (web roomRows `unread`, decocms/chat#1517): its red number or news, never a wait alone.
+    val unread = roomUnread(me, book)
     // Only agents wrote: no mark, the title's bold says it (web waits/badge.ts) and a screen reader hears it there.
     val agentNews = stringResource(R.string.nav_new_agent).takeIf { book.unread == Book.Unread.Agent }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant

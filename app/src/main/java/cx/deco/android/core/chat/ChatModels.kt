@@ -156,6 +156,8 @@ data class Book(
     @SerialName("last_human_id") val lastHumanId: Long = 0,
     @SerialName("last_agent_id") val lastAgentId: Long = 0,
     @SerialName("read_id") val readId: Long = 0,
+    /** Your agents' news in your own DM (a done post, a reply to your message), decocms/chat#1517. */
+    @SerialName("last_news_id") val lastNewsId: Long = 0,
     @Serializable(with = FlexBool::class) val dm: Boolean = false,
     /** A private group conversation (books.grp, "Nova mensagem" with several people): archived per person, never deleted. */
     @Serializable(with = FlexBool::class) val group: Boolean = false,
@@ -205,9 +207,17 @@ data class Book(
         val badge: Long? get() = (this as? Human)?.count
     }
 
-    /** The web's `unread()` (web/features/home/model.ts). */
+    /** Your own DM ("Você", web shared/state/facts.ts `ownDm`): a DM with you alone in it. */
+    val isOwnDm: Boolean
+        get() = dm && members.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet().size <= 1
+
+    /**
+     * The row's news (web shared/state/facts.ts `bold`, select.ts `news`). Your own DM: only your agents write there, so
+     * only their news ([lastNewsId]) is new for you, not every routine line of theirs (decocms/chat#1517).
+     */
     val unread: Unread
         get() = when {
+            isOwnDm -> if (lastNewsId > readId) Unread.Agent else Unread.None
             // web unreadCount: what people wrote since you read (at least 1); agents' lines alone have no number.
             lastHumanId > readId -> Unread.Human(maxOf(1, lastHumanId - readId))
             lastAgentId > readId -> Unread.Agent
@@ -236,7 +246,7 @@ data class Book(
         return if (who.isEmpty()) text else "$who: $text"
     }
 
-    fun withRead(): Book = copy(readId = maxOf(lastHumanId, lastAgentId))
+    fun withRead(): Book = copy(readId = maxOf(lastHumanId, lastAgentId, lastNewsId))
 }
 
 @Serializable

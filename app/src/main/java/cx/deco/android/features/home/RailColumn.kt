@@ -457,7 +457,8 @@ private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier = co
 private fun DmTile(dm: Rail.FreshDm, me: Me?, onClick: () -> Unit, onLongClick: () -> Unit) {
     val book = dm.book
     val name = roomTitle(book, me, stringResource(R.string.home_you))
-    val label = pluralStringResource(R.plurals.rail_dm_unread, dm.count.toInt(), name, dm.count.toInt())
+    // the same words as a room's tile: its name, its red number, its news (web RailDm's label, decocms/chat#1517)
+    val label = describe(name, book, dm.count, busy = false, selected = false)
     val peer = me?.let { book.peer(it.email) } ?: book.id
     // The edge says who wrote: a person (strong) or only agents (faint), as for a room.
     TileRow(Rail.pill(book, selected = false)) {
@@ -472,9 +473,9 @@ private fun DmTile(dm: Rail.FreshDm, me: Me?, onClick: () -> Unit, onLongClick: 
                 }
                 .testTag(A11y.Rail.dm(book.id)),
         ) { Avatar(peer, name, size = RailLayout.tile, photoVersion = book.peerAvatar) }
-        Box(Modifier.size(RailLayout.tile)) {
+        if (dm.count > 0) Box(Modifier.size(RailLayout.tile)) {
             DecoBadge(
-                dm.count,
+                dm.count.toLong(),
                 DecoColors.destructive,
                 Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp),
                 size = BadgeSize.sm,

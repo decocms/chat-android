@@ -6,10 +6,6 @@
     <string name="rail_new_messages">new message</string>
     <string name="rail_new_agent">News from an agent</string>
     <string name="rail_open">open</string>
-    <plurals name="rail_dm_unread">
-        <item quantity="one">%1$s · %2$d new message</item>
-        <item quantity="other">%1$s · %2$d new messages</item>
-    </plurals>
     <string name="rail_folder_open">open</string>
     <string name="rail_folder_closed">closed</string>
     <string name="rail_show">Show rooms</string>

@@ -32,19 +32,19 @@ fun homeRooms(me: Me?): List<Book> =
 
 /**
  * The phone's foot bar splits the list (web `chatListOf`, decocms/chat #1489): Salas is your rooms, DMs your DMs and
- * groups (and the old chat channel), each unread first, then newest (web `conversationOrder`). The smart Inbox is in
- * neither: it is the bar's Inbox.
+ * groups (and the old chat channel), each newest first as [homeRooms]: unread plays no part in the order, only in the
+ * bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp"). The smart Inbox is in neither: it is the bar's
+ * Inbox.
  */
 fun isConversation(book: Book): Boolean = book.isDM || book.group || book.isChatChannel
 
 private fun phoneList(me: Me?, dms: Boolean): List<Book> = homeRooms(me)
     .filter { !isSmartInboxId(it.id) && isConversation(it) == dms }
-    .sortedWith(conversationOrder({ it.unread != Book.Unread.None }, { it.updatedAt }))
 
-/** Salas: your rooms, unread first. */
+/** Salas: your rooms, newest first. */
 fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
 
-/** The DMs tab: your DMs and groups, unread first. */
+/** The DMs tab: your DMs and groups, newest first. */
 fun phoneDms(me: Me?): List<Book> = phoneList(me, dms = true)
 
 /** A DM, a group or the old chat channel: a row of the DMs tab (web home/model.ts `isConversationRoom`). */
@@ -86,10 +86,16 @@ fun tabCounts(me: Me?): TabCounts {
  */
 fun roomUnread(me: Me?, book: Book): Boolean = (me?.waitCount(book.id) ?: 0) > 0 || book.unread != Book.Unread.None
 
-/** A room's name on the list: the other person in a DM, [you] in your self-DM. */
+/**
+ * A room's name, the same in every list (web home/model.ts `rowTitle`, decocms/chat#1517): the other person in a DM,
+ * [you] in your self-DM, a group's title or, with none, its people's names.
+ */
 fun roomTitle(book: Book, me: Me?, you: String): String = when {
     book.isDM && book.id == me?.dm -> you
     book.isDM -> book.peerName?.takeIf { it.isNotBlank() } ?: book.title
+    book.group && book.title.isBlank() -> book.members.orEmpty().split(',').map { it.trim() }
+        .filter { it.isNotEmpty() && it != me?.email }
+        .joinToString(", ") { email -> me?.people.orEmpty().firstOrNull { it.email == email }?.name?.takeIf { it.isNotBlank() } ?: email.substringBefore('@') }
     else -> book.title
 }
 
