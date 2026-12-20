@@ -16,6 +16,7 @@
     <string name="room_presence_dm_online">online</string>
     <string name="room_back_to_chat">Back to the chat</string>
     <string name="room_back_to_main">Back to the main room</string>
+    <string name="room_open_main">Open the main thread of %1$s</string>
     <string name="room_more">More options</string>
     <string name="room_close_pane">Close pane</string>
     <string name="room_cancel">Cancel</string>

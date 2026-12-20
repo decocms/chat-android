@@ -43,6 +43,8 @@ import cx.deco.android.core.ui.ControlSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -149,8 +151,6 @@ fun RoomScreen(
     workspace: Boolean = false,
     /** navigation.deep-links: a new value = the room was asked for again while open (RoomNav reuses this screen). */
     asked: Long = 0,
-    /** navigation.resume-thread: [threadId] is the thread you left here (ThreadVisits); deleted since, main opens. */
-    resumed: Boolean = false,
     /**
      * navigation.rail: the room sits in the app's shell. An ask with no thread, message or pane (a rail tap) shows
      * the main conversation with nothing over it.
@@ -221,16 +221,9 @@ fun RoomScreen(
     val notice by model.notice.collectAsStateWithLifecycle()
     val meState by container.me.state.collectAsStateWithLifecycle()
     val me = meState.me
-    // navigation.resume-thread: the thread on screen is where this room reopens (web visits.enter); a resumed one
-    // the room no longer has (deleted on another device) gives way to main.
-    val visits = remember { cx.deco.android.navigation.ThreadVisits.of(context) }
-    LaunchedEffect(me?.email, roomId, thread) { me?.email?.let { visits.enter(it, roomId, thread) } }
     // The room's socket reads the thread it opens at and each one picked here: the home's lists draw it read at once
     // (web session.ts `readNow`, decocms/chat#1504), so Back does not sort them again when /api/me comes back.
     LaunchedEffect(roomId, thread) { container.me.readNow(roomId, thread) }
-    LaunchedEffect(resumed, asked, thread, state.loaded, state.cached, state.epics) {
-        if (cx.deco.android.navigation.ThreadVisits.gone(resumed && thread == threadId, thread, state)) model.open(MAIN_THREAD, record = false)
-    }
     // Your Inbox's row in /api/me is a DM with chat (decocms/chat #1460, for the lists' "chat"); open, it stays your
     // Inbox's room (its panes, its threads, its bar), not a DM.
     val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }
@@ -411,6 +404,13 @@ fun RoomScreen(
                                 // inbox.chat-room: your Inbox's main is the conversation "chat" (web RoomHeader soloMain).
                                 inboxChat = isSmartInbox && thread == MAIN_THREAD,
                                 wide = !layout.compact,
+                                // The room's icon in a thread opens the room's main thread (web RoomCrumbLink,
+                                // decocms/chat#1514; Gimenes, deco.chat msg 4039), by the crumb's rule (web backLink): a
+                                // new history entry, so ← returns to the thread; when the thread before is main, it
+                                // goes back to it instead.
+                                onRoomMain = if (sheetTitle == null && !receiveOnly && RoomShell.roomCrumb(conversation, thread)) {
+                                    { if (previous == MAIN_THREAD) model.back().let {} else model.open(MAIN_THREAD) }
+                                } else null,
                             )
                         },
                         actions = {
@@ -683,6 +683,8 @@ private fun RoomTitle(
     crumbRoom: String = roomTitle,
     inboxChat: Boolean = false,
     wide: Boolean = false,
+    /** A room's thread: its icon is a link to the room's main thread (web RoomCrumbLink, decocms/chat#1514). */
+    onRoomMain: (() -> Unit)? = null,
 ) {
     val epic = state.epic(thread)
     // room-sidebar.draft-row: main has an unsent draft while a thread is open (web RoomBarTitle `mainDraft`).
@@ -708,6 +710,20 @@ private fun RoomTitle(
             )
             // A group conversation: two of its people's faces.
             group -> GroupFaces(state, me)
+            onRoomMain != null -> {
+                val name = stringResource(R.string.room_open_main, roomTitle)
+                // A 44 dp hit area around the bar's icon (web: 36 px, a 44 px hit area).
+                Box(
+                    Modifier
+                        .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+                        .clickable(role = Role.Button, onClick = onRoomMain)
+                        .semantics { contentDescription = name }
+                        .testTag(A11y.Room.ROOM_MAIN_LINK),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
+                }
+            }
             else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
         }
         if (stacked) {

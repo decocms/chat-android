@@ -88,8 +88,6 @@ import cx.deco.android.features.home.LocalRoomBroadcast
     val fileId: String? = null,
     /** inbox.workspace: opened from an Inbox item, so what it is about opens beside the thread. */
     val workspace: Boolean = false,
-    /** navigation.resume-thread: [threadId] is the thread you left here (ThreadVisits), not the route's own. */
-    val resumed: Boolean = false,
     /**
      * navigation.deep-links: when this room was asked for again while open (ShellNav). The screen is
      * reused, not stacked, so a new value tells it to follow this route's thread, message and pane.
@@ -148,14 +146,8 @@ fun DecoNavHost(
         if (nav.currentBackStackEntry?.destination?.hasRoute<Home>() != true) nav.popBackStack(Home, inclusive = false)
         shell.open(target, from)
     }
-    // navigation.resume-thread: a room opened by itself (the rail, the home's lists, search) comes back to the thread
-    // you left there (web resumeRoom). Links, notifications and a call open where they say.
-    val context = LocalContext.current
-    val visits = remember { ThreadVisits.of(context) }
-    val resume: (Room, ShellNav.From) -> Unit = { target, from ->
-        val owner = container.me.state.value.me?.email.orEmpty()
-        open(ThreadVisits.resume(target, shell.shell.value.room, visits.last(owner, target.roomId)), from)
-    }
+    // A room opened by itself (the rail, the home's lists, search) opens on its main thread, not on the thread you
+    // left there (web decocms/chat#1514 drops resumeRoom; Gimenes, deco.chat msg 4047). A thread's row opens its thread.
 
     LaunchedEffect(signedIn) {
         val target: Any = if (signedIn) Home else Login
@@ -165,7 +157,7 @@ fun DecoNavHost(
         }
     }
 
-    val openRoom: (String, String?) -> Unit = { roomId, threadId -> resume(Room(roomId, threadId), ShellNav.From.Inside) }
+    val openRoom: (String, String?) -> Unit = { roomId, threadId -> open(Room(roomId, threadId), ShellNav.From.Inside) }
     val openItem: (InboxItem) -> Unit = { item ->
         // A wait opens its thread by the one open rule (web home/model.ts `waitTarget`, decocms/chat#1502): at what you last
         // read, under the line, else the end; never at the message that asks (Gimenes, deco.chat df22340d msg 3748).
@@ -286,7 +278,7 @@ fun DecoNavHost(
                     shellModel = shell,
                     homeModel = home,
                     room = { route, railBeside, onFocus -> ShellRoom(container, nav, route, railBeside, shell, open, onFocus) },
-                    onOpenRoom = resume,
+                    onOpenRoom = open,
                     onCompany = { nav.navigate(Company) },
                     onSearch = { nav.navigate(Conversations(search = true)) },
                     onNewRoom = { sheet = ShellSheet.NewRoom },
@@ -398,7 +390,6 @@ private fun ShellRoom(
                 fileId = route.fileId,
                 workspace = route.workspace,
                 asked = route.asked,
-                resumed = route.resumed,
                 onBack = { if (!shell.back()) shell.home() },
                 onOpenProfile = { who -> nav.navigate(Profile(who)) },
                 onOpenRoom = { id, thread -> open(Room(id, thread), ShellNav.From.Inside) },
