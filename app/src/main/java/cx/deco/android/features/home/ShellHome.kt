@@ -107,7 +107,7 @@ fun ShellHome(
     tab: PhoneTab,
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
     /** A Threads row: its thread, at the message that asks you when there is one (web `inboxTarget`). */
-    onOpenThread: (roomId: String, threadId: String, messageId: Long?) -> Unit = { room, thread, _ -> onOpenRoom(room, thread) },
+    onOpenThread: (roomId: String, threadId: String) -> Unit = { room, thread -> onOpenRoom(room, thread) },
     onEdit: (Book) -> Unit = {},
     onSearch: () -> Unit = {},
     onCompany: () -> Unit = {},

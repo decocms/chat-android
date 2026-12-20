@@ -89,6 +89,8 @@ class RoomSession(
     private val scope: CoroutineScope,
     thread: String = MAIN_THREAD,
     initial: RoomState = RoomState(),
+    /** A hidden app reads nothing (decocms/chat#1502): the socket lives only while the app is seen. Null = as [start]'s flow says (tests). */
+    private val hiddenHere: HiddenHere? = null,
 ) {
     private val _state = MutableStateFlow(initial)
     val state: StateFlow<RoomState> = _state.asStateFlow()
@@ -144,7 +146,7 @@ class RoomSession(
             }
             if (up) everConnected = true
         }
-        job = socket.runWhile(scope, active)
+        job = socket.runWhile(scope, hiddenHere?.gate(roomId, { _thread.value }, active) ?: active)
     }
 
     fun stop() {

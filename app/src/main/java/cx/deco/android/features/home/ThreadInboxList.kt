@@ -91,8 +91,11 @@ fun ThreadInboxList(
     header: LazyListScope.() -> Unit,
     /** The room at the list's foot (the floating + needs the last row clear of it). */
     bottom: Dp,
-    /** [messageId]: the message that asks you (web `inboxTarget`), the room scrolls to it; null opens the thread. */
-    onOpen: (roomId: String, thread: String, messageId: Long?) -> Unit,
+    /**
+     * Opens a row's thread by the one open rule (web `inboxTarget`, decocms/chat#1502): at what you last read, under
+     * the line, else the end; never at the message that asks you (Gimenes, deco.chat df22340d msg 3748).
+     */
+    onOpen: (roomId: String, thread: String) -> Unit,
     /**
      * DMs and groups listed among the threads (a wide screen's Pra você, web InboxNav `conversations`), each drawn by
      * [conversation]; one list, unread first, then newest. None on a phone.
@@ -195,7 +198,7 @@ fun ThreadInboxList(
                             if (model.markDone(row) && row.key == selected) onCloseSelected()
                         }
                     },
-                ) { onOpen(row.item.bookId, row.item.thread, row.target) }
+                ) { onOpen(row.item.bookId, row.item.thread) }
             }
             // The list's foot (web `data-thread-inbox-more`): composed when it scrolls near, it asks for the next page.
             // Each page is a new key, so a short page still fills the screen; a failed page keeps the cursor.

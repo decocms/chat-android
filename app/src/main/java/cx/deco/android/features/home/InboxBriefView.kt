@@ -85,8 +85,10 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
     val state by model.state.collectAsStateWithLifecycle()
     val meState by container.me.state.collectAsStateWithLifecycle()
     val books = meState.me?.books.orEmpty()
+    // As every open: at what you last read, under the line, else the end; never at the need's message (decocms/chat#1502,
+    // web SmartBrief `open`; Gimenes, deco.chat df22340d msg 3748).
     val open: (InboxBrief.Row) -> Unit = { row ->
-        navigator?.openRoom(row.book, row.thread.takeIf { it != MAIN_THREAD }, (row as? InboxBrief.Need)?.msg)
+        navigator?.openRoom(row.book, row.thread.takeIf { it != MAIN_THREAD }, null)
     }
     val icon: @Composable (InboxBrief.Row) -> Unit = { row ->
         val book = books.firstOrNull { it.id == row.book }
