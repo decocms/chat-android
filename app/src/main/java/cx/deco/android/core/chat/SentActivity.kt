@@ -63,3 +63,21 @@ object Arrived {
     /** What a read of /api/me asked at [asked] (ms) leaves: only the alerts that came after it asked. */
     fun after(arrived: Map<String, Long>, asked: Long): Map<String, Long> = arrived.filterValues { it > asked }
 }
+
+/**
+ * The conversation (room, thread) is read now (web root-room/session.ts `readNow`, waits/optimistic.ts `hideUnread`,
+ * decocms/chat#1504): the room's socket reads the thread it opens at and each one picked there, so its number and its
+ * news (`u<thread>`) go at once, before /api/me says so. Pure; [MeRepository.readNow] applies it until the next read.
+ */
+object ReadNow {
+    fun apply(me: Me, room: String, thread: String): Me {
+        if (thread.startsWith("pre:")) return me // a suggestion is no thread
+        val threads = me.counts?.get(room)
+        val counts = if (threads == null || thread !in threads) me.counts else {
+            val left = threads - thread
+            if (left.isEmpty()) me.counts - room else me.counts + (room to left)
+        }
+        val waits = me.waits.filterNot { it.bookId == room && it.ref == "u$thread" }
+        return if (counts === me.counts && waits.size == me.waits.size) me else me.copy(counts = counts, waits = waits)
+    }
+}
