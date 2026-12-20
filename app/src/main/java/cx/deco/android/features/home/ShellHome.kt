@@ -257,7 +257,7 @@ fun ShellHome(
                     selected = selectedThread,
                     onCloseSelected = onCloseSelected,
                     // Wide: Pra você is web InboxNav's one list, the threads for you with your DMs and groups among them
-                    // (unread first, then newest), each DM in the DM list's own row.
+                    // (newest first), each DM in the DM list's own row.
                     conversations = if (wide) phoneDms(me) else emptyList(),
                     conversation = { book, modifier -> WideConversation(model, book, me, modifier) { onOpenRoom(book.id, null) } },
                 )
@@ -398,7 +398,7 @@ internal object HomeFabLayout {
 }
 
 /**
- * Salas ([dms] false): your rooms; DMs ([dms] true): your DMs and groups. Both unread first, then newest. Each
+ * Salas ([dms] false): your rooms; DMs ([dms] true): your DMs and groups. Both newest first. Each
  * with the list's marks; a long press has the room menu. [query] is the top search's text.
  */
 @OptIn(ExperimentalFoundationApi::class)

@@ -16,7 +16,8 @@
     <string name="room_presence_dm_online">online</string>
     <string name="room_back_to_chat">Voltar para o chat</string>
     <string name="room_back_to_main">Voltar pra sala principal</string>
-    <string name="room_open_main">Abrir a sala principal de %1$s</string>
+    <string name="room_back_to_threads">Voltar para os threads da sala</string>
+    <string name="room_open_threads">Abrir os threads de %1$s</string>
     <string name="room_more">Mais opções</string>
     <string name="room_close_pane">Fechar painel</string>
     <string name="room_cancel">Cancelar</string>

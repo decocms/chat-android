@@ -2,7 +2,7 @@ package cx.deco.android.core.chat
 
 /**
  * inbox.send-to-top (web home/personal.ts `sent` / `bump`, application/threadInbox.ts `activity`): a message you send
- * moves its conversation to the top of the read rows at once (the unread stay above), before /api/me or the Inbox's
+ * moves its conversation to the top at once (the newest first, decocms/chat#1523), before /api/me or the Inbox's
  * next read has it. Pure (JVM-testable); [MeRepository] keeps the map, by "room/thread", for [ACTIVITY_MS].
  */
 object SentActivity {

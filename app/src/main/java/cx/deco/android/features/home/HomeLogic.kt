@@ -19,11 +19,11 @@ enum class HomeFilter(val key: String) { All("all"), Unread("unread"), Waiting("
 
 /** Rooms and DMs, newest activity first. Your self-DM only once it has a line. */
 /**
- * web `conversationOrder` (lib/conversationOrder.ts): the unread first, then the newest. One rule for every list of
- * threads and conversations, the home's Salas and DMs and a room's threads (decocms/chat #1493).
+ * web `conversationOrder` (shared/state/select.ts): the newest activity first, as WhatsApp; unread plays no part, only
+ * in the bold (Gui and Gimenes, decocms/chat#1523). One rule for every list of threads and conversations, the home's
+ * Salas and DMs and a room's threads (decocms/chat #1493).
  */
-fun <T> conversationOrder(unread: (T) -> Boolean, at: (T) -> Double): Comparator<T> =
-    compareByDescending(unread).thenByDescending(at)
+fun <T> conversationOrder(at: (T) -> Double): Comparator<T> = compareByDescending(at)
 
 fun homeRooms(me: Me?): List<Book> =
     me?.books.orEmpty()

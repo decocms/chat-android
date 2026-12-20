@@ -33,20 +33,28 @@ class ReadNowTest {
     }
 
     @Test fun backToTheThreadsListDrawsItReadInItsPlace() {
-        // msg 3922's room: unread 3 and 4, then 1, 2, 5 (newest first); 4 is opened and read.
+        // msg 3922's room, newest first (decocms/chat#1523: unread plays no part in the order); 4 is opened and read:
+        // it stays where it was.
         val threads = (1..5).map { InboxThread(bookId = "r", thread = "t$it", ts = (10 - it).toDouble(), why = listOf("wrote")) }
         val before = Me(email = "me", counts = mapOf("r" to mapOf("t3" to 1, "t4" to 1)))
-        assertEquals(listOf("t3", "t4", "t1", "t2", "t5"), ThreadInbox.rows(threads, before).map { it.item.thread })
-        assertEquals(listOf("t3", "t1", "t2", "t4", "t5"), ThreadInbox.rows(threads, ReadNow.apply(before, "r", "t4")).map { it.item.thread })
+        assertEquals(listOf("t1", "t2", "t3", "t4", "t5"), ThreadInbox.rows(threads, before).map { it.item.thread })
+        assertEquals(listOf("t1", "t2", "t3", "t4", "t5"), ThreadInbox.rows(threads, ReadNow.apply(before, "r", "t4")).map { it.item.thread })
     }
 
     @Test fun aPageOnItsWayKeepsTheOrderDrawn_aNewRowGoesToItsPlace() {
-        // decocms/chat#1516: /api/me moved t5 up (unread now); its page is on its way, so the list keeps 1..4 and t5's
+        // decocms/chat#1516: /api/me moved t5 up (newer now); its page is on its way, so the list keeps 1..4 and t5's
         // drawn place. A row that was not drawn (t6) goes where it sorts.
         val threads = (1..6).map { InboxThread(bookId = "r", thread = "t$it", ts = (10 - it).toDouble(), why = listOf("wrote")) }
         val drawn = ThreadInbox.lines(ThreadInbox.rows(threads.take(5), Me(email = "me")), emptyList())
         val held = drawn.withIndex().associate { (i, line) -> line.key to i }
-        val now = ThreadInbox.lines(ThreadInbox.rows(threads, Me(email = "me", counts = mapOf("r" to mapOf("t5" to 1, "t6" to 1)))), emptyList())
+        val newer = threads.map {
+            when (it.thread) {
+                "t5" -> it.copy(ts = 20.0)
+                "t6" -> it.copy(ts = 9.5)
+                else -> it
+            }
+        }
+        val now = ThreadInbox.lines(ThreadInbox.rows(newer, Me(email = "me")), emptyList())
         assertEquals(listOf("t5", "t6", "t1", "t2", "t3", "t4"), now.map { (it as ThreadInbox.Line.Thread).row.item.thread })
         assertEquals(
             listOf("t1", "t6", "t2", "t3", "t4", "t5"),

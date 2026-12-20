@@ -72,8 +72,8 @@ import cx.deco.android.features.home.AgentTile
  * The phone's threads panel (web #1481, deco.chat msgs 3364, 3381): the foot bar's Threads opens the room's threads in
  * the chat's place, under the top bar ("Threads", the room under it), and the foot bar stays with Threads open. The rows
  * are the home's thread rows, 16 dp in, on the page's background. On top, the room's main conversation, then one
- * full-width segmented control, 44 dp: Pra você | Todas. No "Não lidas" toggle (unread rows already come first, web
- * conversationOrder) and no Fixados or "Ordenar" on a phone. The list loads as it scrolls: a page at a time from the
+ * full-width segmented control, 44 dp: Pra você | Todas. No "Não lidas" toggle (web
+ * conversationOrder: the newest first, unread or not) and no Fixados or "Ordenar" on a phone. The list loads as it scrolls: a page at a time from the
  * room's local copy, with no "Mostrar mais" click; with nothing left the list's foot is gone, so it never loops. A tap on
  * a row opens that thread (the caller closes the panel). A long press: done / reopen, the link and, for who may, delete.
  */
@@ -113,7 +113,8 @@ fun ThreadsPanel(
     }
     val mine = tab.rows
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
-    val rows = if (forYou) mine else all
+    // decocms/chat#1523: the open thread keeps the place it was drawn at, read or not, until another one opens.
+    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", if (forYou) mine else all, all)
     val shown = rows.take(PhoneThreads.PAGE * pages)
     // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
     // tab or another room is drawn in place.
@@ -288,8 +289,8 @@ object PhoneThreads {
         }.sortedWith(conversationOrder)
     }
 
-    /** web conversationOrder: the unread first, then the latest activity (the home's rule, HomeLogic.kt). */
-    val conversationOrder = cx.deco.android.features.home.conversationOrder<Row>({ it.unread }, { it.at })
+    /** web conversationOrder: the latest activity first, unread or not (the home's rule, HomeLogic.kt; decocms/chat#1523). */
+    val conversationOrder = cx.deco.android.features.home.conversationOrder<Row> { it.at }
 
     /**
      * The room's own copy of Pra você: the open threads that are yours (you own one of its tasks or it), wait on you,
@@ -310,6 +311,45 @@ object PhoneThreads {
     /** Todas: every thread of the room; a done one stays, muted. */
     fun all(state: RoomState, me: Me?, roomId: String, sending: Map<String, Double> = emptyMap()): List<Row> =
         rows(state, me, roomId, state.epics.filter { !it.archived }, sending)
+
+    /** The open thread's row and the place it was drawn at when it opened (web room-sidebar/inbox.ts `HeldRow`). */
+    data class Held(val id: String, val index: Int)
+
+    /**
+     * web `heldPlace` (decocms/chat#1523; Gui, thread 000df478: a clicked thread never leaves the list): the place the
+     * open thread had in the list as last drawn ([drawn]) when it opened, kept while it stays open. Main: none.
+     */
+    fun heldPlace(held: Held?, open: String, drawn: List<Row>): Held? {
+        if (open.isEmpty() || open == MAIN_THREAD) return null
+        if (held?.id == open) return held
+        val index = drawn.indexOfFirst { it.epic.id == open }
+        return if (index < 0) null else Held(open, index)
+    }
+
+    /**
+     * web `heldRow`: the tab's [rows] with the open one at its held place, also when Pra você would leave it out now
+     * (reading it, it no longer waits on you). [all] is every row of the room.
+     */
+    fun heldRow(rows: List<Row>, all: List<Row>, held: Held?): List<Row> {
+        val row = held?.let { h -> all.firstOrNull { it.epic.id == h.id } } ?: return rows
+        val out = rows.filter { it.epic.id != row.epic.id }.toMutableList()
+        out.add(minOf(held.index, out.size), row)
+        return out
+    }
+
+    /**
+     * The room's lists (the phone's panel, the wide sidebar) as drawn: the open thread keeps its place until another
+     * thread or main opens (web InboxList `held`, `drawn`). [tab] is the chip; a place is taken from the same chip only.
+     */
+    class Hold {
+        private var held: Held? = null
+        private var drawn: Pair<String, List<Row>>? = null
+
+        fun rows(open: String, tab: String, rows: List<Row>, all: List<Row>): List<Row> {
+            held = heldPlace(held, open, drawn?.takeIf { it.first == tab }?.second.orEmpty())
+            return heldRow(rows, all, held).also { drawn = tab to it }
+        }
+    }
 }
 
 /** A done thread's face (web InboxRow `opacity-45`). */

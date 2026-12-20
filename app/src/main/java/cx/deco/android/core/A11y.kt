@@ -190,8 +190,8 @@ object A11y {
         const val DM_FACE = "room.dmFace"
         /** In a room's thread: the room's name before the thread's title on the bar (room-shell.phone-header). */
         const val CRUMB = "room.crumb"
-        /** The room's icon in a thread's top bar: a link to the room's main thread (web RoomCrumbLink, decocms/chat#1514). */
-        const val ROOM_MAIN_LINK = "room.mainLink"
+        /** The room's icon in a thread's top bar: opens the room on its threads list (web RoomCrumbLink, decocms/chat#1522). */
+        const val ROOM_THREADS_LINK = "room.threadsLink"
         /** On a phone, in a room's thread: the full-width title, the room over the thread's title (room-shell.thread-bar). */
         const val THREAD_CRUMB = "room.threadCrumb"
         /** On a phone, in a room's thread: the bar at the foot, Doc · Apps · Chat · Busca · Mais (room-shell.thread-bar). */
