@@ -70,7 +70,8 @@ object PhoneTabStore {
 }
 
 /**
- * The bar itself: [current] is marked; [threads] (what waits on you in threads) is a red number on Threads. As the web
+ * The bar itself: [current] is marked; every tab has its red number from the one count ([counts], [tabCounts],
+ * decocms/chat #1503): what is unread for you there, Inbox the other three summed. As the web
  * (decocms/chat #1441): Inbox is the rail's cube, grey and faded when it is not open, in colour when it is; Threads and
  * Salas are layers and a grid, an outline when not open, filled when open; the open tab has the rail's 24×3 bar along
  * the foot, and no other mark (no Material pill, no news bar: news is the number).
@@ -78,10 +79,9 @@ object PhoneTabStore {
 @Composable
 fun PhoneTabsBar(
     current: PhoneTab,
-    threads: Int,
+    counts: TabCounts,
     onPick: (PhoneTab) -> Unit,
     modifier: Modifier = Modifier,
-    dms: Int = 0,
     me: Me? = null,
     onProfile: (() -> Unit)? = null,
 ) {
@@ -93,9 +93,10 @@ fun PhoneTabsBar(
                 open = open,
                 onClick = { if (current != tab || tab == PhoneTab.Inbox) onPick(tab) },
                 count = when (tab) {
-                    PhoneTab.Threads -> threads
-                    PhoneTab.Dms -> dms
-                    else -> 0
+                    PhoneTab.Inbox -> counts.inbox
+                    PhoneTab.Threads -> counts.threads
+                    PhoneTab.Rooms -> counts.rooms
+                    PhoneTab.Dms -> counts.dms
                 },
                 modifier = Modifier.testTag(A11y.Tabs.tab(tab.key)),
             ) { PhoneTabIcon(tab, open) }

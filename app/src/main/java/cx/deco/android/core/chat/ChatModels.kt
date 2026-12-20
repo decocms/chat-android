@@ -122,6 +122,14 @@ data class Me(
         counts?.let { c -> if ((c[bookId]?.get(thread) ?: 0) > 0) 1 else 0 }
             ?: waits.count { it.bookId == bookId && (it.thread ?: MAIN_THREAD) == thread }
 
+    /**
+     * What is unread for you, `{room: {thread: n}}` (web waits/model.ts `countsOf`): [counts], or for an older server
+     * (or a cache) without them, 1 for each conversation with a `u` wait (shared/needsYou.ts `needsYouCounts`).
+     */
+    fun needsYou(): Map<String, Map<String, Int>> = counts
+        ?: waits.filter { it.ref.startsWith("u") }.groupBy { it.bookId }
+            .mapValues { (_, list) -> list.associate { (it.thread ?: MAIN_THREAD) to 1 } }
+
     /** The tray's number (the Inbox cube, the switcher): Σ rooms = Σ conversations. */
     fun waitTotal(): Int = counts?.values?.sumOf { t -> t.values.count { it > 0 } } ?: waits.size
 }
