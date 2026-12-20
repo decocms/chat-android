@@ -32,19 +32,19 @@ fun homeRooms(me: Me?): List<Book> =
 
 /**
  * The phone's foot bar splits the list (web `chatListOf`, decocms/chat #1489): Salas is your rooms, DMs your DMs and
- * groups (and the old chat channel), each unread first, then newest (web `conversationOrder`). The smart Inbox is in
- * neither: it is the bar's Inbox.
+ * groups (and the old chat channel), each newest first as [homeRooms]: unread plays no part in the order, only in the
+ * bold (web `conversationOrder`, decocms/chat#1523, "igual WhatsApp"). The smart Inbox is in neither: it is the bar's
+ * Inbox.
  */
 fun isConversation(book: Book): Boolean = book.isDM || book.group || book.isChatChannel
 
 private fun phoneList(me: Me?, dms: Boolean): List<Book> = homeRooms(me)
     .filter { !isSmartInboxId(it.id) && isConversation(it) == dms }
-    .sortedWith(conversationOrder({ roomUnread(me, it) }, { it.updatedAt }))
 
-/** Salas: your rooms, unread first. */
+/** Salas: your rooms, newest first. */
 fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
 
-/** The DMs tab: your DMs and groups, unread first. */
+/** The DMs tab: your DMs and groups, newest first. */
 fun phoneDms(me: Me?): List<Book> = phoneList(me, dms = true)
 
 /** A DM, a group or the old chat channel: a row of the DMs tab (web home/model.ts `isConversationRoom`). */

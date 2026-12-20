@@ -28,14 +28,14 @@ class DmRuleTest {
         assertEquals(Book.Unread.Agent, Book(id = carla, dm = true, members = "eu@x,carla@x", readId = 5, lastAgentId = 9).unread)
     }
 
-    @Test fun aWaitAloneIsNotBoldNorFirst() {
+    @Test fun aWaitAloneIsNotBoldAndTheOrderIsTimeOnly() {
         val read = Book(id = carla, dm = true, members = "eu@x,carla@x", readId = 5, lastHumanId = 5, updatedAt = 2.0, lastText = "oi")
         val red = Book(id = bruno, dm = true, members = "eu@x,bruno@x", readId = 5, lastHumanId = 5, updatedAt = 1.0, lastText = "oi")
         val m = me(read, red, counts = mapOf(bruno to mapOf("main" to 1)), waits = listOf(Me.Wait(bookId = carla, ref = "t1")))
         assertFalse(roomUnread(m, read))
         assertTrue(roomUnread(m, red))
-        // the DMs tab: the red one on top, as bold
-        assertEquals(listOf(bruno, carla), phoneDms(m).map { it.id })
+        // the DMs tab: newest first, unread or not (decocms/chat#1523)
+        assertEquals(listOf(carla, bruno), phoneDms(m).map { it.id })
         // the rail: its row's red number, not a count of messages
         assertEquals(listOf(Rail.FreshDm(red, 1)), Rail.freshDms(m, current = null))
     }

@@ -122,7 +122,7 @@ fun ThreadInboxList(
     val holding = state.ready && meState.waitsRevision != state.revision
     val held = remember { HashMap<String, Int>() }
     val lines = remember(rows, conversations, state.ready, holding) {
-        val sorted = if (state.ready) ThreadInbox.lines(rows, conversations, me) else emptyList()
+        val sorted = if (state.ready) ThreadInbox.lines(rows, conversations) else emptyList()
         val out = if (holding) ThreadInbox.hold(sorted, held) else sorted
         held.clear()
         out.forEachIndexed { i, line -> held[line.key] = i }
