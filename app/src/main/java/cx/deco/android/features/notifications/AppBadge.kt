@@ -15,10 +15,11 @@ import androidx.core.content.ContextCompat
 import cx.deco.android.MainActivity
 import cx.deco.android.R
 import cx.deco.android.core.chat.Me
+import cx.deco.android.features.home.tabCounts
 
 /**
  * notifications.app-icon: the icon's number is the tray's, the conversations unread for you (/api/me `counts`,
- * [Me.waitTotal], web shared/needsYou.ts totalNeedsYou), not the length of waits[]; 0 clears it (web
+ * [tabCounts] `inbox`, web select.ts `badge(facts, "all")`), not the length of waits[]; 0 clears it (web
  * notifications/appBadge.ts `appBadgeCount` + `createAppBadge`; iOS App/Core/AppBadge.swift).
  *
  * Android has no "set the icon's number" call: a launcher draws its badge from the notifications present on
@@ -35,8 +36,8 @@ object AppBadge {
     private const val ID = 3
     private const val GROUP = "deco-chat-app-icon"
 
-    /** The icon's number (web `appBadgeCount`): Σ rooms of the conversations unread for you; none signed out. */
-    fun count(me: Me?): Int = me?.waitTotal() ?: 0
+    /** The icon's number (web `badge(facts, "all")`): the phone's tabs summed, the one count; none signed out. */
+    fun count(me: Me?): Int = tabCounts(me).inbox
 
     /** web `createAppBadge`: hands out a number only when it changed; negative counts are 0. Pure, for the tests. */
     class Gate {

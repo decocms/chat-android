@@ -84,7 +84,8 @@ internal fun FolderMenu(
     onDismiss: () -> Unit,
     onRename: () -> Unit,
     onColor: () -> Unit,
-    onRead: () -> Unit,
+    /** "Marcar pasta como lida": null when no room of it has something to read ([roomUnread], decocms/chat #1509). */
+    onRead: (() -> Unit)?,
     /** "Reordenar": null when it has nowhere to go. */
     onReorder: (() -> Unit)?,
     onCloseAll: () -> Unit,
@@ -106,12 +107,14 @@ internal fun FolderMenu(
             onClick = { onDismiss(); onColor() },
             modifier = Modifier.testTag(A11y.Nav.FOLDER_SETTINGS),
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.nav_folder_read)) },
-            leadingIcon = { Lead(R.drawable.ic_room_check_circle) },
-            onClick = { onDismiss(); onRead() },
-            modifier = Modifier.testTag(A11y.Nav.FOLDER_READ),
-        )
+        if (onRead != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.nav_folder_read)) },
+                leadingIcon = { Lead(R.drawable.ic_room_check_circle) },
+                onClick = { onDismiss(); onRead() },
+                modifier = Modifier.testTag(A11y.Nav.FOLDER_READ),
+            )
+        }
         if (onReorder != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.nav_reorder)) },

@@ -470,6 +470,7 @@ private fun RoomList(
                     )
                     RoomMenu(
                         book = book,
+                        me = me,
                         expanded = menuFor == book.id,
                         onDismiss = { menuFor = null },
                         onMarkRead = { model.markRead(book) },

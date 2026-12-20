@@ -217,7 +217,7 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
                             onDismiss = { folderMenu = null },
                             onRename = { model.finishNewFolder(""); renaming = id },
                             onColor = { folderTint = row.entry.folder },
-                            onRead = { model.markFolderRead(row.entry.rooms) },
+                            onRead = if (row.entry.rooms.any { roomUnread(me, it) }) ({ model.markFolderRead(row.entry.rooms) }) else null,
                             onReorder = if (canReorder(shape, id)) ({ reorderFor = id }) else null,
                             onCloseAll = model::closeFolders,
                             onDelete = { model.deleteFolder(id) },
@@ -237,6 +237,7 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
                         }
                         RoomMenu(
                             book = row.book,
+                            me = me,
                             expanded = menuFor == id,
                             onDismiss = { menuFor = null },
                             onMarkRead = { model.markRead(row.book) },
@@ -265,6 +266,7 @@ internal fun RailList(model: HomeModel, onOpenRoom: (String, String?) -> Unit, o
                     )
                     RoomMenu(
                         book = book,
+                        me = me,
                         expanded = menuFor == book.id,
                         onDismiss = { menuFor = null },
                         onMarkRead = { model.markRead(book) },

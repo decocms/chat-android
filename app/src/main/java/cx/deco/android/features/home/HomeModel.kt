@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -252,6 +253,16 @@ class HomeModel(
     /** Threads marked done from a Threads row a moment ago: out of the list before the next read has them done. */
     val done: StateFlow<Set<String>> = _done.asStateFlow()
 
+    init {
+        // The one count (decocms/chat #1509): a done or dismissed thread is in no red number, not even its room's.
+        // The Inbox's done threads and the ones done or dismissed here a moment ago go to every copy of /api/me.
+        viewModelScope.launch {
+            combine(_threads, _done, _dismissed) { threads, done, dismissed ->
+                threads.threads.filter { it.done || it.status == "done" }.mapTo(HashSet()) { it.key } + done + dismissed
+            }.collect(repo::setQuiet)
+        }
+    }
+
     private val _said = MutableSharedFlow<Int>(extraBufferCapacity = 4)
     /** A Threads row's menu says it once (a snackbar): the string's id. */
     val said: SharedFlow<Int> = _said.asSharedFlow()
@@ -441,9 +452,10 @@ class HomeModel(
         railChange({ Rail.applied(it, made.before) }) { api.saveRail(made.before.wire()) }
     }
 
-    /** "Marcar pasta como lida": every room in it. */
+    /** "Marcar pasta como lida": every room in it with something to read ([roomUnread]). */
     fun markFolderRead(rooms: List<Book>) {
-        val unread = rooms.filter { it.unread != Book.Unread.None }
+        val me = repo.state.value.me
+        val unread = rooms.filter { roomUnread(me, it) }
         if (unread.isEmpty()) return
         val ids = unread.map { it.id }.toSet()
         change({ me -> me.copy(books = me.books.map { if (it.id in ids) it.withRead() else it }) }) { unread.forEach { api.markRead(it.id) } }

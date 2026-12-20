@@ -18,14 +18,13 @@ class UnreadCountsTest {
         assertEquals(2, me.waitCount("a"))
         assertEquals(1, me.threadCount("a", "t1"))
         assertEquals(0, me.threadCount("a", MAIN_THREAD))
-        assertEquals(3, me.waitTotal())
+        assertEquals(1, me.waitCount("b"))
     }
 
-    @Test fun anOlderServerWithoutCountsStillCountsWaits() {
-        val me = Me(email = "me", waits = waits)
-        assertEquals(3, me.waitCount("a"))
-        assertEquals(2, me.threadCount("a", "t1"))
-        assertEquals(3, me.waitTotal())
+    /** An older server without counts: 1 per conversation with a `u` wait (web needsYouCounts); asks count nothing. */
+    @Test fun anOlderServerWithoutCountsCountsUnreadWaits() {
+        val me = Me(email = "me", waits = waits + Me.Wait(bookId = "a", ref = "u4", thread = "t2") + Me.Wait(bookId = "a", ref = "u5", thread = "t2"))
+        assertEquals(1, me.waitCount("a"))
     }
 
     @Test fun anAlertCountsItsConversationOnce_untilAReadThatAskedAfterIt() {
@@ -34,7 +33,7 @@ class UnreadCountsTest {
         val me = Me(email = "me", counts = counts)
         assertEquals(1, me.waitCount("a"))
         assertEquals(1, me.threadCount("b", "t5"))
-        assertEquals(2, me.waitTotal())
+        assertEquals(1, me.waitCount("b"))
         assertTrue(Arrived.after(arrived, asked = 1_000L).isNotEmpty())
         assertTrue(Arrived.after(arrived, asked = 3_000L).isEmpty())
         assertNull(Arrived.counts(null, arrived))

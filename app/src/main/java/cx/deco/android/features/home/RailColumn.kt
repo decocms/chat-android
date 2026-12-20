@@ -133,6 +133,7 @@ fun RailColumn(
     fun Menus(book: Book) {
         RoomMenu(
             book = book,
+            me = me,
             expanded = menuFor == book.id,
             onDismiss = { menuFor = null },
             onMarkRead = { model.markRead(book) },
@@ -171,7 +172,7 @@ fun RailColumn(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Cube(
-            waiting = me?.waitTotal() ?: 0,
+            waiting = tabCounts(me).threads,
             working = Rail.working(me, now),
             current = Rail.atHome(me, selected),
             onClick = onHome,
@@ -204,7 +205,7 @@ fun RailColumn(
                                 onDismiss = { folderMenu = null },
                                 onRename = { renaming = entry.folder },
                                 onColor = { folderTint = entry.folder },
-                                onRead = { model.markFolderRead(entry.rooms) },
+                                onRead = if (entry.rooms.any { roomUnread(me, it) }) ({ model.markFolderRead(entry.rooms) }) else null,
                                 onReorder = if (canReorder(shape, entry.id)) ({ reorderFor = entry.id }) else null,
                                 onCloseAll = model::closeFolders,
                                 onDelete = { model.deleteFolder(entry.id) },

@@ -3,6 +3,7 @@ package cx.deco.android.core.chat
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
@@ -68,6 +69,12 @@ data class Me(
      * null from an older server = "mentions". A thread's badge reads it ([cx.deco.android.core.ui.StateBadge]).
      */
     @SerialName("notification_level") val notificationLevel: String? = null,
+    /**
+     * Threads this device knows are done or dismissed, "room/thread" (web state/facts.ts `done`, `dismissed`): the
+     * Inbox's done threads and the ones marked done or "Não tenho interesse" here a moment ago (HomeModel). Not on the
+     * wire; [counted] leaves them out.
+     */
+    @Transient val quiet: Set<String> = emptySet(),
 ) {
     /** A folder of yours on the rail: only you see it. */
     @Serializable
@@ -111,18 +118,6 @@ data class Me(
     data class Person(val email: String, val name: String? = null, val avatar: Double? = null)
 
     /**
-     * inbox.wait-badges: the room's red number, the conversations in it unread for you, 1 each, from [counts] (web
-     * shared/needsYou.ts). [waits] only for an older server (or a cache) without counts.
-     */
-    fun waitCount(bookId: String): Int =
-        counts?.let { c -> c[bookId]?.values?.count { it > 0 } ?: 0 } ?: waits.count { it.bookId == bookId }
-
-    /** A conversation's red number: 1 when it is unread for you (web threadNeedsYou), else 0. */
-    fun threadCount(bookId: String, thread: String): Int =
-        counts?.let { c -> if ((c[bookId]?.get(thread) ?: 0) > 0) 1 else 0 }
-            ?: waits.count { it.bookId == bookId && (it.thread ?: MAIN_THREAD) == thread }
-
-    /**
      * What is unread for you, `{room: {thread: n}}` (web waits/model.ts `countsOf`): [counts], or for an older server
      * (or a cache) without them, 1 for each conversation with a `u` wait (shared/needsYou.ts `needsYouCounts`).
      */
@@ -130,8 +125,26 @@ data class Me(
         ?: waits.filter { it.ref.startsWith("u") }.groupBy { it.bookId }
             .mapValues { (_, list) -> list.associate { (it.thread ?: MAIN_THREAD) to 1 } }
 
-    /** The tray's number (the Inbox cube, the switcher): Σ rooms = Σ conversations. */
-    fun waitTotal(): Int = counts?.values?.sumOf { t -> t.values.count { it > 0 } } ?: waits.size
+    /**
+     * The one count (web shared/state/select.ts `counted`, decocms/chat #1509): [needsYou] as the lists show it. A done
+     * or dismissed thread (a `thread_dismissed` wait, or [quiet]) is on no list, so it is in no number, not even its
+     * room's; a room's main always counts. 1 per conversation. Every red number reads this: [waitCount] and
+     * features/home `tabCounts`.
+     */
+    val counted: Map<String, Set<String>> by lazy {
+        val gone = quiet + waits.filter { it.threadDismissed == 1 }.map { "${it.bookId}/${it.thread ?: MAIN_THREAD}" }
+        needsYou().mapValues { (room, threads) ->
+            threads.filter { (thread, n) -> n > 0 && (thread == MAIN_THREAD || "$room/$thread" !in gone) }.keys
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    /** inbox.wait-badges: a room's red number (web `badge(facts, {room})`): its main and its counted threads. */
+    fun waitCount(bookId: String): Int = counted[bookId]?.size ?: 0
+
+    /** A conversation's red number: 1 when it is unread for you (web threadNeedsYou), else 0. */
+    fun threadCount(bookId: String, thread: String): Int =
+        counts?.let { c -> if ((c[bookId]?.get(thread) ?: 0) > 0) 1 else 0 }
+            ?: waits.count { it.bookId == bookId && (it.thread ?: MAIN_THREAD) == thread }
 }
 
 /** A room ("book" on the wire), as /api/me lists it. */
