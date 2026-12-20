@@ -257,6 +257,7 @@ private fun DeleteRoom(mode: String) {
             RoomRow(book, me, emptySet(), NOW)
             cx.deco.android.features.home.RoomMenu(
                 book = book,
+                me = me,
                 expanded = (mode == "menu" && book == yours) || (mode == "member" && book == theirs),
                 onDismiss = {}, onMarkRead = {}, onEdit = {}, onArchive = {}, onLeave = {},
                 you = me.email,

@@ -97,6 +97,19 @@ class MeRepository(
     /** The room on screen (DeviceAlerts.openRoom): its alerts draw nothing (web onAlert skips the current room). */
     var openRoom: () -> String? = { null }
 
+    /** Threads done or dismissed on this device ([setQuiet]): every copy of [Me] carries them ([Me.quiet]). */
+    private var quiet: Set<String> = emptySet()
+
+    /**
+     * The threads this device knows are done or dismissed (HomeModel: the Inbox's done threads, "Marcar como feita"
+     * and "Não tenho interesse" a moment ago): in no red number ([Me.counted], decocms/chat #1509).
+     */
+    fun setQuiet(keys: Set<String>) {
+        if (keys == quiet) return
+        quiet = keys
+        update { it.copy(quiet = keys) }
+    }
+
     /** inbox.wait-badges: conversations an alert said are unread for you, "room/thread" → when (ms), until a read has them. */
     private var arrived: Map<String, Long> = emptyMap()
     private var arrivedCheck: Job? = null
@@ -139,7 +152,7 @@ class MeRepository(
         if (_state.value.me == null) {
             cache?.read(CACHE)?.let { bytes ->
                 runCatching { ChatJson.decodeFromString<Me>(bytes.decodeToString()) }.getOrNull()?.let { cached ->
-                    _state.value = State(me = cached, loading = false)
+                    _state.value = State(me = cached.copy(quiet = quiet), loading = false)
                 }
             }
         }
@@ -150,7 +163,7 @@ class MeRepository(
             cache?.write(CACHE, raw)
             arrived = Arrived.after(arrived, asked)
             _state.value = State(
-                me = fresh.copy(books = SentActivity.books(fresh.books, _activity.value), counts = Arrived.counts(fresh.counts, arrived)),
+                me = fresh.copy(books = SentActivity.books(fresh.books, _activity.value), counts = Arrived.counts(fresh.counts, arrived), quiet = quiet),
                 loading = false,
             )
             // navigation.room-cache (docs/replica.md "Prune"): a room no longer in your list leaves the device.
@@ -214,6 +227,7 @@ class MeRepository(
         _state.value = State()
         _online.value = emptySet()
         arrived = emptyMap()
+        quiet = emptySet()
         arrivedCheck?.cancel()
     }
 

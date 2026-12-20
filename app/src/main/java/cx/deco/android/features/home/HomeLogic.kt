@@ -57,10 +57,11 @@ private val dmId = Regex("dm[0-9a-f]{20}")
 fun isDmId(id: String): Boolean = dmId.matches(id)
 
 /**
- * The numbers of the phone's bar, from the one count (decocms/chat #1503, shared/needsYou.ts `tabNeedsYou`; Gimenes,
- * df22340d msgs 3748 and 3798): what is unread for you there, to-dos and mentions left out. [threads], the threads
- * unread outside a room's main; [rooms] (Salas), the mains of your rooms; [dms], the mains of your DMs and groups;
- * [inbox], the three summed. Your Inbox's own main is in none: it is no row of Salas or DMs.
+ * The numbers of the phone's bar, from the one count ([Me.counted], decocms/chat #1503 and #1509, web shared/state/
+ * select.ts `badge`): what is unread for you there, to-dos and mentions left out. [threads], the threads that the
+ * Inbox lists (not a main, not the smart Inbox's own, not done, not dismissed); [rooms] (Salas), the mains of your
+ * rooms; [dms], the mains of your DMs and groups; [inbox] ("all": the Inbox tab, the switcher's Início), the three
+ * summed. Your Inbox's own main is in none: it is no row of Salas or DMs.
  */
 data class TabCounts(val threads: Int = 0, val rooms: Int = 0, val dms: Int = 0) {
     val inbox: Int get() = threads + rooms + dms
@@ -70,14 +71,20 @@ fun tabCounts(me: Me?): TabCounts {
     var threads = 0
     var rooms = 0
     var dms = 0
-    for ((room, list) in me?.needsYou().orEmpty()) for ((thread, n) in list) when {
-        thread != MAIN_THREAD -> threads += n
+    for ((room, list) in me?.counted.orEmpty()) for (thread in list) when {
         isSmartInboxId(room) -> Unit
-        isConversationRoom(me, room) -> dms += n
-        else -> rooms += n
+        thread != MAIN_THREAD -> threads++
+        isConversationRoom(me, room) -> dms++
+        else -> rooms++
     }
     return TabCounts(threads, rooms, dms)
 }
+
+/**
+ * The room has something to read (web select.ts `roomUnread`): its red number, or new messages in its main. "Marcar
+ * como lido" (and "Marcar pasta como lida" for any room of the folder) is offered only then.
+ */
+fun roomUnread(me: Me?, book: Book): Boolean = (me?.waitCount(book.id) ?: 0) > 0 || book.unread != Book.Unread.None
 
 /** A room's name on the list: the other person in a DM, [you] in your self-DM. */
 fun roomTitle(book: Book, me: Me?, you: String): String = when {

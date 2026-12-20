@@ -91,6 +91,7 @@ import cx.deco.android.core.AppContainer
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Me
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.ErrorState
 import cx.deco.android.core.ui.LoadingState
@@ -516,7 +517,7 @@ private fun RoomList(
             uniqueItems(me?.invites.orEmpty(), key = { "inv:" + it.bookId }) { invite -> InviteRow(invite) { onOpenRoom(invite.bookId, null) } }
             uniqueItems(shown, key = { it.id }) { book ->
                 val swipe = rememberSwipeToDismissBoxState()
-                val unread = book.unread != Book.Unread.None
+                val unread = roomUnread(me, book)
                 SwipeToDismissBox(
                     state = swipe,
                     enableDismissFromStartToEnd = unread,
@@ -537,6 +538,7 @@ private fun RoomList(
                         )
                         RoomMenu(
                             book = book,
+                            me = me,
                             expanded = menuFor == book.id,
                             onDismiss = { menuFor = null },
                             onMarkRead = { model.markRead(book) },
@@ -677,6 +679,8 @@ internal fun DeleteRoomDialog(title: String, busy: Boolean, issue: RoomDelete.Is
 @Composable
 internal fun RoomMenu(
     book: Book,
+    /** "Marcar como lido" only when the room has something to read ([roomUnread], decocms/chat #1509). */
+    me: Me?,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onMarkRead: () -> Unit,
@@ -699,7 +703,7 @@ internal fun RoomMenu(
     val copied = stringResource(R.string.home_link_copied)
     val context = LocalContext.current
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        if (book.unread != Book.Unread.None) {
+        if (roomUnread(me, book)) {
             DropdownMenuItem(text = { Text(stringResource(R.string.home_mark_read)) }, onClick = { onDismiss(); onMarkRead() },
                 modifier = Modifier.testTag(A11y.Home.MARK_READ))
         }
