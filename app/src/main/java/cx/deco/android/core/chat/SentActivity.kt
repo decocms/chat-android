@@ -67,7 +67,9 @@ object Arrived {
 /**
  * The conversation (room, thread) is read now (web root-room/session.ts `readNow`, waits/optimistic.ts `hideUnread`,
  * decocms/chat#1504): the room's socket reads the thread it opens at and each one picked there, so its number and its
- * news (`u<thread>`) go at once, before /api/me says so. Pure; [MeRepository.readNow] applies it until the next read.
+ * news (`u<thread>`) go at once, before /api/me says so, and so do its mentions and asks of you (`m<id>`): the room's
+ * thread read takes them (web intents.ts `read`, decocms/chat#1515). Pure; [MeRepository.readNow] applies it until
+ * the next read.
  */
 object ReadNow {
     fun apply(me: Me, room: String, thread: String): Me {
@@ -77,7 +79,9 @@ object ReadNow {
             val left = threads - thread
             if (left.isEmpty()) me.counts - room else me.counts + (room to left)
         }
-        val waits = me.waits.filterNot { it.bookId == room && it.ref == "u$thread" }
+        val waits = me.waits.filterNot {
+            it.bookId == room && (it.ref == "u$thread" || (it.ref.startsWith("m") && (it.thread ?: MAIN_THREAD) == thread))
+        }
         return if (counts === me.counts && waits.size == me.waits.size) me else me.copy(counts = counts, waits = waits)
     }
 }

@@ -116,7 +116,18 @@ fun ThreadInboxList(
     val rows = remember(state.threads, me, dismissed, done, activity) {
         ThreadInbox.rows(SentActivity.threads(state.threads, activity), me, done = done, dismissed = dismissed)
     }
-    val lines = remember(rows, conversations) { ThreadInbox.lines(rows, conversations) }
+    // No line before the first page (web ThreadInbox `loading`, decocms/chat#1516): /api/me's waits and the DMs alone
+    // would draw rows that the page then moves. When the server's waits change, the page is read again at once and the
+    // list keeps the order it drew until it comes (`holding`): it moves once. A read here moves its row at once.
+    val holding = state.ready && meState.waitsRevision != state.revision
+    val held = remember { HashMap<String, Int>() }
+    val lines = remember(rows, conversations, state.ready, holding) {
+        val sorted = if (state.ready) ThreadInbox.lines(rows, conversations) else emptyList()
+        val out = if (holding) ThreadInbox.hold(sorted, held) else sorted
+        held.clear()
+        out.forEachIndexed { i, line -> held[line.key] = i }
+        out
+    }
     // room-sidebar.draft-row: the rows' threads with an unsent draft on this device (web InboxNav `drafts`).
     val draftsRevision by Drafts.changes.collectAsStateWithLifecycle()
     // The thread open beside the list has its composer in view: no mark (web InboxNav `unsent` skips `selected`).
@@ -130,6 +141,7 @@ fun ThreadInboxList(
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(model) { model.loadThreads() }
+    LaunchedEffect(model, meState.waitsRevision) { if (holding) model.loadThreads() }
     // inbox.send-to-top (web flipList.ts in InboxList / ChatList): a row with news slides to the top, nothing fades.
     val slide = rememberRowSlide(Unit)
 
@@ -148,12 +160,12 @@ fun ThreadInboxList(
         LazyColumn(Modifier.fillMaxSize().testTag(A11y.Inbox.THREADS)) {
             header()
             when {
-                rows.isNotEmpty() -> Unit
                 !state.ready -> item(key = "loading") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
                 }
+                rows.isNotEmpty() -> Unit
                 state.error != null -> item(key = "error") {
                     Column(
                         Modifier.fillMaxWidth().padding(24.dp),
