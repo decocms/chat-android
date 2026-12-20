@@ -40,6 +40,12 @@ class MeRepository(
         val loading: Boolean = true,
         /** Set only when there is nothing to show; a failed refresh keeps the last list. */
         val error: String? = null,
+        /**
+         * How many times the server's waits changed (web application/inbox.ts `personal.server` waits signature):
+         * only a read of /api/me moves it, never a local read ([readNow]). The Threads list reads its page again on
+         * it and keeps its order until that page comes (decocms/chat#1516).
+         */
+        val waitsRevision: Int = 0,
     )
 
     private val _state = MutableStateFlow(State())
@@ -147,6 +153,10 @@ class MeRepository(
     private var reload: Job? = null
     private val loadLock = Mutex()
 
+    /** The server's last waits, by what the Threads list's order reads ([State.waitsRevision]). */
+    private var serverWaits: List<List<Any?>>? = null
+    private var waitsRevision = 0
+
     /** The server's answer ([Fresh]), or null when it failed (the last good copy stays). */
     suspend fun load(): Fresh? = loadLock.withLock {
         if (_state.value.me == null) {
@@ -162,9 +172,13 @@ class MeRepository(
             val (fresh, raw) = api.meWithBytes()
             cache?.write(CACHE, raw)
             arrived = Arrived.after(arrived, asked)
+            val waits = fresh.waits.map { listOf(it.bookId, it.thread, it.ref, it.ts, it.threadDismissed) }
+            if (waits != serverWaits) waitsRevision++
+            serverWaits = waits
             _state.value = State(
                 me = fresh.copy(books = SentActivity.books(fresh.books, _activity.value), counts = Arrived.counts(fresh.counts, arrived), quiet = quiet),
                 loading = false,
+                waitsRevision = waitsRevision,
             )
             // navigation.room-cache (docs/replica.md "Prune"): a room no longer in your list leaves the device.
             cache?.let { runCatching { RoomCache(it).keep(fresh.books.map { b -> b.id }) } }

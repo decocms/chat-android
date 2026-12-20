@@ -81,6 +81,11 @@ class HomeModel(
         val ready: Boolean = false,
         /** The first page failed with nothing to show. */
         val error: String? = null,
+        /**
+         * The server's waits the last page was read after ([MeRepository.State.waitsRevision]). Behind them, a page is
+         * on its way: the list keeps the order it drew until it comes (web ThreadInbox `holding`, decocms/chat#1516).
+         */
+        val revision: Int = 0,
     )
 
     private val _threads = MutableStateFlow(Threads())
@@ -166,16 +171,21 @@ class HomeModel(
     /** The Threads tab's first page, as long as the list already is. A failure keeps the last good list. */
     suspend fun loadThreads() {
         val read = ++threadsRead
+        val revision = repo.state.value.waitsRevision
         try {
             val page = api.inboxThreads(ThreadInbox.firstPageSize(_threads.value.threads.size))
             if (read != threadsRead) return
-            _threads.value = Threads(ThreadInbox.joined(emptyList(), page.threads), page.next, ready = true)
+            _threads.value = Threads(ThreadInbox.joined(emptyList(), page.threads), page.next, ready = true, revision = revision)
             followed(page.threads)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (read == threadsRead && _threads.value.threads.isEmpty()) {
-                _threads.value = Threads(ready = true, error = e.message ?: e.toString())
+            if (read != threadsRead) return
+            // A failed read ends the hold (web inbox.ts `phase` "error"); the last good list stays.
+            _threads.value = if (_threads.value.threads.isEmpty()) {
+                Threads(ready = true, error = e.message ?: e.toString(), revision = revision)
+            } else {
+                _threads.value.copy(revision = revision)
             }
         }
     }

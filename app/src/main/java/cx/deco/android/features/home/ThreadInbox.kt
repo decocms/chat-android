@@ -197,6 +197,17 @@ object ThreadInbox {
         else (rows.map(Line::Thread) + conversations.map(Line::Conversation))
             .sortedWith(conversationOrder({ it.unread }, { it.at }))
 
+    /**
+     * The order drawn last, kept while a page is on its way (web ThreadInbox `holding`, decocms/chat#1516): the lines
+     * in [held] (key → place drawn) keep their order among themselves; a line that was not drawn goes to its sorted
+     * place. The list moves once, when the page comes.
+     */
+    fun hold(sorted: List<Line>, held: Map<String, Int>): List<Line> {
+        val kept = sorted.filter { it.key in held }.sortedBy { held.getValue(it.key) }
+        var next = 0
+        return sorted.map { if (it.key in held) kept[next++] else it }
+    }
+
     /** A page after the ones already read: each thread once (the newer copy wins), the newest first. */
     fun joined(shown: List<InboxThread>, page: List<InboxThread>): List<InboxThread> {
         val byKey = LinkedHashMap<String, InboxThread>()
