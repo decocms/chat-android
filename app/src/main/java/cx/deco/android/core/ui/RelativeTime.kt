@@ -29,6 +29,20 @@ object RelativeTime {
         }
     }
 
+    /**
+     * A thread row's time, the same in every list of threads (web room-sidebar/inbox.ts `rowAgo`, decocms/chat#1524):
+     * "agora" ("now"), "5 min", "3 h", "2 d", rounded; no clock, no "Ontem", no date.
+     */
+    fun rowAgo(ms: Double, now: Long = System.currentTimeMillis(), locale: Locale = Locale.getDefault()): String {
+        val minutes = Math.round((now - ms) / 60_000.0)
+        return when {
+            minutes < 1 -> if (pt(locale)) "agora" else "now"
+            minutes < 60 -> "$minutes min"
+            minutes < 1_440 -> "${Math.round(minutes / 60.0)} h"
+            else -> "${Math.round(minutes / 1_440.0)} d"
+        }
+    }
+
     /** The hour and minute (a message's time), in the locale's short style ("14:05", "2:05 PM"). */
     fun clock(ms: Double, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =
         DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).format(Instant.ofEpochMilli(ms.toLong()).atZone(zone))

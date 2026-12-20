@@ -6,8 +6,6 @@ import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -87,6 +85,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import cx.deco.android.navigation.RecentPlaces
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import cx.deco.android.core.chat.MAIN_THREAD
 
 /**
  * navigation.rail: the main area when nothing is selected on the rail. The bar at its foot ([PhoneTabsBar], drawn by
@@ -96,10 +98,14 @@ import cx.deco.android.navigation.RecentPlaces
  *
  * Only search on top (web HomePanel, decocms/chat #1484, Gimenes df22340d msg 3388): no title (the bar names the list;
  * the tab's name stays the pane's title for TalkBack) and no buttons. The field stays at the top while the list
- * scrolls: on Salas it filters the list in place, on Threads it opens the search ("Conversas"). Under it the notices
+ * scrolls: on every tab it searches in place (web HomeSearch, decocms/chat#1530): with words in it, the results take
+ * the list's place ([RoomList]), and the list stays drawn under them, so Back, × or clearing it shows the list as it
+ * was, at the same scroll. Back from a result's room finds the results again. Under it the notices
  * ([HomeNotices]): invites, message requests and company rooms as one-line cards. + is the floating round button at
  * the bottom end ([HomeFab], the rail's + menu), and you are the bar's last item ("Você", [PhoneTabsBar]).
- * The loading state draws the same top and + (web #1490: no stale header while your account loads).
+ * The loading state draws the same top and + (web #1490: no stale header while your account loads). On Threads it
+ * stays until the list's first page is in (web HomePanel `threadsLoading`, decocms/chat#1520): one loading state, then
+ * the home and the list at once.
  */
 @Composable
 fun ShellHome(
@@ -148,6 +154,13 @@ fun ShellHome(
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var searchFocused by remember { mutableStateOf(false) }
+    // The search in place (phone): the field's words drive the same search as Conversas' ([HomeModel.setQuery]).
+    val searching = !wide && query.isNotBlank()
+    LaunchedEffect(query, wide) { if (!wide) model.setQuery(query) }
+    // Back leaves the search, not the app (web: the first letter pushes one history entry).
+    BackHandler(enabled = searching) { query = "" }
+    val threads by model.threads.collectAsStateWithLifecycle()
+    LaunchedEffect(model, tab) { if (tab == PhoneTab.Threads) model.loadThreads() }
     val context = LocalContext.current
     val owner = me?.email.orEmpty()
     // The room on screen beside the home (a wide screen), whose place the Recentes leave out.
@@ -206,7 +219,7 @@ fun ShellHome(
             } else {
                 // navigation.search-recent (web SearchPalette `recentRow`): focused and empty, the field lists the last
                 // places you had on screen (the one on screen aside); a tap or the search key opens one.
-                val listing = searchFocused && (tab == PhoneTab.Rooms || tab == PhoneTab.Dms)
+                val listing = searchFocused
                 val recent = remember(listing, owner, onScreen) {
                     if (listing) RecentPlaces.recent(RecentPlaces.of(context).places(owner), onScreen) else emptyList()
                 }
@@ -216,9 +229,10 @@ fun ShellHome(
                     onOpenRoom(it.roomId, it.thread)
                 }
                 TopSearch(
-                    tab, query, { query = it }, onSearch,
+                    query, { query = it },
                     onFocus = { searchFocused = it },
-                    onSearchKey = { RecentPlaces.onSearchKey(query, recent)?.let(openPlace) },
+                    // With words, the results are on screen already: the search key only hides the keyboard.
+                    onSearchKey = { RecentPlaces.onSearchKey(query, recent)?.let(openPlace) ?: focus.clearFocus() },
                 )
                 if (me != null && RecentPlaces.shown(listing, query, recent)) RecentSection(recent, me, openPlace)
             }
@@ -226,8 +240,11 @@ fun ShellHome(
             // 0.75rem); none with reduced motion. The phone switches at once, as before.
             val reduced = rememberReducedMotion()
             val shift = with(LocalDensity.current) { 12.dp.roundToPx() }
+            Box(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = tab,
+                // Hidden under the search's results: drawn (its scroll kept), out of TalkBack.
+                modifier = if (searching) Modifier.clearAndSetSemantics {} else Modifier,
                 transitionSpec = {
                     if (!wide || reduced) EnterTransition.None togetherWith ExitTransition.None
                     else {
@@ -242,9 +259,9 @@ fun ShellHome(
                 // Not loaded yet, or /api/me failed with nothing to show: say so (with a retry), not "nothing here".
                 me == null && state.error != null ->
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
-                me == null -> LoadingState(tag = A11y.Home.LOADING)
-                tab == PhoneTab.Rooms -> RoomList(model, query, onEdit, { linkRow(); notices() }, dms = false, linked = link != null) { onOpenRoom(it, null) }
-                tab == PhoneTab.Dms -> RoomList(model, if (wide) "" else query, onEdit, { linkRow(); pinned(); notices() }, dms = true, linked = link != null) { onOpenRoom(it, null) }
+                me == null || (tab == PhoneTab.Threads && !threads.ready) -> LoadingState(tag = A11y.Home.LOADING)
+                tab == PhoneTab.Rooms -> RoomList(model, "", onEdit, { notices() }, dms = false, onOpen = onOpenRoom)
+                tab == PhoneTab.Dms -> RoomList(model, "", onEdit, { pinned(); notices() }, dms = true, onOpen = onOpenRoom)
                 else -> ThreadInboxList(
                     model,
                     header = {
@@ -261,6 +278,12 @@ fun ShellHome(
                     conversations = if (wide) phoneDms(me) else emptyList(),
                     conversation = { book, modifier -> WideConversation(model, book, me, modifier) { onOpenRoom(book.id, null) } },
                 )
+            }
+            }
+            if (searching && me != null) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    RoomList(model, query, onEdit, { linkRow() }, dms = false, linked = link != null, onOpen = onOpenRoom)
+                }
             }
             }
         }
@@ -310,33 +333,22 @@ private fun WideConversation(model: HomeModel, book: Book, me: cx.deco.android.c
 
 /**
  * The top of the phone home: the search field alone, full width, outside the list so it stays (web `sticky top-0`).
- * Salas and DMs filter in place; Threads has no list of its own to filter, so a tap opens the search, as the web's field.
+ * Every tab searches in place (web HomeSearch, decocms/chat#1530): no other screen opens.
  */
 @Composable
 private fun TopSearch(
-    tab: PhoneTab,
     query: String,
     onQuery: (String) -> Unit,
-    onSearch: () -> Unit,
     onFocus: (Boolean) -> Unit = {},
     onSearchKey: () -> Unit = {},
 ) {
-    val filters = tab == PhoneTab.Rooms || tab == PhoneTab.Dms
-    val press = remember { MutableInteractionSource() }
-    if (!filters) {
-        LaunchedEffect(press) {
-            press.interactions.collect { if (it is PressInteraction.Release) onSearch() }
-        }
-    }
     OutlinedTextField(
-        value = if (filters) query else "",
+        value = query,
         onValueChange = onQuery,
-        readOnly = !filters,
-        interactionSource = press,
         placeholder = { Text(stringResource(R.string.inbox_rooms_search)) },
         leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
         trailingIcon = {
-            if (filters && query.isNotEmpty()) {
+            if (query.isNotEmpty()) {
                 IconButton(onClick = { onQuery("") }) {
                     Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.inbox_rooms_clear))
                 }
@@ -344,12 +356,11 @@ private fun TopSearch(
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { if (filters) onSearchKey() }),
+        keyboardActions = KeyboardActions(onSearch = { onSearchKey() }),
         shape = CircleShape,
         modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md)
-            // Only the fields that filter in place list Recentes; Threads' opens the search ("Conversas"), which has its own.
-            .onFocusChanged { onFocus(filters && it.isFocused) }
-            .testTag(if (filters) A11y.Tabs.ROOMS_SEARCH else A11y.Home.TOP_SEARCH),
+            .onFocusChanged { onFocus(it.isFocused) }
+            .testTag(A11y.Tabs.ROOMS_SEARCH),
     )
 }
 
@@ -399,7 +410,11 @@ internal object HomeFabLayout {
 
 /**
  * Salas ([dms] false): your rooms; DMs ([dms] true): your DMs and groups. Both newest first. Each
- * with the list's marks; a long press has the room menu. [query] is the top search's text.
+ * with the list's marks; a long press has the room menu.
+ *
+ * With words in [query], the search's results in the list's place (web HomeSearchResults, decocms/chat#1530): the
+ * rooms and the DMs whose name matches, each its own row of the list (same marks and menu), then the threads and the
+ * messages that [HomeModel.search] found.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -411,7 +426,7 @@ private fun RoomList(
     dms: Boolean,
     /** A pasted link is the search's one result (its row is in [header]): no "nothing matches" line under it. */
     linked: Boolean = false,
-    onOpen: (String) -> Unit,
+    onOpen: (roomId: String, threadId: String?) -> Unit,
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val online by model.online.collectAsStateWithLifecycle()
@@ -422,16 +437,25 @@ private fun RoomList(
     var moveFor by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     val you = stringResource(R.string.home_you)
+    val search by model.search.collectAsStateWithLifecycle()
+    val results = query.isNotBlank()
     val rooms = if (dms) phoneDms(me) else phoneRooms(me)
     val unread = rooms.count { it.unread != Book.Unread.None }
-    val shown = shownRooms(rooms, if (unreadOnly) HomeFilter.Unread else HomeFilter.All, query) { roomTitle(it, me, you) }
+    val title = { book: Book -> roomTitle(book, me, you) }
+    // The list: one group with no header. The search: Salas, then DMs, each with its header when it has a row.
+    val groups: List<Pair<Int?, List<Book>>> =
+        if (results) listOf(PhoneTab.Rooms.label to phoneRooms(me), PhoneTab.Dms.label to phoneDms(me)).map { (label, list) -> label to shownRooms(list, HomeFilter.All, query, title) }
+        else listOf(null to shownRooms(rooms, if (unreadOnly) HomeFilter.Unread else HomeFilter.All, "", title))
+    val shown = groups.flatMap { it.second }
+    val hits = if (results) search else null
+    val found = shown.isNotEmpty() || linked || hits?.epics?.isNotEmpty() == true || hits?.messages?.isNotEmpty() == true
     // inbox.send-to-top (web flipList.ts in ChatList): a room with news slides to the top; another tab, filter or
     // search is drawn in place.
     val slide = rememberRowSlide(dms, unreadOnly, query)
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().testTag(A11y.Tabs.ROOMS)) {
             header()
-            if (unread > 0 || unreadOnly) {
+            if (!results && (unread > 0 || unreadOnly)) {
                 item(key = "tools") {
                     Row(Modifier.padding(horizontal = Spacing.screen)) {
                         FilterChip(
@@ -444,7 +468,7 @@ private fun RoomList(
                 }
             }
             // Empty: the line sits in the list, under any requests and invites, not over them.
-            if (shown.isEmpty() && !linked) {
+            if (!found) {
                 item(key = "empty") {
                     Text(
                         stringResource(
@@ -461,27 +485,43 @@ private fun RoomList(
                     )
                 }
             }
-            uniqueItems(shown, key = { "room:" + it.id }) { book ->
-                Box(rowSlide(slide)) {
-                    RoomRow(
-                        book, me, online, now,
-                        Modifier.combinedClickable(onClick = { onOpen(book.id) }, onLongClick = { menuFor = book.id })
-                            .testTag(A11y.Home.row(book.id)),
-                    )
-                    RoomMenu(
-                        book = book,
-                        me = me,
-                        expanded = menuFor == book.id,
-                        onDismiss = { menuFor = null },
-                        onMarkRead = { model.markRead(book) },
-                        onEdit = { onEdit(book) },
-                        onArchive = { confirm = Confirm.Archive(book) },
-                        onLeave = { confirm = Confirm.Leave(book) },
-                        onMove = if (book.isDM) null else ({ moveFor = book.id }),
-                        noFolders = me?.folders.isNullOrEmpty(),
-                        you = me?.email,
-                        onDelete = { confirm = Confirm.Delete(book) },
-                    )
+            for ((label, books) in groups) {
+                if (label != null && books.isNotEmpty()) item(key = "h:$label") { SectionHeader(stringResource(label)) }
+                uniqueItems(books, key = { "room:" + it.id }) { book ->
+                    Box(rowSlide(slide)) {
+                        RoomRow(
+                            book, me, online, now,
+                            Modifier.combinedClickable(onClick = { onOpen(book.id, null) }, onLongClick = { menuFor = book.id })
+                                .testTag(A11y.Home.row(book.id)),
+                        )
+                        RoomMenu(
+                            book = book,
+                            me = me,
+                            expanded = menuFor == book.id,
+                            onDismiss = { menuFor = null },
+                            onMarkRead = { model.markRead(book) },
+                            onEdit = { onEdit(book) },
+                            onArchive = { confirm = Confirm.Archive(book) },
+                            onLeave = { confirm = Confirm.Leave(book) },
+                            onMove = if (book.isDM) null else ({ moveFor = book.id }),
+                            noFolders = me?.folders.isNullOrEmpty(),
+                            you = me?.email,
+                            onDelete = { confirm = Confirm.Delete(book) },
+                        )
+                    }
+                }
+            }
+            // The search's threads and messages (the same rows as Conversas' search, [HomeScreen]).
+            hits?.let { result ->
+                if (result.epics.isNotEmpty()) {
+                    item(key = "h:threads") { SectionHeader(stringResource(R.string.home_threads)) }
+                    uniqueItems(result.epics, key = { "t:" + it.id }) { SearchThreadRow(it) { onOpen(it.roomId, it.id) } }
+                }
+                if (result.messages.isNotEmpty()) {
+                    item(key = "h:messages") { SectionHeader(stringResource(R.string.home_messages)) }
+                    uniqueItems(result.messages, key = { "m:" + it.id }) { hit ->
+                        SearchMessageRow(hit) { onOpen(hit.roomId, hit.thread.takeIf { it != MAIN_THREAD }) }
+                    }
                 }
             }
             item(key = "bottom") { Spacer(Modifier.height(HomeFabLayout.clearance)) }
