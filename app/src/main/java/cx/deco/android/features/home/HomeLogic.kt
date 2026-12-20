@@ -4,6 +4,7 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Inbox
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.chat.isSmartInboxId
 import java.text.Normalizer
 import java.util.Locale
@@ -46,8 +47,37 @@ fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
 /** The DMs tab: your DMs and groups, unread first. */
 fun phoneDms(me: Me?): List<Book> = phoneList(me, dms = true)
 
-/** The DMs tab's number (web `unreadConversations`): how many DMs and groups have something unread. */
-fun dmsUnread(me: Me?): Int = phoneDms(me).count { it.unread != Book.Unread.None }
+/** A DM, a group or the old chat channel: a row of the DMs tab (web home/model.ts `isConversationRoom`). */
+fun isConversationRoom(me: Me?, id: String): Boolean =
+    isDmId(id) || isChatChannelId(id) || me?.books.orEmpty().any { it.id == id && isConversation(it) }
+
+private val dmId = Regex("dm[0-9a-f]{20}")
+
+/** web shared/dm.ts `isDmId`. */
+fun isDmId(id: String): Boolean = dmId.matches(id)
+
+/**
+ * The numbers of the phone's bar, from the one count (decocms/chat #1503, shared/needsYou.ts `tabNeedsYou`; Gimenes,
+ * df22340d msgs 3748 and 3798): what is unread for you there, to-dos and mentions left out. [threads], the threads
+ * unread outside a room's main; [rooms] (Salas), the mains of your rooms; [dms], the mains of your DMs and groups;
+ * [inbox], the three summed. Your Inbox's own main is in none: it is no row of Salas or DMs.
+ */
+data class TabCounts(val threads: Int = 0, val rooms: Int = 0, val dms: Int = 0) {
+    val inbox: Int get() = threads + rooms + dms
+}
+
+fun tabCounts(me: Me?): TabCounts {
+    var threads = 0
+    var rooms = 0
+    var dms = 0
+    for ((room, list) in me?.needsYou().orEmpty()) for ((thread, n) in list) when {
+        thread != MAIN_THREAD -> threads += n
+        isSmartInboxId(room) -> Unit
+        isConversationRoom(me, room) -> dms += n
+        else -> rooms += n
+    }
+    return TabCounts(threads, rooms, dms)
+}
 
 /** A room's name on the list: the other person in a DM, [you] in your self-DM. */
 fun roomTitle(book: Book, me: Me?, you: String): String = when {

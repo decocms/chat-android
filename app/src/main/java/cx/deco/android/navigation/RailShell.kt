@@ -71,10 +71,9 @@ import cx.deco.android.features.home.PhoneTab
 import cx.deco.android.features.home.PhoneTabStore
 import cx.deco.android.features.home.PhoneTabsBar
 import cx.deco.android.core.chat.MAIN_THREAD
-import cx.deco.android.features.home.inboxItems
 import cx.deco.android.features.home.RailColumn
 import cx.deco.android.features.home.ShellHome
-import cx.deco.android.features.home.dmsUnread
+import cx.deco.android.features.home.tabCounts
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
@@ -133,9 +132,6 @@ fun RailShell(
     }
     val inboxOpen = current != null && isSmartInboxId(current.roomId)
     val me by homeModel.me.collectAsStateWithLifecycle()
-    val inbox by homeModel.inbox.collectAsStateWithLifecycle()
-    val resolving by homeModel.resolving.collectAsStateWithLifecycle()
-    val threadsCount = inboxItems(me.me, inbox, setOfNotNull(resolving?.id)).size
     val scope = rememberCoroutineScope()
     var openingInbox by remember { mutableStateOf(false) }
     val pickTab: (PhoneTab) -> Unit = { picked ->
@@ -302,9 +298,8 @@ fun RailShell(
                 if (barShown) {
                     PhoneTabsBar(
                         current = if (inboxOpen) PhoneTab.Inbox else tab,
-                        threads = threadsCount,
+                        counts = tabCounts(me.me),
                         onPick = pickTab,
-                        dms = dmsUnread(me.me),
                         me = me.me,
                         onProfile = onOpenSettings,
                     )
