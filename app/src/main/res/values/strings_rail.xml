@@ -7,10 +7,6 @@
     <string name="rail_new_messages">nova mensagem</string>
     <string name="rail_new_agent">novidade de agent</string>
     <string name="rail_open">aberta</string>
-    <plurals name="rail_dm_unread">
-        <item quantity="one">%1$s · %2$d mensagem nova</item>
-        <item quantity="other">%1$s · %2$d mensagens novas</item>
-    </plurals>
     <string name="rail_folder_open">aberta</string>
     <string name="rail_folder_closed">fechada</string>
     <string name="rail_show">Mostrar as salas</string>

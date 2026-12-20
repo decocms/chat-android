@@ -184,17 +184,17 @@ object ThreadInbox {
             override val at get() = row.item.ts
         }
 
-        data class Conversation(val book: Book) : Line {
+        /** [unread]: the row's ([roomUnread], decocms/chat#1517), the same as the DM list's. */
+        data class Conversation(val book: Book, override val unread: Boolean) : Line {
             override val key get() = "dm:" + book.id
-            override val unread get() = book.unread != Book.Unread.None
             override val at get() = book.updatedAt
         }
     }
 
     /** The threads and the conversations in one list, web conversationOrder: unread first, then the newest. */
-    fun lines(rows: List<Row>, conversations: List<Book>): List<Line> =
+    fun lines(rows: List<Row>, conversations: List<Book>, me: Me? = null): List<Line> =
         if (conversations.isEmpty()) rows.map(Line::Thread)
-        else (rows.map(Line::Thread) + conversations.map(Line::Conversation))
+        else (rows.map(Line::Thread) + conversations.map { Line.Conversation(it, roomUnread(me, it)) })
             .sortedWith(conversationOrder({ it.unread }, { it.at }))
 
     /**

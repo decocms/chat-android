@@ -39,7 +39,7 @@ fun isConversation(book: Book): Boolean = book.isDM || book.group || book.isChat
 
 private fun phoneList(me: Me?, dms: Boolean): List<Book> = homeRooms(me)
     .filter { !isSmartInboxId(it.id) && isConversation(it) == dms }
-    .sortedWith(conversationOrder({ it.unread != Book.Unread.None }, { it.updatedAt }))
+    .sortedWith(conversationOrder({ roomUnread(me, it) }, { it.updatedAt }))
 
 /** Salas: your rooms, unread first. */
 fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
@@ -86,10 +86,16 @@ fun tabCounts(me: Me?): TabCounts {
  */
 fun roomUnread(me: Me?, book: Book): Boolean = (me?.waitCount(book.id) ?: 0) > 0 || book.unread != Book.Unread.None
 
-/** A room's name on the list: the other person in a DM, [you] in your self-DM. */
+/**
+ * A room's name, the same in every list (web home/model.ts `rowTitle`, decocms/chat#1517): the other person in a DM,
+ * [you] in your self-DM, a group's title or, with none, its people's names.
+ */
 fun roomTitle(book: Book, me: Me?, you: String): String = when {
     book.isDM && book.id == me?.dm -> you
     book.isDM -> book.peerName?.takeIf { it.isNotBlank() } ?: book.title
+    book.group && book.title.isBlank() -> book.members.orEmpty().split(',').map { it.trim() }
+        .filter { it.isNotEmpty() && it != me?.email }
+        .joinToString(", ") { email -> me?.people.orEmpty().firstOrNull { it.email == email }?.name?.takeIf { it.isNotBlank() } ?: email.substringBefore('@') }
     else -> book.title
 }
 
