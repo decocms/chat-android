@@ -505,7 +505,7 @@ private fun PanelRow(
                 if (time != null) {
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        RelativeTime.listTime(time),
+                        RelativeTime.rowAgo(time),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (unread) MaterialTheme.colorScheme.onSurface else gray,

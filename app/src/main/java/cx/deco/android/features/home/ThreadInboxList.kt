@@ -140,7 +140,7 @@ fun ThreadInboxList(
     val context = LocalContext.current
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(model) { model.loadThreads() }
+    // The first page is read by the home as the tab opens ([ShellHome]), which keeps its loading state until it is in.
     LaunchedEffect(model, meState.waitsRevision) { if (holding) model.loadThreads() }
     // inbox.send-to-top (web flipList.ts in InboxList / ChatList): a row with news slides to the top, nothing fades.
     val slide = rememberRowSlide(Unit)
@@ -348,7 +348,7 @@ private fun ThreadInboxRow(
                 if (item.ts > 0) {
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        RelativeTime.listTime(item.ts),
+                        RelativeTime.rowAgo(item.ts),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (row.unread) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (row.unread) MaterialTheme.colorScheme.onSurface else gray,
