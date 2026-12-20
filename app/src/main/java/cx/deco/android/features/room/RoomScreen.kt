@@ -225,6 +225,9 @@ fun RoomScreen(
     // the room no longer has (deleted on another device) gives way to main.
     val visits = remember { cx.deco.android.navigation.ThreadVisits.of(context) }
     LaunchedEffect(me?.email, roomId, thread) { me?.email?.let { visits.enter(it, roomId, thread) } }
+    // The room's socket reads the thread it opens at and each one picked here: the home's lists draw it read at once
+    // (web session.ts `readNow`, decocms/chat#1504), so Back does not sort them again when /api/me comes back.
+    LaunchedEffect(roomId, thread) { container.me.readNow(roomId, thread) }
     LaunchedEffect(resumed, asked, thread, state.loaded, state.cached, state.epics) {
         if (cx.deco.android.navigation.ThreadVisits.gone(resumed && thread == threadId, thread, state)) model.open(MAIN_THREAD, record = false)
     }

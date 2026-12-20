@@ -119,6 +119,16 @@ class MeRepository(
         }
     }
 
+    /**
+     * The room on screen reads (room, thread) (RoomScreen: the thread it opens at and each one picked there): its red
+     * number goes at once (web session.ts `readNow`, decocms/chat#1504), so Back draws the list read in its place and
+     * it does not sort itself when /api/me comes back. An alert's guess for it goes too.
+     */
+    fun readNow(room: String, thread: String) {
+        arrived = arrived - SentActivity.key(room, thread)
+        update { ReadNow.apply(it, room, thread) }
+    }
+
     private var socket: RoomSocket? = null
     private var liveJob: Job? = null
     private var reload: Job? = null
