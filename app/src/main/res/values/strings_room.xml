@@ -47,7 +47,7 @@
     <string name="status_dismissed">Descartada</string>
     <string name="threads_panel_for_you">Pra você</string>
     <string name="threads_panel_all">Todas</string>
-    <string name="threads_panel_empty_for_you">Nenhuma thread pra você agora.</string>
+    <string name="threads_panel_empty_for_you">Nada esperando você</string>
     <string name="threads_for_you_failed">Não deu para carregar as threads.</string>
     <string name="threads_panel_empty_all">Nenhuma thread nesta sala.</string>
     <string name="thread_mark_done">Marcar como feita</string>
@@ -143,4 +143,6 @@
     <string name="thread_bar_call">Chamada</string>
     <string name="thread_link_copied">Copiado</string>
     <string name="room_threads">Threads</string>
+    <string name="threads_open_one">1 thread aberta</string>
+    <string name="threads_open_many">%1$d threads abertas</string>
 </resources>

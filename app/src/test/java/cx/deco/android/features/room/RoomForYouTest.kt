@@ -155,4 +155,20 @@ class RoomForYouTest {
         assertFalse(RoomForYou.failed(reader.state.value))
         assertEquals(listOf("theirs", "asks"), ids(reader.state.value))
     }
+
+    // room-sidebar.tabs: web inbox.ts inboxLanding and InboxList's `wait`.
+    @Test fun aRoomLandsOnThePickedChipOrOnTodasWhenPraVoceIsEmpty() {
+        assertEquals(true, RoomForYou.landing(picked = true, you = 2))
+        assertEquals(false, RoomForYou.landing(picked = true, you = 0))
+        assertEquals(false, RoomForYou.landing(picked = false, you = 2))
+    }
+
+    @Test fun theLandingWaitsForPraVocesRead() {
+        val loading = RoomForYou.Scope(phase = RoomForYou.Phase.Loading)
+        assertEquals(true, RoomForYou.landingWaits(loading, you = 0))
+        // The room's copy already has threads for you: no need to wait.
+        assertEquals(false, RoomForYou.landingWaits(loading, you = 1))
+        assertEquals(false, RoomForYou.landingWaits(RoomForYou.Scope(phase = RoomForYou.Phase.Ready), you = 0))
+        assertEquals(true, RoomForYou.landingWaits(RoomForYou.Scope(phase = RoomForYou.Phase.Error), you = 3))
+    }
 }

@@ -50,6 +50,22 @@ object RoomForYou {
      */
     fun failed(scope: Scope): Boolean = scope.phase == Phase.Error
 
+    /** web InboxList `picked`: the chip you last picked (Pra você = true), for every room, while the app runs. */
+    @Volatile var picked: Boolean = true
+
+    /** web `inboxLanding`: a room opens on the chip you last picked, or on Todas when Pra você has nothing. */
+    fun landing(picked: Boolean, you: Int): Boolean = picked && you > 0
+
+    /**
+     * web InboxList `wait`: the room's chip is decided once, when Pra você's read is in (not loading with nothing yet,
+     * not failed); until then the list shows the picked chip.
+     */
+    fun landingWaits(scope: Scope, you: Int): Boolean =
+        ((scope.phase == Phase.Idle || scope.phase == Phase.Loading) && you == 0) || failed(scope)
+
+    /** "Pra você" empty: the room's open threads (web `openThreads` count), which "N threads abertas" shows in Todas. */
+    fun openCount(all: List<PhoneThreads.Row>): Int = all.count { !it.epic.isDone }
+
     /** The threads that wait on you here (/api/me `waits`, web InboxRow `need`). */
     fun waiting(me: Me?, roomId: String): Set<String> =
         me?.waits?.filter { it.bookId == roomId }?.map { it.thread ?: MAIN_THREAD }?.toSet().orEmpty()
