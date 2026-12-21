@@ -76,7 +76,6 @@ import cx.deco.android.core.chat.stripMarkdownForPreview
 @Composable
 fun noticeText(notice: ChatNotice): String = when (notice) {
     ChatNotice.TooLong -> stringResource(R.string.chat_too_long, ChatModel.MAX_CHARS)
-    ChatNotice.Offline -> stringResource(R.string.chat_offline)
     ChatNotice.Copied -> stringResource(R.string.chat_copied)
     ChatNotice.TooManyFiles -> stringResource(R.string.chat_too_many_files)
     is ChatNotice.TooBig -> stringResource(R.string.chat_too_big, notice.name)
@@ -88,7 +87,8 @@ fun noticeText(notice: ChatNotice): String = when (notice) {
     ChatNotice.NoDictation -> stringResource(R.string.chat_no_dictation)
     ChatNotice.MicBlocked -> stringResource(R.string.chat_mic_blocked)
     ChatNotice.DictationStopped -> stringResource(R.string.chat_dictation_stopped)
-    is ChatNotice.Failed -> notice.reason
+    is ChatNotice.Said -> notice.text
+    is ChatNotice.Warn -> stringResource(notice.warning.text)
     is ChatNotice.Refused -> stringResource(
         when (notice.why) {
             MessageRefusal.DeleteNotYours -> R.string.chat_refused_delete

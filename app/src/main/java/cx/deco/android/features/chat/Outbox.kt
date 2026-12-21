@@ -4,7 +4,6 @@ import cx.deco.android.core.LocalCache
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.Message
-import cx.deco.android.core.chat.SocketException
 import java.util.concurrent.Executors
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -31,7 +30,7 @@ object Outbox {
         val files: List<Attachment>,
         /** Milliseconds: its time in the chat until the room's copy replaces it. */
         val ts: Double,
-        /** The room did not confirm it (no answer, or offline): Tentar de novo / Apagar. */
+        /** The room did not take it (offline, no answer, or refused): "Não enviada", Tentar de novo / Apagar. */
         val failed: Boolean = false,
     )
 
@@ -39,13 +38,6 @@ object Outbox {
 
     fun replace(outbox: List<Item>, item: Item): List<Item> =
         if (outbox.none { it.clientId == item.clientId }) outbox else outbox.map { if (it.clientId == item.clientId) item else it }
-
-    /**
-     * A failed send stays to send again when its answer was lost (it may have run, and the same client id makes a
-     * resend safe: no answer, or the socket dropped first) or when it never left (offline). A refusal is not retried (web outbox.ts `retryable`).
-     */
-    fun retryable(error: Throwable): Boolean =
-        error is SocketException.Unconfirmed || error is SocketException.Offline || (error is SocketException.Refused && error.lost)
 
     /** The row of an unsent message: yours, with a negative id. */
     fun message(item: Item, me: String, index: Int) = Message(

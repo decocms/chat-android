@@ -10,7 +10,7 @@
     <string name="apps_share_copied">Link copied. Anyone with the link can see this app.</string>
     <string name="apps_share_disabled">Link turned off</string>
     <string name="apps_share_failed">Could not update the link.</string>
-    <string name="apps_share_retry">Retry</string>
+    <string name="apps_share_retry">Try again</string>
     <string name="chat_official_profile">Official deco.chat profile</string>
     <string name="chat_official_profile_description">Room updates, access requests and reminders appear here.</string>
 </resources>

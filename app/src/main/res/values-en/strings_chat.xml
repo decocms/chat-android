@@ -54,7 +54,6 @@
     <string name="chat_audio_pause">Pause</string>
     <string name="chat_cant_open">Couldn\'t open %1$s.</string>
     <string name="chat_too_long">Message too long (max %1$d characters).</string>
-    <string name="chat_offline">No connection. Your draft was kept.</string>
     <string name="chat_refused_delete">You can only delete your messages and your agents\' messages.</string>
     <string name="chat_refused_edit">You can only edit your own messages.</string>
     <string name="chat_refused_thread">Other people already wrote in this thread: it can\'t be deleted.</string>
@@ -188,8 +187,6 @@
     <string name="composer_ask_close">Close without answering</string>
     <string name="composer_ask_keys">1–9 picks · Enter confirms · Esc closes</string>
     <string name="composer_ask_sending">Sending…</string>
-    <string name="composer_ask_send_failed">Couldn\'t send. Try again.</string>
-    <string name="composer_ask_close_failed">Could not close it. Try again.</string>
     <string name="composer_ask_back">back to the request</string>
     <string name="composer_ask_deny_hint">The text counts as Deny (the hook only passes the decision on).</string>
     <string name="composer_ask_approve">Approve</string>
@@ -203,7 +200,6 @@
     <string name="composer_ask_send_all">Send all</string>
     <string name="composer_ask_next">Next</string>
     <string name="composer_ask_always">Always approve for %1$s</string>
-    <string name="composer_ask_rule_failed">Could not make the rule. Try again.</string>
     <string name="composer_wait_title_b">Your agent is waiting for you in the terminal</string>
     <string name="composer_wait_title_m">A message for you</string>
     <string name="composer_wait_title_t">A task of yours in review</string>

@@ -238,7 +238,10 @@ private fun CardView(message: Message, state: RoomState) {
                 updated
             }
         } catch (e: Exception) {
-            "${failed.format(bound)}: ${e.message}"
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            // The reason goes to the log, not on the card (Warnings).
+            Warnings.log("card file", e)
+            failed.format(bound)
         }
     }
     Column(

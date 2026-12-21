@@ -339,6 +339,14 @@ Chat notes:
 - Links leave the room through `LocalChatNavigator` (provided around RoomScreen in
   DecoNavHost); faces open D's `PersonCardSheet`.
 - Strings live in `strings_chat.xml`, icons are `ic_chat_*`.
+- Warnings (decocms/chat-ux guia-texto-de-erro, the same on web, desktop and iOS): a general failure is the room's
+  Material 3 snackbar (`features/chat/Warnings.kt`: `Warning` = the catalogue's words, time and button; `WarningHost`
+  = one at a time, provided as `LocalWarnings` by RoomScreen; `ChatNotice.Warn` from the chat). The room down for 2 s:
+  "Sem conexão. Reconectando…" until it is back, then "Conectado." 2 s. A card/permission answer: "Resposta não
+  enviada." 8 s; 429/"rate limited": "Muitas tentativas. Aguarde um pouco." 4 s; else "Não deu certo." 8 s. A send that
+  fails stays on its row ("Não enviada · Tentar de novo · Apagar"), never red text under the composer. Never show
+  `e.message` or the server's words: `Warnings.action(e)` / `Warnings.answer(e)`, the reason to `Warnings.log`.
+  Strings in `strings_warnings.xml`; a new warning goes in the guide's table first.
 
 Socket notes (beyond chat-desktop `docs/socket.md`):
 - `connected` is true from the handshake: `/ws-me` may send nothing for a while.

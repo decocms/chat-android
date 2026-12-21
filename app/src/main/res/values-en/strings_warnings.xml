@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The warnings catalogue (decocms/chat-ux guia-texto-de-erro): the room's snackbar (features/chat/Warnings.kt). -->
+<resources>
+    <string name="warning_connection">No connection. Reconnecting…</string>
+    <string name="warning_connected">Connected.</string>
+    <string name="warning_answer_not_sent">Answer not sent.</string>
+    <string name="warning_rate_limited">Too many tries. Wait a moment.</string>
+    <string name="warning_failed">That didn\'t work.</string>
+</resources>

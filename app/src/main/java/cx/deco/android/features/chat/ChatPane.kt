@@ -188,9 +188,11 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 } catch (e: RoomUploads.Rejected.Size) {
                     model.notify(ChatNotice.TooBig(e.name))
                 } catch (e: RoomUploads.Rejected.Type) {
-                    model.notify(ChatNotice.Failed(resources.getString(R.string.files_type_refused, e.name)))
+                    model.notify(ChatNotice.Said(resources.getString(R.string.files_type_refused, e.name)))
                 } catch (e: java.io.IOException) {
-                    model.notify(ChatNotice.Failed(e.message ?: (if (photos) "foto-${i + 1}" else "arquivo-${i + 1}")))
+                    // The file could not be read here: the catalogue's words, the reason in the log.
+                    Warnings.log("read ${if (photos) "photo" else "file"} ${i + 1}", e)
+                    model.notify(ChatNotice.Warn(Warnings.action(e)))
                 }
             }
         }
@@ -502,10 +504,13 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         session.focus.value = null
         scrollTo(id)
     }
+    // A general failure goes to the room's snackbar (Warnings: one at a time, its own time and button); the rest is a toast.
+    val warnings = LocalWarnings.current
     ui.notice?.let { notice ->
         val text = noticeText(notice)
         LaunchedEffect(notice) {
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            if (notice is ChatNotice.Warn && warnings != null) warnings.show(notice.warning, notice.retry)
+            else Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
             model.dismissNotice()
         }
     }

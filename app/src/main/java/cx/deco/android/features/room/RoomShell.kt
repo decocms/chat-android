@@ -68,7 +68,6 @@ object RoomShell {
      * its tasks (the room's name is the crumb on the title's line); a DM, "online".
      */
     sealed interface Subtitle {
-        data object Reconnecting : Subtitle
         /** A DM whose other person has the room open. */
         data object DmOnline : Subtitle
         /** Other people online, and the agents that listen (0: not said). */
@@ -90,7 +89,8 @@ object RoomShell {
      * [dm] = a DM ("online"); [agents] = the room's agents listening now.
      */
     fun subtitle(state: RoomState, thread: String, connected: Boolean, dm: Boolean, agents: Int = 0): Subtitle {
-        if (!connected) return Subtitle.Reconnecting
+        // Down: who is online is not known now (the room's snackbar says it is reconnecting, Warnings).
+        if (!connected) return Subtitle.None
         val others = state.online.count { it != state.me }
         if (dm) return if (others > 0) Subtitle.DmOnline else Subtitle.None
         state.epic(thread)?.let { return if (it.tasks.isEmpty()) Subtitle.None else Subtitle.Thread(it.tasksDone, it.tasks.size) }

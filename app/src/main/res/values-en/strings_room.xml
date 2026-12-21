@@ -2,7 +2,6 @@
 <!-- English of values/strings_room.xml. -->
 <resources>
     <string name="room_main_conversation">Main conversation</string>
-    <string name="room_reconnecting">reconnecting…</string>
     <string name="room_presence_online">%1$d online</string>
     <plurals name="room_presence_agents">
         <item quantity="one">%1$d agent</item>

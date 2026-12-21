@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The warnings catalogue (decocms/chat-ux guia-texto-de-erro): the room's snackbar (features/chat/Warnings.kt).
+     The same words on web, desktop and iOS. A new one goes in the guide's table first, with pt and en. -->
+<resources>
+    <string name="warning_connection">Sem conexão. Reconectando…</string>
+    <string name="warning_connected">Conectado.</string>
+    <string name="warning_answer_not_sent">Resposta não enviada.</string>
+    <string name="warning_rate_limited">Muitas tentativas. Aguarde um pouco.</string>
+    <string name="warning_failed">Não deu certo.</string>
+</resources>
