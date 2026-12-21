@@ -692,6 +692,25 @@ data class RoomOrg(val domain: String? = null, val org: String? = null) {
     val open: Boolean get() = org != null
 }
 
+/**
+ * One agent or channel bot of the room, of any person (`GET /api/books/:id/agents` `roster`, shared/schemas.ts
+ * RosterAgent). [handle] is the tag that names it, without the `@`: show and insert it; never derive it from [name]
+ * (decocms/chat#1378). Absent from an older server.
+ */
+@Serializable
+data class RosterAgent(
+    val email: String = "",
+    val name: String = "",
+    @SerialName("agent_id") val agentId: String? = null,
+    /** claude, codex…, or "channel" for a channel bot. */
+    val kind: String? = null,
+    val avatar: Double? = null,
+    val removed: Boolean? = null,
+    val handle: String? = null,
+) {
+    val isChannelBot: Boolean get() = kind == "channel"
+}
+
 /** An agent in a room (`GET /api/books/:id/agents`, shared/schemas.ts RoomAgent). */
 @Serializable
 data class RoomAgent(
