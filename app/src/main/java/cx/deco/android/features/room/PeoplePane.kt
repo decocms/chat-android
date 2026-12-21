@@ -459,7 +459,10 @@ internal fun Member(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Avatar(email, name, size = AvatarSize.list, photoVersion = state.avatars[email], online = online)
+        // web PeoplePanel: the face's TapTooltip says Online or Offline (ds.hover-card).
+        cx.deco.android.designsystem.TapTooltip(stringResource(if (online) R.string.people_presence_online else R.string.people_presence_offline), trigger = { wire ->
+            Avatar(email, name, modifier = wire, size = AvatarSize.list, photoVersion = state.avatars[email], online = online)
+        })
         val open = stringResource(R.string.people_open_dm, name)
         Column(
             Modifier.weight(1f).alpha(if (online) 1f else 0.6f)

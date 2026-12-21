@@ -222,4 +222,8 @@
     <string name="chat_peek_working_one">está trabalhando nisso</string>
     <string name="chat_peek_working_many">estão trabalhando nisso</string>
     <string name="chat_bot_message">Mensagem enviada por um bot</string>
+    <plurals name="chat_poll_votes">
+        <item quantity="one">1 voto</item>
+        <item quantity="other">%d votos</item>
+    </plurals>
 </resources>

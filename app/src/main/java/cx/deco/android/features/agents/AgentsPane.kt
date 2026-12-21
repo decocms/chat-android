@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.designsystem.HoverCard
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
@@ -491,29 +492,39 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
     )
 }
 
-/** Someone else's agent: ✻ @name de Pessoa · folder, listening or when seen, and its context and limits. */
+/**
+ * Someone else's agent (web room-sidebar/AgentPresenceRows.svelte): ✻ @name de Pessoa, folder, listening or when seen
+ * and its context %. Its context and limits open in a [HoverCard] (ds.hover-card): a resting mouse, focus or a tap.
+ */
 @Composable
 private fun OtherRow(agent: RoomAgent, state: RoomState) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm).testTag(A11y.Agents.other(agent.id))) {
-        Text(
-            "✻ " + stringResource(R.string.agents_of, agent.name ?: agent.who, state.displayName(agent.email)),
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val status = when {
-            agent.listening -> stringResource(R.string.agents_row_listening)
-            agent.seenAt != null -> stringResource(R.string.agents_row_seen, RelativeTime.relative(agent.seenAt!!))
-            else -> stringResource(R.string.agents_row_offline)
+    val title = "✻ " + stringResource(R.string.agents_of, agent.name ?: agent.who, state.displayName(agent.email))
+    val status = when {
+        agent.listening -> stringResource(R.string.agents_row_listening)
+        agent.seenAt != null -> stringResource(R.string.agents_row_seen, RelativeTime.relative(agent.seenAt!!))
+        else -> stringResource(R.string.agents_row_offline)
+    }
+    val percent = agent.context?.percent
+    HoverCard(
+        modifier = Modifier.fillMaxWidth().testTag(A11y.Agents.other(agent.id)),
+        trigger = { wire ->
+            Column(Modifier.fillMaxWidth().then(wire).padding(horizontal = Spacing.screen, vertical = Spacing.sm)) {
+                Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(agent.repo, status + (percent?.let { " · $it%" } ?: "")).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Text(listOfNotNull(agent.repo, status).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(
-            listOfNotNull(agent.repo, status).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Limits(agent.context, Modifier.padding(top = Spacing.xs))
+        Limits(agent.context)
     }
 }
 
