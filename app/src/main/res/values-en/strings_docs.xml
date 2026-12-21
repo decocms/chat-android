@@ -25,8 +25,6 @@
     <string name="doc_app_open_apps">Open in the Apps pane</string>
     <string name="tasks_progress">%1$d/%2$d done</string>
     <string name="tasks_open_thread">Open a thread to see its tasks.</string>
-    <string name="tasks_new">New task</string>
-    <string name="tasks_add">Add</string>
     <string name="tasks_empty">No tasks yet.</string>
     <string name="task_sheet_title">Task</string>
     <string name="task_field_title">Title</string>

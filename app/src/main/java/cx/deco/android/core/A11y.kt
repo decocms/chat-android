@@ -304,8 +304,6 @@ object A11y {
 
     /** Tarefas (features/docs): mirrors chat-ios `A11y.Tasks`. */
     object Tasks {
-        const val NEW = "tasks.new"
-        const val ADD = "tasks.add"
         const val PROGRESS = "tasks.progress"
         const val TITLE = "tasks.title"
         const val OWNER = "tasks.owner"

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import cx.deco.android.designsystem.AlertDialog
 import cx.deco.android.designsystem.Checkbox
@@ -34,7 +32,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,7 +48,8 @@ import cx.deco.android.designsystem.DecoColors
 
 /**
  * Tarefas (tasks.*): the open thread's tasks with owner, due and a done box;
- * Nova tarefa, a tap edits, Apagar task. iOS: `TasksPane` + `TaskEditor`.
+ * a tap edits, Apagar task. Tasks are asked for in the message box: there is no
+ * "Nova tarefa" field (decocms/chat#1199). iOS: `TasksPane` + `TaskEditor`.
  */
 object TasksPane : RoomPane("tasks", R.string.pane_tasks, R.drawable.ic_room_tasks) {
     @Composable
@@ -64,6 +62,10 @@ object TasksPane : RoomPane("tasks", R.string.pane_tasks, R.drawable.ic_room_tas
             EmptyState(stringResource(R.string.tasks_open_thread), modifier)
             return
         }
+        if (epic.tasks.isEmpty()) {
+            EmptyState(stringResource(R.string.tasks_empty), modifier)
+            return
+        }
         Column(modifier.verticalScroll(rememberScrollState()).padding(Spacing.xl)) {
             TaskList(epic, state, send = { model.send(it, room::notify) })
         }
@@ -71,18 +73,15 @@ object TasksPane : RoomPane("tasks", R.string.pane_tasks, R.drawable.ic_room_tas
 }
 
 /**
- * tasks.list / tasks.toggle / tasks.edit: the progress, each task (box,
- * title, owner, due) and the "Nova tarefa" field. Also drawn inside the
- * thread's doc, where its "## Tarefas" checklist was.
+ * tasks.list / tasks.toggle / tasks.edit: the progress and each task (box,
+ * title, owner, due). Also drawn inside the thread's doc, where its "## Tarefas"
+ * checklist was; with no task it draws nothing, as web TaskList.svelte (tasks are
+ * born from a message, decocms/chat#1199).
  */
 @Composable
 fun TaskList(epic: Epic, state: RoomState, send: (List<Command>) -> Unit, modifier: Modifier = Modifier) {
+    if (epic.tasks.isEmpty()) return
     var editing by remember { mutableStateOf<Epic.Task?>(null) }
-    var newTitle by rememberSaveable(epic.id) { mutableStateOf("") }
-    fun add() {
-        DocCommands.addTask(epic.id, newTitle)?.let { send(listOf(it)) }
-        newTitle = ""
-    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(
             stringResource(R.string.tasks_progress, epic.tasksDone, epic.tasks.size),
@@ -90,33 +89,14 @@ fun TaskList(epic: Epic, state: RoomState, send: (List<Command>) -> Unit, modifi
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.testTag(A11y.Tasks.PROGRESS),
         )
-        if (epic.tasks.isNotEmpty()) {
-            LinearProgressIndicator(
-                progress = { epic.tasksDone.toFloat() / epic.tasks.size },
-                color = DecoColors.success,
-                drawStopIndicator = {},
-                modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
-            )
-        }
+        LinearProgressIndicator(
+            progress = { epic.tasksDone.toFloat() / epic.tasks.size },
+            color = DecoColors.success,
+            drawStopIndicator = {},
+            modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
+        )
         for (task in epic.tasks) {
             TaskRow(task, state, onToggle = { send(listOf(DocCommands.toggle(task))) }, onEdit = { editing = task })
-        }
-        if (epic.tasks.isEmpty()) {
-            Text(stringResource(R.string.tasks_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = Spacing.md))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            OutlinedTextField(
-                value = newTitle,
-                onValueChange = { newTitle = it },
-                placeholder = { Text(stringResource(R.string.tasks_new)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { add() }),
-                modifier = Modifier.weight(1f).testTag(A11y.Tasks.NEW),
-            )
-            OutlinedButton(onClick = ::add, enabled = newTitle.isNotBlank(), modifier = Modifier.testTag(A11y.Tasks.ADD)) {
-                Text(stringResource(R.string.tasks_add))
-            }
         }
     }
     // The live copy: someone may have changed (or deleted) it while the editor is open.
