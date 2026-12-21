@@ -235,6 +235,7 @@ object A11y {
         const val THREADS_PANEL = "room.threadsPanel"
         const val SIDEBAR = "room.sidebar"
         const val STATUS = "room.status"
+        fun statusChoice(status: String) = "room.statusChoice.$status"
         const val SKELETON = "room.skeleton"
         const val LOST = "room.lost"
         const val LOST_RETRY = "room.lostRetry"

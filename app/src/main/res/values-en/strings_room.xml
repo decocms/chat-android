@@ -41,7 +41,7 @@
     <string name="pane_search">Search the room</string>
     <string name="status_todo">To do</string>
     <string name="status_doing">Doing</string>
-    <string name="status_review">Needs action</string>
+    <string name="status_review">In review</string>
     <string name="status_done">Done</string>
     <string name="status_dismissed">Dismissed</string>
     <string name="threads_panel_for_you">For you</string>

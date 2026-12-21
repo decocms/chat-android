@@ -41,7 +41,7 @@
     <string name="pane_search">Buscar na sala</string>
     <string name="status_todo">A fazer</string>
     <string name="status_doing">Fazendo</string>
-    <string name="status_review">Requer ação</string>
+    <string name="status_review">Em revisão</string>
     <string name="status_done">Feito</string>
     <string name="status_dismissed">Descartada</string>
     <string name="threads_panel_for_you">Pra você</string>

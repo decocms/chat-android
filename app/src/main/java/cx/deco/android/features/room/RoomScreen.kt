@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import cx.deco.android.designsystem.Motion
-import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.core.ui.ControlSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
@@ -55,7 +54,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -518,6 +516,10 @@ fun RoomScreen(
                                 thread = thread,
                                 labels = layout.paneBeside,
                                 isDm = isDm,
+                                // A phone's ⋮ in sections, as in a room's thread (DMs, groups, your Inbox's main).
+                                sections = layout.compact,
+                                epic = state.epic(thread)?.takeUnless { receiveOnly },
+                                onStatus = { status -> state.epic(thread)?.let { model.setStatus(it.id, status) } },
                                 onPane = model::togglePane,
                                 onSwitchRoom = { showSwitcher = true },
                                 renamable = renamable,
@@ -621,7 +623,8 @@ fun RoomScreen(
                                         onClose = { startPrefs.dismissStart(roomId); startDismissed = true },
                                     )
                                 }
-                                state.epic(thread)?.takeUnless { receiveOnly }?.let { epic ->
+                                // A phone has no status row (web #4065): its ⋮ has the Status section (decocms/chat#1586).
+                                state.epic(thread)?.takeUnless { receiveOnly || layout.compact }?.let { epic ->
                                     StatusBar(epic, onStatus = { model.setStatus(epic.id, it) }, onTasks = { model.openPane("tasks") }, onCopyLink = onCopyLink)
                                     HorizontalDivider()
                                 }
@@ -984,8 +987,9 @@ private fun barSubtitle() = MaterialTheme.typography.labelMedium.copy(fontWeight
  * room-shell.top-bar: the [PaneSlot.Bar] panes as buttons (on a phone the web's Doc, Equipe and search, 40 round, the
  * open one on the accent; icon + name when there's room) and ⋮. The open pane's button closes it.
  *
- * ⋮ as the web's phone menu (RoomHeader `data-phone-more-menu`): in a thread "Copiar link da thread", "Renomear
- * thread" and "Matar thread" (red); then "Iniciar chamada" ("Ligar para <nome>" in a DM) while no call is on; then
+ * ⋮ as the web's phone menu (RoomHeader `data-phone-more-menu`): on a phone ([sections]) in a thread "Status" first,
+ * the four states inline; in a thread "Copiar link da thread", "Renomear thread" and "Matar thread" (red), under
+ * "Thread" on a phone; then "Iniciar chamada" (under "Chamada" on a phone) ("Ligar para <nome>" in a DM) while no call is on; then
  * Arquivos, Apps and Lembretes. After them what only this app keeps in ⋮: the bar panes that did not fit, the other
  * panes (Agents, Tarefas, Fixados, Decisões) and "Trocar de sala".
  */
@@ -997,6 +1001,9 @@ private fun BarButtons(
     thread: String,
     labels: Boolean,
     isDm: Boolean = false,
+    sections: Boolean = false,
+    epic: Epic? = null,
+    onStatus: (String) -> Unit = {},
     onPane: (String) -> Unit,
     onSwitchRoom: () -> Unit,
     renamable: Boolean = false,
@@ -1066,6 +1073,9 @@ private fun BarButtons(
                 onRename = onRename,
                 onKill = onKill,
                 onCallPlain = onCallPlain.takeIf { callInMenu },
+                sections = sections,
+                epic = epic,
+                onStatus = onStatus,
             )
         }
     }
@@ -1094,6 +1104,9 @@ private fun MoreItems(
     onRename: () -> Unit,
     onKill: () -> Unit,
     onCallPlain: (() -> Unit)?,
+    sections: Boolean = false,
+    epic: Epic? = null,
+    onStatus: (String) -> Unit = {},
 ) {
     @Composable
     fun PaneItem(pane: RoomPane, label: String, tint: Color? = null) {
@@ -1108,9 +1121,13 @@ private fun MoreItems(
                 .testTag(A11y.Pane.open(pane.id)),
         )
     }
+    // On a phone, the sections of a room's thread's ⋮ (web `phoneMoreItems`, df22340d msgs 5130, 5173): "Status" on
+    // top, then "Thread", then "Chamada", each with its muted name.
+    if (sections && epic != null) StatusSection(epic, close, onStatus)
     var section = false
     // The open thread's own items (room-shell.rename-thread, room-sidebar.kill-thread).
     if (onCopyLink != null) {
+        if (sections) MenuSectionLabel(stringResource(R.string.menu_section_thread))
         DropdownMenuItem(
             text = { Text(stringResource(R.string.thread_copy_link)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
@@ -1139,6 +1156,7 @@ private fun MoreItems(
     }
     if (call != null) {
         if (section) HorizontalDivider()
+        if (sections) MenuSectionLabel(stringResource(R.string.thread_bar_call))
         PaneItem(call, listOfNotNull(call.barLabel(state, isDm), call.badge(state, thread)).joinToString(" "), call.barTint(state))
         if (onCallPlain != null) CallPlainItem(close, onCallPlain)
         section = true
@@ -1226,6 +1244,31 @@ private fun ThreadBar(
 private val PhoneBarIcon = 24.dp
 
 /**
+ * ⋮'s "Status" section on a phone (web RoomHeader `data-phone-more-section="status"`, decocms/chat#1586; df22340d msgs
+ * 3651, 5173): the thread's four states (A fazer, Fazendo, Em revisão, Feito), the current one checked (web
+ * `EpicStatusChoices`); a tap sets it and closes ⋮. A divider under it.
+ */
+@Composable
+private fun StatusSection(epic: Epic, close: () -> Unit, onStatus: (String) -> Unit) {
+    MenuSectionLabel(stringResource(R.string.thread_status))
+    ThreadStatus.all.forEach { status ->
+        val current = status == epic.displayStatus
+        DropdownMenuItem(
+            text = { Text(stringResource(ThreadStatus.label(status)), fontWeight = if (current) FontWeight.SemiBold else null) },
+            leadingIcon = { Icon(painterResource(ThreadStatus.icon(status)), contentDescription = null, tint = ThreadStatus.color(status)) },
+            trailingIcon = if (current) {
+                { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
+            } else null,
+            onClick = { close(); if (!current) onStatus(status) },
+            modifier = Modifier.heightIn(min = ControlSize.menuItem)
+                .semantics { selected = current }
+                .testTag(A11y.Room.statusChoice(status)),
+        )
+    }
+    HorizontalDivider()
+}
+
+/**
  * A section's name in ⋮ (web RoomHeader `sectionLabel`, a `DropdownMenuLabel` in `text-xs text-muted-foreground`).
  */
 @Composable
@@ -1241,8 +1284,8 @@ private fun MenuSectionLabel(text: String) {
 /**
  * The top bar's buttons over [ThreadBar] (web RoomHeader `phoneMoreItems`, decocms/chat #1584; deco.chat df22340d msgs
  * 5130, 5160): Busca (opens the room's search) and ⋮. ⋮ in sections, each with its muted name, a divider between them:
- * "Thread" ("Sala" in the main chat): "Copiar link da thread" ("Copiar link da sala"), Status (a sheet with the four
- * states), "Renomear thread" and "Matar thread" (red) for who may; "Chamada": "Iniciar chamada" and "Call sem gravar" (a
+ * "Status" in a thread, the four states inline with the current one checked (df22340d msg 5173); "Thread" ("Sala" in the
+ * main chat): "Copiar link da thread" ("Copiar link da sala"), "Renomear thread" and "Matar thread" (red) for who may; "Chamada": "Iniciar chamada" and "Call sem gravar" (a
  * room whose calls are recorded), while the room can call; then the panes not in the foot bar (Equipe, Lembretes), then
  * what only this app keeps (the other panes, "Trocar de sala"). Each row at least 44 tall (msg 3266).
  */
@@ -1289,7 +1332,6 @@ private fun ThreadMenu(
             it.id != cx.deco.android.features.home.InboxAgentsPane.id
     }
     var menu by remember { mutableStateOf(false) }
-    var statusSheet by remember { mutableStateOf(false) }
     Box {
         IconButton(
             onClick = { menu = true },
@@ -1314,6 +1356,8 @@ private fun ThreadMenu(
                         .testTag(A11y.Pane.open(pane.id)),
                 )
             }
+            // "Status" first, in a thread: the four states inline (web EpicStatusChoices; df22340d msg 5173).
+            if (epic != null) StatusSection(epic, close = { menu = false }, onStatus = onStatus)
             // "Thread" ("Sala" in the main chat): the open thread's own items.
             MenuSectionLabel(stringResource(if (roomLink) R.string.menu_section_room else R.string.menu_section_thread))
             DropdownMenuItem(
@@ -1323,22 +1367,6 @@ private fun ThreadMenu(
                 enabled = onCopyLink != null,
                 modifier = row.testTag(A11y.Room.COPY_THREAD_LINK),
             )
-            if (epic != null) {
-                val status = epic.displayStatus
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.thread_status)) },
-                    leadingIcon = { Icon(painterResource(ThreadStatus.icon(status)), contentDescription = null, tint = ThreadStatus.color(status)) },
-                    trailingIcon = {
-                        Text(
-                            stringResource(ThreadStatus.label(status)),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    onClick = { menu = false; statusSheet = true },
-                    modifier = row.testTag(A11y.Room.STATUS),
-                )
-            }
             if (renamable) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.thread_rename)) },
@@ -1381,29 +1409,6 @@ private fun ThreadMenu(
                 onClick = { menu = false; onSwitchRoom() },
                 modifier = row.testTag(A11y.Nav.SWITCHER_OPEN),
             )
-        }
-    }
-    // ⋮ → Status opens a sheet from the bottom with the four states (web EpicStatusChoices; df22340d msgs 3651, 3677).
-    if (statusSheet && epic != null) {
-        DecoSheet(onDismiss = { statusSheet = false }, skipPartiallyExpanded = true) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = Spacing.md)) {
-                Text(
-                    stringResource(R.string.thread_status),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md),
-                )
-                ThreadStatus.all.forEach { status ->
-                    val current = status == epic.displayStatus
-                    DropdownMenuItem(
-                        text = { Text(stringResource(ThreadStatus.label(status))) },
-                        leadingIcon = { Icon(painterResource(ThreadStatus.icon(status)), contentDescription = null, tint = ThreadStatus.color(status)) },
-                        onClick = { close { if (!current) onStatus(status) } },
-                        modifier = Modifier.heightIn(min = ControlSize.menuItem)
-                            .then(if (current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier)
-                            .semantics { selected = current },
-                    )
-                }
-            }
         }
     }
 }
