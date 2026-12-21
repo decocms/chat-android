@@ -22,7 +22,7 @@ import org.junit.Test
 class RoomForYouTest {
     private val T = 1_700_000_000.0
 
-    /** "mine" is mine by the room's copy; "theirs" only the server says is for me; "asks" waits on me (its red number puts it first, then the rest newest first: notifiedFirst, decocms/chat#1545). */
+    /** "mine" is mine by the room's copy; "theirs" only the server says is for me; "asks" waits on me (its badge does not move it: the newest first, decocms/chat#1523; ⇅ Notificações primeiro puts it first, ListViewTest). */
     private val state = RoomState(
         me = "me@x",
         loaded = true,
@@ -42,17 +42,17 @@ class RoomForYouTest {
         RoomForYou.tab(state, me, "r", scope, limit).rows.map { it.epic.id }
 
     @Test fun beforeTheFirstReadTheRoomCopyPreviewsAndWaitsAreIn() {
-        assertEquals(listOf("asks", "mine"), ids(RoomForYou.Scope()))
+        assertEquals(listOf("mine", "asks"), ids(RoomForYou.Scope()))
     }
 
     @Test fun theServerAddsWhatTheRoomCopyDoesNotKnow_butNeverDoneOrDismissed() {
         val scope = RoomForYou.Scope(ids = setOf("theirs", "closed", "nope"), phase = RoomForYou.Phase.Ready)
-        assertEquals(listOf("asks", "mine", "theirs"), ids(scope))
+        assertEquals(listOf("mine", "theirs", "asks"), ids(scope))
     }
 
     @Test fun aCompleteScopeDropsThePreview() {
         val scope = RoomForYou.Scope(ids = setOf("theirs"), complete = true, phase = RoomForYou.Phase.Ready)
-        assertEquals(listOf("asks", "theirs"), ids(scope))
+        assertEquals(listOf("theirs", "asks"), ids(scope))
     }
 
     @Test fun thePreviewIsBounded_andSaysWhenTheRoomCopyHasMore() {
@@ -148,12 +148,12 @@ class RoomForYouTest {
         reader.open()
         delay(20)
         assertTrue(RoomForYou.failed(reader.state.value))
-        assertEquals(listOf("asks", "mine"), ids(reader.state.value))
+        assertEquals(listOf("mine", "asks"), ids(reader.state.value))
         fail = false
         reader.refresh()
         delay(20)
         assertFalse(RoomForYou.failed(reader.state.value))
-        assertEquals(listOf("asks", "theirs"), ids(reader.state.value))
+        assertEquals(listOf("theirs", "asks"), ids(reader.state.value))
     }
 
     // room-sidebar.tabs: web inbox.ts inboxLanding and InboxList's `wait`.

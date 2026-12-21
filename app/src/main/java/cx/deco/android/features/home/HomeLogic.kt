@@ -58,6 +58,19 @@ fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
 /** The DMs tab: your DMs and groups, newest first. */
 fun phoneDms(me: Me?): List<Book> = phoneList(me, dms = true)
 
+/**
+ * What the ⇅ menu knows of a DM or group ([ListViews.arrange]): it waits on you, and is notified, with a red number
+ * (/api/me's count for it, or people's lines unread); you wrote last when its last line is yours. DMs have no done.
+ */
+fun dmFacts(book: Book, me: Me?): RowFacts {
+    val notified = (me?.waitCount(book.id) ?: 0) > 0 || book.unread is Book.Unread.Human
+    return RowFacts(waitsOnYou = notified, youWroteLast = me != null && book.lastBy == me.email, notified = notified)
+}
+
+/** The DMs list (newest first) as ⇅ shows it; [open] (the conversation on screen) is never left out. */
+fun arrangeDms(books: List<Book>, view: ListView, me: Me?, open: String? = null): List<Book> =
+    ListViews.arrange(books, view, ListViews.DMS, { dmFacts(it, me) }) { it.id == open }
+
 /** A DM, a group or the old chat channel: a row of the DMs tab (web home/model.ts `isConversationRoom`). */
 fun isConversationRoom(me: Me?, id: String): Boolean =
     isDmId(id) || isChatChannelId(id) || me?.books.orEmpty().any { it.id == id && isConversation(it) }

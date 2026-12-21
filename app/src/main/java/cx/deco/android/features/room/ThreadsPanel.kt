@@ -69,13 +69,21 @@ import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.StateBadge
 import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.features.home.AgentTile
+import cx.deco.android.features.home.ListView
+import cx.deco.android.features.home.ListShow
+import cx.deco.android.features.home.ListViewActiveLine
+import cx.deco.android.features.home.ListViewButton
+import cx.deco.android.features.home.ListViewEmpty
+import cx.deco.android.features.home.ListViews
+import cx.deco.android.features.home.rememberListView
+import cx.deco.android.features.home.RowFacts
 
 /**
  * The phone's threads panel (web #1481, deco.chat msgs 3364, 3381): the foot bar's Threads opens the room's threads in
  * the chat's place, under the top bar ("Threads", the room under it), and the foot bar stays with Threads open. The rows
  * are the home's thread rows, 16 dp in, on the page's background. On top, the room's main conversation, then one
  * full-width segmented control, 44 dp: Pra você | Todas. No "Não lidas" toggle (web
- * conversationOrder: the newest first, unread or not) and no Fixados or "Ordenar" on a phone. The list loads as it scrolls: a page at a time from the
+ * conversationOrder: the newest first, unread or not) and no Fixados on a phone; ⇅ "Ordenar e mostrar" after the tabs (ListViewButton) filters and orders it. The list loads as it scrolls: a page at a time from the
  * room's local copy, with no "Mostrar mais" click; with nothing left the list's foot is gone, so it never loops. A tap on
  * a row opens that thread (the caller closes the panel). A long press: done / reopen, the link and, for who may, delete.
  */
@@ -127,8 +135,13 @@ fun ThreadsPanel(
     val waitLanding = RoomForYou.landingWaits(scope, mine.size)
     LaunchedEffect(roomId, waitLanding) { if (!waitLanding && landed == null) landed = RoomForYou.landing(RoomForYou.picked, mine.size) }
     val forYou = landed ?: chip
+    // ⇅ "Ordenar e mostrar" (per person, per room): the filter and the order over the tab's rows, newest first by default.
+    val listView = rememberListView(ListViews.room(roomId), me?.email ?: state.me)
+    val arranged = remember(mine, all, forYou, listView.view, state, me, thread) {
+        PhoneThreads.arrange(if (forYou) mine else all, listView.view, state, me, roomId, thread)
+    }
     // decocms/chat#1523: the open thread keeps the place it was drawn at, read or not, until another one opens.
-    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", if (forYou) mine else all, all)
+    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", arranged, all)
     val shown = rows.take(PhoneThreads.PAGE * pages)
     // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
     // tab or another room is drawn in place.
@@ -153,25 +166,35 @@ fun ThreadsPanel(
                 stringResource(R.string.threads_panel_for_you) to mine.size,
                 stringResource(R.string.threads_panel_all) to all.size,
             )
-            SingleChoiceSegmentedButtonRow(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md).height(44.dp)
-                    .testTag(A11y.Room.THREAD_TABS),
+            Row(
+                Modifier.fillMaxWidth().padding(end = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                labels.forEachIndexed { i, (label, count) ->
-                    val on = (i == 0) == forYou
-                    SegmentedButton(
-                        selected = on,
-                        onClick = { pick(i == 0) },
-                        shape = SegmentedButtonDefaults.itemShape(i, labels.size),
-                        icon = {},
-                        modifier = Modifier.height(44.dp).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
-                    ) {
-                        Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.weight(1f).padding(start = Spacing.screen, end = Spacing.xs, top = Spacing.md, bottom = Spacing.md).height(44.dp)
+                        .testTag(A11y.Room.THREAD_TABS),
+                ) {
+                    labels.forEachIndexed { i, (label, count) ->
+                        val on = (i == 0) == forYou
+                        SegmentedButton(
+                            selected = on,
+                            onClick = { pick(i == 0) },
+                            shape = SegmentedButtonDefaults.itemShape(i, labels.size),
+                            icon = {},
+                            modifier = Modifier.height(44.dp).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
+                        ) {
+                            Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
+                // ⇅ after the tabs: the header's last icon here (this header has no search).
+                ListViewButton(listView)
             }
         }
-        if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
+        if (!listView.view.isDefault) item(key = "listView") { ListViewActiveLine(listView) }
+        if (rows.isEmpty() && listView.view.show != ListShow.All && (if (forYou) mine else all).isNotEmpty()) {
+            item(key = "empty") { ListViewEmpty(listView) }
+        } else if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
             // web InboxList `data-inbox-empty="you"`: nothing waits on you here; "N threads abertas" goes to Todas.
             item(key = "empty") {
                 val open = RoomForYou.openCount(all)
@@ -326,16 +349,46 @@ object PhoneThreads {
                 at = maxOf(ms(epic.created), latest[epic.id] ?: 0.0),
                 badge = badge,
             )
-        }.sortedWith(conversationOrder).let { sorted ->
-            // web InboxList (decocms/chat#1545): the threads with a red number first, each part newest first; a done or
-            // dismissed one has none
-            cx.deco.android.features.home.notifiedFirst(sorted) { row ->
-                if (row.epic.isDone || row.epic.id in state.dismissedThreads) 0 else me?.threadCount(roomId, row.epic.id) ?: 0
-            }
-        }
+        }.sortedWith(conversationOrder)
     }
 
-    /** web conversationOrder: the latest activity first (the home's rule, HomeLogic.kt; decocms/chat#1523), then `rows` puts the red ones on top (notifiedFirst). */
+    /**
+     * What the ⇅ menu knows of a thread ([ListViews.arrange]): notified = a red number or an @ (as web InboxList's
+     * notifiedFirst, decocms/chat#1545: a done or dismissed thread has none); waits on you = notified or a wait of yours
+     * there ([RoomForYou.waiting]); you wrote last = the room's last message in it is yours; done = [Epic.isDone].
+     */
+    fun facts(row: Row, state: RoomState, me: Me?, roomId: String, waiting: Set<String>, lastBy: Map<String, String>): RowFacts {
+        val id = row.epic.id
+        val quiet = row.epic.isDone || id in state.dismissedThreads
+        val notified = !quiet && ((me?.threadCount(roomId, id) ?: 0) > 0 || row.badge != null)
+        return RowFacts(
+            waitsOnYou = notified || (!quiet && id in waiting),
+            youWroteLast = state.me != null && lastBy[id] == state.me,
+            notified = notified,
+            done = row.epic.isDone,
+        )
+    }
+
+    /** Who wrote each thread's last message (not deleted) in the room's copy: thread → author. */
+    fun lastAuthors(state: RoomState): Map<String, String> {
+        val last = HashMap<String, cx.deco.android.core.chat.Message>()
+        for (m in state.byId.values) {
+            if (m.deleted) continue
+            val had = last[m.thread]
+            if (had == null || m.id > had.id) last[m.thread] = m
+        }
+        return last.mapValues { it.value.author }
+    }
+
+    /** The room's rows as [view] shows them ([ListViews.arrange]); [open] (the thread on screen) is never left out. */
+    fun arrange(rows: List<Row>, view: ListView, state: RoomState, me: Me?, roomId: String, open: String): List<Row> {
+        if (view.isDefault) return rows
+        val waiting = RoomForYou.waiting(me, roomId)
+        val lastBy = lastAuthors(state)
+        return ListViews.arrange(rows, view, ListViews.room(roomId), { facts(it, state, me, roomId, waiting, lastBy) }) { it.epic.id == open }
+    }
+
+    /** web conversationOrder: the latest activity first, unread or not (the home's rule, HomeLogic.kt; decocms/chat#1523). ⇅ may order them otherwise ([arrange]). */
     val conversationOrder = cx.deco.android.features.home.conversationOrder<Row> { it.at }
 
     /**

@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
@@ -205,6 +206,14 @@ fun ShellHome(
         }
     }
     val title = stringResource(if (wide && tab == PhoneTab.Threads) R.string.inbox_tab_for_you else tab.label)
+    // ⇅ "Ordenar e mostrar": Pra você (the Inbox) and the DMs each keep their own choice, per person; Salas has none.
+    val inboxView = rememberListView(ListViews.INBOX, me?.email)
+    val dmsView = rememberListView(ListViews.DMS, me?.email)
+    val listView = when (tab) {
+        PhoneTab.Threads -> inboxView
+        PhoneTab.Dms -> dmsView
+        else -> null
+    }
 
     Scaffold(
         modifier = Modifier.testTag(A11y.Rail.HOME).semantics { paneTitle = title },
@@ -216,7 +225,7 @@ fun ShellHome(
         Column(Modifier.fillMaxSize().padding(padding)) {
             // Wide: the tabs' row has the search button (web SmartSidebar), not the phone's field on top.
             if (wide) {
-                WideTabs(tab, onPick, onNewMessage, onSearch)
+                WideTabs(tab, onPick, onNewMessage, onSearch, listView)
             } else {
                 // navigation.search-recent (web SearchPalette `recentRow`): focused and empty, the field lists the last
                 // places you had on screen (the one on screen aside); a tap or the search key opens one.
@@ -229,14 +238,22 @@ fun ShellHome(
                     focus.clearFocus()
                     onOpenRoom(it.roomId, it.thread)
                 }
-                TopSearch(
-                    query, { query = it },
-                    onFocus = { searchFocused = it },
-                    // With words, the results are on screen already: the search key only hides the keyboard.
-                    onSearchKey = { RecentPlaces.onSearchKey(query, recent)?.let(openPlace) ?: focus.clearFocus() },
-                )
+                // The phone's header is the search field; ⇅ sits before it (the search stays last), on Pra você and DMs.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (listView != null) ListViewButton(listView, Modifier.padding(start = Spacing.sm))
+                    TopSearch(
+                        query, { query = it },
+                        onFocus = { searchFocused = it },
+                        // With words, the results are on screen already: the search key only hides the keyboard.
+                        onSearchKey = { RecentPlaces.onSearchKey(query, recent)?.let(openPlace) ?: focus.clearFocus() },
+                        modifier = Modifier.weight(1f),
+                        start = if (listView != null) Spacing.xs else Spacing.screen,
+                    )
+                }
                 if (me != null && RecentPlaces.shown(listing, query, recent)) RecentSection(recent, me, openPlace)
             }
+            // ⇅ off the default: what changed, under the tabs, each with its ×.
+            if (listView != null && !searching) ListViewActiveLine(listView)
             // Wide: the list comes in from the side of the tab you went to, fading in (web SmartSidebar `data-enter`, 200ms,
             // 0.75rem); none with reduced motion. The phone switches at once, as before.
             val reduced = rememberReducedMotion()
@@ -262,7 +279,10 @@ fun ShellHome(
                     ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null || (tab == PhoneTab.Threads && !threads.ready) -> LoadingState(tag = A11y.Home.LOADING)
                 tab == PhoneTab.Rooms -> RoomList(model, "", onEdit, { notices() }, dms = false, onOpen = onOpenRoom)
-                tab == PhoneTab.Dms -> RoomList(model, "", onEdit, { pinned(); notices() }, dms = true, onOpen = onOpenRoom)
+                tab == PhoneTab.Dms -> RoomList(
+                    model, "", onEdit, { pinned(); notices() }, dms = true, onOpen = onOpenRoom,
+                    listView = dmsView, open = onScreen,
+                )
                 else -> ThreadInboxList(
                     model,
                     header = {
@@ -278,6 +298,7 @@ fun ShellHome(
                     // (newest first), each DM in the DM list's own row.
                     conversations = if (wide) phoneDms(me) else emptyList(),
                     conversation = { book, modifier -> WideConversation(model, book, me, modifier) { onOpenRoom(book.id, null) } },
+                    listView = inboxView,
                 )
             }
             }
@@ -297,7 +318,7 @@ fun ShellHome(
  * DMs the phone's DM list as it is.
  */
 @Composable
-private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit, onNewMessage: () -> Unit, onSearch: () -> Unit) {
+private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit, onNewMessage: () -> Unit, onSearch: () -> Unit, listView: ListViewState?) {
     Row(
         Modifier.fillMaxWidth().padding(start = Spacing.screen, end = Spacing.sm).padding(top = Spacing.md),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
@@ -312,10 +333,11 @@ private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit, onNewMessage: ()
             )
         }
         Spacer(Modifier.weight(1f))
-        // The + of a new message, then the search, always the last (web SmartSidebar, Gimenes #12887).
+        // The + of a new message, ⇅, then the search, always the last (web SmartSidebar, Gimenes #12887).
         IconButton(onClick = onNewMessage, modifier = Modifier.testTag(A11y.Tabs.SIDEBAR_NEW)) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.home_new_message), modifier = Modifier.size(IconSize.md))
         }
+        if (listView != null) ListViewButton(listView)
         IconButton(onClick = onSearch, modifier = Modifier.testTag(A11y.Tabs.SIDEBAR_SEARCH).tourTarget("search")) {
             Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.inbox_sidebar_search), modifier = Modifier.size(IconSize.md))
         }
@@ -342,6 +364,9 @@ private fun TopSearch(
     onQuery: (String) -> Unit,
     onFocus: (Boolean) -> Unit = {},
     onSearchKey: () -> Unit = {},
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    /** The field's start margin: less when ⇅ is before it. */
+    start: Dp = Spacing.screen,
 ) {
     OutlinedTextField(
         value = query,
@@ -359,7 +384,7 @@ private fun TopSearch(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearchKey() }),
         shape = CircleShape,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md)
+        modifier = modifier.padding(start = start, end = Spacing.screen, top = Spacing.md, bottom = Spacing.md)
             .onFocusChanged { onFocus(it.isFocused) }
             .testTag(A11y.Tabs.ROOMS_SEARCH),
     )
@@ -428,6 +453,10 @@ private fun RoomList(
     /** A pasted link is the search's one result (its row is in [header]): no "nothing matches" line under it. */
     linked: Boolean = false,
     onOpen: (roomId: String, threadId: String?) -> Unit,
+    /** ⇅ of the DMs ([ListViews.DMS]); null = the default (Salas, the search). */
+    listView: ListViewState? = null,
+    /** The conversation on screen beside the list: never left out by the ⇅ filter. */
+    open: String? = null,
 ) {
     val state by model.me.collectAsStateWithLifecycle()
     val online by model.online.collectAsStateWithLifecycle()
@@ -446,7 +475,7 @@ private fun RoomList(
     // The list: one group with no header. The search: Salas, then DMs, each with its header when it has a row.
     val groups: List<Pair<Int?, List<Book>>> =
         if (results) listOf(PhoneTab.Rooms.label to phoneRooms(me), PhoneTab.Dms.label to phoneDms(me)).map { (label, list) -> label to shownRooms(list, HomeFilter.All, query, title) }
-        else listOf(null to shownRooms(rooms, if (unreadOnly) HomeFilter.Unread else HomeFilter.All, "", title))
+        else listOf(null to arrangeDms(shownRooms(rooms, if (unreadOnly) HomeFilter.Unread else HomeFilter.All, "", title), listView?.view ?: ListView.DEFAULT, me, open))
     val shown = groups.flatMap { it.second }
     val hits = if (results) search else null
     val found = shown.isNotEmpty() || linked || hits?.epics?.isNotEmpty() == true || hits?.messages?.isNotEmpty() == true
@@ -468,8 +497,11 @@ private fun RoomList(
                     }
                 }
             }
-            // Empty: the line sits in the list, under any requests and invites, not over them.
-            if (!found) {
+            // Nothing under the ⇅ filter (there are DMs): say so, with "Mostrar todas".
+            if (!found && listView != null && listView.view.show != ListShow.All && rooms.isNotEmpty() && !unreadOnly) {
+                item(key = "listViewEmpty") { ListViewEmpty(listView) }
+            } else if (!found) {
+                // Empty: the line sits in the list, under any requests and invites, not over them.
                 item(key = "empty") {
                     Text(
                         stringResource(

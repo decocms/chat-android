@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ⇅ "Ordenar e mostrar" nas listas: o Inbox, as DMs e as threads de uma sala (features/home/ListView). -->
+<resources>
+    <string name="listview_title">Ordenar e mostrar</string>
+    <string name="listview_title_changed">Ordenar e mostrar (alterado)</string>
+    <string name="listview_show">Mostrar</string>
+    <string name="listview_show_all">Todas</string>
+    <string name="listview_show_you">Esperando você</string>
+    <string name="listview_show_you_hint">Pedem algo a você</string>
+    <string name="listview_show_them">Esperando resposta</string>
+    <string name="listview_show_them_hint">Você escreveu por último</string>
+    <string name="listview_sort">Ordenar</string>
+    <string name="listview_sort_recent">Recentes</string>
+    <string name="listview_sort_recent_hint">Mais novo primeiro</string>
+    <string name="listview_sort_notif">Notificações primeiro</string>
+    <string name="listview_sort_notif_hint">@ e números no topo</string>
+    <string name="listview_sort_open">Abertas primeiro</string>
+    <string name="listview_sort_open_hint">Abertas por recência, feitas no fim</string>
+    <string name="listview_default">padrão</string>
+    <string name="listview_reset">Restaurar</string>
+    <string name="listview_scope_inbox">Só para o Inbox, só para você</string>
+    <string name="listview_scope_dms">Só para suas DMs, só para você</string>
+    <string name="listview_scope_room">Só para esta sala, só para você</string>
+    <string name="listview_clear">Tirar “%1$s”</string>
+    <string name="listview_empty_you">Nada esperando você agora.</string>
+    <string name="listview_empty_them">Nada esperando resposta agora.</string>
+    <string name="listview_show_everything">Mostrar todas</string>
+</resources>

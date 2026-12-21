@@ -219,6 +219,8 @@ navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Archived, Company, Room(r
 features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList/InboxScreen,
                            Archived/Company screens, onboarding; RoomCommands = one command on a closed room;
                            RoomDelete = "Apagar sala" (owner only, not DMs/groups; DELETE /api/books/:id, decocms/chat#1147)
+                           ListView (pure: filter + order, per person per list, ListViewStore in "prefs") + ListViewMenu
+                           = ⇅ "Ordenar e mostrar" on Pra você, the DMs and a room's threads (default Todas + Recentes)
                            InboxBrief* = chat's summary of the day in the smart Inbox (decocms/chat#1355): the card's
                            `inbox_brief` state (core/chat/InboxBrief.kt) drawn by MessageRow, Concluir/Adiar with 5 s of
                            Desfazer, Lembrar after a confirm, the triage; debug `--es brief summary|remind|triage|end|shortcut`
