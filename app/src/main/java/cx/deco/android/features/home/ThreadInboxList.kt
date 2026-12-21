@@ -124,8 +124,8 @@ fun ThreadInboxList(
     // list keeps the order it drew until it comes (`holding`): it moves once. A read here moves its row at once.
     val holding = state.ready && meState.waitsRevision != state.revision
     val held = remember { HashMap<String, Int>() }
-    // The line open beside the list keeps its place until another opens (web ThreadInbox `opened`, openPlace): its red
-    // number goes as you read it.
+    // The line open beside the list keeps its place until another opens (web ThreadInbox `opened`, openPlace): a new
+    // message in it would move it to the top as you read it.
     val opened = remember { arrayOfNulls<ThreadInbox.OpenPlace>(1) }
     // ⇅: the filter and the order over the lines (newest first by default); the open line is never filtered out. A new
     // choice redraws at once, even while a page is on its way.

@@ -22,7 +22,16 @@ class NotifiedFirstTest {
 
     private fun order(lines: List<L>) = notifiedFirst(lines.sortedWith(conversationOrder { it.at })) { it.red }.map { it.key }
 
-    @Test fun theRowsWithARedNumberFirst_eachPartNewestFirst_boldAloneMovesNothing() {
+    @Test fun aListIsNewestFirst_aRedNumberOrBoldMovesNothing() {
+        assertEquals(
+            listOf("new", "agent", "mention", "reply"),
+            listOf(L("new", 90.0), L("reply", 10.0, 1), L("agent", 80.0), L("mention", 30.0, 1))
+                .sortedWith(conversationOrder { it.at }).map { it.key },
+        )
+    }
+
+    /** notifiedFirst is kept for the sort button (df22340d msg 4594); no list uses it. */
+    @Test fun notifiedFirstForTheSortButton_redRowsFirst_eachPartNewestFirst() {
         assertEquals(
             listOf("mention", "reply", "new", "agent"),
             order(listOf(L("new", 90.0), L("reply", 10.0, 1), L("agent", 80.0), L("mention", 30.0, 1))),
@@ -46,18 +55,18 @@ class NotifiedFirstTest {
         fun line(key: String, at: Double, red: Int) =
             ThreadInbox.Line.Thread(ThreadInbox.Row(InboxThread(bookId = "r", thread = key, ts = at), unread = false, badge = null, red = red))
         fun keys(lines: List<ThreadInbox.Line>) = lines.map { (it as ThreadInbox.Line.Thread).row.item.thread }
-        fun sorted(lines: List<ThreadInbox.Line>) = notifiedFirst(lines.sortedWith(conversationOrder { it.at })) { it.red }
-        var lines = listOf(line("b", 50.0, 1), line("a", 90.0, 0), line("c", 40.0, 0))
+        fun sorted(lines: List<ThreadInbox.Line>) = lines.sortedWith(conversationOrder { it.at })
+        var lines = listOf(line("b", 50.0, 0), line("a", 90.0, 0), line("c", 40.0, 0))
         val first = sorted(lines)
-        assertEquals(listOf("b", "a", "c"), keys(first))
-        var held = ThreadInbox.openPlace(null, "thread:r/b", drawnAt(first.map { it.key }))
-        // reading b takes its number: by the rule it would go under a
-        lines = listOf(line("b", 50.0, 0), line("a", 90.0, 0), line("c", 40.0, 0))
-        assertEquals(listOf("b", "a", "c"), keys(ThreadInbox.keepOpen(sorted(lines), held)))
-        assertSame(held, ThreadInbox.openPlace(held, "thread:r/b", emptyMap()))
-        // another opens: b goes to its place
-        held = ThreadInbox.openPlace(held, "thread:r/c", drawnAt(listOf("thread:r/b", "thread:r/a", "thread:r/c")))
+        assertEquals(listOf("a", "b", "c"), keys(first))
+        var held = ThreadInbox.openPlace(null, "thread:r/c", drawnAt(first.map { it.key }))
+        // a new message in c while you read it: by time it would go to the top
+        lines = listOf(line("b", 50.0, 0), line("a", 90.0, 0), line("c", 99.0, 0))
         assertEquals(listOf("a", "b", "c"), keys(ThreadInbox.keepOpen(sorted(lines), held)))
+        assertSame(held, ThreadInbox.openPlace(held, "thread:r/c", emptyMap()))
+        // another opens: c goes to its place
+        held = ThreadInbox.openPlace(held, "thread:r/b", drawnAt(listOf("thread:r/a", "thread:r/b", "thread:r/c")))
+        assertEquals(listOf("c", "b", "a"), keys(ThreadInbox.keepOpen(sorted(lines), held)))
         assertNull(ThreadInbox.openPlace(held, null, drawnAt(listOf("thread:r/a"))))
     }
 }

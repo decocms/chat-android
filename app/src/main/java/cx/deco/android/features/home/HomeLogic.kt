@@ -28,8 +28,9 @@ fun <T> conversationOrder(at: (T) -> Double): Comparator<T> = compareByDescendin
 /**
  * web `notifiedFirst` (shared/state/select.ts, decocms/chat#1545): a list of threads with your notifications on top, the
  * rows with a red number ([red]: a mention, a reply to you, a task in review) first, then the others, each part in the
- * order it came ([conversationOrder]). Only the red number moves a row, not bold (thread 000df478); the row you open
- * keeps its place while it is open (ThreadInbox `keepOpen`, PhoneThreads `heldRow`).
+ * order it came ([conversationOrder]). Only the red number moves a row, not bold (thread 000df478).
+ * Every list is newest first by default (Gimenes, deco.chat df22340d msg 4594, decocms/chat#1556); the ⇅ menu's
+ * "Notificações primeiro" turns this order on (ListViews.arrange, thread df22340d).
  */
 fun <T> notifiedFirst(rows: List<T>, red: (T) -> Int): List<T> {
     val (top, rest) = rows.partition { red(it) > 0 }

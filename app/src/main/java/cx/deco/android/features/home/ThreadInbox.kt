@@ -23,7 +23,7 @@ object ThreadInbox {
         /** Bold: new since you read it, or a red number ([ThreadBold], as every list of threads). */
         val unread: Boolean,
         val badge: StateBadge.Mark?,
-        /** Its red number (web `row.badge?.count`): first in the list with the others that have one ([notifiedFirst]). */
+        /** Its red number (web `row.badge?.count`), for [notifiedFirst] when the sort button is on (df22340d msg 4594). */
         val red: Int = 0,
         /**
          * The most urgent thing that waits on you there (web `inboxAsk`), a thread wait that asks you to close it
@@ -189,7 +189,7 @@ object ThreadInbox {
         val key: String
         val unread: Boolean
         val at: Double
-        /** Its red number: a line with one is on top ([notifiedFirst]). */
+        /** Its red number, for [notifiedFirst] when the sort button is on (df22340d msg 4594). */
         val red: Int
 
         data class Thread(val row: Row) : Line {
@@ -209,7 +209,7 @@ object ThreadInbox {
 
     /**
      * The threads and the conversations in one list (web ThreadInbox `lines`), newest first (conversationOrder,
-     * decocms/chat#1523); bold and the red number play no part. ⇅ Notificações primeiro puts the red ones on top
+     * decocms/chat#1523, #1556); bold and the red number play no part. ⇅ Notificações primeiro puts the red ones on top
      * ([arrange], [notifiedFirst], decocms/chat#1545).
      */
     fun lines(rows: List<Row>, conversations: List<Book>, me: Me? = null): List<Line> =
@@ -238,8 +238,8 @@ object ThreadInbox {
 
     /**
      * web `openPlace` (decocms/chat#1545): the open line keeps the place it was drawn at when it opened, until another
-     * one opens (as the room's list, PhoneThreads `heldPlace`): reading it takes its red number, and [notifiedFirst]
-     * would move it down at once. [drawn] is the list's order as last drawn (key → index). Nothing open, or a line not
+     * one opens (as the room's list, PhoneThreads `heldPlace`): a new message in it would move it to the top while you
+     * read it. [drawn] is the list's order as last drawn (key → index). Nothing open, or a line not
      * drawn yet: none.
      */
     fun openPlace(held: OpenPlace?, open: String?, drawn: Map<String, Int>): OpenPlace? {
