@@ -46,8 +46,10 @@ fun VideoPlayer(
     poster: String? = null,
     ratio: Float? = null,
     loop: Boolean = false,
+    /** Plays at once (the viewer, or a tap that already asked for it). */
+    autoStart: Boolean = false,
 ) {
-    var started by remember(uri) { mutableStateOf(loop) }
+    var started by remember(uri) { mutableStateOf(loop || autoStart) }
     val shape = RoundedCornerShape(12.dp)
     val box = modifier.fillMaxWidth().heightIn(max = 384.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
         .then(if (ratio != null && ratio > 0f) Modifier.aspectRatio(ratio) else Modifier.aspectRatio(16f / 9f))
