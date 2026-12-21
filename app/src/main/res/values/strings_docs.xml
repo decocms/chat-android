@@ -25,8 +25,6 @@
     <string name="doc_app_open_apps">Abrir no painel Apps</string>
     <string name="tasks_progress">%1$d/%2$d feitas</string>
     <string name="tasks_open_thread">Abra uma thread pra ver as tarefas dela.</string>
-    <string name="tasks_new">Nova tarefa</string>
-    <string name="tasks_add">Adicionar</string>
     <string name="tasks_empty">Nenhuma tarefa ainda.</string>
     <string name="task_sheet_title">Tarefa</string>
     <string name="task_field_title">Título</string>

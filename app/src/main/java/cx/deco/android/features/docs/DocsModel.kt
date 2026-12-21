@@ -29,7 +29,7 @@ data class Command(val method: String, val params: JsonObject)
 /**
  * What the doc, tasks, decisions and reminders panes send (decocms/chat
  * `src/book.ts` room commands). Pure, so the tests pin each shape.
- * iOS: `RoomModel` saveDoc/toggle/addTask/updateTask/deleteTask/….
+ * iOS: `RoomModel` saveDoc/toggle/updateTask/deleteTask/….
  */
 object DocCommands {
     /** "" (the room's doc) goes without `epic`. */
@@ -47,9 +47,6 @@ object DocCommands {
     fun files() = Command("files.get", params())
 
     fun toggle(task: Epic.Task) = Command("task.toggle", params { put("id", task.id) })
-
-    fun addTask(epic: String, title: String): Command? =
-        title.trim().takeIf { it.isNotEmpty() }?.let { Command("task.add", params { put("epic", epic); put("title", it) }) }
 
     /**
      * tasks.edit: a rename when the title changed, an assign with only what
