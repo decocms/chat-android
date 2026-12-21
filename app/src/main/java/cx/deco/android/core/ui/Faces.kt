@@ -64,7 +64,8 @@ fun Avatar(
             if (isAgent) {
                 Text("✻", color = DecoColors.brandLime, fontWeight = FontWeight.Bold, style = glyph((size.value * 0.5f).sp))
             } else {
-                Text(initial(name.ifBlank { email }), color = Color.White, fontWeight = FontWeight.SemiBold, style = glyph((size.value * 0.42f).sp))
+                // ds.avatar: web Avatar.svelte's `face` fallback, the face the email draws (boring.ts beam).
+                BeamFace(email, Modifier.size(size))
             }
             if (photo != null) {
                 AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
