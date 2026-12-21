@@ -121,7 +121,9 @@ class WarningsTest {
     // the chat: no raw text, sends stay on their row
 
     private class FailingRoom(val error: Exception) : ChatRoom {
-        override val roomId = "warnings-test"
+        // A room of its own per test: OutboxStoreTest installs a store for the whole JVM, so a shared id would carry
+        // one test's unsent rows into the next.
+        override val roomId = "warnings-test-${java.util.UUID.randomUUID()}"
         override val state = MutableStateFlow(RoomState(me = "me@deco.cx"))
         override val thread = MutableStateFlow(MAIN_THREAD)
         override val loadingOlder = MutableStateFlow(false)
