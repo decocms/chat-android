@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.InboxBrief
+import cx.deco.android.core.chat.BroadcastTrack
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Tweets
 import cx.deco.android.features.linkpreview.TweetCard
@@ -547,10 +548,17 @@ private fun Body(
             val brief = remember(message.card, room) {
                 if (message.author == "ai" && isSmartInboxId(room)) InboxBrief.of(message.card) else null
             }
+            // dms.broadcasts: a broadcast's tracking card in your smart Inbox (web InteractiveBody `track`); its card is
+            // for the other clients.
+            val track = remember(message.card, room, brief) {
+                if (brief == null && message.author == "ai" && isSmartInboxId(room)) BroadcastTrack.of(message.card) else null
+            }
             if (brief != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
                     InboxBriefView(message, brief, room)
                 }
+            } else if (track != null) {
+                BroadcastTrackerCard(track, message.id)
             } else MessageFold(message.id, fold, selecting, revealRequest, foldLabel, background) {
                 InteractiveTop(message, state)
                 if (message.text.isNotEmpty()) MarkdownText(message.text)

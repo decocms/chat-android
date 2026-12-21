@@ -10,6 +10,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
@@ -438,6 +441,38 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** GET /api/broadcasts/:id: its thread in your smart Inbox, or null while it has none. */
     suspend fun broadcastTracker(id: String): BroadcastTracker? =
         decode<BroadcastResult>(get(url("api/broadcasts", id))).broadcast.tracker
+
+    /** One broadcast and its people ("Ver todos"); [panel]: it just opened (its event on the server). */
+    suspend fun broadcastDetail(id: String, panel: Boolean = false): BroadcastDetail =
+        decode(get(url("api/broadcasts", id).newBuilder().apply { if (panel) addQueryParameter("from", "panel") }.build()))
+
+    /** "Lembrar pendentes", once in 24 h: too soon (429) says when it works again. */
+    suspend fun broadcastNudge(id: String): BroadcastNudge = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url("api/broadcasts", id, "nudge")).post(json {}).header("accept", "application/json").build()
+        http.newCall(request).execute().use { response ->
+            val text = response.body.string()
+            val body = runCatching { ChatJson.parseToJsonElement(text).jsonObject }.getOrNull()
+            val next = body?.get("next_at")?.jsonPrimitive?.doubleOrNull?.toLong()
+            when {
+                response.code == 429 -> BroadcastNudge.TooSoon(next)
+                !response.isSuccessful -> {
+                    val message = body?.get("error")?.jsonPrimitive?.contentOrNull
+                    throw ApiException(response.code, message ?: "HTTP ${response.code}", message)
+                }
+                else -> BroadcastNudge.Sent(body?.get("nudged")?.jsonPrimitive?.intOrNull ?: 0, next)
+            }
+        }
+    }
+
+    /** "Encerrar": nobody else gets it or a reminder; the pending people lose the wait. */
+    suspend fun broadcastClose(id: String) {
+        send("POST", url("api/broadcasts", id, "close"), json {})
+    }
+
+    /** "Dispensar" one person (out of the count); [undo] brings them back. */
+    suspend fun broadcastDismiss(id: String, email: String, undo: Boolean) {
+        send("POST", url("api/broadcasts", id, "dismiss"), json { put("email", email); if (undo) put("undo", true) })
+    }
 
     /** In-room search (room-shell.room-search): words and/or a person, paged by [before]. */
     suspend fun roomSearch(bookId: String, query: String, from: String? = null, before: Long? = null): RoomSearchResult {
