@@ -722,6 +722,8 @@ private fun PinnedThreads(model: HomeModel, me: Me?, book: Book, onDismiss: () -
         value = runCatching { model.pinnedThreads(book.id) }
     }
     val title = roomTitle(book, me, stringResource(R.string.home_you)).ifBlank { "deco.chat" }
+    // Read in composition (lint LocalContextGetResourceValueCall): the label follows a configuration change.
+    val pinsLabel = stringResource(R.string.nav_pins_threads, title)
     androidx.compose.ui.window.Popup(
         alignment = Alignment.TopStart,
         offset = androidx.compose.ui.unit.IntOffset(with(androidx.compose.ui.platform.LocalDensity.current) { (RailLayout.tile + Spacing.sm).roundToPx() }, 0),
@@ -741,7 +743,7 @@ private fun PinnedThreads(model: HomeModel, me: Me?, book: Book, onDismiss: () -
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     modifier = Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.md, bottom = Spacing.xs)
-                        .semantics { contentDescription = context.getString(R.string.nav_pins_threads, title) },
+                        .semantics { contentDescription = pinsLabel },
                 )
                 Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     val loaded = rows
