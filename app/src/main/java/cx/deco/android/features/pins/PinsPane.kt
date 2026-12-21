@@ -169,7 +169,7 @@ fun rememberOpenPin(
             is PinTarget.Live -> if (target.href.startsWith("https://")) live = target else openOutside(context, target.href)
             is PinTarget.File -> file = target.file ?: Attachment(target.id, target.label)
             is PinTarget.App -> {
-                AppLaunch.request(roomId, target.connection, target.tool, target.label)
+                AppLaunch.request(roomId, target.connection, target.tool, target.label, target.args)
                 openPane("apps")
             }
             is PinTarget.Unavailable -> notify(unavailable)

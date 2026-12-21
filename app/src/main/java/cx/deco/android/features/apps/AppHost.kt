@@ -47,8 +47,9 @@ sealed interface AppSource {
         override val title get() = name
     }
 
-    data class Connection(val id: String, val tool: String, override val title: String) : AppSource {
-        override val key get() = "$id/$tool"
+    /** [args]: default input of its opening tool call (apps.default-args, `?org=acme` in a marker or pin). */
+    data class Connection(val id: String, val tool: String, override val title: String, val args: Map<String, String> = emptyMap()) : AppSource {
+        override val key get() = "$id/$tool" + AppArgs.format(args).let { if (it.isEmpty()) "" else "?$it" }
     }
 }
 
@@ -64,6 +65,9 @@ interface AppEnv {
     suspend fun roomAudio(fileId: String): Pair<String, ByteArray>
     suspend fun roomFile(fileId: String): String
     suspend fun appUI(connection: String, tool: String): String
+
+    /** The app's HTML and its tool's inputSchema (apps.default-args keeps only the keys it declares). */
+    suspend fun appUIAndSchema(connection: String, tool: String): Pair<String, JsonElement?> = appUI(connection, tool) to null
     suspend fun callTool(connection: String, name: String, arguments: JsonElement): JsonElement
     suspend fun setContext(connection: String, tool: String, text: String)
     suspend fun connections(): List<Connection>
@@ -133,6 +137,9 @@ class AppHost(
     /** The first tool result, sent once the app says it's initialized. */
     private var first: Deferred<JsonElement> = CompletableDeferred(JsonObject(emptyMap()))
 
+    /** The arguments of the first call (its default args), sent as ui/notifications/tool-input. */
+    private var firstInput: JsonObject = JsonObject(emptyMap())
+
     /** Container width in dp, for hostContext. */
     var width: Int = 360
 
@@ -148,8 +155,10 @@ class AppHost(
                     first = CompletableDeferred(textResult(roomRead()))
                 }
                 is AppSource.Connection -> {
-                    val html = env.appUI(source.id, source.tool)
-                    first = scope.async { runCatching { env.callTool(source.id, source.tool, JsonObject(emptyMap())) }.getOrElse { toolError(it.message) } }
+                    val (html, schema) = env.appUIAndSchema(source.id, source.tool)
+                    val input = AppArgs.input(source.args, schema)
+                    firstInput = input
+                    first = scope.async { runCatching { env.callTool(source.id, source.tool, input) }.getOrElse { toolError(it.message) } }
                     _html.value = html
                 }
             }
@@ -191,7 +200,7 @@ class AppHost(
     private suspend fun notification(method: String, params: JsonObject) {
         when (method) {
             "ui/notifications/initialized" -> {
-                send("ui/notifications/tool-input", buildJsonObject { putJsonObject("arguments") {} })
+                send("ui/notifications/tool-input", buildJsonObject { put("arguments", firstInput) })
                 send("ui/notifications/tool-result", first.await())
             }
             "ui/notifications/size-changed" -> {

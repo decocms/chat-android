@@ -183,20 +183,20 @@ object AppsModel {
         } else {
             connections.firstOrNull { it.id == request.connection }?.let { c ->
                 val app = c.apps.firstOrNull { it.tool == request.tool }
-                AppSource.Connection(c.id, request.tool, app?.title ?: request.label)
+                AppSource.Connection(c.id, request.tool, app?.title ?: request.label, request.args)
             }
         }
 }
 
 /** A pinned app asked to open in Apps (Fixados → Apps). */
 object AppLaunch {
-    data class Request(val roomId: String, val connection: String, val tool: String, val label: String)
+    data class Request(val roomId: String, val connection: String, val tool: String, val label: String, val args: Map<String, String> = emptyMap())
 
     private val _pending = MutableStateFlow<Request?>(null)
     val pending: StateFlow<Request?> = _pending.asStateFlow()
 
-    fun request(roomId: String, connection: String, tool: String, label: String) {
-        _pending.value = Request(roomId, connection, tool, label)
+    fun request(roomId: String, connection: String, tool: String, label: String, args: Map<String, String> = emptyMap()) {
+        _pending.value = Request(roomId, connection, tool, label, args)
     }
 
     fun consume(request: Request) {

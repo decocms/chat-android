@@ -669,6 +669,12 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
             get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()),
         ).html
 
+    /** The app's HTML and its tool's inputSchema (apps.default-args). */
+    suspend fun appUIAndSchema(bookId: String, connection: String, tool: String): Pair<String, JsonElement?> =
+        decode<ConnectionUiResult>(
+            get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()),
+        ).let { it.html to it.tool?.inputSchema }
+
     /** A connection's tool; the answer is the MCP CallToolResult, as JSON. */
     suspend fun callTool(bookId: String, connection: String, name: String, arguments: JsonElement): JsonElement {
         val bytes = send("POST", url("api/books", bookId, "connections", connection, "call"), json {
@@ -784,7 +790,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         @Serializable data class ReminderResult(val ok: Boolean = true, val error: String? = null)
     }
     @Serializable private data class ConnectionsResult(val connections: List<Connection> = emptyList())
-    @Serializable private data class ConnectionUiResult(val html: String = "")
+    @Serializable private data class ConnectionUiResult(val html: String = "", val tool: ConnectionUiTool? = null)
+    @Serializable private data class ConnectionUiTool(val inputSchema: JsonElement? = null)
     @Serializable private data class CreateConnectionResult(val connection: NewConnection? = null)
 
     /** A new connection: [Connection] plus `needs_sign_in`. */

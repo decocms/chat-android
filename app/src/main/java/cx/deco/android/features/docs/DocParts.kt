@@ -1,5 +1,7 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.features.apps.AppArgs
+
 /**
  * A doc's blocks as the pane draws them: Markdown, with ```mermaid diagrams,
  * ```card cards, `[[app:<connection>/<tool>|p|m|g]]` apps and the thread's
@@ -11,7 +13,7 @@ sealed interface DocPart {
     data class Mermaid(val source: String) : DocPart
     data class Card(val json: String) : DocPart
     /** [occurrence] = which app marker of the doc it is (0 = the first), to rewrite its size. */
-    data class App(val connection: String, val tool: String, val size: AppSize, val occurrence: Int = 0) : DocPart {
+    data class App(val connection: String, val tool: String, val size: AppSize, val occurrence: Int = 0, val args: Map<String, String> = emptyMap()) : DocPart {
         /** A room app is the room's file `apps/<tool>.html`. */
         val isRoomApp: Boolean get() = connection == "room"
     }
@@ -33,7 +35,8 @@ enum class AppSize(val key: String, val heightDp: Int) {
 }
 
 object DocParts {
-    private val APP = Regex("""^\[\[app:([\w-]+)/([\w.-]+)(?:\|([pmgPMG]))?]]$""")
+    // apps.default-args: optional default args, [[app:<connection>/<tool>?org=acme&site=shop|m]] (web appMarkers.ts).
+    private val APP = Regex("""^\[\[app:([\w-]+)/([\w.-]+)(?:\?([^\s|\]]{1,1000}))?(?:\|([pmgPMG]))?]]$""")
     private val TASKS_HEAD = Regex("""^##[ \t]+Tarefas[ \t]*$""", RegexOption.IGNORE_CASE)
     private val ANY_HEAD = Regex("""^#{1,6}\s""")
     private val TASK_ITEM = Regex("""^\s*[-*]\s+\[( |x|X)]\s?(.*)$""")
@@ -105,10 +108,11 @@ object DocParts {
                     codeFence = true
                     buffer += line
                 }
-                APP.matches(trimmed) -> {
+                APP.matches(trimmed) && APP.find(trimmed)!!.groupValues[3].let { it.isEmpty() || AppArgs.parse(it) != null } -> {
                     flush()
                     val m = APP.find(trimmed)!!
-                    parts += DocPart.App(m.groupValues[1], m.groupValues[2], AppSize.of(m.groupValues[3]), parts.count { it is DocPart.App })
+                    val args = AppArgs.parse(m.groupValues[3]).orEmpty()
+                    parts += DocPart.App(m.groupValues[1], m.groupValues[2], AppSize.of(m.groupValues[4]), parts.count { it is DocPart.App }, args)
                 }
                 liveTasks && TASKS_HEAD.matches(line) -> {
                     buffer += line
