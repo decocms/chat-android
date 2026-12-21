@@ -25,6 +25,17 @@ enum class HomeFilter(val key: String) { All("all"), Unread("unread"), Waiting("
  */
 fun <T> conversationOrder(at: (T) -> Double): Comparator<T> = compareByDescending(at)
 
+/**
+ * web `notifiedFirst` (shared/state/select.ts, decocms/chat#1545): a list of threads with your notifications on top, the
+ * rows with a red number ([red]: a mention, a reply to you, a task in review) first, then the others, each part in the
+ * order it came ([conversationOrder]). Only the red number moves a row, not bold (thread 000df478); the row you open
+ * keeps its place while it is open (ThreadInbox `keepOpen`, PhoneThreads `heldRow`).
+ */
+fun <T> notifiedFirst(rows: List<T>, red: (T) -> Int): List<T> {
+    val (top, rest) = rows.partition { red(it) > 0 }
+    return top + rest
+}
+
 fun homeRooms(me: Me?): List<Book> =
     me?.books.orEmpty()
         .filter { it.id != me?.dm || !it.lastText.isNullOrEmpty() }

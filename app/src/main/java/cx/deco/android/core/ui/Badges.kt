@@ -124,9 +124,10 @@ object Badges {
 }
 
 /**
- * What a thread's red badge holds (decocms/chat#1401, web/features/waits/badge.ts `stateBadge`): an "@" when someone
- * mentioned you there (an unread `m<message>` wait), else the number; at "Só menções" ("mentions") only the "@". With
- * no [level] (a room's tile, a folder, the tray) it is always the number.
+ * What a thread's red badge holds (decocms/chat#1545, web/features/waits/badge.ts `stateBadge`): an "@" when someone
+ * mentioned you there (an unread `m<message>` wait: an @mention of you or a reply to you), else the number, at every
+ * level: the level decides which messages make a u wait on the server, and a row never hides a number its room's tile
+ * and the Inbox count. With no [level] (a room's tile, a folder, the tray) it is always the number.
  */
 object StateBadge {
     sealed interface Mark {
@@ -137,7 +138,6 @@ object StateBadge {
     /** [refs]: the refs of the waits in the thread; [count]: its number; [level]: your notification level, or null. */
     fun of(refs: List<String>, count: Int, level: String?): Mark? {
         if (level != null && refs.any { it.startsWith("m") }) return Mark.Mention
-        if (level == "mentions") return null
         return if (count > 0) Mark.Count(count) else null
     }
 }
