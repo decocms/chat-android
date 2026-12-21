@@ -241,9 +241,10 @@ features/room/             RoomScreen (adaptive shell, top bar, status pill), Ro
                            (the pane registry), ThreadsList (tablet sidebar; on a phone the foot bar's Threads opens it
                            in a sheet), PeoplePane, RoomSearchPane, ThreadCard; hosts ChatPane via LocalRoomSession.
                            A phone room's main chat and threads (deco.chat msgs 3266, 3268, 3272, 3279, 3283, 3325,
-                           3327, 3328; not your Inbox's main, DMs, groups): the foot bar is five direct actions, Doc ·
-                           Threads · Chat · Link · Chamada (ThreadBar); the top bar ← title · Busca · ⋮ (ThreadMenu:
-                           Apps, Arquivos, Equipe, Lembretes | Renomear, Matar | the rest; rows ≥ 44)
+                           3327, 3328, 5130, 5160; not your Inbox's main, DMs, groups): the foot bar is five direct
+                           actions, Doc · Threads · Chat · Apps · Arquivos (ThreadBar); the top bar ← title · Busca · ⋮
+                           (ThreadMenu, in sections as web #1584: Thread/Sala: link, Status, Renomear, Matar |
+                           Chamada: Iniciar chamada, Call sem gravar | Equipe, Lembretes | the rest; rows ≥ 44)
 features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (composer state, commands; JVM-tested
                            with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText
                            (blocks, inline spans, chips, mentions), Interactive + CardSpec (choices, polls,
