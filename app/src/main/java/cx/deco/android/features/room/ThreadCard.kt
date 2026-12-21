@@ -54,7 +54,7 @@ import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastThreadLine
-import androidx.compose.material3.Button
+import cx.deco.android.designsystem.Button
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
