@@ -2,7 +2,7 @@
 <!-- Track F: Arquivos, Fixados, Apps (features/files, pins, apps). -->
 <resources>
     <string name="files_upload">Upload file</string>
-    <string name="files_empty">No files yet.</string>
+    <string name="files_empty">No files yet. Ask your Claude to upload screenshots of what you have done to this room.</string>
     <string name="files_in_thread">In this thread</string>
     <string name="files_all_folders">All folders</string>
     <string name="files_back">Back</string>
@@ -99,4 +99,5 @@
     </plurals>
     <string name="files_source_rendered">Rendered</string>
     <string name="files_source_code">Code</string>
+    <string name="files_is_pinned">Pinned to the sidebar</string>
 </resources>

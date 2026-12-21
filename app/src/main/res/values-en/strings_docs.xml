@@ -71,4 +71,9 @@
     <string name="doc_unsaved_use">Use</string>
     <string name="doc_unsaved_copy">Copy</string>
     <string name="doc_unsaved_discard">Discard</string>
+    <string name="doc_live">Live</string>
+    <string name="doc_in_chat">See in the chat</string>
+    <string name="doc_restore_confirm">Restore this version? The current doc becomes a version too, nothing is lost.</string>
+    <string name="doc_by_live">live editor</string>
+    <string name="doc_by_tasks">tasks</string>
 </resources>
