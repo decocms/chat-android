@@ -1,5 +1,7 @@
 package cx.deco.android.features.pins
 
+import cx.deco.android.features.apps.AppArgs
+
 import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.Pin
 import java.net.URI
@@ -21,7 +23,7 @@ sealed interface PinTarget {
     data class File(val id: String, val file: Attachment?, override val label: String) : PinTarget
 
     /** An app: [connection] "room" for a room app (`apps/<tool>.html`), else the connection id. */
-    data class App(val connection: String, val tool: String, override val label: String) : PinTarget
+    data class App(val connection: String, val tool: String, override val label: String, val args: Map<String, String> = emptyMap()) : PinTarget
 
     data class Unavailable(override val label: String) : PinTarget
 
@@ -48,9 +50,12 @@ sealed interface PinTarget {
                 Live(href, pin.title ?: host, host, pin.author.orEmpty())
             } ?: Unavailable(pin.title ?: pin.ref)
             "file" -> files.firstOrNull { it.id == pin.ref }.let { File(pin.ref, it, pin.title ?: it?.name ?: pin.ref) }
-            "app" -> appRef.find(pin.ref)?.let { m ->
-                val connection = m.groupValues[1].ifEmpty { "room" }
-                App(connection, m.groupValues[2], pin.title ?: m.groupValues[2])
+            // apps.default-args: `<connection>/<tool>?org=acme` (web splitAppRef); an illegal query is unavailable.
+            "app" -> AppArgs.split(pin.ref).let { (target, args) ->
+                appRef.find(target)?.takeIf { args != null }?.let { m ->
+                    val connection = m.groupValues[1].ifEmpty { "room" }
+                    App(connection, m.groupValues[2], pin.title ?: m.groupValues[2], args.orEmpty())
+                }
             } ?: Unavailable(pin.title ?: pin.ref)
             else -> Unavailable(pin.title ?: pin.ref)
         }

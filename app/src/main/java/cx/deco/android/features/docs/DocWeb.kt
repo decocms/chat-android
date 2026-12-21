@@ -135,7 +135,7 @@ fun DocAppBlock(
     val source: AppSource? = remember(file?.id, connection) {
         when {
             file != null -> AppSource.Room(part.tool, file.id)
-            connection != null -> connection!!.let { c -> AppSource.Connection(c.id, part.tool, c.apps.first { it.tool == part.tool }.title ?: part.tool) }
+            connection != null -> connection!!.let { c -> AppSource.Connection(c.id, part.tool, c.apps.first { it.tool == part.tool }.title ?: part.tool, part.args) }
             else -> null
         }
     }
