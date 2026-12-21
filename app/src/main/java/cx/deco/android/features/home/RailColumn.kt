@@ -280,10 +280,11 @@ fun RailColumn(
 
 }
 
+/** The rail's divider (web AppNavigation, mock "rail-ajuste" A, decocms/chat#1575): 36 wide, 8 above and below, `border`. */
 @Composable
 private fun Separator() {
     HorizontalDivider(
-        Modifier.padding(vertical = Spacing.sm).width(Spacing.xxxl),
+        Modifier.padding(vertical = Spacing.md).width(36.dp),
         color = MaterialTheme.colorScheme.outline,
     )
 }
@@ -553,7 +554,7 @@ private fun FolderTile(
             Box(
                 Modifier.matchParentSize()
                     .padding(horizontal = (RailLayout.width - RailLayout.tile) / 2 - RailLayout.runPadding)
-                    .clip(Radius.surfaceShape)
+                    .clip(RoundedCornerShape(RailLayout.openFolderRadius))
                     .background(tint.copy(alpha = 0.12f)),
             )
         }
@@ -562,7 +563,8 @@ private fun FolderTile(
                 Box(
                     Modifier
                         .size(if (open) RailLayout.tile - Spacing.md else RailLayout.tile)
-                        .clip(Radius.cardShape)
+                        // closed, the folder's tile is rounded as a room's (web RailFolder rounded-[0.6875rem], #1575)
+                        .clip(RoundedCornerShape(RailLayout.tile / 4))
                         .background(tint.copy(alpha = 0.2f))
                         .combinedClickable(onClick = onToggle, onLongClick = onLongClick)
                         .semantics {
@@ -654,7 +656,7 @@ private fun PinnedRooms(
     val label = stringResource(R.string.nav_pins)
     val here = rooms.any { it.id == selected }
     Column(
-        Modifier.padding(top = Spacing.xs).width(RailLayout.tile + Spacing.sm).clip(RoundedCornerShape(16.dp))
+        Modifier.padding(top = Spacing.xs).width(RailLayout.tile + Spacing.sm).clip(RoundedCornerShape(RailLayout.openFolderRadius))
             .background(if (open) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
             .padding(vertical = if (open) Spacing.xs else 0.dp)
             .testTag("rail.pins"),

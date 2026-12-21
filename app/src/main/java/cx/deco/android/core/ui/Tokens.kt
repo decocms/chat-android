@@ -230,6 +230,8 @@ object RailLayout {
     val gap = 8.dp
     /** The colour run's backdrop around its tiles. */
     val runPadding = 6.dp
+    /** An open folder's block and the starred rooms' (web `rounded-[1.0625rem]`, mock "rail-ajuste" A, decocms/chat#1575). */
+    val openFolderRadius = 17.dp
     /** The edge mark: 4 wide; the open room's bar, a dot for news. */
     val pillWidth = 4.dp
     val pillSelected = 36.dp
