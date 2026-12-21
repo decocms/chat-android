@@ -130,8 +130,6 @@
         <item quantity="one">%d esperando você</item>
         <item quantity="other">%d esperando você</item>
     </plurals>
-    <string name="inbox_priority_high">Alta</string>
-    <string name="inbox_priority_medium">Média</string>
     <!-- The phone home's Threads tab (web ThreadInbox). -->
     <string name="threads_inbox_empty">Nada pra você agora.</string>
     <string name="threads_inbox_failed">Não deu pra carregar suas threads</string>
