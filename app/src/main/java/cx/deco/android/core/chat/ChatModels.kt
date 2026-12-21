@@ -188,8 +188,13 @@ data class Book(
     @SerialName("rail_folder") val railFolder: String? = null,
     /** A call is on: who is in it, as a JSON array of names (null = no call). */
     @SerialName("in_call") val inCall: String? = null,
+    /** navigation.favorites: when you starred it (ms); null or 0 = not in your Favoritos. */
+    @SerialName("favorite_at") val favoriteAt: Double? = null,
 ) {
     val isDM: Boolean get() = dm
+
+    /** web home/model.ts isFavorite: the room is in your Favoritos. */
+    val isFavorite: Boolean get() = (favoriteAt ?: 0.0) > 0
     val isChatChannel: Boolean get() = isChatChannelId(id)
     /** The legacy channel or your Inbox's row (decocms/chat #1460): chat's conversation, drawn with chat's mark. */
     val isOfficialChat: Boolean get() = isOfficialChatId(id)

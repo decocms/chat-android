@@ -52,6 +52,10 @@ object Rail {
         return placed.withIndex().sortedWith(compareBy({ it.value.first }, { it.index })).map { it.value.second }
     }
 
+    /** navigation.favorites (web home/model.ts favoriteRooms): your starred rooms (not DMs), in the order of their stars. */
+    fun favorites(me: Me?): List<Book> =
+        me?.books.orEmpty().filter { !it.isDM && it.isFavorite }.sortedBy { it.favoriteAt ?: 0.0 }
+
     fun shape(entries: List<Entry>): List<Item> = entries.map {
         when (it) {
             is Entry.Room -> Item(null, listOf(it.book.id))

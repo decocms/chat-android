@@ -411,6 +411,28 @@ class HomeModel(
 
     fun markRead(book: Book) = change({ it.replacing(book.id) { b -> b.withRead() } }) { api.markRead(book.id) }
 
+    /** navigation.favorites: "Favoritar sala" / "Tirar dos favoritos" (web controller `favorite`); drawn at once. */
+    fun favorite(book: Book, on: Boolean) = change({
+        it.replacing(book.id) { b -> b.copy(favoriteAt = if (on) System.currentTimeMillis().toDouble() else null) }
+    }) { api.setFavorite(book.id, on) }
+
+    private val _pinsOpen = MutableStateFlow(prefs.pinsOpen)
+    /** navigation.favorites: the star's folder on the rail is open (web localStorage `vb:pins-open:<email>`; open when never set). */
+    val pinsOpen: StateFlow<Boolean> = _pinsOpen.asStateFlow()
+
+    fun togglePins() {
+        val open = !_pinsOpen.value
+        prefs.pinsOpen = open
+        _pinsOpen.value = open
+    }
+
+    /** navigation.favorites: your threads of one starred room, for its list on the rail (web PinnedRooms `rowsOf`). */
+    suspend fun pinnedThreads(roomId: String): List<ThreadInbox.Row> {
+        val page = api.inboxThreads(PINNED_LIMIT, room = roomId)
+        return ThreadInbox.rows(page.threads, repo.state.value.me, done = done.value, dismissed = dismissed.value, reads = reads.value)
+            .filter { it.item.bookId == roomId }
+    }
+
     // Your rail (navigation.reorder, navigation.folders)
 
     fun setOrder(order: HomeOrder) {
@@ -740,3 +762,6 @@ class HomeModel(
     /** A result that may itself be null (a connect without an id). */
     private class Box<T>(val value: T)
 }
+
+/** navigation.favorites: how many of your threads a starred room's list reads. */
+private const val PINNED_LIMIT = 50

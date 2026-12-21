@@ -194,6 +194,11 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
      * after the car PR; an older server reads the whole room whatever the body says, so
      * callers send [thread] only to a server that sent structured pushes).
      */
+    /** navigation.favorites: the star on a room (yours only), `POST /api/books/:id/favorite`. */
+    suspend fun setFavorite(bookId: String, favorite: Boolean) {
+        send("POST", url("api/books", bookId, "favorite"), json { put("favorite", favorite) })
+    }
+
     suspend fun markRead(bookId: String, thread: String? = null, upTo: Long? = null) {
         send("POST", url("api/books", bookId, "read"), json {
             if (thread != null) put("thread", thread)
