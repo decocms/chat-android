@@ -373,6 +373,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** The agents connected to a room, with listening/seen and context (room-sidebar.agent-presence). */
     suspend fun roomAgents(bookId: String): List<RoomAgent> = decode<RoomAgentsResult>(agentReads.read(bookId)).agents
 
+    /** The room's roster (every agent and channel bot, with its @handle), from the same read as [roomAgents]. */
+    suspend fun roomRoster(bookId: String): List<RosterAgent> = decode<RoomAgentsResult>(agentReads.read(bookId)).roster
+
     /** A DM with someone: its room id when it opens at once, null when it became a message request. */
     suspend fun connect(email: String, text: String? = null): String? =
         decode<ConnectResult>(send("POST", url("api/friends"), json { put("email", email); if (text != null) put("text", text) })).id
@@ -761,7 +764,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
     @Serializable private data class IconResult(val icon: Double? = null)
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
-    @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
+    @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList(), val roster: List<RosterAgent> = emptyList())
     @Serializable private data class SmartInboxResult(val id: String)
     @Serializable private data class ConnectResult(val id: String? = null)
     @Serializable private data class BroadcastDomainsResult(val domains: List<String> = emptyList())

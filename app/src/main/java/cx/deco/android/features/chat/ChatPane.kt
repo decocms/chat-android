@@ -350,6 +350,10 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
     // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
     val done by container.me.done.collectAsStateWithLifecycle()
+    // chat.channel-bots: the room's roster (its bots by their @handle) for the @ list, from the room's one agents read.
+    val roster by androidx.compose.runtime.produceState(emptyList<cx.deco.android.core.chat.RosterAgent>(), roomId) {
+        value = runCatching { container.api.roomRoster(roomId) }.getOrDefault(emptyList())
+    }
     val waitHere = if (composerAsks.isEmpty() && askHere) WaitDone.first(WaitDone.of(account.me, roomId, thread)) else null
     var waitOpen by remember(roomId, thread) { mutableStateOf(false) }
     var waitBusy by remember(roomId, thread) { mutableStateOf(false) }
@@ -789,7 +793,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                                 onCopied = { model.notify(ChatNotice.Copied) },
                                 onDiscard = { model.discardDraft(it) },
                             )
-                            MentionSuggestions(model, state, ui.draft(thread), origin, roomId)
+                            MentionSuggestions(model, state, ui.draft(thread), origin, roomId, roster)
                             // composer.mark-done is gone, as on the web (ComposerAsk.svelte has no done mode, decocms/chat#954):
                             // a thread is closed from its menu / status ("Marcar como feita").
                             AttachmentCards(ui) { model.detach(it) }
