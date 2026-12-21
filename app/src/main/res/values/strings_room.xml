@@ -138,8 +138,11 @@
     <string name="thread_bar_chat">Chat</string>
     <string name="thread_bar_search">Busca</string>
     <string name="room_copy_link">Copiar link da sala</string>
-    <string name="thread_bar_link">Link</string>
     <string name="thread_bar_call">Chamada</string>
+    <!-- room-shell.phone-thread-bar (decocms/chat #1584): the sections of ⋮ over the foot bar. -->
+    <string name="menu_section_thread">Thread</string>
+    <string name="menu_section_room">Sala</string>
+    <string name="thread_status">Status</string>
     <string name="thread_link_copied">Copiado</string>
     <string name="room_threads">Threads</string>
     <string name="threads_open_one">1 thread aberta</string>
