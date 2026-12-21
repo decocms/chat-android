@@ -226,4 +226,5 @@
         <item quantity="one">1 vote</item>
         <item quantity="other">%d votes</item>
     </plurals>
+    <string name="chat_forward_none">Nothing by that name.</string>
 </resources>

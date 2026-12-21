@@ -1,5 +1,9 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.designsystem.CommandEmpty
+import cx.deco.android.designsystem.CommandInput
+import cx.deco.android.designsystem.CommandItem
+import cx.deco.android.designsystem.CommandTokens
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.AvatarSize
 import androidx.compose.foundation.clickable
@@ -123,22 +127,22 @@ fun ForwardSheet(
             }
             val to = target
             if (to == null) {
-                OutlinedTextField(
-                    query, { query = it }, Modifier.fillMaxWidth().testTag(A11y.Forward.SEARCH),
-                    placeholder = { Text(stringResource(R.string.chat_forward_search)) }, singleLine = true,
-                )
-                LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                    items(rooms.filter { query.isBlank() || roomName(it).contains(query.trim(), ignoreCase = true) }, key = { it.id }) { book ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable {
+                // ds.command (web ForwardPicker: CommandInput, CommandList, CommandEmpty, CommandItem size lg).
+                CommandInput(query, { query = it }, stringResource(R.string.chat_forward_search), Modifier.testTag(A11y.Forward.SEARCH))
+                val shown = rooms.filter { query.isBlank() || roomName(it).contains(query.trim(), ignoreCase = true) }
+                if (shown.isEmpty()) CommandEmpty(stringResource(R.string.chat_forward_none))
+                LazyColumn(Modifier.heightIn(max = 416.dp)) {
+                    items(shown, key = { it.id }) { book ->
+                        CommandItem(
+                            onClick = {
                                 target = book
                                 text = Forwarding.quote(place, messages, name, words)
-                            }.padding(vertical = 8.dp).testTag(A11y.Forward.room(book.id)),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            },
+                            modifier = Modifier.testTag(A11y.Forward.room(book.id)),
+                            size = CommandTokens.Size.Lg,
                         ) {
-                            RoomIcon(book, size = AvatarSize.list)
-                            Text(roomName(book), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            RoomIcon(book, size = 32.dp)
+                            Text(roomName(book), Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
