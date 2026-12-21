@@ -174,6 +174,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     var lit by remember { mutableStateOf<Long?>(null) }
     var person by remember { mutableStateOf<String?>(null) }
+    // profile.agent-card: the agent whose card is open (its message: owner, @name, kind).
+    var agentCard by remember { mutableStateOf<Message?>(null) }
     var emojiFor by remember { mutableStateOf<Message?>(null) }
     var showEmoji by remember { mutableStateOf(false) }
     var showPoll by remember { mutableStateOf(false) }
@@ -527,6 +529,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onBroadcastDone = { model.markBroadcastDone(it) },
             threadMenu = roomActions,
             shaking = { id, emoji -> PendingReactions.Key(id, emoji) in ui.shaking },
+            onAgent = { agentCard = it },
         )
     }
     // An unsent row has no room id yet: nothing to reply to, react to, pick or open a menu on (web: no actions).
@@ -535,6 +538,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onReply = null,
             onQuote = rowActions.onQuote,
             onPerson = rowActions.onPerson,
+            onAgent = rowActions.onAgent,
             onThread = {},
             onFile = rowActions.onFile,
             onLongPress = {},
@@ -859,6 +863,28 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     ui.history?.let { (_, versions) -> HistorySheet(versions, state) { model.closeHistory() } }
     viewing?.let { file -> FileViewer(roomId, file, state.files, onClose = { viewing = null }) }
     // profile.person-card: a tap on a face opens their card; "Ver perfil" goes to the profile.
+    agentCard?.let { m ->
+        val agentName = m.agentName ?: return@let
+        val cardScope = rememberCoroutineScope()
+        val agents by androidx.compose.runtime.produceState<cx.deco.android.core.chat.AgentsRoom?>(null, roomId, m.id) {
+            value = runCatching { container.api.agentsRoom(roomId) }.getOrNull()
+        }
+        val live = remember(agents, state.acks, state.byId) {
+            cx.deco.android.features.account.AgentLive.of(agents, state.acks, state.byId, state.me, System.currentTimeMillis(), m.author, agentName)
+        }
+        cx.deco.android.features.account.AgentCardSheet(
+            owner = m.author,
+            name = agentName,
+            kind = m.agentKind ?: m.via,
+            live = live,
+            onOwner = { agentCard = null; person = m.author },
+            onOpenTask = { msg, t -> agentCard = null; model.open(t); session.focus.value = msg },
+            onToggle = live?.id?.takeIf { m.author == state.me }?.let { id ->
+                { on: Boolean -> cardScope.launch { runCatching { container.api.setDelivery(roomId, on, agent = id) } } }
+            },
+            onDismiss = { agentCard = null },
+        )
+    }
     person?.let { who ->
         val bot = cx.deco.android.core.chat.RoomBot.idOf(who)
         if (bot != null) {

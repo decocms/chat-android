@@ -62,9 +62,9 @@ import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.rememberReducedMotion
 
 internal val HoloPurple = Color(0xFF8A7BFF)
-private val HoloFrom = Color(0xFF0E5A27)
-private val HoloMid = Color(0xFF151042)
-private val HoloTo = Color(0xFF052E12)
+internal val HoloFrom = Color(0xFF0E5A27)
+internal val HoloMid = Color(0xFF151042)
+internal val HoloTo = Color(0xFF052E12)
 
 /**
  * The person card (profile.person-card): tapping a face in the chat opens

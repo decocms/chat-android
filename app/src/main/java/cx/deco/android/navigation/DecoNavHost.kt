@@ -105,6 +105,8 @@ import cx.deco.android.features.home.LocalRoomBroadcast
 @Serializable data object Company
 /** A person's card: an email or a handle; null = you. */
 @Serializable data class Profile(val who: String? = null)
+/** profile.agent-card: an agent's own card (/a/<id>, web AgentPage). */
+@Serializable data class AgentPage(val id: String)
 
 /**
  * The auth state picks the graph, as iOS's root switch does: signed in → Home,
@@ -195,9 +197,8 @@ fun DecoNavHost(
             // A mention's link: the person's profile (the server reads a uid as well as a handle); an agent's opens its
             // person's. An agent the server does not show stays where you are.
             is AppLink.Person -> nav.navigate(Profile(target.who))
-            is AppLink.Agent -> runCatching { container.api.agent(target.id) }.getOrNull()?.let {
-                nav.navigate(Profile(it.owner))
-            }
+            // profile.agent-card: /a/<id> opens the agent's own card in a page (web AgentPage).
+            is AppLink.Agent -> nav.navigate(AgentPage(target.id))
         }
     }
 
@@ -332,6 +333,13 @@ fun DecoNavHost(
                 onOpenProfile = { nav.navigate(Profile()) },
                 onSignOut = { scope.launch { auth.signOut() } },
             )
+        }
+        composable<AgentPage> { entry ->
+            val id = entry.toRoute<AgentPage>().id
+            androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) {
+                cx.deco.android.designsystem.DecoTopBar("", onBack = { nav.popBackStack() })
+                cx.deco.android.features.account.AgentPageContent(id, onOwner = { handle -> nav.navigate(Profile(handle)) })
+            }
         }
         composable<Profile> { entry ->
             val who = entry.toRoute<Profile>().who
