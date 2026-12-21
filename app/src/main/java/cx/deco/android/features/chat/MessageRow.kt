@@ -103,6 +103,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.InboxBrief
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.RoomBot
 import cx.deco.android.core.chat.InboxChat
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.features.home.InboxBriefView
@@ -390,8 +391,11 @@ private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, 
         val name = authorName(state, message)
         val room = LocalRichEnv.current.roomId
         val url = LocalChatOrigin.current?.let { ChatImages.bot(it, room, message) }
+        // profile.bot-card: a channel bot's face opens its card (web CardPopover, channelBotId).
+        val card = RoomBot.idOf(message.author) != null
         Box(
             Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(if (card) Modifier.clickable { actions.onPerson(message.author) } else Modifier)
                 .testTag(A11y.Chat.avatar(message.id)).semantics { contentDescription = name },
             contentAlignment = Alignment.Center,
         ) {

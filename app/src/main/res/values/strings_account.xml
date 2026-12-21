@@ -137,4 +137,7 @@
     <string name="settings_level_verbose_hint">Inclui a atividade e os avisos de threads paradas ou fechadas.</string>
     <string name="settings_level_legacy">Os avisos de threads paradas continuam ligados até você escolher um nível.</string>
     <string name="settings_save_failed">Não deu para salvar. Tente de novo.</string>
+    <string name="profile_bot_tag">Bot instalado nesta sala</string>
+    <string name="profile_bot_created_by">Criado por %1$s</string>
+    <string name="profile_bot_created_at">Criado em %1$s</string>
 </resources>

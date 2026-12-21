@@ -850,7 +850,12 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     viewing?.let { file -> FileViewer(roomId, file, state.files, onClose = { viewing = null }) }
     // profile.person-card: a tap on a face opens their card; "Ver perfil" goes to the profile.
     person?.let { who ->
-        PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })
+        val bot = cx.deco.android.core.chat.RoomBot.idOf(who)
+        if (bot != null) {
+            cx.deco.android.features.account.BotCardSheet(roomId, bot, state.displayName(who), onDismiss = { person = null })
+        } else {
+            PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })
+        }
     }
     if (showEmoji) {
         EmojiPicker(

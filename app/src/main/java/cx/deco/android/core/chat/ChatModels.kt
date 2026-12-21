@@ -711,6 +711,23 @@ data class RosterAgent(
     val isChannelBot: Boolean get() = kind == "channel"
 }
 
+/** A room's channel bot (`GET /api/books/:id/bots`, shared/schemas.ts Bot): only what its card shows. */
+@Serializable
+data class RoomBot(
+    val id: String,
+    val name: String = "",
+    /** Its creator's display name, never an email; absent in older servers. */
+    @SerialName("created_by_name") val createdByName: String? = null,
+    @SerialName("created_at") val createdAt: Double = 0.0,
+) {
+    companion object {
+        private val OWNER = Regex("^bot-([0-9a-f]{16})@channel\\.invalid$")
+
+        /** shared/channelBot.ts channelBotId: a channel bot's id from its synthetic owner's email; null for anyone else. */
+        fun idOf(email: String): String? = OWNER.matchEntire(email)?.groupValues?.get(1)
+    }
+}
+
 /** An agent in a room (`GET /api/books/:id/agents`, shared/schemas.ts RoomAgent). */
 @Serializable
 data class RoomAgent(
