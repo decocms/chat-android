@@ -1,9 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "minimize-01" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M5,16h3v3h2v-5H5v2zM8,8H5v2h5V5H8v3zM14,19h2v-3h3v-2h-5v5zM16,8V5h-2v5h5V8h-3z" />
+        android:pathData="M 4 14 L 10 14 M 10 14 L 10 20 M 10 14 L 3 21 M 20 10 L 14 10 M 14 10 L 14 4 M 14 10 L 21 3"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

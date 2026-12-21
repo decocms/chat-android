@@ -1,11 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "stars-01" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:autoMirrored="false">
-    <!-- Material Icons Outlined: AutoAwesome (the ⋮ menu is all outline, as the web's lucide icons). -->
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M19,9l1.25,-2.75L23,5l-2.75,-1.25L19,1l-1.25,2.75L15,5l2.75,1.25L19,9zM11.5,9.5L9,4L6.5,9.5L1,12l5.5,2.5L9,20l2.5,-5.5L17,12L11.5,9.5zM9.99,12.99L9,15.17l-0.99,-2.18L5.83,12l2.18,-0.99L9,8.83l0.99,2.18L12.17,12L9.99,12.99zM19,15l-1.25,2.75L15,19l2.75,1.25L19,23l1.25,-2.75L23,19l-2.75,-1.25L19,15z" />
+        android:pathData="M 6.5 13 L 7.284 14.569 C 7.55 15.099 7.683 15.365 7.86 15.595 A 3 3 0 0 0 8.405 16.14 C 8.635 16.317 8.9 16.45 9.431 16.715 L 11 17.5 L 9.431 18.285 C 8.901 18.55 8.635 18.683 8.405 18.86 A 3 3 0 0 0 7.86 19.405 C 7.683 19.635 7.55 19.9 7.284 20.431 L 6.5 22 L 5.716 20.431 C 5.45 19.901 5.317 19.635 5.14 19.405 A 3 3 0 0 0 4.595 18.86 C 4.365 18.683 4.1 18.55 3.569 18.285 L 2 17.5 L 3.569 16.715 C 4.099 16.45 4.365 16.317 4.595 16.14 A 3 3 0 0 0 5.14 15.595 C 5.317 15.365 5.45 15.1 5.716 14.569 L 6.5 13 Z M 15 2 L 16.179 5.064 C 16.461 5.798 16.602 6.164 16.821 6.473 A 3 3 0 0 0 17.527 7.179 C 17.836 7.399 18.202 7.539 18.936 7.821 L 22 9 L 18.936 10.179 C 18.202 10.461 17.836 10.602 17.527 10.821 A 3 3 0 0 0 16.821 11.527 C 16.601 11.836 16.461 12.202 16.179 12.936 L 15 16 L 13.821 12.936 C 13.539 12.202 13.398 11.836 13.179 11.527 A 3 3 0 0 0 12.473 10.821 C 12.164 10.601 11.798 10.461 11.064 10.179 L 8 9 L 11.064 7.821 C 11.798 7.539 12.164 7.398 12.473 7.179 A 3 3 0 0 0 13.179 6.473 C 13.399 6.164 13.539 5.798 13.821 5.064 L 15 2 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>
