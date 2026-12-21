@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import cx.deco.android.designsystem.Button
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton

@@ -86,7 +86,7 @@ fun StatusPill(status: String, modifier: Modifier = Modifier) {
 /** room-shell.skeleton: the room's shape while it loads. iOS: `RoomSkeleton`. */
 @Composable
 fun RoomSkeleton(modifier: Modifier = Modifier) {
-    val muted = MaterialTheme.colorScheme.surfaceVariant
+    val muted = cx.deco.android.designsystem.skeletonColor()
     val label = stringResource(R.string.room_loading)
     Column(
         modifier.fillMaxWidth().padding(16.dp).testTag(A11y.Room.SKELETON).semantics { contentDescription = label },
@@ -108,7 +108,7 @@ fun RoomSkeleton(modifier: Modifier = Modifier) {
 /** The threads list's shape while the room loads (the sidebar on a tablet). */
 @Composable
 fun ThreadsSkeleton(modifier: Modifier = Modifier) {
-    val muted = MaterialTheme.colorScheme.surfaceVariant
+    val muted = cx.deco.android.designsystem.skeletonColor()
     Column(modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Bar(140.dp, 16.dp, muted)
         Bar(220.dp, 28.dp, muted)
@@ -118,7 +118,7 @@ fun ThreadsSkeleton(modifier: Modifier = Modifier) {
 
 @Composable
 private fun Bar(width: Dp, height: Dp, color: Color) {
-    Box(Modifier.width(width).height(height).clip(RoundedCornerShape(Radius.xs)).background(color))
+    Box(Modifier.width(width).height(height).clip(RoundedCornerShape(cx.deco.android.designsystem.Atoms.SKELETON_RADIUS)).background(color))
 }
 
 /**

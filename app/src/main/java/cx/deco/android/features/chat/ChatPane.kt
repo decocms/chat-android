@@ -42,7 +42,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -1050,7 +1050,7 @@ private fun ProductionBanner(prod: Epic.Production, epic: Epic, messages: List<M
 @Composable
 private fun Skeleton() {
     val description = stringResource(R.string.chat_loading)
-    val muted = MaterialTheme.colorScheme.surfaceVariant
+    val muted = cx.deco.android.designsystem.skeletonColor()
     // The messages' shape (room-shell.phone-layout), so nothing moves when the room arrives.
     Column(
         Modifier.fillMaxSize().padding(horizontal = RoomLayout.messageInset, vertical = RoomLayout.groupTop)
@@ -1059,10 +1059,10 @@ private fun Skeleton() {
     ) {
         val stacked = stackedMessages()
         listOf(220, 160, 260, 120, 200, 240).forEachIndexed { i, width ->
-            val name = @Composable { Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(Radius.xs))) }
+            val name = @Composable { Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(cx.deco.android.designsystem.Atoms.SKELETON_RADIUS))) }
             val text = @Composable {
-                Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
-                if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
+                Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(cx.deco.android.designsystem.Atoms.SKELETON_RADIUS)))
+                if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(cx.deco.android.designsystem.Atoms.SKELETON_RADIUS)))
             }
             if (stacked) {
                 // A phone: the small face on the name line, the text under it at the inset (MessageRow's stacked row).
