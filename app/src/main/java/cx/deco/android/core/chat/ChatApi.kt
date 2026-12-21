@@ -373,6 +373,21 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** The agents connected to a room, with listening/seen and context (room-sidebar.agent-presence). */
     suspend fun roomAgents(bookId: String): List<RoomAgent> = decode<RoomAgentsResult>(agentReads.read(bookId)).agents
 
+    /**
+     * rich-text.tweet-cards: a post on X (GET /api/tweets/:id). null when X has no visible post; throws on a rate limit
+     * or a network failure (web tweets.ts fromServer), so the loader asks again next time.
+     */
+    suspend fun tweet(id: String): TweetResult? = try {
+        decode<TweetResult>(get(url("api/tweets", id)))
+    } catch (e: ApiException) {
+        if (e.status == 429) throw e else null
+    } catch (e: kotlinx.serialization.SerializationException) {
+        null
+    }
+
+    /** One request per post for the whole app (web loadTweet). */
+    val tweets = Tweets.Loader { tweet(it) }
+
     /** The room's channel bots (profile.bot-card: who created each one and when). */
     suspend fun roomBots(bookId: String): List<RoomBot> = decode<RoomBotsResult>(get(url("api/books", bookId, "bots"))).bots
 
