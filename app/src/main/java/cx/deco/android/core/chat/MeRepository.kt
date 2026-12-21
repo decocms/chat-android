@@ -22,16 +22,20 @@ import kotlinx.serialization.json.decodeFromJsonElement
 /**
  * `/api/me` kept fresh: the last good copy at once from the disk cache, the
  * server's after, and again whenever the person's channel (`/ws-me`) says it
- * changed — at most every [debounceMs], and once on every (re)connect, as the
- * desktop does. iOS: the loading half of `HomeModel`.
+ * changed: one read per burst of pokes, [debounceMs] after the first, and never
+ * sooner than [MeReads.GAP_MS] after the previous read started; once on the
+ * first connect, and a random 0–10 s after a reconnect ([MeReads], as the
+ * desktop and the web do). iOS: the loading half of `HomeModel`.
  */
 class MeRepository(
     private val api: ChatApi,
     private val realtime: ChatRealtime,
     private val scope: CoroutineScope,
     private val cache: LocalCache? = null,
-    private val debounceMs: Long = 300,
+    private val debounceMs: Long = MeReads.POKE_WAIT_MS,
     private val now: () -> Long = System::currentTimeMillis,
+    /** A random wait in [0, max): a reconnect's read ([MeReads.spread]). */
+    private val spread: (Long) -> Long = { MeReads.spread(it) },
 ) {
     /** One `/api/me` from the server (never the disk copy), and when it was asked (epoch ms). */
     data class Fresh(val me: Me, val asked: Long)
@@ -247,7 +251,8 @@ class MeRepository(
         if (arrivedCheck?.isActive != true) arrivedCheck = scope.launch {
             delay(Arrived.CONFIRM_MS)
             arrivedCheck = null
-            if (arrived.isNotEmpty()) load()
+            // Now, but not sooner than MeReads.GAP_MS after the last read started.
+            if (arrived.isNotEmpty()) readAt(MeReads.alertDue(now(), pendingDue(), lastRead))
         }
     }
 
@@ -267,6 +272,15 @@ class MeRepository(
     private var socket: RoomSocket? = null
     private var liveJob: Job? = null
     private var reload: Job? = null
+
+    /** When [reload] reads (epoch ms); null when none is due. */
+    private var reloadDue: Long? = null
+
+    /** When the last /api/me read started (epoch ms): the next poke's read waits [MeReads.GAP_MS] from it. */
+    private var lastRead: Long? = null
+
+    /** /ws-me connected once already: the next connect is a reconnect. */
+    private var connectedOnce = false
     private val loadLock = Mutex()
 
     /** The server's last waits, by what the Threads list's order reads ([State.waitsRevision]). */
@@ -278,6 +292,7 @@ class MeRepository(
         if (_state.value.me == null) readCopy()
         if (_state.value.me == null) _state.update { it.copy(loading = true, error = null) }
         val asked = now()
+        lastRead = asked
         try {
             val (fresh, raw) = api.meWithBytes()
             // Another account's copy is not this one's (web resetIdentity): it goes, with the threads it drew.
@@ -374,7 +389,15 @@ class MeRepository(
                 else -> Unit
             }
         }
-        socket.onConnected = { up -> if (up) scheduleLoad() }
+        // Pokes may have been missed while it was down. A reconnect (not the first connect) reads after a random
+        // 0..MeReads.RECONNECT_SPREAD_MS, so the apps a deploy disconnected do not all read /api/me at once.
+        socket.onConnected = { up ->
+            when {
+                !up -> Unit
+                !connectedOnce -> { connectedOnce = true; scheduleLoad() }
+                pendingDue() == null -> readAt(now() + spread(MeReads.RECONNECT_SPREAD_MS))
+            }
+        }
         this.socket = socket
         liveJob = socket.runWhile(scope, active)
     }
@@ -412,14 +435,31 @@ class MeRepository(
         sentWaits = emptySet()
         serverWaitList = emptyList()
         arrivedCheck?.cancel()
+        reload?.cancel()
+        reload = null
+        reloadDue = null
+        lastRead = null
+        connectedOnce = false
     }
 
+    /** A "me" poke: one read per burst, and at most one per [MeReads.GAP_MS]. */
     fun scheduleLoad() {
-        if (reload?.isActive == true) return
+        readAt(MeReads.pokeDue(now(), pendingDue(), lastRead, debounceMs))
+    }
+
+    /** The read already due, if any. */
+    private fun pendingDue(): Long? = reloadDue?.takeIf { reload?.isActive == true }
+
+    /** Reads /api/me at [due] (epoch ms); a read already due at that time stays. */
+    private fun readAt(due: Long) {
+        if (pendingDue() == due) return
+        reload?.cancel()
+        reloadDue = due
         reload = scope.launch {
-            delay(debounceMs)
+            delay((due - now()).coerceAtLeast(0))
             // Changes during the load schedule another one.
             reload = null
+            reloadDue = null
             load()
         }
     }
