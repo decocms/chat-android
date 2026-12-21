@@ -90,6 +90,15 @@ open class CallApi(private val origin: HttpUrl, private val http: OkHttpClient) 
         post(roomId, "decline", "{}")
     }
 
+    /** deco.records' songs for the hold music (call.hold-music, `GET /api/records`); empty when the site is down. */
+    open suspend fun records(): List<RecordSong> = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(origin.newBuilder().addPathSegments("api/records").build()).get().header("accept", "application/json").build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use emptyList()
+            ChatJson.decodeFromString<RecordsResult>(response.body.string()).songs
+        }
+    }
+
     private suspend fun post(
         roomId: String,
         step: String,
@@ -108,6 +117,7 @@ open class CallApi(private val origin: HttpUrl, private val http: OkHttpClient) 
     }
 
     @Serializable private data class JoinResult(val session: String)
+    @Serializable private data class RecordsResult(val songs: List<RecordSong> = emptyList())
     @Serializable private data class AnswerBody(val session: String, val answer: CallDescription)
     @Serializable private data class CloseBody(val session: String, val mids: List<String>, val names: List<String>)
     @Serializable private data class LeaveBody(val session: String)
