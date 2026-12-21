@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import cx.deco.android.designsystem.AlertDialog
 import cx.deco.android.designsystem.Button
 import androidx.compose.material3.Icon
 import cx.deco.android.designsystem.IconButton

@@ -20,10 +20,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.AlertDialog
+import cx.deco.android.designsystem.AlertDialog
 import cx.deco.android.designsystem.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.Icon
 import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme

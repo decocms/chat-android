@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import cx.deco.android.designsystem.AlertDialog
 import cx.deco.android.designsystem.Button
 import cx.deco.android.designsystem.CircularProgressIndicator
 import cx.deco.android.designsystem.FilterChip
