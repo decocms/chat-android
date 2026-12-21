@@ -54,7 +54,6 @@
     <string name="chat_audio_pause">Pausar</string>
     <string name="chat_cant_open">Não deu pra abrir %1$s.</string>
     <string name="chat_too_long">Mensagem longa demais (máx. %1$d caracteres).</string>
-    <string name="chat_offline">Sem conexão. Seu rascunho foi mantido.</string>
     <string name="chat_refused_delete">Você só pode apagar suas mensagens e as dos seus agents.</string>
     <string name="chat_refused_edit">Você só pode editar suas próprias mensagens.</string>
     <string name="chat_refused_thread">Outras pessoas já escreveram nessa thread: ela não pode ser apagada.</string>
@@ -188,8 +187,6 @@
     <string name="composer_ask_close">Fechar sem responder</string>
     <string name="composer_ask_keys">1–9 escolhe · Enter confirma · Esc fecha</string>
     <string name="composer_ask_sending">Enviando…</string>
-    <string name="composer_ask_send_failed">Não deu pra enviar. Tente de novo.</string>
-    <string name="composer_ask_close_failed">Não deu pra fechar. Tente de novo.</string>
     <string name="composer_ask_back">voltar pro pedido</string>
     <string name="composer_ask_deny_hint">O texto conta como Negar (o hook só repassa a decisão).</string>
     <string name="composer_ask_approve">Aprovar</string>
@@ -203,7 +200,6 @@
     <string name="composer_ask_send_all">Enviar tudo</string>
     <string name="composer_ask_next">Próxima</string>
     <string name="composer_ask_always">Aprovar sempre para %1$s</string>
-    <string name="composer_ask_rule_failed">Não deu pra criar a regra. Tente de novo.</string>
     <string name="composer_wait_title_b">Seu agent espera você no terminal</string>
     <string name="composer_wait_title_m">Uma mensagem pra você</string>
     <string name="composer_wait_title_t">Uma tarefa sua em revisão</string>

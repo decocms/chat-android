@@ -2,7 +2,6 @@
 <!-- Room shell, threads, people, search (features/room). Own file so tracks do not collide on strings.xml. -->
 <resources>
     <string name="room_main_conversation">Conversa principal</string>
-    <string name="room_reconnecting">reconectando…</string>
     <string name="room_presence_online">%1$d online</string>
     <plurals name="room_presence_agents">
         <item quantity="one">%1$d agente</item>

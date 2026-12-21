@@ -1,0 +1,189 @@
+package cx.deco.android.features.chat
+
+import cx.deco.android.R
+import cx.deco.android.core.chat.ApiException
+import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.RoomEvent
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.SocketException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The warnings catalogue (decocms/chat-ux guia-texto-de-erro): a failure's reason → the catalogue's words, never the
+ * raw text; the snackbar's times and buttons; one at a time, the connection's standing until the room is back.
+ */
+class WarningsTest {
+    // reason → copy
+
+    @Test fun tooManyCallsIsTheRateWarning() {
+        assertEquals(Warning.RateLimited, Warnings.action(ApiException(429, "Too Many Requests")))
+        assertEquals(Warning.RateLimited, Warnings.action(SocketException.Refused("rate limited")))
+        assertEquals(Warning.RateLimited, Warnings.action(SocketException.Refused("rate limited: too many searches in the last minute. Wait a bit.")))
+        assertEquals(Warning.RateLimited, Warnings.action(Exception("HTTP 429")))
+        assertEquals(Warning.RateLimited, Warnings.answer(SocketException.Refused("muitas chamadas: espere uns segundos")))
+        assertEquals(R.string.warning_rate_limited, Warnings.action(ApiException(429, "x")).text)
+    }
+
+    @Test fun anythingElseIsThatDidntWorkNeverTheRawText() {
+        assertEquals(Warning.Failed, Warnings.action(SocketException.Refused("internal error")))
+        assertEquals(Warning.Failed, Warnings.action(SocketException.Offline()))
+        assertEquals(Warning.Failed, Warnings.action(ApiException(500, "internal error")))
+        assertEquals(Warning.Failed, Warnings.action(null))
+        // "429" only as a number of its own, not inside another one; and not "too many" of another kind.
+        assertEquals(Warning.Failed, Warnings.action(Exception("message 14290 is gone")))
+        assertEquals(Warning.Failed, Warnings.action(SocketException.Refused("too many different reactions on this message")))
+        assertEquals(R.string.warning_failed, Warnings.action(null).text)
+    }
+
+    @Test fun anAnswerThatDidNotGoSaysSo() {
+        assertEquals(Warning.AnswerNotSent, Warnings.answer(SocketException.Offline()))
+        assertEquals(Warning.AnswerNotSent, Warnings.answer(SocketException.Refused("internal error")))
+        assertEquals(R.string.warning_answer_not_sent, Warnings.answer(null).text)
+    }
+
+    @Test fun eachWarningHasItsTimeAndButton() {
+        assertEquals(null, Warning.Connection.ms)
+        assertTrue(Warning.Connection.canRetry)
+        assertEquals(2_000L, Warning.Connected.ms)
+        assertFalse(Warning.Connected.canRetry)
+        assertEquals(8_000L, Warning.AnswerNotSent.ms)
+        assertTrue(Warning.AnswerNotSent.canRetry)
+        assertEquals(4_000L, Warning.RateLimited.ms)
+        assertFalse(Warning.RateLimited.canRetry)
+        assertEquals(8_000L, Warning.Failed.ms)
+        assertTrue(Warning.Failed.canRetry)
+        assertEquals(2_000L, Warnings.CONNECTION_AFTER_MS)
+    }
+
+    // the snackbar: one at a time
+
+    @Test fun theNewestTakesThePlaceAndOnlyARetryableOneHasTheButton() {
+        val host = WarningHost()
+        host.show(Warning.Failed) {}
+        assertNotNull(host.shown.value!!.retry)
+        host.show(Warning.RateLimited) {}
+        assertEquals(Warning.RateLimited, host.shown.value!!.warning)
+        assertNull(host.shown.value!!.retry)
+        host.ended(host.shown.value!!)
+        assertNull(host.shown.value)
+    }
+
+    @Test fun theConnectionStandsUntilTheRoomIsBackThenConnected() {
+        val host = WarningHost()
+        // Up from the start: nothing to say.
+        host.connectionBack()
+        assertNull(host.shown.value)
+
+        var reconnects = 0
+        host.connectionLost { reconnects++ }
+        val down = host.shown.value!!
+        assertEquals(Warning.Connection, down.warning)
+        down.retry!!()
+        assertEquals(1, reconnects)
+
+        // Another one takes its place; once it goes, the connection's is back, waiting its turn.
+        host.show(Warning.AnswerNotSent) {}
+        val answer = host.shown.value!!
+        assertEquals(Warning.AnswerNotSent, answer.warning)
+        host.ended(down) // an old one ending changes nothing
+        assertEquals(answer, host.shown.value)
+        host.ended(answer)
+        assertEquals(Warning.Connection, host.shown.value!!.warning)
+        assertTrue(host.shown.value!!.again)
+
+        host.connectionBack()
+        assertEquals(Warning.Connected, host.shown.value!!.warning)
+        host.ended(host.shown.value!!)
+        assertNull(host.shown.value)
+    }
+
+    @Test fun aRoomYouLostSaysNothingAboutTheConnection() {
+        val host = WarningHost()
+        host.connectionLost {}
+        host.connectionGone()
+        assertNull(host.shown.value)
+        host.connectionBack()
+        assertNull(host.shown.value)
+    }
+
+    // the chat: no raw text, sends stay on their row
+
+    private class FailingRoom(val error: Exception) : ChatRoom {
+        // A room of its own per test: OutboxStoreTest installs a store for the whole JVM, so a shared id would carry
+        // one test's unsent rows into the next.
+        override val roomId = "warnings-test-${java.util.UUID.randomUUID()}"
+        override val state = MutableStateFlow(RoomState(me = "me@deco.cx"))
+        override val thread = MutableStateFlow(MAIN_THREAD)
+        override val loadingOlder = MutableStateFlow(false)
+        override val events = MutableSharedFlow<RoomEvent>()
+        override fun open(thread: String) {}
+        override fun loadOlder() {}
+        override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) {
+            throw error
+        }
+        override suspend fun command(method: String, params: JsonObject) {
+            throw error
+        }
+        override suspend fun upload(bytes: ByteArray, name: String, type: String): Attachment {
+            throw error
+        }
+    }
+
+    private fun model(error: Exception) = ChatModel(FailingRoom(error), CoroutineScope(Dispatchers.Unconfined))
+
+    @Test fun aCardAnswerThatDidNotGoIsAnswerNotSentWithTryAgain() {
+        val model = model(SocketException.Refused("internal error"))
+        model.answerNow("Sim", Message(id = 7, author = "me@deco.cx", text = "Posso?"))
+        val notice = model.ui.value.notice as ChatNotice.Warn
+        assertEquals(Warning.AnswerNotSent, notice.warning)
+        assertNotNull(notice.retry)
+    }
+
+    @Test fun aRateLimitedAnswerSaysWait() {
+        val model = model(SocketException.Refused("rate limited"))
+        model.answerNow("Sim", Message(id = 7, author = "me@deco.cx", text = "Posso?"))
+        assertEquals(Warning.RateLimited, (model.ui.value.notice as ChatNotice.Warn).warning)
+    }
+
+    @Test fun aFailedCommandIsThatDidntWork() {
+        val model = model(SocketException.Offline())
+        model.vote("p1", 0)
+        assertEquals(Warning.Failed, (model.ui.value.notice as ChatNotice.Warn).warning)
+    }
+
+    @Test fun aRefusedSendStaysOnItsRowAndTheComposerIsFree() {
+        val model = model(SocketException.Refused("internal error"))
+        model.setDraft("oi")
+        model.send()
+        val ui = model.ui.value
+        assertEquals(1, ui.outbox.size)
+        assertTrue(ui.outbox.single().failed)
+        assertEquals("oi", ui.outbox.single().text)
+        assertEquals("", ui.draft(MAIN_THREAD))
+        assertNull(ui.sendError)
+        assertNull(ui.notice)
+    }
+
+    @Test fun anOfflineLongSendIsARowNotARedLine() {
+        val model = model(SocketException.Offline())
+        val long = "a".repeat(ChatModel.MAX_CHARS + 1)
+        model.setDraft(long)
+        model.send()
+        val ui = model.ui.value
+        assertTrue(ui.outbox.single().failed)
+        assertEquals("", ui.draft(MAIN_THREAD))
+        assertNull(ui.sendError)
+    }
+}

@@ -229,18 +229,6 @@ fun ComposerAskCard(model: ChatModel, ui: ChatUi, asks: List<Message>) {
             }
         }
         if (busy && !reviewing) Text(stringResource(R.string.composer_ask_sending), style = MaterialTheme.typography.labelSmall, color = muted)
-        ui.askError?.let {
-            Text(
-                stringResource(
-                    when (it) {
-                        ChatUi.AskError.Close -> R.string.composer_ask_close_failed
-                        ChatUi.AskError.Rule -> R.string.composer_ask_rule_failed
-                        ChatUi.AskError.Send -> R.string.composer_ask_send_failed
-                    },
-                ),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error,
-            )
-        }
     }
 }
 

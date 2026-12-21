@@ -67,7 +67,6 @@ class SessionRoom(private val session: RoomSession, private val api: cx.deco.and
 /** Something the chat says for a moment (a toast) or under the composer; the UI picks the words. */
 sealed interface ChatNotice {
     data object TooLong : ChatNotice
-    data object Offline : ChatNotice
     data object Copied : ChatNotice
     /** composer.limits (web model.ts composerError): "attachments-limit", "file-size:", "file-empty:",
      *  "attachments-pending", "reply-missing". */
@@ -82,8 +81,13 @@ sealed interface ChatNotice {
     /** composer.dictation: the microphone is blocked, or dictation stopped by itself; the draft stays. */
     data object MicBlocked : ChatNotice
     data object DictationStopped : ChatNotice
-    /** The room's refusal or a network error, as it came. */
-    data class Failed(val reason: String) : ChatNotice
+    /** Words already in the person's language (a file type the room does not take). */
+    data class Said(val text: String) : ChatNotice
+    /**
+     * A general failure: the room's snackbar, in the catalogue's words ([Warning]); never the raw reason. [retry] =
+     * "Tentar de novo", when the warning has one.
+     */
+    data class Warn(val warning: Warning, val retry: (() -> Unit)? = null) : ChatNotice
     /** A message delete or edit, or a thread delete, the room refused (chat#1446). */
     data class Refused(val why: MessageRefusal) : ChatNotice
 }
@@ -139,6 +143,7 @@ data class ChatUi(
      * never stores it twice) and Apagar. Only on this device.
      */
     val outbox: List<Outbox.Item> = emptyList(),
+    /** What keeps the composer from sending (composer.limits); a send that failed is on its own row instead. */
     val sendError: ChatNotice? = null,
     /** A toast. */
     val notice: ChatNotice? = null,
@@ -168,7 +173,6 @@ data class ChatUi(
     val answering: Long? = null,
     /** composer.agent-ask: an answer or a close on its way (the card's options and × wait). */
     val askBusy: Boolean = false,
-    val askError: AskError? = null,
     /**
      * composer.agent-ask with several questions (web ComposerAsk.svelte `answers`, `currentId`): the answers kept for
      * "Enviar tudo" by question id, and the tab on screen (a question's id, [ComposerAsks.REVIEW], null = the first).
@@ -177,9 +181,6 @@ data class ChatUi(
     val askAnswers: Map<Long, String> = emptyMap(),
     val askAt: Long? = null,
 ) {
-    /** composer.agent-ask: the card's error line (web ComposerAsk.svelte `failed`). */
-    enum class AskError { Send, Close, Rule }
-
     /** The composer has the turn to answer [answering] (its reply is still that question). */
     val typingAnswer: Boolean get() = answering != null && replyingTo == answering
 
@@ -341,24 +342,23 @@ class ChatModel(
     val canSend: Boolean
         get() = _ui.value.let { ui ->
             // Uploads still going: the press says to wait (composer.limits "attachments-pending"), as on the web.
-            !ui.sending && !converting &&
+            !ui.sending &&
                 (ui.composed(currentThread()).isNotBlank() || ((ui.attachments.isNotEmpty() || ui.uploading > 0) && ui.editing == null))
         }
 
-    /** A long text on its way up as [ComposerLimits.LONG_MESSAGE_FILE] (web drafts.ts `converting`). */
-    private var converting = false
+    /** The name a long text goes up as ([send]'s `longFileName`, localized by the screen). */
+    private var longFileName = ComposerLimits.LONG_MESSAGE_FILE
 
     /**
      * Sends the draft (chat.optimistic-send, web composer/outbox.ts): the message shows at once at the end of its
      * thread, dimmed, and the composer empties; the room's copy (the same client id) takes its place.
      *
      * composer.limits (web drafts.ts `submit`): it waits for uploads, refuses a reply to a message that is gone, and a
-     * text over 4000 (counted flat) goes whole as a [longFileName] file with no text, instead of being refused. A
-     * failed conversion keeps the draft ("offline": "Sem conexão. Seu rascunho foi mantido.").
+     * text over 4000 (counted flat) goes whole as a [longFileName] file with no text, instead of being refused. The
+     * conversion happens on the way ([post]): a failed one is a message "Não enviada" like any other send.
      */
     fun send(longFileName: String = ComposerLimits.LONG_MESSAGE_FILE) {
         if (_ui.value.editing != null) return saveEdit()
-        if (converting) return
         val thread = currentThread()
         typing.stop()
         val before = _ui.value
@@ -377,29 +377,8 @@ class ChatModel(
             _ui.update { it.copy(sendError = issue) }
             return
         }
-        if (!ComposerLimits.goesAsFile(text)) return enqueue(thread, text, before.attachments)
-        converting = true
-        _ui.update { it.copy(sendError = null) }
-        scope.launch {
-            val file = try {
-                room.upload(text.encodeToByteArray(), longFileName, ComposerLimits.LONG_MESSAGE_TYPE)
-            } catch (e: Exception) {
-                converting = false
-                if (e is CancellationException) throw e
-                val notice = if (e is SocketException.Offline || e is java.io.IOException && e !is cx.deco.android.core.chat.ApiException) {
-                    ChatNotice.Offline
-                } else {
-                    ChatNotice.Failed(e.message ?: "erro")
-                }
-                _ui.update { it.copy(sendError = notice) }
-                return@launch
-            }
-            converting = false
-            // Changed while it uploaded: that text is not the one in the file. The next send sends the new one.
-            val now = _ui.value
-            if (ComposerAsks.askReplyText(room.state.value.me, reply, now.composed(thread)) != text || now.attachments != before.attachments || now.replyingTo != replyTo) return@launch
-            enqueue(thread, "", before.attachments + file)
-        }
+        this.longFileName = longFileName
+        enqueue(thread, text, before.attachments)
     }
 
     private fun enqueue(thread: String, text: String, files: List<Attachment>) {
@@ -444,30 +423,27 @@ class ChatModel(
 
     private fun post(item: Outbox.Item) {
         scope.launch {
+            var sending = item
             try {
-                room.send(item.text, item.thread, item.replyTo, item.clientId, item.files.map { it.id })
+                // A text over the limit goes up as a file first, then the message is that file (web drafts.ts `submit`).
+                if (ComposerLimits.goesAsFile(sending.text)) {
+                    val file = room.upload(sending.text.encodeToByteArray(), longFileName, ComposerLimits.LONG_MESSAGE_TYPE)
+                    sending = sending.copy(text = "", files = sending.files + file)
+                    _ui.update { it.copy(outbox = Outbox.replace(it.outbox, sending)) }
+                }
+                room.send(sending.text, sending.thread, sending.replyTo, sending.clientId, sending.files.map { it.id })
                 // Confirmed: the room's copy is in, or on its way as a `msg` event (settle drops the row then).
-                if (room.state.value.messages(item.thread).any { it.clientId == item.clientId }) drop(item.clientId)
+                if (room.state.value.messages(sending.thread).any { it.clientId == sending.clientId }) drop(sending.clientId)
                 else {
                     delay(CONFIRMED_GRACE_MS)
-                    drop(item.clientId)
+                    drop(sending.clientId)
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                if (Outbox.retryable(e)) {
-                    // It may have landed (no answer) or never left (offline): the row offers Tentar de novo / Apagar.
-                    _ui.update { it.copy(outbox = Outbox.replace(it.outbox, item.copy(failed = true))) }
-                } else {
-                    // The room refused it: the text goes back to the composer with the reason (web outbox.retryable).
-                    _ui.update {
-                        it.copy(
-                            outbox = it.outbox.filterNot { o -> o.clientId == item.clientId },
-                            drafts = if (it.draft(item.thread).isBlank()) it.drafts + (item.thread to item.text) else it.drafts,
-                            sendError = ChatNotice.Failed(e.message ?: "erro"),
-                        )
-                    }
-                    Drafts.save(room.roomId, _ui.value.drafts)
-                }
+                // Offline, no answer, or the room refused it: the message stays in the conversation as "Não enviada"
+                // with Tentar de novo (the same client id) and Apagar; the composer stays free. The reason: the log.
+                Warnings.log("send", e)
+                _ui.update { it.copy(outbox = Outbox.replace(it.outbox, sending.copy(failed = true))) }
             }
         }
     }
@@ -480,22 +456,19 @@ class ChatModel(
         if (_ui.value.outbox.any { it.clientId == id }) drop(id)
     }
 
-    /** Any room command; a refusal shows as a toast. The change itself comes back as events. Returns true when accepted. */
-    suspend fun command(method: String, params: JsonObject): Boolean = try {
+    /**
+     * Any room command; the change itself comes back as events. Returns true when accepted. A refusal of yours to
+     * make shows why ([MessageRefusal]); anything else is the room's snackbar ([Warnings.action]), with [retry] as
+     * its "Tentar de novo" (null: no button).
+     */
+    suspend fun command(method: String, params: JsonObject, retry: (() -> Unit)? = { launchCommand(method, params) }): Boolean = try {
         room.command(method, params)
         true
     } catch (e: Exception) {
         if (e is CancellationException) throw e
+        Warnings.log(method, e)
         val refused = (e as? SocketException.Refused)?.let { MessageRefusal.of(method, it.code, it.reason) }
-        _ui.update {
-            it.copy(
-                notice = when {
-                    e is SocketException.Offline -> ChatNotice.Offline
-                    refused != null -> ChatNotice.Refused(refused)
-                    else -> ChatNotice.Failed(e.message ?: "erro")
-                },
-            )
-        }
+        _ui.update { it.copy(notice = if (refused != null) ChatNotice.Refused(refused) else ChatNotice.Warn(Warnings.action(e), retry)) }
         false
     }
 
@@ -561,11 +534,12 @@ class ChatModel(
                 val confirmed = p != null && PendingReactions.confirmed(key, p, state::message, state.me)
                 val settled = PendingReactions.settle(ui.pendingReactions, key, seq, outcome, confirmed)
                 if (outcome != Optimistic.Outcome.Refused) return@update ui.copy(pendingReactions = settled)
+                error?.let { Warnings.log("react", it) }
                 ui.copy(
                     pendingReactions = settled,
                     reactedNow = if (wasReacted) ui.reactedNow + key.id else ui.reactedNow - key.id,
                     shaking = ui.shaking + key,
-                    notice = if (error is SocketException.Offline) ChatNotice.Offline else ChatNotice.Failed(error?.message ?: "erro"),
+                    notice = ChatNotice.Warn(Warnings.action(error)) { react(key.id, key.emoji) },
                 )
             }
             if (again) return@launch toggle(key, line, wasReacted)
@@ -624,7 +598,7 @@ class ChatModel(
         }
         scope.launch {
             _ui.update { it.copy(sending = true) }
-            val ok = command("msg.edit", params { put("id", id); put("text", text) })
+            val ok = command("msg.edit", params { put("id", id); put("text", text) }, retry = { saveEdit() })
             _ui.update { if (ok) it.copy(editing = null, drafts = it.drafts - thread, sending = false) else it.copy(sending = false) }
             Drafts.save(room.roomId, _ui.value.drafts)
         }
@@ -642,7 +616,7 @@ class ChatModel(
                 put("title", title)
                 put("from", from.id)
                 put("id", id)
-            })
+            }, retry = { createThread(from, fallbackTitle, id) })
             if (!ok) return@launch
             _ui.update { it.copy(madeThread = id) }
             open(id)
@@ -690,15 +664,28 @@ class ChatModel(
         _ui.update { it.copy(replyingTo = on.id, editing = null, drafts = it.drafts - thread) }
     }
 
-    /** A permission answer or a card button: sent at once, as a reply. */
-    fun answerNow(text: String, to: Message) = launchCommand("msg", params {
-        put("thread", to.thread)
-        put("text", text)
-        put("files", kotlinx.serialization.json.JsonArray(emptyList()))
-        put("reply_to", to.id)
-        put("client_id", UUID.randomUUID().toString())
-        put("sent_via", SentVia.ANDROID)
-    })
+    /**
+     * A permission answer or a card button: sent at once, as a reply. One that did not go: "Resposta não enviada." on
+     * the room's snackbar, whose Tentar de novo sends it again with the same client id (the room keeps one).
+     */
+    fun answerNow(text: String, to: Message, clientId: String = UUID.randomUUID().toString()) {
+        scope.launch {
+            try {
+                room.command("msg", params {
+                    put("thread", to.thread)
+                    put("text", text)
+                    put("files", kotlinx.serialization.json.JsonArray(emptyList()))
+                    put("reply_to", to.id)
+                    put("client_id", clientId)
+                    put("sent_via", SentVia.ANDROID)
+                })
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                Warnings.log("answer", e)
+                _ui.update { it.copy(notice = ChatNotice.Warn(Warnings.answer(e)) { answerNow(text, to, clientId) }) }
+            }
+        }
+    }
 
     // composer.agent-ask (web features/composer/ComposerAsk.svelte, Composer.svelte)
 
@@ -710,15 +697,16 @@ class ChatModel(
 
     /**
      * "Enviar tudo" of several questions (web ComposerAsk.svelte `send`): each answer as a reply to its question, in
-     * the order given (the thread's), one after the other; the first refusal stops the rest, which stay in the card.
+     * the order given (the thread's), one after the other; the first failure stops the rest, which stay in the card,
+     * and the room's snackbar says "Resposta não enviada." (its Tentar de novo sends the ones left).
      */
     fun answerAsks(list: List<Pair<Message, String>>) {
         val answers = list.filter { it.second.isNotBlank() }
         if (_ui.value.askBusy || answers.isEmpty()) return
-        askRun(ChatUi.AskError.Send) {
+        askRun(Warnings::answer, retry = { done -> answerAsks(answers.filter { it.first.id !in done }) }) {
             val done = mutableListOf<Long>()
             for ((ask, text) in answers) {
-                val ok = runCatching {
+                try {
                     room.command("msg", params {
                         put("thread", ask.thread)
                         put("text", text)
@@ -727,37 +715,43 @@ class ChatModel(
                         put("client_id", askClientIds.getOrPut(ask.id) { UUID.randomUUID().toString() })
                         put("sent_via", SentVia.ANDROID)
                     })
-                }.onFailure { if (it is CancellationException) throw it }.isSuccess
-                if (!ok) {
-                    if (done.isNotEmpty()) _ui.update { it.copy(askError = ChatUi.AskError.Send) }
-                    break
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    return@askRun done to e
                 }
                 done += ask.id
             }
-            done
+            done to null
         }
     }
 
     /**
      * "Aprovar sempre para <host>" (web ComposerAsk.svelte `always`): the room keeps the rule (yours, for your agents in
-     * this room, `approveRule.add`), then [approved] answers the question as Aprovar. A refusal says so in the card.
+     * this room, `approveRule.add`), then [approved] answers the question as Aprovar. A failure: "Não deu certo." on
+     * the room's snackbar, with Tentar de novo.
      */
     fun approveAlways(rule: ComposerAsks.Rule, approved: () -> Unit) {
         if (_ui.value.askBusy) return
-        _ui.update { it.copy(askBusy = true, askError = null) }
+        _ui.update { it.copy(askBusy = true) }
         scope.launch {
-            val ok = try {
+            val error = try {
                 room.command("approveRule.add", params {
                     put("tool", rule.tool)
                     if (rule.host != null) put("host", rule.host) else put("host", kotlinx.serialization.json.JsonNull)
                 })
-                true
+                null
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                false
+                e
             }
-            _ui.update { it.copy(askBusy = false, askError = if (ok) null else ChatUi.AskError.Rule) }
-            if (ok) approved()
+            error?.let { Warnings.log("approveRule.add", it) }
+            _ui.update {
+                it.copy(
+                    askBusy = false,
+                    notice = if (error == null) it.notice else ChatNotice.Warn(Warnings.action(error)) { approveAlways(rule, approved) },
+                )
+            }
+            if (error == null) approved()
         }
     }
 
@@ -767,49 +761,63 @@ class ChatModel(
      */
     fun dismissAsks(ids: List<Long>) {
         if (_ui.value.askBusy || ids.isEmpty()) return
-        askRun(ChatUi.AskError.Close) {
-            val done = ids.filter { id -> runCatching { room.command("ask.dismiss", params { put("id", id) }) }.isSuccess }
-            if (done.size < ids.size) _ui.update { it.copy(askError = ChatUi.AskError.Close) }
-            done
+        askRun(Warnings::action, retry = { done -> dismissAsks(ids - done.toSet()) }) {
+            var error: Throwable? = null
+            val done = ids.filter { id ->
+                try {
+                    room.command("ask.dismiss", params { put("id", id) })
+                    true
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (error == null) error = e
+                    false
+                }
+            }
+            done to error
         }
     }
 
-    private fun askRun(error: ChatUi.AskError, run: suspend () -> List<Long>) {
-        _ui.update { it.copy(askBusy = true, askError = null) }
+    /**
+     * Runs an answer or a close of the card's questions; [run] says which ones went and the first failure. A failure is
+     * the room's snackbar ([warning] of it), whose Tentar de novo is [retry] of what went.
+     */
+    private fun askRun(warning: (Throwable?) -> Warning, retry: (done: List<Long>) -> Unit, run: suspend () -> Pair<List<Long>, Throwable?>) {
+        _ui.update { it.copy(askBusy = true) }
         scope.launch {
-            val done = try {
+            val (done, error) = try {
                 run()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                emptyList()
+                emptyList<Long>() to e
             }
             done.forEach { askClientIds.remove(it) }
+            error?.let { Warnings.log("ask", it) }
             _ui.update {
                 it.copy(
                     askBusy = false,
                     askSent = it.askSent + done,
-                    askError = if (done.isEmpty()) error else it.askError,
                     askAnswers = it.askAnswers - done.toSet(),
                     askAt = if (done.isEmpty()) it.askAt else null,
+                    notice = if (error == null) it.notice else ChatNotice.Warn(warning(error)) { retry(done) },
                 )
             }
         }
     }
 
     /** The slider's tab: a question ([id]) or Revisar ([ComposerAsks.REVIEW]). */
-    fun askGo(id: Long) = _ui.update { it.copy(askAt = id, askError = null) }
+    fun askGo(id: Long) = _ui.update { it.copy(askAt = id) }
 
     /** An answer in the slider: kept for "Enviar tudo"; the next question without one, else Revisar (web `advance`). */
     fun askKeep(open: List<Long>, id: Long, text: String) {
         if (_ui.value.askBusy || text.isBlank()) return
         _ui.update {
             val answers = it.askAnswers + (id to text)
-            it.copy(askAnswers = answers, askAt = ComposerAsks.advance(open, answers.keys, id), askError = null)
+            it.copy(askAnswers = answers, askAt = ComposerAsks.advance(open, answers.keys, id))
         }
     }
 
     /** "Outra coisa…": the composer takes the turn, its draft (kept) a reply to the question. */
-    fun typeAskAnswer(ask: Message) = _ui.update { it.copy(replyingTo = ask.id, editing = null, answering = ask.id, askError = null) }
+    fun typeAskAnswer(ask: Message) = _ui.update { it.copy(replyingTo = ask.id, editing = null, answering = ask.id) }
 
     /** "voltar pro pedido" (or back): the card again; the draft's text stays. */
     fun backToAsk() = _ui.update { it.copy(replyingTo = if (it.typingAnswer) null else it.replyingTo, answering = null) }
@@ -845,7 +853,13 @@ class ChatModel(
                 val file = room.upload(bytes, name, type)
                 _ui.update { it.copy(attachments = it.attachments + file, uploading = it.uploading - 1) }
             } catch (e: Exception) {
-                _ui.update { it.copy(uploading = it.uploading - 1, notice = ChatNotice.Failed(e.message ?: "erro")) }
+                if (e !is CancellationException) Warnings.log("upload", e)
+                _ui.update {
+                    it.copy(
+                        uploading = it.uploading - 1,
+                        notice = if (e is CancellationException) it.notice else ChatNotice.Warn(Warnings.action(e)) { attach(bytes, name, type) },
+                    )
+                }
                 if (e is CancellationException) throw e
             }
         }

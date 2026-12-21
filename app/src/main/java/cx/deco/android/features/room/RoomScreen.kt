@@ -83,6 +83,16 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import cx.deco.android.features.chat.LocalWarnings
+import cx.deco.android.features.chat.WarningHost
+import cx.deco.android.features.chat.Warnings
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -296,6 +306,8 @@ fun RoomScreen(
         val n = notice ?: return@LaunchedEffect
         val text = n.text ?: resources.getString(n.res ?: return@LaunchedEffect, n.arg)
         val action = n.action
+        // The newest takes the place of the one on screen (a warning standing until the room is back, too).
+        snackbar.currentSnackbarData?.dismiss()
         if (action == null) {
             snackbar.showSnackbar(text)
             model.clearNotice(n)
@@ -303,6 +315,46 @@ fun RoomScreen(
             // "Thread deletada · Desfazer": up until the model clears it (ThreadActions.KILL_UNDO_MS), which cancels this.
             val result = snackbar.showSnackbar(text, actionLabel = resources.getString(action.label), duration = SnackbarDuration.Indefinite)
             if (result == SnackbarResult.ActionPerformed) action.run()
+        }
+    }
+    // The warnings catalogue (features/chat/Warnings.kt) on the same snackbar: one at a time, the newest in place of
+    // the one on screen, each for its own time (Material's are 4 s / 10 s / until dismissed: Indefinite, cut short here).
+    val warnings = remember(roomId) { WarningHost() }
+    LaunchedEffect(warnings) {
+        warnings.shown.collectLatest { shown ->
+            shown ?: return@collectLatest
+            if (!shown.again) snackbar.currentSnackbarData?.dismiss()
+            val show: suspend () -> SnackbarResult = {
+                snackbar.showSnackbar(
+                    resources.getString(shown.warning.text),
+                    actionLabel = shown.retry?.let { resources.getString(R.string.chat_try_again) },
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            val ms = shown.warning.ms
+            val result = if (ms == null) show() else withTimeoutOrNull(ms) { show() }
+            if (result == SnackbarResult.ActionPerformed) shown.retry?.invoke()
+            warnings.ended(shown)
+        }
+    }
+    // system.offline-reconnect in the room: down for 2 s, "Sem conexão. Reconectando…" until it is back (its Tentar de
+    // novo reconnects now), then "Conectado." for 2 s. A room you lost access to says so itself (no warning). Only on
+    // screen: the socket stops by itself while the app is in the background.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model, warnings, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            combine(model.session.connected, model.session.state.map { it.lost != null }) { up, lost -> if (lost) null else up }
+                .distinctUntilChanged()
+                .collectLatest { up ->
+                    when (up) {
+                        null -> warnings.connectionGone()
+                        true -> warnings.connectionBack()
+                        false -> {
+                            delay(Warnings.CONNECTION_AFTER_MS)
+                            warnings.connectionLost { model.reconnect() }
+                        }
+                    }
+                }
         }
     }
     // room-shell.rename-thread: the dialog closes without saving when the thread changes or renaming is no longer allowed.
@@ -391,7 +443,7 @@ fun RoomScreen(
         } else null
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
-        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions) {
+        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions, LocalWarnings provides warnings) {
             Scaffold(
                 topBar = {
                     RoomBar(
@@ -897,7 +949,6 @@ private fun GroupFaces(state: RoomState, me: String?) {
 @Composable
 private fun SubtitleText(subtitle: RoomShell.Subtitle) {
     val text = when (subtitle) {
-        RoomShell.Subtitle.Reconnecting -> stringResource(R.string.room_reconnecting)
         RoomShell.Subtitle.DmOnline -> stringResource(R.string.room_presence_dm_online)
         is RoomShell.Subtitle.Online -> listOfNotNull(
             stringResource(R.string.room_presence_online, subtitle.online),
@@ -910,14 +961,13 @@ private fun SubtitleText(subtitle: RoomShell.Subtitle) {
         is RoomShell.Subtitle.Thread -> stringResource(R.string.thread_tasks_progress, subtitle.done, subtitle.total)
         RoomShell.Subtitle.None -> return
     }
-    val offline = subtitle == RoomShell.Subtitle.Reconnecting
     Text(
         text,
         style = barSubtitle(),
-        color = if (offline) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.testTag(if (offline) A11y.Room.OFFLINE else A11y.Room.PRESENCE),
+        modifier = Modifier.testTag(A11y.Room.PRESENCE),
     )
 }
 

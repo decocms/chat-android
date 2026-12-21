@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.chat.Warnings
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -355,7 +356,10 @@ class RoomModel(
     }
 
     /** room-shell.access-lost: "Verificar acesso novamente" reconnects; the room's `state` clears it. */
-    fun retryAccess() {
+    fun retryAccess() = reconnect()
+
+    /** The socket again now, its backoff from the start (the connection warning's "Tentar de novo"). */
+    fun reconnect() {
         session.stop()
         session.start(foreground)
     }
@@ -366,7 +370,10 @@ class RoomModel(
                 block()
                 if (ok != null) notify(ok)
             } catch (e: Exception) {
-                notify(e.message ?: e.javaClass.simpleName)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // The catalogue's words (Warnings), never the raw reason: that goes to the log.
+                Warnings.log("room", e)
+                notify(Warnings.action(e).text)
             }
         }
     }
