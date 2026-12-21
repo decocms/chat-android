@@ -81,6 +81,12 @@ object DocRules {
     /** The doc on screen: the room's ("") on main or when asked for, else the thread's. */
     fun docKey(thread: String, roomDoc: Boolean): String = if (roomDoc || thread == MAIN_THREAD) "" else thread
 
+    /** documents.copy: the doc as it is stored (Markdown), or nothing to copy while it loads or is empty. */
+    fun copyable(doc: String?): String? = doc?.takeIf { it.isNotBlank() }
+
+    /** documents.copy: the copy button shows its check this long (web and desktop: 1.5 s). */
+    const val COPIED_MS = 1_500L
+
     /** A reminder's file name: no ".md", no slashes (web `reminderFileName`). */
     /** documents.edit: leaving the shared editor; what was typed while it was not connected and synced is kept. */
     fun finishLive(ui: DocsModel.Ui): DocsModel.Ui {
