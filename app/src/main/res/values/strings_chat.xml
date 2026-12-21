@@ -216,4 +216,5 @@
     <string name="chat_code_copy">Copiar código</string>
     <string name="chat_code_copied">Copiado</string>
     <string name="chat_bot_label">Bot</string>
+    <string name="chat_tweet_open">Abrir no X</string>
 </resources>

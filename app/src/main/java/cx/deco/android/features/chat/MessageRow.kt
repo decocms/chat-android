@@ -103,6 +103,8 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.InboxBrief
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Tweets
+import cx.deco.android.features.linkpreview.TweetCard
 import cx.deco.android.core.chat.RoomBot
 import cx.deco.android.core.chat.InboxChat
 import cx.deco.android.core.chat.isSmartInboxId
@@ -551,6 +553,10 @@ private fun Body(
                             Box(semantics) { FileChip(file, actions, interactive = visibility.visible) }
                         }
                     }
+                }
+                // rich-text.tweet-cards: a card for each post on X it links to, at most 2 (web Message.svelte).
+                if (message.text.isNotEmpty()) for (id in remember(message.text) { Tweets.ids(message.text) }) key("tweet-$id") {
+                    TweetCard(id)
                 }
                 if (message.edited) Text(
                     stringResource(R.string.chat_edited),
