@@ -376,13 +376,30 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
             Column(Modifier.weight(1f)) {
                 Text("✻ @${row.name}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val status = rowStatus(row.status)
+                val off = row.status as? Agents.RowStatus.OffBecause
                 Text(
                     listOfNotNull(row.detail?.takeIf { it.isNotBlank() }, status).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (row.status == Agents.RowStatus.Listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    color = when {
+                        row.status == Agents.RowStatus.Listening -> ONLINE
+                        off != null && off.reason != "offline" -> DecoColors.destructive
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = if (off != null) 3 else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                // agents.off-reason: what to do, in full, under the row (web AgentRows `fix`).
+                if (off != null) {
+                    val lang = stringResource(R.string.agents_stage_lang)
+                    AgentStageText.of(lang, off.reason, off.vars)?.let { text ->
+                        Text(
+                            text.fix,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = Spacing.xxs).testTag(A11y.Agents.mine(row.key) + ".fix"),
+                        )
+                    }
+                }
             }
             if (row.switch != null) {
                 val label = stringResource(R.string.agents_deliver, "@${row.name}")
@@ -442,6 +459,10 @@ private fun rowStatus(status: Agents.RowStatus): String = when (status) {
     Agents.RowStatus.Listening -> stringResource(R.string.agents_row_listening)
     Agents.RowStatus.Opening -> stringResource(R.string.agents_row_opening)
     Agents.RowStatus.Off -> stringResource(R.string.agents_row_off)
+    is Agents.RowStatus.OffBecause -> stringResource(
+        R.string.agents_row_off_because,
+        AgentStageText.of(stringResource(R.string.agents_stage_lang), status.reason, status.vars)?.message.orEmpty(),
+    )
     Agents.RowStatus.Offline -> stringResource(R.string.agents_row_offline)
     Agents.RowStatus.Muted -> stringResource(R.string.agents_row_muted)
     is Agents.RowStatus.Seen -> stringResource(R.string.agents_row_seen, RelativeTime.relative(status.at))
