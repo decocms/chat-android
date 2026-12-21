@@ -113,8 +113,9 @@ fun ThreadInboxList(
     val dismissed by model.dismissed.collectAsStateWithLifecycle()
     val activity by model.activity.collectAsStateWithLifecycle()
     val done by model.done.collectAsStateWithLifecycle()
-    val rows = remember(state.threads, me, dismissed, done, activity) {
-        ThreadInbox.rows(SentActivity.threads(state.threads, activity), me, done = done, dismissed = dismissed)
+    val reads by model.reads.collectAsStateWithLifecycle()
+    val rows = remember(state.threads, me, dismissed, done, activity, reads) {
+        ThreadInbox.rows(SentActivity.threads(state.threads, activity), me, done = done, dismissed = dismissed, reads = reads)
     }
     // No line before the first page (web ThreadInbox `loading`, decocms/chat#1516): /api/me's waits and the DMs alone
     // would draw rows that the page then moves. When the server's waits change, the page is read again at once and the

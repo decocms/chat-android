@@ -30,6 +30,11 @@ data class InboxThread(
      * that brings the thread back each bump it. Null: never dismissed.
      */
     @SerialName("follow_revision") val followRevision: Long? = null,
+    /**
+     * Your read point in the thread (decocms/chat#1535, src/forYou.ts): new since you read it when [last]'s id is past
+     * it ([ThreadBold]). Null: not known yet (a row from before it), drawn as read.
+     */
+    @SerialName("read_id") val readId: Long? = null,
 ) {
     @Serializable
     data class Agent(val via: String? = null)
@@ -45,6 +50,15 @@ data class InboxThread(
         val via: String? = null,
         val text: String = "",
     )
+
+    /**
+     * Your read point as [ThreadBold] reads it (web shared/state/facts.ts `readId`): a row without one and your own
+     * last line (not your agent's) count as read.
+     */
+    fun readPoint(account: String?): Long {
+        val lastId = last?.id ?: 0L
+        return if (readId == null || (last?.author == account && last?.kind == null)) lastId else readId
+    }
 
     /** `${book_id}/${thread}`: one row per thread (web threadInbox.ts `threadKey`). */
     val key: String get() = "$bookId/$thread"

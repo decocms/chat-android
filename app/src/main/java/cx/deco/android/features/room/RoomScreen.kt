@@ -231,7 +231,9 @@ fun RoomScreen(
     val me = meState.me
     // The room's socket reads the thread it opens at and each one picked here: the home's lists draw it read at once
     // (web session.ts `readNow`, decocms/chat#1504), so Back does not sort them again when /api/me comes back.
-    LaunchedEffect(roomId, thread) { container.me.readNow(roomId, thread) }
+    // decocms/chat#1535: up to its newest line, also each new one while it is open, so it is plain in every list.
+    val newest = remember(roomState, thread) { roomState.byId.values.filter { it.thread == thread }.maxOfOrNull { it.id } ?: 0L }
+    LaunchedEffect(roomId, thread, newest) { container.me.readNow(roomId, thread, newest) }
     // Your Inbox's row in /api/me is a DM with chat (decocms/chat #1460, for the lists' "chat"); open, it stays your
     // Inbox's room (its panes, its threads, its bar), not a DM.
     val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }
