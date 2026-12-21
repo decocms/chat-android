@@ -223,7 +223,31 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
             }
         }
 
-        LazyColumn(modifier.fillMaxWidth()) {
+        // The room's channel bots (web BotsSection), at the foot; a bot card's "Gerenciar" scrolls here (Bots.reveal).
+        var botsTry by remember { mutableStateOf(0) }
+        var bots by remember { mutableStateOf<List<cx.deco.android.core.chat.RoomBot>?>(null) }
+        var botsFailed by remember { mutableStateOf(false) }
+        var botsError by remember { mutableStateOf<String?>(null) }
+        var addBot by remember { mutableStateOf(false) }
+        var removeBot by remember { mutableStateOf<cx.deco.android.core.chat.RoomBot?>(null) }
+        LaunchedEffect(room.roomId, botsTry) {
+            botsFailed = false
+            runCatching { room.api.roomBots(room.roomId) }.onSuccess { bots = it }.onFailure { botsFailed = true }
+        }
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val revealed by Bots.reveal.collectAsStateWithLifecycle()
+        LaunchedEffect(revealed, bots) {
+            if (revealed == null || bots == null) return@LaunchedEffect
+            val last = listState.layoutInfo.totalItemsCount - 1
+            if (last >= 0) listState.animateScrollToItem(last)
+            kotlinx.coroutines.delay(2000)
+            Bots.reveal.value = null
+        }
+        val removeFailed = stringResource(R.string.bots_remove_failed)
+        val botScope = androidx.compose.runtime.rememberCoroutineScope()
+        val origin0 = room.api.origin
+
+        LazyColumn(modifier.fillMaxWidth(), state = listState) {
             item(key = "invite") {
                 Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     // The field and "Convidar" side by side: both ControlSize.field tall, both Radius.control.
@@ -297,6 +321,40 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
                     )
                 }
             }
+            botsSection(
+                bots = bots,
+                failed = botsFailed,
+                error = botsError,
+                picture = { bot -> bot.avatarUrl?.let { origin0.resolve(it)?.toString() } },
+                revealed = revealed,
+                onRetry = { botsTry++ },
+                onAdd = { botsError = null; addBot = true },
+                onRemove = { botsError = null; removeBot = it },
+            )
+        }
+        if (addBot) {
+            AddBotDialog(room.api, room.roomId, onAdded = { b -> bots = listOf(b) + bots.orEmpty() }, onDismiss = { addBot = false })
+        }
+        removeBot?.let { bot ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { removeBot = null },
+                title = { Text(stringResource(R.string.bots_remove_title)) },
+                text = { Text(stringResource(R.string.bots_remove_body, bot.name)) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            removeBot = null
+                            botScope.launch {
+                                runCatching { room.api.removeBot(room.roomId, bot.id) }
+                                    .onSuccess { bots = bots.orEmpty().filter { it.id != bot.id } }
+                                    .onFailure { botsError = removeFailed }
+                            }
+                        },
+                        modifier = Modifier.testTag("people.bots.confirmRemove"),
+                    ) { Text(stringResource(R.string.bots_remove), color = cx.deco.android.designsystem.DecoColors.destructive) }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { removeBot = null }) { Text(stringResource(R.string.cancel)) } },
+            )
         }
 
         team?.let { who ->

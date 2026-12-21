@@ -38,11 +38,12 @@ import java.util.Date
 /**
  * profile.bot-card (web profile/CardPopover.svelte + AgentCard.svelte `bot`): a tap on a channel bot's face opens its
  * card: its picture, @name with the BOT tag ("Bot instalado nesta sala"), "Criado por <quem>" and "Criado em <data>"
- * from the room's bots list (web botInfo.ts botInfoOf). Its management stays on the web (Pessoas → Bots).
+ * from the room's bots list (web botInfo.ts botInfoOf), and "Gerenciar" where a person's card has "Mandar mensagem":
+ * the room's Pessoas, its Bots section with this bot's row in view ([onManage]; any member may manage a bot).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BotCardSheet(roomId: String, botId: String, fallbackName: String, onDismiss: () -> Unit) {
+fun BotCardSheet(roomId: String, botId: String, fallbackName: String, onDismiss: () -> Unit, onManage: (() -> Unit)? = null) {
     val api = LocalAppContainer.current.api
     val origin = LocalChatOrigin.current
     val bot by produceState<RoomBot?>(null, roomId, botId) {
@@ -51,7 +52,7 @@ fun BotCardSheet(roomId: String, botId: String, fallbackName: String, onDismiss:
     val picture = origin?.newBuilder()?.addPathSegments("api/books")?.addPathSegment(roomId)?.addPathSegment("bot-avatar")
         ?.addPathSegment(botId)?.build()?.toString()
     DecoSheet(onDismiss = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(
                 Modifier.widthIn(max = 320.dp).fillMaxWidth().testTag("profile.botCard"),
                 shape = RoundedCornerShape(24.dp),
@@ -85,6 +86,12 @@ fun BotCardSheet(roomId: String, botId: String, fallbackName: String, onDismiss:
                         }
                     }
                 }
+            }
+            if (onManage != null) {
+                androidx.compose.material3.Button(
+                    onClick = onManage,
+                    modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth().padding(top = 8.dp).testTag("profile.botCard.manage"),
+                ) { Text(stringResource(R.string.profile_bot_manage)) }
             }
         }
     }

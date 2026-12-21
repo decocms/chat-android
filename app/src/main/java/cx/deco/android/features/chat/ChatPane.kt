@@ -888,7 +888,16 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     person?.let { who ->
         val bot = cx.deco.android.core.chat.RoomBot.idOf(who)
         if (bot != null) {
-            cx.deco.android.features.account.BotCardSheet(roomId, bot, state.displayName(who), onDismiss = { person = null })
+            cx.deco.android.features.account.BotCardSheet(
+                roomId, bot, state.displayName(who), onDismiss = { person = null },
+                onManage = roomActions?.let { actions ->
+                    {
+                        person = null
+                        cx.deco.android.features.room.Bots.reveal.value = bot
+                        actions.openPane(cx.deco.android.features.room.PeoplePane.id)
+                    }
+                },
+            )
         } else {
             PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })
         }

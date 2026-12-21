@@ -724,6 +724,15 @@ data class RoomBot(
     /** Its creator's display name, never an email; absent in older servers. */
     @SerialName("created_by_name") val createdByName: String? = null,
     @SerialName("created_at") val createdAt: Double = 0.0,
+    /** `paused`: its URL failed too many times in a row; no events go out until a resume. */
+    val status: String? = null,
+    /** Its one picture, on our own origin (`/api/books/:id/bot-avatar/:bot_id?v=`), or null. */
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    /** Only in the install's answer (web InstalledBot): shown once. */
+    val token: String? = null,
+    @SerialName("signing_secret") val signingSecret: String? = null,
+    /** The @handle asked for, when a person has it: the bot got [name] (`<asked>-bot`). */
+    val asked: String? = null,
 ) {
     companion object {
         private val OWNER = Regex("^bot-([0-9a-f]{16})@channel\\.invalid$")
