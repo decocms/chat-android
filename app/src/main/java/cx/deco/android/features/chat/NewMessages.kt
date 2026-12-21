@@ -23,7 +23,7 @@ object NewMessages {
     fun mine(message: Message, me: String?): Boolean = !me.isNullOrEmpty() && message.author == me && message.kind != "agent"
 
     /**
-     * The thread's read point when it opens: the room's `read_id` from /api/me as it was when the room opened,
+     * The thread's read point when it opens: the room's read point as the room opened ([ReadPoint]),
      * raised by the newest message seen in this thread earlier in this session. Null = unknown: open at the end.
      */
     fun readPoint(room: Long?, seen: Long?): Long? = room?.let { maxOf(it, seen ?: 0L) }

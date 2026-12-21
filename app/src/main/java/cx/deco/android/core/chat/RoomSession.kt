@@ -113,8 +113,9 @@ class RoomSession(
     val focus = MutableStateFlow<Long?>(null)
 
     /**
-     * chat.unread-divider: the room's read point in /api/me (`read_id`, human_reads) when this session opened,
-     * taken before its socket reads the room (web room-scope `readPoint`). Null = unknown: threads open at the end.
+     * chat.unread-divider: your read point in the room when this session opened ([ReadPoint]: /api/me's `read_id`, or
+     * a read here a moment ago), taken before its socket reads the room (web `openedReadPoint`). Null = unknown:
+     * threads open at the end.
      */
     var readPoint: Long? = null
 
