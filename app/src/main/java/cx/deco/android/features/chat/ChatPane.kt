@@ -68,6 +68,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -132,7 +133,16 @@ import cx.deco.android.designsystem.DecoColors
  * the session too, and the shell follows `session.thread`.
  */
 @Composable
-fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
+fun ChatPane(
+    roomId: String,
+    threadId: String,
+    modifier: Modifier = Modifier,
+    /**
+     * room-shell.focus-peek (web RoomScene `focusPeek`): a pane that hides the messages on a phone (the doc) and leaves
+     * the composer under it; its own foot sits right above the composer.
+     */
+    cover: (@Composable () -> Unit)? = null,
+) {
     val receiveOnly = isChatChannelId(roomId)
     val session = LocalRoomSession.current ?: return
     val container = LocalAppContainer.current
@@ -570,6 +580,10 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 },
         ) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (cover != null) {
+                    // Over the messages, which stay as they are underneath (the list keeps its place for the way back).
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).zIndex(1f)) { cover() }
+                }
                 if (!state.loaded) {
                     Skeleton()
                 } else {

@@ -539,16 +539,24 @@ fun RoomScreen(
                                     horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) { over.Actions(scope) }
-                                // room-shell.focus-peek: the doc hides the chat on a phone; what came back since it
-                                // opened shows over its foot, and a tap puts the chat back (web RoomLayoutFrame).
-                                Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    PaneBody(over, scope)
-                                    if (over.id == "doc" && !receiveOnly) {
-                                        FocusPeekLine(
-                                            roomId, thread, me?.email, onOpen = model::closePane,
-                                            Modifier.align(Alignment.BottomCenter).padding(horizontal = Spacing.md, vertical = Spacing.md),
-                                        )
-                                    }
+                                // room-shell.focus-peek: the doc hides the messages on a phone, the composer stays
+                                // under it, and what came back since it opened shows right above the composer; a tap
+                                // puts the chat back (web RoomScene `focusPeek`).
+                                if (over.id == "doc" && !receiveOnly && state.loaded) {
+                                    ChatPane(
+                                        roomId = roomId, threadId = thread, modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        cover = {
+                                            Column(Modifier.fillMaxSize()) {
+                                                Box(Modifier.weight(1f).fillMaxWidth()) { PaneBody(over, scope) }
+                                                FocusPeekLine(
+                                                    roomId, thread, me?.email, onOpen = model::closePane,
+                                                    Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                                                )
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    Box(Modifier.weight(1f).fillMaxWidth()) { PaneBody(over, scope) }
                                 }
                             } else {
                                 if (!receiveOnly && !isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
