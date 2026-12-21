@@ -132,9 +132,25 @@ class HomeModel(
 
     private var searchJob: Job? = null
 
+    /** The list is the account's saved copy, not a page of the server's yet (decocms/chat#1538). */
+    private var fromCopy = false
+
     init {
         // The cache draws at once; the server's copy follows.
         viewModelScope.launch { repo.load() }
+        // The saved threads are the list's first page, in their order, until the server's first page comes (the list
+        // holds that order, ThreadInboxList `holding`); another account's /api/me takes them away.
+        viewModelScope.launch {
+            repo.savedThreads.collect { saved ->
+                if (saved != null && !_threads.value.ready) {
+                    fromCopy = true
+                    _threads.value = Threads(saved, ready = true, revision = repo.state.value.waitsRevision)
+                } else if (saved == null && fromCopy) {
+                    fromCopy = false
+                    _threads.value = Threads()
+                }
+            }
+        }
     }
 
     // Loading
@@ -178,6 +194,8 @@ class HomeModel(
             val page = api.inboxThreads(ThreadInbox.firstPageSize(_threads.value.threads.size))
             if (read != threadsRead) return
             _threads.value = Threads(ThreadInbox.joined(emptyList(), page.threads), page.next, ready = true, revision = revision)
+            fromCopy = false
+            repo.savedInbox(_threads.value.threads)
             followed(page.threads)
         } catch (e: CancellationException) {
             throw e
@@ -316,6 +334,7 @@ class HomeModel(
             val page = quiet { api.inboxThreads(ThreadInbox.PAGE, cursor) } ?: return
             if (read != threadsRead) return
             _threads.update { it.copy(threads = ThreadInbox.joined(it.threads, page.threads), next = page.next) }
+            repo.savedInbox(_threads.value.threads)
             followed(page.threads)
         } finally {
             readingMore = false
