@@ -30,13 +30,13 @@ import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import cx.deco.android.designsystem.Switch
 import androidx.compose.material3.Text
 import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable

@@ -37,7 +37,7 @@ import androidx.compose.ui.res.painterResource
 import cx.deco.android.core.chat.Me
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Text
 import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
