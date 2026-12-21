@@ -23,7 +23,7 @@ object ThreadInbox {
         /** Bold: new since you read it, or a red number ([ThreadBold], as every list of threads). */
         val unread: Boolean,
         val badge: StateBadge.Mark?,
-        /** Its red number (web `row.badge?.count`): first in the list with the others that have one ([notifiedFirst]). */
+        /** Its red number (web `row.badge?.count`), for [notifiedFirst] when the sort button is on (df22340d msg 4594). */
         val red: Int = 0,
         /**
          * The most urgent thing that waits on you there (web `inboxAsk`), a thread wait that asks you to close it
@@ -189,7 +189,7 @@ object ThreadInbox {
         val key: String
         val unread: Boolean
         val at: Double
-        /** Its red number: a line with one is on top ([notifiedFirst]). */
+        /** Its red number, for [notifiedFirst] when the sort button is on (df22340d msg 4594). */
         val red: Int
 
         data class Thread(val row: Row) : Line {
@@ -208,22 +208,20 @@ object ThreadInbox {
     }
 
     /**
-     * The threads and the conversations in one list (web ThreadInbox `lines`): the lines with a red number first, then
-     * the rest, each part newest first ([notifiedFirst] over conversationOrder, decocms/chat#1545); bold plays no part.
+     * The threads and the conversations in one list (web ThreadInbox `lines`): newest first, a red number or bold plays
+     * no part (conversationOrder; decocms/chat#1556, df22340d msg 4594).
      */
     fun lines(rows: List<Row>, conversations: List<Book>, me: Me? = null): List<Line> =
-        notifiedFirst(
-            (rows.map(Line::Thread) + conversations.map { Line.Conversation(it, me?.waitCount(it.id) ?: 0) })
-                .sortedWith(conversationOrder { it.at }),
-        ) { it.red }
+        (rows.map(Line::Thread) + conversations.map { Line.Conversation(it, me?.waitCount(it.id) ?: 0) })
+            .sortedWith(conversationOrder { it.at })
 
     /** The line open beside the list and the place it had when it opened (web threadInbox.ts `OpenPlace`). */
     data class OpenPlace(val key: String, val index: Int)
 
     /**
      * web `openPlace` (decocms/chat#1545): the open line keeps the place it was drawn at when it opened, until another
-     * one opens (as the room's list, PhoneThreads `heldPlace`): reading it takes its red number, and [notifiedFirst]
-     * would move it down at once. [drawn] is the list's order as last drawn (key → index). Nothing open, or a line not
+     * one opens (as the room's list, PhoneThreads `heldPlace`): a new message in it would move it to the top while you
+     * read it. [drawn] is the list's order as last drawn (key → index). Nothing open, or a line not
      * drawn yet: none.
      */
     fun openPlace(held: OpenPlace?, open: String?, drawn: Map<String, Int>): OpenPlace? {

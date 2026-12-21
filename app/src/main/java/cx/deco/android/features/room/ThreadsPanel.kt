@@ -326,16 +326,10 @@ object PhoneThreads {
                 at = maxOf(ms(epic.created), latest[epic.id] ?: 0.0),
                 badge = badge,
             )
-        }.sortedWith(conversationOrder).let { sorted ->
-            // web InboxList (decocms/chat#1545): the threads with a red number first, each part newest first; a done or
-            // dismissed one has none
-            cx.deco.android.features.home.notifiedFirst(sorted) { row ->
-                if (row.epic.isDone || row.epic.id in state.dismissedThreads) 0 else me?.threadCount(roomId, row.epic.id) ?: 0
-            }
-        }
+        }.sortedWith(conversationOrder)
     }
 
-    /** web conversationOrder: the latest activity first (the home's rule, HomeLogic.kt; decocms/chat#1523), then `rows` puts the red ones on top (notifiedFirst). */
+    /** web conversationOrder: the latest activity first , a red number or not (the home's rule, HomeLogic.kt; decocms/chat#1523, #1556). */
     val conversationOrder = cx.deco.android.features.home.conversationOrder<Row> { it.at }
 
     /**
