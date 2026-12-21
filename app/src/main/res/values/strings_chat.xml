@@ -102,8 +102,6 @@
     <string name="chat_other">Outro</string>
     <string name="chat_went_terminal">foi pro terminal</string>
     <string name="chat_waiting_for">esperando %1$s</string>
-    <string name="chat_approve_title">Aprovar o pedido?</string>
-    <string name="chat_deny_title">Negar o pedido?</string>
     <string name="chat_poll_closed">Votação encerrada</string>
     <string name="chat_poll_close">Encerrar votação</string>
     <string name="chat_card_loading">Carregando %1$s…</string>

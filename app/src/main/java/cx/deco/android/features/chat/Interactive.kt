@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -98,7 +97,7 @@ fun InteractiveBottom(message: Message, state: RoomState) {
 /**
  * chat-interactive.choices / permission: the agent's options. Only its human
  * answers; a pick fills the reply (they send it). A permission ask answers at
- * once after a confirmation.
+ * once, with no confirmation (web PermissionAsk.svelte: one click, Gimenes #7427, #7430).
  */
 @Composable
 private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
@@ -107,7 +106,6 @@ private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
     val picked = answer?.text?.split(" · ")?.toSet().orEmpty()
     val canAnswer = model.canAnswer(message)
     val permission = Choices.isPermissionAsk(message)
-    var confirming by remember { mutableStateOf<String?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for (option in choices.options) {
@@ -116,7 +114,7 @@ private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
                 Row(
                     control.fillMaxWidth().heightIn(min = 40.dp)
                         .background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant, Radius.controlShape)
-                        .clickable(enabled = canAnswer && visible) { if (permission) confirming = option else model.pick(option, message) }
+                        .clickable(enabled = canAnswer && visible) { if (permission) model.answerNow(option, message) else model.pick(option, message) }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .testTag(A11y.Interactive.option(message.id, option)),
                     verticalAlignment = Alignment.CenterVertically,
@@ -149,18 +147,6 @@ private fun ChoicesView(message: Message, choices: Choices, state: RoomState) {
             choices.closed == Choices.Closed.Terminal -> Text(stringResource(R.string.chat_went_terminal), style = MaterialTheme.typography.labelSmall, color = muted)
             !canAnswer && answer == null -> Text(stringResource(R.string.chat_waiting_for, state.displayName(message.author)), style = MaterialTheme.typography.labelSmall, color = muted)
         }
-    }
-    confirming?.let { option ->
-        AlertDialog(
-            onDismissRequest = { confirming = null },
-            title = { Text(stringResource(if (option == "Aprovar") R.string.chat_approve_title else R.string.chat_deny_title)) },
-            confirmButton = {
-                TextButton(onClick = { confirming = null; model.answerNow(option, message) }, modifier = Modifier.testTag(A11y.Interactive.CONFIRM)) {
-                    Text(option, color = if (option == "Negar") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.chat_cancel)) } },
-        )
     }
 }
 
