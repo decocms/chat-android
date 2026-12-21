@@ -573,6 +573,16 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("DELETE", url("api/books", bookId, "room-agents", id), json {})
     }
 
+    /** agents.status "Fazer login" / "Abrir o {agent}": your runner brings this room's terminal to the front. */
+    suspend fun focusRoom(bookId: String) {
+        send("POST", url("api/books", bookId, "focus"), json {})
+    }
+
+    /** agents.status "Tentar de novo": relaunches one of your agents ([RoomAgentRow.id]) without touching its switch. */
+    suspend fun retryRoomAgent(bookId: String, id: String): Unit = changedAgents(bookId) {
+        send("POST", url("api/books", bookId, "room-agents", id, "retry"), json {})
+    }
+
     suspend fun renamePersona(id: String, name: String): Unit = changedAgents("*") {
         send("PATCH", url("api/personas", id), json { put("name", name) })
     }

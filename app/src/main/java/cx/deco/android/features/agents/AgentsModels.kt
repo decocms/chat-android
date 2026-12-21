@@ -85,6 +85,15 @@ class AgentsModel(
         act(row.key) { api.setDelivery(roomId, on, persona = switch.persona, machine = switch.machine, agent = switch.agent) }
     }
 
+    /** agents.status "Fazer login" / "Abrir o {agent}": your runner brings the room's terminal to the front. */
+    fun focus(row: Agents.Mine) = act(row.key) { api.focusRoom(roomId) }
+
+    /** agents.status "Tentar de novo": relaunches a room agent; its switch stays as it is. */
+    fun retry(row: Agents.Mine) {
+        val id = row.persona?.takeIf { row.roomAgent } ?: return
+        act(row.key) { api.retryRoomAgent(roomId, id) }
+    }
+
     /** Renames one of your agents: a room agent (decocms/chat#717) or, on an older server, a persona. */
     fun rename(row: Agents.Mine, name: String, done: () -> Unit) {
         val id = row.persona ?: return

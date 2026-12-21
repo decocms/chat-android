@@ -66,6 +66,28 @@ data class RoomAgentRow(
     @SerialName("off_reason") val offReason: String? = null,
     /** With [offReason]: the last lines its terminal showed when its runner gave up opening it. */
     @SerialName("off_detail") val offDetail: String? = null,
+    /**
+     * agents.status (decocms/chat shared/agentStatus.ts): how it is, computed by the server at read time; [on] is only
+     * the person's intent. null = a server from before it (the row falls back to [online]/[listening]/[offReason]).
+     */
+    val status: AgentStatus? = null,
+    /** Automatic relaunches since it last listened. */
+    val attempts: Int? = null,
+    /** Why it did not listen the last time the server looked (the [offReason] enum). */
+    @SerialName("status_reason") val statusReason: String? = null,
+)
+
+/**
+ * An agent's status in a room (shared/agentStatus.ts `AgentStatus`). [kind]: listening, working, starting, retrying,
+ * asleep, login, ask, stuck, update, install, closed, off. [tone]: on, warn, off, bad. [action]: login, open, retry,
+ * update, install (at most one button). [needsYou]: the header counts it as "precisa de você".
+ */
+@Serializable
+data class AgentStatus(
+    val kind: String = "",
+    val tone: String = "off",
+    val action: String? = null,
+    @SerialName("needs_you") val needsYou: Boolean = false,
 )
 
 /**
