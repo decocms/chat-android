@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.features.welcome.WelcomeChat
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.navigation.AppLink
@@ -301,12 +302,23 @@ private fun Header(
             )
             // navigation.guide: the guide is a room of your own the server keeps up to date (the web's 📖 by the +).
             // 📖, + and your face: one size (ControlSize.iconButton, 40), each in a 48 touch area.
-            RoundButton(stringResource(R.string.home_guide), enabled = !openingGuide, onClick = onOpenGuide, modifier = Modifier.testTag(A11y.Home.GUIDE)) {
-                if (openingGuide) CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
-                else Icon(painterResource(R.drawable.ic_nav_guide), contentDescription = null, modifier = Modifier.size(IconSize.md))
+            // onboarding.tour: the 📖 is a menu, as the web's: "Abrir o guia" and "Ver o tour".
+            var guideMenu by remember { mutableStateOf(false) }
+            Box {
+                RoundButton(stringResource(R.string.home_guide), enabled = !openingGuide, onClick = { guideMenu = true },
+                    modifier = Modifier.testTag(A11y.Home.GUIDE).tourTarget("guide")) {
+                    if (openingGuide) CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
+                    else Icon(painterResource(R.drawable.ic_nav_guide), contentDescription = null, modifier = Modifier.size(IconSize.md))
+                }
+                DropdownMenu(expanded = guideMenu, onDismissRequest = { guideMenu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.tour_open_guide)) }, onClick = { guideMenu = false; onOpenGuide() },
+                        modifier = Modifier.testTag("home.guide.open"))
+                    DropdownMenuItem(text = { Text(stringResource(R.string.tour_show)) }, onClick = { guideMenu = false; cx.deco.android.features.onboarding.Tour.start() },
+                        modifier = Modifier.testTag("home.guide.tour"))
+                }
             }
             Box {
-                RoundButton(stringResource(R.string.home_new), onClick = { plusMenu = true }, modifier = Modifier.testTag(A11y.Home.PLUS)) {
+                RoundButton(stringResource(R.string.home_new), onClick = { plusMenu = true }, modifier = Modifier.testTag(A11y.Home.PLUS).tourTarget("new")) {
                     Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(IconSize.md))
                 }
                 DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
@@ -417,7 +429,7 @@ private fun SearchPill(
                     keyboard?.hide()
                 }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focuser)
-                    .onFocusChanged { onFocus(it.isFocused) }.testTag(A11y.Home.SEARCH),
+                    .onFocusChanged { onFocus(it.isFocused) }.testTag(A11y.Home.SEARCH).tourTarget("search"),
             )
         }
         if (query.isNotEmpty()) {
@@ -541,7 +553,8 @@ private fun RoomList(
                             book, me, online, now,
                             Modifier
                                 .combinedClickable(onClick = { onOpenRoom(book.id, null) }, onLongClick = { menuFor = book.id })
-                                .testTag(A11y.Home.row(book.id)),
+                                .testTag(A11y.Home.row(book.id))
+                                .then(if (book.isDM) Modifier else Modifier.tourTarget("rooms")),
                         )
                         RoomMenu(
                             book = book,

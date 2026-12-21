@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.designsystem.rememberRowSlide
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -89,6 +90,8 @@ fun ThreadsPanel(
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // onboarding.tour: the room's topics are the tour's "topics" stop.
+    @Suppress("NAME_SHADOWING") val modifier = modifier.tourTarget("topics")
     if (!state.loaded) {
         ThreadsSkeleton(modifier)
         return

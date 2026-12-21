@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.core.ui.uniqueItems
@@ -189,7 +190,7 @@ fun ShellHome(
                 ?: Book(id = "", title = CHAT_NAME, lastText = stringResource(R.string.inbox_pinned_line))
             RoomRow(
                 inboxBook, me, online, System.currentTimeMillis(),
-                Modifier.clickable(onClick = onOpenInbox).testTag(A11y.Tabs.SIDEBAR_PINNED),
+                Modifier.clickable(onClick = onOpenInbox).testTag(A11y.Tabs.SIDEBAR_PINNED).tourTarget("inbox"),
             )
         }
     }
@@ -315,7 +316,7 @@ private fun WideTabs(tab: PhoneTab, onPick: (PhoneTab) -> Unit, onNewMessage: ()
         IconButton(onClick = onNewMessage, modifier = Modifier.testTag(A11y.Tabs.SIDEBAR_NEW)) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.home_new_message), modifier = Modifier.size(IconSize.md))
         }
-        IconButton(onClick = onSearch, modifier = Modifier.testTag(A11y.Tabs.SIDEBAR_SEARCH)) {
+        IconButton(onClick = onSearch, modifier = Modifier.testTag(A11y.Tabs.SIDEBAR_SEARCH).tourTarget("search")) {
             Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.inbox_sidebar_search), modifier = Modifier.size(IconSize.md))
         }
     }
@@ -378,7 +379,7 @@ private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit, onNewBroadc
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
             elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-            modifier = Modifier.size(HomeFabLayout.size).testTag(A11y.Home.FAB),
+            modifier = Modifier.size(HomeFabLayout.size).testTag(A11y.Home.FAB).tourTarget("new"),
         ) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.home_new), modifier = Modifier.size(IconSize.lg))
         }

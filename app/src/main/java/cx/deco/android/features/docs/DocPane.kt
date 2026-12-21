@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
@@ -80,6 +81,8 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
+        // onboarding.tour: the room's doc is the tour's "doc" stop.
+        @Suppress("NAME_SHADOWING") val modifier = modifier.tourTarget("doc")
         val model = model(room)
         val state by room.session.state.collectAsStateWithLifecycle()
         val thread by room.session.thread.collectAsStateWithLifecycle()
