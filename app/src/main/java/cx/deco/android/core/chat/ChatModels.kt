@@ -190,6 +190,8 @@ data class Book(
     @SerialName("in_call") val inCall: String? = null,
     /** navigation.favorites: when you starred it (ms); null or 0 = not in your Favoritos. */
     @SerialName("favorite_at") val favoriteAt: Double? = null,
+    /** When you last opened it (ms; null = never): "Nova thread"'s picker puts it first (web newThread.ts threadRooms). */
+    @SerialName("opened_at") val openedAt: Double? = null,
 ) {
     val isDM: Boolean get() = dm
 

@@ -140,6 +140,17 @@ object A11y {
         const val EMPTY = "listPills.empty"
     }
 
+    /** "Nova thread" (decocms/chat#1572, web NewThreadLauncher): the drawer, its room picker and fixed room. */
+    object NewThread {
+        const val ROOT = "newThread.launcher"
+        /** The Inbox's menus: the "Nova thread" row. */
+        const val ROW = "newThread.row"
+        const val ROOM = "newThread.room"
+        const val FIXED = "newThread.fixed"
+        const val PICKER = "newThread.rooms"
+        const val OPTION = "newThread.room."
+    }
+
     /** "Seus agents" of the Inbox: Agents and Uso e ritmo (iOS A11y.InboxAgents). */
     object InboxAgents {
         const val TABS = "inboxAgents.tabs"

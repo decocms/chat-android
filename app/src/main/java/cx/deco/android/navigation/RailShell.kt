@@ -100,6 +100,7 @@ fun RailShell(
     onNewRoom: () -> Unit,
     onNewMessage: () -> Unit,
     onNewBroadcast: () -> Unit = {},
+    onNewThread: () -> Unit = {},
     onEdit: (Book) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
@@ -208,6 +209,7 @@ fun RailShell(
                 onNewRoom = onNewRoom,
                 onNewMessage = onNewMessage,
                 onNewBroadcast = onNewBroadcast,
+                onNewThread = onNewThread,
                 onEdit = onEdit,
                 onOpenSettings = onOpenSettings,
                 onOpenArchived = onOpenArchived,
@@ -259,6 +261,7 @@ fun RailShell(
                     onNewRoom = onNewRoom,
                     onNewMessage = onNewMessage,
                     onNewBroadcast = onNewBroadcast,
+                    onNewThread = onNewThread,
                     userCenter = userCenter,
                 )
             }

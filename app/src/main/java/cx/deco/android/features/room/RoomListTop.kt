@@ -1,56 +1,36 @@
 package cx.deco.android.features.room
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.RoomState
-import cx.deco.android.core.chat.SentVia
-import cx.deco.android.core.chat.params
-import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.Spacing
-import cx.deco.android.designsystem.Button
-import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.designsystem.IconButton
-import cx.deco.android.designsystem.OutlinedTextField
 import cx.deco.android.features.home.ListFilter
+import cx.deco.android.features.home.NewThreadLauncherSheet
+import cx.deco.android.features.home.NewThreadTarget
 import cx.deco.android.features.home.ListPills
 import cx.deco.android.features.home.ListRowFacts
 import cx.deco.android.features.home.Pill
 import cx.deco.android.features.home.RoomPill
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.put
-import java.util.UUID
 
 /**
  * A room's threads under the top bar, version B (web room-sidebar InboxList + list-pills, decocms/chat#1564): the pills'
@@ -110,7 +90,7 @@ internal fun RoomPillRow(active: RoomPill, pins: Boolean, unread: Int, onPick: (
 /**
  * A room's top bar (web ListTopBar in room-sidebar InboxList): the room's search, always open and the bar's whole width
  * ([RoomSearchField], with its person filter; words in it put the results in the list's place), then + when you are a
- * member: Nova thread in this room ([NewThreadSheet], web RoomNewThread).
+ * member: Nova thread in this room ([NewThreadLauncherSheet] with the room fixed, web RoomNewThread).
  */
 @Composable
 internal fun RoomTopBar(
@@ -135,80 +115,16 @@ internal fun RoomTopBar(
             }
         }
     }
-    if (creating) NewThreadSheet(session, onDismiss = { creating = false }, onCreated = onCreated)
-}
-
-/** web RoomNewThread: the room's own commands, `epic` (its title is the start of the text) then `msg` in that thread. */
-object RoomNewThread {
-    fun title(text: String, fallback: String): String = stripMarkdownForPreview(text).take(60).ifEmpty { fallback }
-
-    /** Makes the thread with [text] as its first message; its id, or null when a command failed. */
-    suspend fun create(session: RoomSession, text: String, fallbackTitle: String): String? {
-        // One id per try: a retry of the same create (a lost answer) does not make a second thread.
-        val id = "%08x".format(kotlin.random.Random.nextLong(0, 0xFFFFFFFFL))
-        return try {
-            session.command("epic", params {
-                put("title", title(text, fallbackTitle))
-                put("id", id)
-            })
-            session.command("msg", params {
-                put("thread", id)
-                put("text", text)
-                put("files", JsonArray(emptyList()))
-                put("client_id", UUID.randomUUID().toString())
-                put("sent_via", SentVia.ANDROID)
-            })
-            id
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            null
-        }
-    }
-}
-
-/**
- * Nova thread in this room (web RoomNewThread, msg 4765): the focus in its first message; the keyboard's send (or
- * "Criar thread") makes it and opens it; a failure says so and keeps the text.
- */
-@Composable
-private fun NewThreadSheet(session: RoomSession, onDismiss: () -> Unit, onCreated: (String) -> Unit) {
-    var draft by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
-    val fallback = stringResource(R.string.chat_new_thread)
-    DecoSheet(onDismiss = onDismiss) {
-        fun create() {
-            val text = draft.trim()
-            if (busy || text.isEmpty()) return
-            busy = true
-            failed = false
-            scope.launch {
-                val id = RoomNewThread.create(session, text, fallback)
-                busy = false
-                if (id == null) failed = true else close { onCreated(id) }
-            }
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Text(stringResource(R.string.listpills_new_thread), style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                placeholder = { Text(stringResource(R.string.listpills_new_thread_field)) },
-                enabled = !busy,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { create() }),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp).focusRequester(focus).testTag(A11y.ListPills.NEW_THREAD_FIELD),
-            )
-            if (failed) Text(stringResource(R.string.listpills_new_thread_failed), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            Button(
-                onClick = { create() },
-                enabled = !busy && draft.isNotBlank(),
-                modifier = Modifier.align(Alignment.End).testTag(A11y.ListPills.NEW_THREAD_SEND),
-            ) { Text(stringResource(R.string.listpills_new_thread_send)) }
-        }
-        LaunchedEffect(Unit) { focus.requestFocus() }
+    // web RoomNewThread (decocms/chat#1572): the room's + opens "Nova thread" with the room fixed; the room's own commands
+    // make the thread and it opens in the room.
+    if (creating) {
+        NewThreadLauncherSheet(
+            target = remember(session, state.title) { NewThreadTarget.Room(session.roomId, state.title, session, onOpen = onCreated) },
+            books = emptyList(),
+            onScreen = session.roomId,
+            onOpenThread = { _, thread -> onCreated(thread) },
+            onDismiss = { creating = false },
+        )
     }
 }
 

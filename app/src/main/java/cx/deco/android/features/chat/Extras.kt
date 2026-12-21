@@ -184,7 +184,7 @@ fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin
 
 /** composer.attachments + composer.poll-create: the "+" menu (Fotos, Arquivos, Nova votação). */
 @Composable
-fun AttachButton(onPhotos: () -> Unit, onFiles: () -> Unit, onPoll: () -> Unit) {
+fun AttachButton(onPhotos: () -> Unit, onFiles: () -> Unit, onPoll: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     val label = stringResource(R.string.chat_attach)
     Box {
@@ -203,7 +203,7 @@ fun AttachButton(onPhotos: () -> Unit, onFiles: () -> Unit, onPoll: () -> Unit) 
                 leadingIcon = { Icon(painterResource(R.drawable.ic_chat_folder), null) },
                 onClick = { open = false; onFiles() },
             )
-            DropdownMenuItem(
+            if (onPoll != null) DropdownMenuItem(
                 text = { Text(stringResource(R.string.chat_poll_new)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_chat_poll), null) },
                 onClick = { open = false; onPoll() },

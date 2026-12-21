@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -162,7 +163,7 @@ fun NewRoomSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Un
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Unit) {
+fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, onNewThread: (() -> Unit)? = null, opened: (String) -> Unit) {
     val state by model.me.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var text by rememberSaveable { mutableStateOf("") }
@@ -218,6 +219,22 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
             if (groupFailed) ErrorLine(stringResource(R.string.home_group_failed))
             ErrorLine(error)
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                // web NewMessage `onthread` (decocms/chat#1572): "Nova thread" first, a thread in a room you pick.
+                if (onNewThread != null && picked.isEmpty() && query.isBlank()) {
+                    item(key = "thread") {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { close { onNewThread() } }.padding(horizontal = Spacing.screen, vertical = 8.dp)
+                                .testTag(A11y.NewThread.ROW),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(AvatarSize.list).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_chat_thread), null, Modifier.size(IconSize.md))
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.listpills_new_thread), modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
                 sentTo?.let { to ->
                     item(key = "sent") {
                         Text(

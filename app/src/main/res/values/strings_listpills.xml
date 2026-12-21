@@ -11,7 +11,6 @@
     <string name="listpills_empty_open">Nenhuma thread aberta.</string>
     <string name="listpills_new_thread">Nova thread</string>
     <string name="listpills_new_thread_field">Escreva a primeira mensagem…</string>
-    <string name="listpills_new_thread_send">Criar thread</string>
     <string name="listpills_new_thread_failed">Não deu pra criar a thread.</string>
     <string name="listpills_no_pins">Nada fixado nesta sala.</string>
 </resources>

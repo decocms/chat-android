@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nova thread (features/home/NewThreadLauncherSheet, decocms/chat#1572). -->
+<resources>
+    <string name="new_thread_in">Nova thread em</string>
+    <string name="new_thread_em">em</string>
+    <string name="new_thread_change_room">Trocar a sala da thread</string>
+    <string name="new_thread_search">Buscar sala…</string>
+    <string name="new_thread_no_room">Nenhuma sala com esse nome.</string>
+    <string name="new_thread_recent">Recentes</string>
+    <string name="new_thread_others">Outras salas</string>
+    <string name="new_thread_current">atual</string>
+</resources>
