@@ -303,7 +303,7 @@ data class Message(
     @SerialName("agent_id") val agentId: String? = null,
 ) {
     @Serializable
-    data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null)
+    data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null, val size: Double? = null)
 
     val isAgent: Boolean get() = kind == "agent"
     val isBot: Boolean get() = isAgent && (agentKind == "webhook" || agentKind == "channel")

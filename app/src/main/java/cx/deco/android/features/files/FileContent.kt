@@ -98,6 +98,11 @@ fun FileContent(room: String, file: Attachment, modifier: Modifier = Modifier, o
         FilesModel.View.Image -> ZoomableImage(room, file, modifier, onZoomed)
         FilesModel.View.Pdf -> LocalFile(room, file, modifier) { PdfPages(it, Modifier.fillMaxSize()) }
         FilesModel.View.Audio -> LocalFile(room, file, modifier) { AudioPlayer(it, file, Modifier.fillMaxSize()) }
+        FilesModel.View.Video -> LocalFile(room, file, modifier) {
+            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                cx.deco.android.core.ui.VideoPlayer(android.net.Uri.fromFile(it), autoStart = true)
+            }
+        }
         FilesModel.View.Html -> FileText(room, file, modifier) { HtmlView(it, Modifier.fillMaxSize()) }
         FilesModel.View.Markdown -> FileText(room, file, modifier) { text ->
             // files.source-toggle (web file-viewer/SourceToggle.svelte): Renderizado | Código; the choice holds for
