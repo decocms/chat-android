@@ -56,6 +56,9 @@ class HomeModel(
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
     val me: StateFlow<MeRepository.State> = repo.state
+
+    /** "Nova thread" from the Inbox (web newThread.ts `overRpc`): a room's commands without opening it. */
+    fun runIn(room: String): RunRoomCommand = { method, params -> commands.send(room, method, params) }
     /** inbox.send-to-top: your sends of the last 30 s (SentActivity), raising their threads in the Inbox. */
     val activity: StateFlow<Map<String, Double>> = repo.activity
     /** Threads read here (MeRepository.reads): plain at once in the Threads list (decocms/chat#1535). */

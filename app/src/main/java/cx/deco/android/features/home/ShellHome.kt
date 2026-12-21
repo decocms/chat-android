@@ -121,6 +121,8 @@ fun ShellHome(
     onNewRoom: () -> Unit = {},
     onNewMessage: () -> Unit = {},
     onNewBroadcast: () -> Unit = {},
+    /** "Nova thread" (decocms/chat#1572): the first row of the + menu. */
+    onNewThread: () -> Unit = {},
     userCenter: @Composable () -> Unit = {},
     /** A wide screen: no bar at the foot; the sidebar's top bar and pills on top instead (web SmartSidebar, ListTopBar). */
     wide: Boolean = false,
@@ -242,7 +244,7 @@ fun ShellHome(
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + WindowInsetsSides.End),
         snackbarHost = { SnackbarHost(snackbar) },
         // Wide: no floating +; the rail has its +, the tabs' row the + of a new message (web SmartSidebar `action`).
-        floatingActionButton = { if (!wide) HomeFab(onNewRoom, onNewMessage, onNewBroadcast) },
+        floatingActionButton = { if (!wide) HomeFab(onNewRoom, onNewMessage, onNewBroadcast, onNewThread) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             // The top bar (web ListTopBar, version B): the search, always open and the bar's whole width; wide, the + of a
@@ -380,10 +382,11 @@ private fun TopSearch(
 
 /**
  * + as the web's floating button (decocms/chat #1484): 56, round, at the bottom end over the bar and the navigation
- * bar (the Scaffold puts it there), with its shadow. It opens the same menu as the rail's + (Nova sala, Novo comunicado, Nova mensagem).
+ * bar (the Scaffold puts it there), with its shadow. It opens the same menu as the rail's + (Nova thread, Nova sala, Novo comunicado,
+ * Nova mensagem).
  */
 @Composable
-private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit, onNewBroadcast: () -> Unit) {
+private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit, onNewBroadcast: () -> Unit, onNewThread: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
         FloatingActionButton(
@@ -397,6 +400,11 @@ private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit, onNewBroadc
             Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.home_new), modifier = Modifier.size(IconSize.lg))
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.listpills_new_thread)) },
+                onClick = { menu = false; onNewThread() },
+                modifier = Modifier.testTag(A11y.NewThread.ROW),
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_new_room)) },
                 onClick = { menu = false; onNewRoom() },

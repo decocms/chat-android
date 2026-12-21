@@ -107,6 +107,8 @@ fun RailColumn(
     onNewRoom: () -> Unit,
     onNewMessage: () -> Unit,
     onNewBroadcast: () -> Unit = {},
+    /** "Nova thread" (decocms/chat#1572): the first row of the + menu. */
+    onNewThread: () -> Unit = {},
     onEdit: (Book) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
@@ -236,6 +238,11 @@ fun RailColumn(
             var plus by remember { mutableStateOf(false) }
             RailButton(R.drawable.ic_add, stringResource(R.string.home_new), A11y.Rail.PLUS) { plus = true }
             DropdownMenu(expanded = plus, onDismissRequest = { plus = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.listpills_new_thread)) },
+                    onClick = { plus = false; onNewThread() },
+                    modifier = Modifier.testTag(A11y.NewThread.ROW),
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.home_new_room)) },
                     onClick = { plus = false; onNewRoom() },

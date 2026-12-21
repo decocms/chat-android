@@ -10,7 +10,6 @@
     <string name="listpills_empty_open">No open threads.</string>
     <string name="listpills_new_thread">New thread</string>
     <string name="listpills_new_thread_field">Write the first message…</string>
-    <string name="listpills_new_thread_send">Create thread</string>
     <string name="listpills_new_thread_failed">Could not create the thread.</string>
     <string name="listpills_no_pins">Nothing pinned in this room.</string>
 </resources>

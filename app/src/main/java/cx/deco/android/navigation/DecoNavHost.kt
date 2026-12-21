@@ -56,6 +56,8 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.features.home.BroadcastComposerSheet
 import cx.deco.android.features.home.EditRoomSheet
 import cx.deco.android.features.home.NewMessageSheet
+import cx.deco.android.features.home.NewThreadLauncherSheet
+import cx.deco.android.features.home.NewThreadTarget
 import cx.deco.android.features.home.NewRoomSheet
 import cx.deco.android.features.room.RoomScreen
 import cx.deco.android.designsystem.Motion
@@ -291,6 +293,7 @@ fun DecoNavHost(
                     onNewRoom = { sheet = ShellSheet.NewRoom },
                     onNewMessage = { sheet = ShellSheet.NewMessage },
                     onNewBroadcast = { sheet = ShellSheet.NewBroadcast() },
+                    onNewThread = { sheet = ShellSheet.NewThread },
                     onEdit = { sheet = ShellSheet.Edit(it) },
                     onOpenSettings = { nav.navigate(Settings) },
                     onOpenArchived = { nav.navigate(Archived) },
@@ -302,7 +305,13 @@ fun DecoNavHost(
                 null -> Unit
                 // A new room opens on its main chat, where you write first (web session.ts, decocms/chat#1522).
                 ShellSheet.NewRoom -> NewRoomSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id, MAIN_THREAD), ShellNav.From.Rail) }
-                ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }) { id -> sheet = null; open(Room(id, MAIN_THREAD), ShellNav.From.Rail) }
+                ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }, onNewThread = { sheet = ShellSheet.NewThread }) { id -> sheet = null; open(Room(id, MAIN_THREAD), ShellNav.From.Rail) }
+                // web NewThreadLauncher from the Inbox: the room on screen first; the new thread opens where you are.
+                ShellSheet.NewThread -> NewThreadLauncherSheet(
+                    NewThreadTarget.Inbox, ready?.books.orEmpty(), onScreen = selected.room?.roomId, runIn = home::runIn,
+                    onOpenThread = { room, thread -> sheet = null; open(Room(room, thread), ShellNav.From.Inside) },
+                    onDismiss = { sheet = null },
+                )
                 // Sent: the broadcast's thread in your smart Inbox (web AppShell openSentBroadcast).
                 is ShellSheet.NewBroadcast -> BroadcastComposerSheet(home, onDismiss = { sheet = null }, room = s.room) { id, thread ->
                     sheet = null; open(Room(id, thread), ShellNav.From.Rail)
@@ -360,6 +369,8 @@ fun DecoNavHost(
 private sealed interface ShellSheet {
     data object NewRoom : ShellSheet
     data object NewMessage : ShellSheet
+    /** "Nova thread" from the Inbox (decocms/chat#1572): the launcher with the room picker. */
+    data object NewThread : ShellSheet
     /** [room]: "Comunicado para a sala" (a room's menu). */
     data class NewBroadcast(val room: BroadcastAudience.Room? = null) : ShellSheet
     data class Edit(val book: Book) : ShellSheet

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="new_thread_in">New thread in</string>
+    <string name="new_thread_em">in</string>
+    <string name="new_thread_change_room">Change the thread\'s room</string>
+    <string name="new_thread_search">Search rooms…</string>
+    <string name="new_thread_no_room">No room with that name.</string>
+    <string name="new_thread_recent">Recent</string>
+    <string name="new_thread_others">Other rooms</string>
+    <string name="new_thread_current">current</string>
+</resources>

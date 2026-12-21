@@ -123,6 +123,7 @@ fun homeModel(container: AppContainer): HomeModel {
 private sealed interface HomeSheet {
     data object NewRoom : HomeSheet
     data object NewMessage : HomeSheet
+    data object NewThread : HomeSheet
     data class NewBroadcast(val room: BroadcastAudience.Room? = null) : HomeSheet
     data class Edit(val book: Book) : HomeSheet
 }
@@ -212,6 +213,7 @@ fun HomeScreen(
                     onNewRoom = { sheet = HomeSheet.NewRoom },
                     onNewMessage = { sheet = HomeSheet.NewMessage },
                     onNewBroadcast = { sheet = HomeSheet.NewBroadcast() },
+                    onNewThread = { sheet = HomeSheet.NewThread },
                     onOpenGuide = { model.openGuide { id -> onOpenRoom(id, null) } },
                     onOpenSettings = onOpenSettings,
                     onOpenArchived = onOpenArchived,
@@ -248,7 +250,11 @@ fun HomeScreen(
     when (val s = sheet) {
         null -> Unit
         HomeSheet.NewRoom -> NewRoomSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
-        HomeSheet.NewMessage -> NewMessageSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
+        HomeSheet.NewMessage -> NewMessageSheet(model, onDismiss = { sheet = null }, onNewThread = { sheet = HomeSheet.NewThread }) { id -> sheet = null; onOpenRoom(id, null) }
+        HomeSheet.NewThread -> NewThreadLauncherSheet(
+            NewThreadTarget.Inbox, state.me?.books.orEmpty(), onScreen = currentRoom, runIn = model::runIn,
+            onOpenThread = { room, thread -> sheet = null; onOpenRoom(room, thread) }, onDismiss = { sheet = null },
+        )
         // Sent: the broadcast's thread in your smart Inbox (web AppShell openSentBroadcast).
         is HomeSheet.NewBroadcast -> BroadcastComposerSheet(model, onDismiss = { sheet = null }, room = s.room) { id, thread ->
             sheet = null; onOpenRoom(id, thread)
@@ -265,6 +271,7 @@ private fun Header(
     onNewRoom: () -> Unit,
     onNewMessage: () -> Unit,
     onNewBroadcast: () -> Unit,
+    onNewThread: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenArchived: () -> Unit,
@@ -323,6 +330,11 @@ private fun Header(
                     Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(IconSize.md))
                 }
                 DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.listpills_new_thread)) },
+                        onClick = { plusMenu = false; onNewThread() },
+                        modifier = Modifier.testTag(A11y.NewThread.ROW),
+                    )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.home_new_room)) },
                         onClick = { plusMenu = false; onNewRoom() },
