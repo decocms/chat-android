@@ -139,7 +139,15 @@ class RowActions(
     val threadMenu: RoomActions? = null,
     /** A chip whose toggle the room refused (system.unconfirmed): it shakes (web optimisticReactions `failed`). */
     val shaking: (Long, String) -> Boolean = { _, _ -> false },
+    /** profile.agent-card: an agent's face or name opens its own card (web CardPopover `agent`); null: its person's. */
+    val onAgent: ((Message) -> Unit)? = null,
 )
+
+/** A tap on an author (face or name): a channel bot's card, an agent's card, else the person's (web CardPopover). */
+private fun RowActions.openAuthor(message: Message) {
+    val agent = onAgent
+    if (message.isAgent && !message.isBot && message.agentName != null && agent != null) agent(message) else onPerson(message.author)
+}
 
 /** "claude-2 de Gui" for an agent, the person's name otherwise. */
 @Composable
@@ -336,7 +344,7 @@ private fun FullRow(
                     if (!grouped) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RoomLayout.stackedFaceGap)) {
                             AuthorFace(state, message, actions, RoomLayout.stackedFace)
-                            AuthorLine(state, message, Modifier.weight(1f, fill = false))
+                            AuthorLine(state, message, Modifier.weight(1f, fill = false), actions)
                         }
                     }
                     parts()
@@ -345,7 +353,7 @@ private fun FullRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
                     if (grouped) Spacer(Modifier.width(AvatarSize.message)) else AuthorFace(state, message, actions, AvatarSize.message)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
-                        if (!grouped) AuthorLine(state, message)
+                        if (!grouped) AuthorLine(state, message, actions = actions)
                         parts()
                     }
                 }
@@ -408,7 +416,7 @@ private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, 
     }
     val name = state.displayName(message.author)
     Box(
-        Modifier.size(size).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
+        Modifier.size(size).clickable { actions.openAuthor(message) }.testTag(A11y.Chat.avatar(message.id))
             .semantics { contentDescription = name },
     ) {
         if (message.isAgent) {
@@ -421,7 +429,9 @@ private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, 
 
 /** The author's name, as big as the message under it (17/24; only the weight differs, web Message.svelte), and the time. */
 @Composable
-private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = Modifier) {
+private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = Modifier, actions: RowActions? = null) {
+    // profile.agent-card / profile.bot-card: the name opens the same card as the face (web CardPopover on the name).
+    val tappable = actions != null && message.author != "ai" && (!message.isBot || RoomBot.idOf(message.author) != null)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(RoomLayout.nameTime)) {
         Text(
             authorName(state, message),
@@ -429,7 +439,8 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
             color = if (message.isAgent && !message.isBot) agentNameColor(message) else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+            modifier = Modifier.weight(1f, fill = false).alignByBaseline()
+                .then(if (tappable) Modifier.clickable { actions!!.openAuthor(message) }.testTag("chat.author.${message.id}") else Modifier),
         )
         // "14:21 · via Decochat for Android" (SentVia): an agent's model joins it when the name line shows the
         // agent's @name instead (authorName). With it, name and time share the line.

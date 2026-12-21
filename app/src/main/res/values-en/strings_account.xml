@@ -133,4 +133,16 @@
     <string name="profile_bot_tag">Bot installed in this room</string>
     <string name="profile_bot_created_by">Created by %1$s</string>
     <string name="profile_bot_created_at">Created on %1$s</string>
+    <string name="agent_card_on">on</string>
+    <string name="agent_card_off">off</string>
+    <string name="agent_card_working">working</string>
+    <string name="agent_card_idle">idle</string>
+    <string name="agent_card_listening">listening</string>
+    <string name="agent_card_doing">Doing now</string>
+    <string name="agent_card_context">Context</string>
+    <string name="agent_card_seen">seen %1$s</string>
+    <string name="agent_card_toggle">Turn on or off in this room</string>
+    <string name="agent_card_by">by @%1$s</string>
+    <string name="agent_card_missing">Agent not found</string>
+    <string name="agent_card_missing_body">This agent does not exist or its person\'s profile is not public.</string>
 </resources>

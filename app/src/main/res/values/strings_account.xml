@@ -140,4 +140,16 @@
     <string name="profile_bot_tag">Bot instalado nesta sala</string>
     <string name="profile_bot_created_by">Criado por %1$s</string>
     <string name="profile_bot_created_at">Criado em %1$s</string>
+    <string name="agent_card_on">ligado</string>
+    <string name="agent_card_off">desligado</string>
+    <string name="agent_card_working">trabalhando</string>
+    <string name="agent_card_idle">parado</string>
+    <string name="agent_card_listening">ouvindo</string>
+    <string name="agent_card_doing">Fazendo agora</string>
+    <string name="agent_card_context">Contexto</string>
+    <string name="agent_card_seen">visto %1$s</string>
+    <string name="agent_card_toggle">Ligar ou desligar nesta sala</string>
+    <string name="agent_card_by">de @%1$s</string>
+    <string name="agent_card_missing">Agent não encontrado</string>
+    <string name="agent_card_missing_body">Este agent não existe ou o perfil da pessoa dele não é público.</string>
 </resources>
