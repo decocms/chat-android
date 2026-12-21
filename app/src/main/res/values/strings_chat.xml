@@ -217,4 +217,8 @@
     <string name="chat_code_copied">Copiado</string>
     <string name="chat_bot_label">Bot</string>
     <string name="chat_tweet_open">Abrir no X</string>
+    <string name="chat_peek_not_sent">Não enviada</string>
+    <string name="chat_peek_you">Você</string>
+    <string name="chat_peek_working_one">está trabalhando nisso</string>
+    <string name="chat_peek_working_many">estão trabalhando nisso</string>
 </resources>

@@ -77,7 +77,7 @@ fun WorkingCard(working: List<Ack>, names: List<String>) {
 
 /** The ✻ that turns while they work; still with reduced motion. */
 @Composable
-private fun Spinner(color: androidx.compose.ui.graphics.Color) {
+internal fun Spinner(color: androidx.compose.ui.graphics.Color, size: Int = 18) {
     val reduced = rememberReducedMotion()
     val angle = if (reduced) {
         0f
@@ -86,5 +86,5 @@ private fun Spinner(color: androidx.compose.ui.graphics.Color) {
         val value by turning.animateFloat(0f, 360f, infiniteRepeatable(tween(2_400, easing = LinearEasing), RepeatMode.Restart), label = "turn")
         value
     }
-    Text("✻", Modifier.rotate(angle), color = color, style = glyph(18.sp), fontWeight = FontWeight.Bold)
+    Text("✻", Modifier.rotate(angle), color = color, style = glyph(size.sp), fontWeight = FontWeight.Bold)
 }

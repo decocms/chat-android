@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.chat.FocusPeekLine
 import cx.deco.android.features.chat.DraftMark
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
@@ -538,7 +539,17 @@ fun RoomScreen(
                                     horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) { over.Actions(scope) }
-                                PaneBody(over, scope)
+                                // room-shell.focus-peek: the doc hides the chat on a phone; what came back since it
+                                // opened shows over its foot, and a tap puts the chat back (web RoomLayoutFrame).
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    PaneBody(over, scope)
+                                    if (over.id == "doc" && !receiveOnly) {
+                                        FocusPeekLine(
+                                            roomId, thread, me?.email, onOpen = model::closePane,
+                                            Modifier.align(Alignment.BottomCenter).padding(horizontal = Spacing.md, vertical = Spacing.md),
+                                        )
+                                    }
+                                }
                             } else {
                                 if (!receiveOnly && !isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
                                     StartCard(
