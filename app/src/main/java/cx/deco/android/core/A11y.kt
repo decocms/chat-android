@@ -687,6 +687,7 @@ object A11y {
         const val RECORDING = "call.recording"
         const val FULLSCREEN = "call.fullscreen"
         const val NOISE = "call.noise"
+        const val HEAR_ME = "call.hearMe"
         const val MIC_LEVEL = "call.micLevel"
         const val VOLUME = "call.volume"
         const val SILENCE = "call.silence"

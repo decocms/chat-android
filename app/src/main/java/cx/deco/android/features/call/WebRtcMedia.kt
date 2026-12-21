@@ -75,7 +75,10 @@ class WebRtcMedia(private val context: Context) : CallMedia {
             val adm = JavaAudioDeviceModule.builder(context)
                 .setUseHardwareAcousticEchoCanceler(true)
                 .setUseHardwareNoiseSuppressor(noise)
-                .setSamplesReadyCallback { samples -> micLevel = rms(samples.data) }
+                .setSamplesReadyCallback { samples ->
+                    micLevel = rms(samples.data)
+                    echo(samples)
+                }
                 .createAudioDeviceModule()
             this.adm = adm
             val egl = egl.eglBaseContext
@@ -198,6 +201,45 @@ class WebRtcMedia(private val context: Context) : CallMedia {
 
     override fun setMicEnabled(on: Boolean) {
         mic?.setEnabled(on)
+        micOn = on
+    }
+
+    // call.mic-test: "Ouvir meu microfone" plays what the microphone records (after the device's cleanups) to me.
+    @Volatile private var hearing = false
+    @Volatile private var micOn = true
+    private var player: android.media.AudioTrack? = null
+
+    override fun hearMe(on: Boolean) {
+        hearing = on
+        if (!on) stopEcho()
+    }
+
+    private fun echo(samples: JavaAudioDeviceModule.AudioSamples) {
+        if (!hearing) return
+        // Muted: the call sends silence, so the test plays nothing (web: the disabled track).
+        if (!micOn) return
+        val track = player ?: runCatching {
+            val channel = if (samples.channelCount == 2) android.media.AudioFormat.CHANNEL_OUT_STEREO else android.media.AudioFormat.CHANNEL_OUT_MONO
+            val size = android.media.AudioTrack.getMinBufferSize(samples.sampleRate, channel, samples.audioFormat)
+            android.media.AudioTrack.Builder()
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                )
+                .setAudioFormat(android.media.AudioFormat.Builder().setSampleRate(samples.sampleRate).setChannelMask(channel).setEncoding(samples.audioFormat).build())
+                .setBufferSizeInBytes(maxOf(size, samples.data.size * 4))
+                .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                .build().also { it.play() }
+        }.getOrNull()?.also { player = it } ?: return
+        // Never block the recording thread: a chunk that does not fit is dropped.
+        runCatching { track.write(samples.data, 0, samples.data.size, android.media.AudioTrack.WRITE_NON_BLOCKING) }
+    }
+
+    private fun stopEcho() {
+        val track = player ?: return
+        player = null
+        runCatching { track.stop() }
+        runCatching { track.release() }
     }
 
     /** The microphone to record from (call.devices); null = the system's. */
@@ -312,6 +354,9 @@ class WebRtcMedia(private val context: Context) : CallMedia {
         runCatching { adm?.release() }
         adm = null
         micLevel = 0.0
+        hearing = false
+        micOn = true
+        stopEcho()
     }
 
     private fun release(capture: Capture) {

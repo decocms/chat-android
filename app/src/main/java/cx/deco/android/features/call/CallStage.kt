@@ -596,6 +596,11 @@ private fun MoreOptions(hub: CallHub, session: CallSession, view: CallView, room
         LinearProgressIndicator(progress = { view.level / 100f }, modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm).testTag(A11y.Call.MIC_LEVEL))
         HorizontalDivider(Modifier.padding(vertical = Spacing.md))
         Section(stringResource(R.string.call_audio_treatment))
+        // call.mic-test: a sound test, my voice as the others get it (web CallStage "Ouvir meu microfone").
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Spacing.sm)) {
+            Text(stringResource(R.string.call_hear_me), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Switch(checked = view.hearingMe, onCheckedChange = { session.toggleHearMe() }, modifier = Modifier.testTag(A11y.Call.HEAR_ME))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.call_noise), style = MaterialTheme.typography.bodyLarge)
