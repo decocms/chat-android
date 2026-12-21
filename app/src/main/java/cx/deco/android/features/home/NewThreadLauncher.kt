@@ -1,28 +1,68 @@
 package cx.deco.android.features.home
 
 import cx.deco.android.core.chat.Book
-import cx.deco.android.core.chat.SentVia
+import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.isOfficialChatId
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.chat.params
 import cx.deco.android.core.chat.stripMarkdownForPreview
+import cx.deco.android.features.chat.ChatRoom
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.put
-import java.util.UUID
-
-/** Runs one room command (web newThread.ts RunRoomCommand): the room's own session when it is open, else [RoomCommands]. */
-typealias RunRoomCommand = suspend (method: String, params: JsonObject) -> Unit
 
 /**
  * Where "Nova thread" opens (web newThreadLauncher.ts NewThreadTarget). [Inbox]: the Inbox's + and its menus, with the
- * room picker. [Room]: a room's + (the room is fixed; its own session makes the thread and it opens in the room).
+ * room picker. [Room]: a room's + (the room is fixed; the room's open [session] makes the thread, which opens there).
  */
 sealed interface NewThreadTarget {
     data object Inbox : NewThreadTarget
 
-    class Room(val room: String, val title: String, val run: RunRoomCommand, val onOpen: (String) -> Unit) : NewThreadTarget
+    class Room(val room: String, val title: String, val session: RoomSession?, val onOpen: (String) -> Unit) : NewThreadTarget
+}
+
+/**
+ * The room the launcher's composer writes to (web newThread.ts `startThread`, decocms/chat#1572): the picked room as the
+ * room's own [ChatRoom], on a thread [id] that does not exist yet. The first send makes it, `epic` with that id and the
+ * text's start as its title (`via: "inbox"` from the Inbox, for the server's count), then the message goes in it as the
+ * room's composer sends one (files, mentions and all). A refused `epic` sends no message. [sent] turns true once the
+ * message is in; [failed] when the room refused or the send did not go.
+ */
+class NewThreadRoom(
+    private val inner: ChatRoom,
+    val id: String,
+    private val fallbackTitle: String,
+    private val via: String? = null,
+) : ChatRoom by inner {
+    override val thread: StateFlow<String> = MutableStateFlow(id)
+
+    override fun open(thread: String) = Unit
+
+    private var made = false
+    private val _sent = MutableStateFlow(false)
+    val sent: StateFlow<Boolean> = _sent
+    private val _failed = MutableStateFlow(false)
+    val failed: StateFlow<Boolean> = _failed
+
+    override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) {
+        _failed.value = false
+        try {
+            if (!made) {
+                inner.command("epic", params {
+                    put("title", NewThreadLauncher.title(text, fallbackTitle))
+                    put("id", id)
+                    if (via != null) put("via", via)
+                })
+                made = true
+            }
+            inner.send(text, id, replyTo, clientId, files)
+            _sent.value = true
+        } catch (e: Exception) {
+            if (e !is CancellationException) _failed.value = true
+            throw e
+        }
+    }
 }
 
 /**
@@ -83,35 +123,8 @@ object NewThreadLauncher {
     fun dropDraft(key: String) = synchronized(drafts) { drafts.remove(key) }
 
     /** web chat/model.ts `threadTitle`: the start of the text. */
-    fun title(text: String, fallback: String): String = stripMarkdownForPreview(text).take(60).ifEmpty { fallback }
+    fun title(text: String, fallback: String): String = stripMarkdownForPreview(text.trim()).take(60).ifEmpty { fallback }
 
-    /**
-     * web newThread.ts `startThread`: `epic` with a client id and the text's start as its title (`via: "inbox"` from the
-     * Inbox, for the server's count), then `msg` in it. A refused `epic` sends no `msg`. The thread's id, or null when
-     * the room refused either one.
-     */
-    suspend fun startThread(run: RunRoomCommand, text: String, fallbackTitle: String, via: String? = null): String? {
-        val body = text.trim()
-        if (body.isEmpty()) return null
-        // One id per try: a retry of the same create (a lost answer) does not make a second thread.
-        val id = "%08x".format(kotlin.random.Random.nextLong(0, 0xFFFFFFFFL))
-        return try {
-            run("epic", params {
-                put("title", title(body, fallbackTitle))
-                put("id", id)
-                if (via != null) put("via", via)
-            })
-            run("msg", params {
-                put("thread", id)
-                put("text", body)
-                put("files", JsonArray(emptyList()))
-                put("client_id", UUID.randomUUID().toString())
-                put("sent_via", SentVia.ANDROID)
-            })
-            id
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            null
-        }
-    }
+    /** web chat/model.ts `newThreadId`: a client id for the thread, so a retry does not make a second one. */
+    fun newThreadId(): String = "%08x".format(kotlin.random.Random.nextLong(0, 0xFFFFFFFFL))
 }

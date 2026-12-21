@@ -119,12 +119,9 @@ internal fun RoomTopBar(
     // make the thread and it opens in the room.
     if (creating) {
         NewThreadLauncherSheet(
-            target = remember(session, state.title) {
-                NewThreadTarget.Room(session.roomId, state.title, run = { method, params -> session.command(method, params) }, onOpen = onCreated)
-            },
+            target = remember(session, state.title) { NewThreadTarget.Room(session.roomId, state.title, session, onOpen = onCreated) },
             books = emptyList(),
             onScreen = session.roomId,
-            runIn = { { method, params -> session.command(method, params) } },
             onOpenThread = { _, thread -> onCreated(thread) },
             onDismiss = { creating = false },
         )

@@ -252,7 +252,7 @@ fun HomeScreen(
         HomeSheet.NewRoom -> NewRoomSheet(model, onDismiss = { sheet = null }) { id -> sheet = null; onOpenRoom(id, null) }
         HomeSheet.NewMessage -> NewMessageSheet(model, onDismiss = { sheet = null }, onNewThread = { sheet = HomeSheet.NewThread }) { id -> sheet = null; onOpenRoom(id, null) }
         HomeSheet.NewThread -> NewThreadLauncherSheet(
-            NewThreadTarget.Inbox, state.me?.books.orEmpty(), onScreen = currentRoom, runIn = model::runIn,
+            NewThreadTarget.Inbox, state.me?.books.orEmpty(), onScreen = currentRoom,
             onOpenThread = { room, thread -> sheet = null; onOpenRoom(room, thread) }, onDismiss = { sheet = null },
         )
         // Sent: the broadcast's thread in your smart Inbox (web AppShell openSentBroadcast).

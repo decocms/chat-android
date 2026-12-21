@@ -24,12 +24,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -55,17 +53,33 @@ import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.OutlinedTextField
 import cx.deco.android.designsystem.DecoSheet
-import cx.deco.android.features.chat.ChatField
-import kotlinx.coroutines.launch
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.RoomSession
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.features.chat.ChatModel
+import cx.deco.android.features.chat.RoomComposer
+import cx.deco.android.features.chat.noticeText
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import cx.deco.android.features.chat.SessionRoom
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 
 /**
  * "Nova thread" (decocms/chat#1572, web app-navigation/NewThreadLauncher.svelte on a phone): a bottom drawer with the
- * room's own field ([ChatField]). From the Inbox ([NewThreadTarget.Inbox]: its + menus, the + of a new message) the room
- * is a picker at the header's end, "em [sala ⌄]": the room on screen or the one you opened last, then search, Recentes
- * and Outras salas, "atual" on the room it opened on. From a room's + ([NewThreadTarget.Room]) the room is fixed: "Nova
- * thread em X", no picker. Send makes the thread with the text as its first message ([NewThreadLauncher.startThread]) and
- * opens it. Dismissing keeps the draft (one per room, and the Inbox's with its room). With a keyboard, Ctrl+↑ / Ctrl+↓
- * step through the rooms and Ctrl+1…9 pick a recent one (web `launcherKey`).
+ * room's own composer ([RoomComposer]: @ and # lists, files, emoji, dictation) on the picked room's [ChatModel]. From the
+ * Inbox ([NewThreadTarget.Inbox]: its + menus, the + of a new message) the room is a picker at the header's end, "em
+ * [sala ⌄]": the room on screen or the one you opened last, then search, Recentes and Outras salas, "atual" on the room
+ * it opened on; the picked room gets its own session while the drawer is open. From a room's + ([NewThreadTarget.Room])
+ * the room is fixed ("Nova thread em X", no picker) and its open session is used. Send makes the thread with the message
+ * as its first ([NewThreadRoom]) and opens it. Dismissing keeps the draft (one per room, and the Inbox's with its room).
+ * With a keyboard, Ctrl+↑ / Ctrl+↓ step through the rooms and Ctrl+1…9 pick a recent one (web `launcherKey`).
  */
 @Composable
 fun NewThreadLauncherSheet(
@@ -74,8 +88,6 @@ fun NewThreadLauncherSheet(
     books: List<Book>,
     /** The room on screen, if any: the picker starts on it. */
     onScreen: String?,
-    /** From the Inbox: runs a command in [room] without opening it (HomeModel.roomCommand). */
-    runIn: (room: String) -> RunRoomCommand,
     /** From the Inbox: opens the new thread. */
     onOpenThread: (room: String, thread: String) -> Unit,
     onDismiss: () -> Unit,
@@ -88,16 +100,12 @@ fun NewThreadLauncherSheet(
     // Opening: the draft of this launcher (dismissing kept it), else an empty one on the room on screen.
     val kept = remember(key) { NewThreadLauncher.readDraft(key) }
     val initial = remember(key) { fixed?.room ?: NewThreadLauncher.defaultRoom(rooms, onScreen) }
+    /** The text, carried from room to room as you pick (web: one `text` for the launcher). */
     var text by remember(key) { mutableStateOf(kept?.text.orEmpty()) }
     var room by remember(key) {
         mutableStateOf(fixed?.room ?: kept?.room?.takeIf { id -> rooms.any { it.id == id } } ?: initial)
     }
-    var busy by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
-    val fallback = stringResource(R.string.chat_new_thread)
     val picked = rooms.firstOrNull { it.id == room }
     val roomTitle = fixed?.title ?: picked?.title.orEmpty()
 
@@ -108,33 +116,13 @@ fun NewThreadLauncherSheet(
         },
         skipPartiallyExpanded = true,
     ) {
-        fun create() {
-            val body = text.trim()
-            val where = room
-            if (busy || body.isEmpty() || where == null) return
-            busy = true
-            failed = false
-            scope.launch {
-                val thread = if (fixed != null) NewThreadLauncher.startThread(fixed.run, body, fallback)
-                else NewThreadLauncher.startThread(runIn(where), body, fallback, via = "inbox")
-                busy = false
-                if (thread == null) {
-                    failed = true
-                    return@launch
-                }
-                NewThreadLauncher.dropDraft(key)
-                text = ""
-                close { if (fixed != null) fixed.onOpen(thread) else onOpenThread(where, thread) }
-            }
-        }
-
         fun pick(id: String) {
             room = id
             picking = false
         }
 
         Column(
-            Modifier.fillMaxWidth().imePadding().padding(start = Spacing.sm, end = Spacing.sm, bottom = Spacing.md)
+            Modifier.fillMaxWidth().imePadding().padding(bottom = Spacing.sm)
                 .testTag(A11y.NewThread.ROOT)
                 .onPreviewKeyEvent { event ->
                     // web launcherKey, Ctrl off a Mac: ⌘↑ / ⌘↓ step through the rooms, ⌘1…⌘9 pick a recent one.
@@ -151,7 +139,7 @@ fun NewThreadLauncherSheet(
                 },
         ) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = Spacing.sm).padding(bottom = Spacing.sm),
+                Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = Spacing.lg).padding(bottom = Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
@@ -172,31 +160,101 @@ fun NewThreadLauncherSheet(
             if (picking && fixed == null) {
                 RoomPicker(groups, current = room, initial = initial, onPick = ::pick)
             } else {
-                ChatField(
-                    value = text,
-                    onValueChange = { text = it; failed = false },
-                    placeholder = stringResource(R.string.listpills_new_thread_field),
-                    focus = focus,
-                    canSend = !busy && text.isNotBlank() && room != null,
-                    sending = busy,
-                    onSend = ::create,
-                    enabled = !busy,
-                    fieldTag = A11y.ListPills.NEW_THREAD_FIELD,
-                    sendTag = A11y.ListPills.NEW_THREAD_SEND,
-                )
-                LaunchedEffect(Unit) { focus.requestFocus() }
+                val where = room
+                if (where != null) {
+                    // One composer per room: a pick draws the next room's, with the text carried over.
+                    androidx.compose.runtime.key(where) {
+                        LauncherComposer(
+                            roomId = where,
+                            session = fixed?.session,
+                            via = if (fixed == null) "inbox" else null,
+                            text = text,
+                            onText = { text = it },
+                        ) { thread ->
+                            NewThreadLauncher.dropDraft(key)
+                            text = ""
+                            close { if (fixed != null) fixed.onOpen(thread) else onOpenThread(where, thread) }
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+/**
+ * The picked room's composer: the room's own [ChatModel] over [NewThreadRoom] (the open room's [session] from a room's
+ * +, else a session of its own while the drawer shows it). [onMade] once the thread and its first message are in.
+ */
+@Composable
+private fun LauncherComposer(
+    roomId: String,
+    session: RoomSession?,
+    via: String?,
+    text: String,
+    onText: (String) -> Unit,
+    onMade: (thread: String) -> Unit,
+) {
+    val container = LocalAppContainer.current
+    val fallback = stringResource(R.string.chat_new_thread)
+    val chat = remember(roomId, session) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        val own = session == null
+        val live = session ?: container.roomSession(
+            roomId, MAIN_THREAD, scope,
+            initial = container.rooms.load(container.me.state.value.me?.email, roomId) ?: RoomState(),
+        ).also { it.start(container.foreground) }
+        val room = NewThreadRoom(SessionRoom(live, container.api), NewThreadLauncher.newThreadId(), fallback, via)
+        LauncherChat(scope, live, own, room, ChatModel(room, scope, onSent = container.me::sent))
+    }
+    val model = chat.model
+    val thread = chat.room.id
+    DisposableEffect(chat) {
+        // The draft lives in the launcher (web keepDraft), not in the room's drafts: no orphan draft of a thread never made.
+        if (text.isNotBlank()) model.setDraft(text, thread)
+        onDispose {
+            model.discardDraft(thread)
+            if (chat.own) chat.session.stop()
+            chat.scope.cancel()
+        }
+    }
+    val state by model.state.collectAsStateWithLifecycle()
+    val ui by model.ui.collectAsStateWithLifecycle()
+    val failed by chat.room.failed.collectAsStateWithLifecycle()
+    val draft = ui.draft(thread)
+    LaunchedEffect(draft) { if (draft != text && (draft.isNotEmpty() || ui.outbox.isEmpty())) onText(draft) }
+    LaunchedEffect(chat) { chat.room.sent.first { it }; onMade(thread) }
+    // Not sent (offline, no answer): the text comes back to the field, as a refused send does (ChatModel.post).
+    LaunchedEffect(failed) { if (failed && ui.draft(thread).isEmpty() && text.isNotEmpty()) model.setDraft(text, thread) }
+    // The room's notices (a file too big, dictation stopped): a toast, as the room's chat says them off its snackbar.
+    val context = LocalContext.current
+    ui.notice?.let { notice ->
+        val words = noticeText(notice)
+        LaunchedEffect(notice) {
+            Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
+            model.dismissNotice()
+        }
+    }
+    val focus = remember { FocusRequester() }
+    RoomComposer(
+        model, ui, state, thread, roomId, focus,
+        placeholder = stringResource(R.string.listpills_new_thread_field),
+        poll = false,
+        above = {
             if (failed) {
                 Text(
                     stringResource(R.string.listpills_new_thread_failed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = Spacing.sm, vertical = Spacing.sm),
+                    modifier = Modifier.padding(horizontal = Spacing.md),
                 )
             }
-        }
-    }
+        },
+    )
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
+
+private class LauncherChat(val scope: CoroutineScope, val session: RoomSession, val own: Boolean, val room: NewThreadRoom, val model: ChatModel)
 
 private val DIGITS = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
 

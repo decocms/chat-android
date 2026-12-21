@@ -308,7 +308,7 @@ fun DecoNavHost(
                 ShellSheet.NewMessage -> NewMessageSheet(home, onDismiss = { sheet = null }, onNewThread = { sheet = ShellSheet.NewThread }) { id -> sheet = null; open(Room(id, MAIN_THREAD), ShellNav.From.Rail) }
                 // web NewThreadLauncher from the Inbox: the room on screen first; the new thread opens where you are.
                 ShellSheet.NewThread -> NewThreadLauncherSheet(
-                    NewThreadTarget.Inbox, ready?.books.orEmpty(), onScreen = selected.room?.roomId, runIn = home::runIn,
+                    NewThreadTarget.Inbox, ready?.books.orEmpty(), onScreen = selected.room?.roomId,
                     onOpenThread = { room, thread -> sheet = null; open(Room(room, thread), ShellNav.From.Inside) },
                     onDismiss = { sheet = null },
                 )

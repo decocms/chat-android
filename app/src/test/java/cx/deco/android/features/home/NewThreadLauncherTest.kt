@@ -1,6 +1,16 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.RoomEvent
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.features.chat.ChatRoom
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -59,7 +69,7 @@ class NewThreadLauncherTest {
     @Test
     fun draftsAreKeptPerLauncherAndDroppedWhenEmpty() {
         val inbox = NewThreadLauncher.draftKey(NewThreadTarget.Inbox)
-        val room = NewThreadLauncher.draftKey(NewThreadTarget.Room("r1", "Produto", { _, _ -> }, {}))
+        val room = NewThreadLauncher.draftKey(NewThreadTarget.Room("r1", "Produto", null, {}))
         assertEquals("inbox", inbox)
         assertEquals("room:r1", room)
         NewThreadLauncher.keepDraft(inbox, NewThreadLauncher.Draft("oi", "r2"))
@@ -72,21 +82,53 @@ class NewThreadLauncherTest {
         assertNull(NewThreadLauncher.readDraft(room))
     }
 
-    @Test
-    fun startThreadSendsEpicThenMsgAndStopsOnARefusedEpic() = runBlocking {
+    private class FakeRoom(val refuseEpic: Boolean = false) : ChatRoom {
         val sent = mutableListOf<Pair<String, JsonObject>>()
-        val id = NewThreadLauncher.startThread({ m, p -> sent += m to p }, "  Fechar o relatório  ", "Thread", via = "inbox")
-        assertEquals(listOf("epic", "msg"), sent.map { it.first })
-        assertEquals(id, sent[0].second["id"]!!.jsonPrimitive.content)
-        assertEquals("inbox", sent[0].second["via"]!!.jsonPrimitive.content)
-        assertEquals("Fechar o relatório", sent[0].second["title"]!!.jsonPrimitive.content)
-        assertEquals(id, sent[1].second["thread"]!!.jsonPrimitive.content)
-        assertEquals("Fechar o relatório", sent[1].second["text"]!!.jsonPrimitive.content)
+        override val roomId = "r1"
+        override val state: StateFlow<RoomState> = MutableStateFlow(RoomState())
+        override val thread: StateFlow<String> = MutableStateFlow("main")
+        override val loadingOlder: StateFlow<Boolean> = MutableStateFlow(false)
+        override val events: Flow<RoomEvent> = emptyFlow()
+        override fun open(thread: String) = Unit
+        override fun loadOlder() = Unit
+        override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) {
+            sent += "msg" to buildJsonObject { put("thread", thread); put("text", text); put("files", files.size) }
+        }
+        override suspend fun command(method: String, params: JsonObject) {
+            sent += method to params
+            if (refuseEpic && method == "epic") error("no")
+        }
+        override suspend fun upload(bytes: ByteArray, name: String, type: String): Attachment = error("unused")
+    }
 
-        sent.clear()
-        val refused = NewThreadLauncher.startThread({ m, p -> sent += m to p; if (m == "epic") error("no") }, "oi", "Thread")
-        assertNull(refused)
-        assertEquals(listOf("epic"), sent.map { it.first })
-        assertNull(NewThreadLauncher.startThread({ _, _ -> }, "   ", "Thread"))
+    @Test
+    fun theFirstSendMakesTheThreadThenPostsInIt() = runBlocking {
+        val inner = FakeRoom()
+        val room = NewThreadRoom(inner, "abcd1234", "Thread", via = "inbox")
+        assertEquals("abcd1234", room.thread.value)
+        room.send("  Fechar o relatório @claude ", "abcd1234", null, "c1", listOf("f1"))
+        assertEquals(listOf("epic", "msg"), inner.sent.map { it.first })
+        assertEquals("abcd1234", inner.sent[0].second["id"]!!.jsonPrimitive.content)
+        assertEquals("inbox", inner.sent[0].second["via"]!!.jsonPrimitive.content)
+        assertEquals("Fechar o relatório @claude", inner.sent[0].second["title"]!!.jsonPrimitive.content)
+        assertEquals("abcd1234", inner.sent[1].second["thread"]!!.jsonPrimitive.content)
+        assertEquals(1, inner.sent[1].second["files"]!!.jsonPrimitive.content.toInt())
+        assertEquals(true, room.sent.value)
+        // A second send (a retry) does not make a second thread.
+        room.send("de novo", "abcd1234", null, "c2", emptyList())
+        assertEquals(listOf("epic", "msg", "msg"), inner.sent.map { it.first })
+    }
+
+    @Test
+    fun aRefusedEpicSendsNoMessage() = runBlocking {
+        val inner = FakeRoom(refuseEpic = true)
+        val room = NewThreadRoom(inner, "abcd1234", "Thread")
+        val thrown = runCatching { room.send("", "abcd1234", null, "c1", listOf("f1")) }
+        assertEquals(true, thrown.isFailure)
+        assertEquals(listOf("epic"), inner.sent.map { it.first })
+        assertEquals("Thread", inner.sent[0].second["title"]!!.jsonPrimitive.content)
+        assertNull(inner.sent[0].second["via"])
+        assertEquals(true, room.failed.value)
+        assertEquals(false, room.sent.value)
     }
 }

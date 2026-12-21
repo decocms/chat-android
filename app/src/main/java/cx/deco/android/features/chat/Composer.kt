@@ -135,10 +135,12 @@ fun Composer(
     val small = MaterialTheme.typography.labelMedium
     val epic: Epic? = state.epic(thread)
     val longFileName = stringResource(R.string.chat_long_message_file)
+    val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
     var focused by remember { mutableStateOf(false) }
     // chat.typing-indicator: leaving the chat screen with the field still focused is a typing.end too (web: on leave),
     // sent while the chat's scope still runs (ChatModel.onCleared comes after it is cancelled).
     DisposableEffect(model) { onDispose { model.typingStopped() } }
+    val field = RoundedCornerShape(RoomLayout.fieldCorner)
     val mentionColor = MaterialTheme.colorScheme.primary
     val mentionTint = remember(mentionColor) {
         VisualTransformation { text ->
@@ -171,45 +173,87 @@ fun Composer(
             Text(noticeText(it), Modifier.testTag(A11y.Chat.SEND_ERROR), style = small, color = MaterialTheme.colorScheme.error)
         }
         Box(Modifier.fillMaxWidth()) {
-        val draft = ui.draft(thread)
-        val editing = ui.editing != null
-        ChatField(
-            value = draft,
-            onValueChange = { model.setDraft(it, thread) },
-            placeholder = placeholder ?: epic?.let { stringResource(R.string.chat_write_in, it.title) } ?: stringResource(R.string.chat_placeholder),
-            focus = focus,
-            canSend = model.canSend,
-            sending = ui.sending,
-            onSend = { model.send(longFileName) },
-            editing = editing,
-            listening = listening,
-            fieldModifier = Modifier.tourTarget("composer"),
-            visualTransformation = mentionTint,
-            // chat.typing-indicator: leaving the field is a typing.end (web: on blur).
-            onFocusChanged = { now -> if (focused && !now) model.typingStopped(); focused = now },
-            top = {
-                ui.editing?.let { id ->
-                    Bar(
-                        title = stringResource(R.string.chat_editing),
-                        text = stripMarkdownForPreview(state.message(id)?.text.orEmpty()),
-                        close = stringResource(R.string.chat_cancel_edit),
-                        tag = A11y.Chat.EDIT_BAR,
-                    ) { model.cancelEditing() }
+        Column(
+            Modifier.fillMaxWidth().clip(field).background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(1.dp, if (focused) RoomColors.input(dark) else Color.Transparent, field),
+        ) {
+            ui.editing?.let { id ->
+                Bar(
+                    title = stringResource(R.string.chat_editing),
+                    text = stripMarkdownForPreview(state.message(id)?.text.orEmpty()),
+                    close = stringResource(R.string.chat_cancel_edit),
+                    tag = A11y.Chat.EDIT_BAR,
+                ) { model.cancelEditing() }
+            }
+            ui.replyingTo?.let { id ->
+                val original = state.message(id)
+                Bar(
+                    title = stringResource(R.string.chat_replying_to, original?.let { authorName(state, it) } ?: ""),
+                    text = stripMarkdownForPreview(original?.text.orEmpty()),
+                    close = stringResource(R.string.chat_cancel_reply),
+                    tag = A11y.Chat.REPLY_BAR,
+                ) { model.reply(null) }
+            }
+            Row(
+                // The controls are 48 tall to the finger (32 drawn), so 8 of the row's 12 above and below is theirs.
+                Modifier.fillMaxWidth().heightIn(min = RoomLayout.fieldRow)
+                    .padding(horizontal = RoomLayout.fieldRowSide, vertical = RoomLayout.fieldRowVertical - TOUCH_SLACK),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            ) {
+                slots.leading()
+                val draft = ui.draft(thread)
+                // The text: 17/24 with 6 / 4 around it, so one line is as tall as a 32 control.
+                Box(Modifier.weight(1f).padding(vertical = TOUCH_SLACK).heightIn(min = RoomLayout.fieldControl).padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
+                    if (draft.isEmpty()) {
+                        Text(
+                            placeholder ?: epic?.let { stringResource(R.string.chat_write_in, it.title) } ?: stringResource(R.string.chat_placeholder),
+                            style = MaterialTheme.typography.bodyLarge, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { model.setDraft(it, thread) },
+                        modifier = Modifier.fillMaxWidth().tourTarget("composer").heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
+                            .focusRequester(focus).onFocusChanged {
+                                // chat.typing-indicator: leaving the field is a typing.end (web: on blur).
+                                if (focused && !it.isFocused) model.typingStopped()
+                                focused = it.isFocused
+                            }.testTag(A11y.Room.COMPOSER),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                        visualTransformation = mentionTint,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    )
                 }
-                ui.replyingTo?.let { id ->
-                    val original = state.message(id)
-                    Bar(
-                        title = stringResource(R.string.chat_replying_to, original?.let { authorName(state, it) } ?: ""),
-                        text = stripMarkdownForPreview(original?.text.orEmpty()),
-                        close = stringResource(R.string.chat_cancel_reply),
-                        tag = A11y.Chat.REPLY_BAR,
-                    ) { model.reply(null) }
+                slots.trailing()
+                val can = model.canSend
+                val editing = ui.editing != null
+                val dictate = slots.dictate
+                if (dictate != null && (listening || (!can && !editing && !ui.sending))) {
+                    dictate()
+                } else {
+                    val label = stringResource(if (editing) R.string.chat_save_edit else R.string.chat_send)
+                    RoundControl(
+                        onClick = { model.send(longFileName) },
+                        label = label,
+                        modifier = Modifier.testTag(A11y.Room.SEND),
+                        enabled = can,
+                        background = if (can) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                    ) {
+                        if (ui.sending) {
+                            CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
+                        } else {
+                            Icon(
+                                painterResource(if (editing) R.drawable.ic_chat_check else R.drawable.ic_chat_send), null,
+                                Modifier.size(IconSize.sm),
+                                tint = if (can) MaterialTheme.colorScheme.onPrimary else muted,
+                            )
+                        }
+                    }
                 }
-            },
-            leading = slots.leading,
-            trailing = slots.trailing,
-            dictate = slots.dictate,
-        )
+            }
+        }
             // chat.typing-indicator: "Ana está digitando…" just over the field, out of the layout (web TypingLine.svelte),
             // so the chat does not move when it shows or goes.
             model.typingLine(thread)?.let { line ->
@@ -233,99 +277,6 @@ fun Composer(
                         .testTag(A11y.Room.TYPING),
                     style = small, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
-    }
-}
-
-/**
- * The composer's field (web composer/ChatField.svelte): one box with corner 24 on `muted`, no border (a 1 outline inside
- * while focused), its row at least 56: [leading] ("+"), the text (17/24, grows to 160), [trailing] (emoji), and the
- * mic ([dictate]), which becomes send (black, white arrow) once there is something to send. [top] is the strip on the
- * field's top (replying, editing). The room's [Composer] and "Nova thread" ([NewThreadLauncherSheet]) draw it.
- */
-@Composable
-fun ChatField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    focus: FocusRequester,
-    canSend: Boolean,
-    sending: Boolean,
-    onSend: () -> Unit,
-    modifier: Modifier = Modifier,
-    fieldModifier: Modifier = Modifier,
-    editing: Boolean = false,
-    listening: Boolean = false,
-    enabled: Boolean = true,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    onFocusChanged: (Boolean) -> Unit = {},
-    fieldTag: String = A11y.Room.COMPOSER,
-    sendTag: String = A11y.Room.SEND,
-    top: @Composable () -> Unit = {},
-    leading: @Composable () -> Unit = {},
-    trailing: @Composable () -> Unit = {},
-    dictate: (@Composable () -> Unit)? = null,
-) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
-    var focused by remember { mutableStateOf(false) }
-    val field = RoundedCornerShape(RoomLayout.fieldCorner)
-    Column(
-        modifier.fillMaxWidth().clip(field).background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, if (focused) RoomColors.input(dark) else Color.Transparent, field),
-    ) {
-        top()
-        Row(
-            // The controls are 48 tall to the finger (32 drawn), so 8 of the row's 12 above and below is theirs.
-            Modifier.fillMaxWidth().heightIn(min = RoomLayout.fieldRow)
-                .padding(horizontal = RoomLayout.fieldRowSide, vertical = RoomLayout.fieldRowVertical - TOUCH_SLACK),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-        ) {
-            leading()
-            // The text: 17/24 with 6 / 4 around it, so one line is as tall as a 32 control.
-            Box(Modifier.weight(1f).padding(vertical = TOUCH_SLACK).heightIn(min = RoomLayout.fieldControl).padding(horizontal = Spacing.sm, vertical = Spacing.xs)) {
-                if (value.isEmpty()) {
-                    Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    enabled = enabled,
-                    modifier = Modifier.fillMaxWidth().then(fieldModifier).heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
-                        .focusRequester(focus).onFocusChanged {
-                            if (it.isFocused != focused) onFocusChanged(it.isFocused)
-                            focused = it.isFocused
-                        }.testTag(fieldTag),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                    visualTransformation = visualTransformation,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                )
-            }
-            trailing()
-            if (dictate != null && (listening || (!canSend && !editing && !sending))) {
-                dictate()
-            } else {
-                val label = stringResource(if (editing) R.string.chat_save_edit else R.string.chat_send)
-                RoundControl(
-                    onClick = onSend,
-                    label = label,
-                    modifier = Modifier.testTag(sendTag),
-                    enabled = canSend,
-                    background = if (canSend) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    if (sending) {
-                        CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            painterResource(if (editing) R.drawable.ic_chat_check else R.drawable.ic_chat_send), null,
-                            Modifier.size(IconSize.sm),
-                            tint = if (canSend) MaterialTheme.colorScheme.onPrimary else muted,
-                        )
-                    }
-                }
             }
         }
     }

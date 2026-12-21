@@ -70,7 +70,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -94,7 +93,6 @@ import cx.deco.android.core.chat.Attachment
 import cx.deco.android.features.files.FileViewer
 import cx.deco.android.features.files.FilesModel
 import cx.deco.android.features.files.FilesPane
-import cx.deco.android.features.files.RoomUploads
 import cx.deco.android.features.room.LocalRoomActions
 import androidx.compose.ui.platform.LocalResources
 import cx.deco.android.core.chat.RoomState
@@ -115,11 +113,6 @@ import androidx.activity.compose.BackHandler
 import cx.deco.android.designsystem.OutlinedButton
 import cx.deco.android.designsystem.TextButton
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import cx.deco.android.designsystem.DecoColors
 
 /**
@@ -188,37 +181,7 @@ fun ChatPane(
     var agentCard by remember { mutableStateOf<Message?>(null) }
     var emojiFor by remember { mutableStateOf<Message?>(null) }
     var showEmoji by remember { mutableStateOf(false) }
-    var showPoll by remember { mutableStateOf(false) }
     var forwarding by remember { mutableStateOf<List<Message>?>(null) }
-    val pickers = rememberPickers { uris, photos ->
-        scope.launch {
-            uris.forEachIndexed { i, uri ->
-                // composer.attachments: the room's types and sizes (features/files RoomUploads), so a .md isn't sent as octet-stream.
-                try {
-                    val picked = RoomUploads.read(context, uri)
-                    model.attach(picked.bytes, picked.name, picked.type)
-                } catch (e: RoomUploads.Rejected.Size) {
-                    model.notify(ChatNotice.TooBig(e.name))
-                } catch (e: RoomUploads.Rejected.Type) {
-                    model.notify(ChatNotice.Said(resources.getString(R.string.files_type_refused, e.name)))
-                } catch (e: java.io.IOException) {
-                    // The file could not be read here: the catalogue's words, the reason in the log.
-                    Warnings.log("read ${if (photos) "photo" else "file"} ${i + 1}", e)
-                    model.notify(ChatNotice.Warn(Warnings.action(e)))
-                }
-            }
-        }
-    }
-    // composer.dictation: live into the draft of the thread it started in; a thread switch ends it.
-    val dictation = rememberDictationController(
-        draft = { model.ui.value.draft(thread) },
-        write = { model.setDraft(it, thread) },
-        stopped = { model.notify(if (it == DictationStop.Blocked) ChatNotice.MicBlocked else ChatNotice.DictationStopped) },
-        unavailable = { model.notify(ChatNotice.NoDictation) },
-    )
-    LaunchedEffect(thread) { dictation.stop() }
-    BackHandler(enabled = dictation.listening) { dictation.stop() }
-
     val origin = container.api.origin
     val hosts = remember(origin) { setOf("chat.decocms.com", URI(BuildConfig.CHAT_ORIGIN).host ?: "chat.decocms.com") }
     // chat.optimistic-send for reactions: your taps on their way over the room's copy (PendingReactions).
@@ -372,10 +335,6 @@ fun ChatPane(
     // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
     // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
     val done by container.me.done.collectAsStateWithLifecycle()
-    // chat.channel-bots: the room's roster (its bots by their @handle) for the @ list, from the room's one agents read.
-    val roster by androidx.compose.runtime.produceState(emptyList<cx.deco.android.core.chat.RosterAgent>(), roomId) {
-        value = runCatching { container.api.roomRoster(roomId) }.getOrDefault(emptyList())
-    }
     val waitHere = if (composerAsks.isEmpty() && askHere) WaitDone.first(WaitDone.of(account.me, roomId, thread)) else null
     var waitOpen by remember(roomId, thread) { mutableStateOf(false) }
     var waitBusy by remember(roomId, thread) { mutableStateOf(false) }
@@ -574,16 +533,7 @@ fun ChatPane(
         Column(
             modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 // composer.keyboard-inset: the host's Scaffold already pads the nav bar.
-                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
-                // composer.dictation: Esc stops it, as on the web.
-                .onPreviewKeyEvent { e ->
-                    if (dictation.listening && e.key == Key.Escape && e.type == KeyEventType.KeyDown) {
-                        dictation.stop()
-                        true
-                    } else {
-                        false
-                    }
-                },
+                .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars)),
         ) {
             // A room archived for everyone (web RoomScene `archived`): who and when on top, with Restaurar.
             state.archived?.let { ArchivedBanner(it, state.me, state.names, archivedRestore) }
@@ -811,63 +761,29 @@ fun ChatPane(
                 val answering = composerAsks.firstOrNull { it.id == ui.answering }?.takeIf { ui.typingAnswer }
                 BackHandler(enabled = answering != null) { model.backToAsk() }
                 val origin = container.api.origin.toString().trimEnd('/')
-                val emojiLabel = stringResource(R.string.chat_emoji)
-                val dictateLabel = stringResource(R.string.chat_dictate)
-                Composer(
-                    model, ui, state, thread, composerFocus,
-                    listening = dictation.listening,
+                RoomComposer(
+                    model, ui, state, thread, roomId, composerFocus,
                     placeholder = (smartComposer as? InboxChat.Composer.On)?.let { stringResource(R.string.inbox_agent_talk, it.name) },
-                    slots = ComposerSlots(
-                        above = {
-                            answering?.let { ComposerAskPill(model, it, composerAsks.size) }
-                                ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
-                            if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
-                            // onboarding.welcome-chat: the welcome's end in the room it turned into (web WelcomeLanding).
-                            cx.deco.android.features.welcome.WelcomeLandingCard(
-                                roomId = roomId,
-                                link = "$origin/b/$roomId",
-                                name = (container.me.state.value.me?.name ?: "").split(" ").firstOrNull().orEmpty(),
-                                messages = state.messages(cx.deco.android.core.chat.MAIN_THREAD),
-                                onInvite = { roomActions?.openPane(cx.deco.android.features.room.PeoplePane.id) },
-                                onConnect = { roomActions?.openPane(cx.deco.android.features.agents.AgentsPane.id) },
-                                writeDoc = { text -> model.command("doc", kotlinx.serialization.json.buildJsonObject { put("text", text) }) },
-                            )
-                            if (dictation.listening) Listening(onDiscard = dictation::discard)
-                            OrphanDrafts(
-                                remember(ui.drafts, state.epics, state.loaded) { Drafts.orphans(ui.drafts, state) },
-                                onCopied = { model.notify(ChatNotice.Copied) },
-                                onDiscard = { model.discardDraft(it) },
-                            )
-                            MentionSuggestions(model, state, ui.draft(thread), origin, roomId, roster)
-                            // composer.mark-done is gone, as on the web (ComposerAsk.svelte has no done mode, decocms/chat#954):
-                            // a thread is closed from its menu / status ("Marcar como feita").
-                            AttachmentCards(ui) { model.detach(it) }
-                            QuoteChips(ui.quotes[thread].orEmpty()) { model.removeQuote(it) }
-                        },
-                        leading = { AttachButton(onPhotos = pickers.photos, onFiles = pickers.files, onPoll = { showPoll = true }) },
-                        trailing = {
-                            RoundControl(
-                                onClick = { emojiFor = null; showEmoji = true },
-                                label = emojiLabel,
-                                modifier = Modifier.testTag(A11y.Chat.EMOJI),
-                            ) { Icon(painterResource(R.drawable.ic_chat_emoji), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        },
-                        dictate = {
-                            val stopLabel = stringResource(R.string.chat_dictate_stop)
-                            RoundControl(
-                                onClick = dictation::toggle,
-                                label = if (dictation.listening) stopLabel else dictateLabel,
-                                modifier = Modifier.testTag(A11y.Chat.DICTATE),
-                                background = if (dictation.listening) MaterialTheme.colorScheme.error else Color.Transparent,
-                            ) {
-                                if (dictation.listening) {
-                                    Icon(painterResource(R.drawable.ic_chat_stop), null, Modifier.size(IconSize.sm), tint = Color.White)
-                                } else {
-                                    Icon(painterResource(R.drawable.ic_chat_mic), null, Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        },
-                    ),
+                    above = {
+                        answering?.let { ComposerAskPill(model, it, composerAsks.size) }
+                            ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
+                        if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
+                        // onboarding.welcome-chat: the welcome's end in the room it turned into (web WelcomeLanding).
+                        cx.deco.android.features.welcome.WelcomeLandingCard(
+                            roomId = roomId,
+                            link = "$origin/b/$roomId",
+                            name = (container.me.state.value.me?.name ?: "").split(" ").firstOrNull().orEmpty(),
+                            messages = state.messages(cx.deco.android.core.chat.MAIN_THREAD),
+                            onInvite = { roomActions?.openPane(cx.deco.android.features.room.PeoplePane.id) },
+                            onConnect = { roomActions?.openPane(cx.deco.android.features.agents.AgentsPane.id) },
+                            writeDoc = { text -> model.command("doc", kotlinx.serialization.json.buildJsonObject { put("text", text) }) },
+                        )
+                        OrphanDrafts(
+                            remember(ui.drafts, state.epics, state.loaded) { Drafts.orphans(ui.drafts, state) },
+                            onCopied = { model.notify(ChatNotice.Copied) },
+                            onDiscard = { model.discardDraft(it) },
+                        )
+                    },
                 )
             }
         }
@@ -939,7 +855,6 @@ fun ChatPane(
             onDismiss = { showEmoji = false; emojiFor = null },
         )
     }
-    if (showPoll) PollCreateSheet(onPost = { q, options, multi -> model.createPoll(q, options, multi) }, onDismiss = { showPoll = false })
     forwarding?.let { picked ->
         val place = state.epic(thread)?.let { "${state.title} › ${it.title}" } ?: state.title
         ForwardSheet(
@@ -978,7 +893,7 @@ fun richContext(state: RoomState, roomId: String): RichContext {
 /** composer.app-reference: what an app cited, as chips above the field; × = "Remover trecho". */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun QuoteChips(quotes: List<AppQuote>, onRemove: (Int) -> Unit) {
+internal fun QuoteChips(quotes: List<AppQuote>, onRemove: (Int) -> Unit) {
     if (quotes.isEmpty()) return
     val remove = stringResource(R.string.chat_quote_remove)
     androidx.compose.foundation.layout.FlowRow(
@@ -1003,7 +918,7 @@ private fun QuoteChips(quotes: List<AppQuote>, onRemove: (Int) -> Unit) {
 
 /** composer.dictation: "Ouvindo…" above the composer while the mic is on, with "Descartar ditado". */
 @Composable
-private fun Listening(onDiscard: () -> Unit) {
+internal fun Listening(onDiscard: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp).testTag(A11y.Chat.LISTENING),
         verticalAlignment = Alignment.CenterVertically,
