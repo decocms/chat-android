@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import cx.deco.android.designsystem.Button
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton

@@ -32,7 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import cx.deco.android.designsystem.Button
 import androidx.compose.material3.Icon
 import cx.deco.android.designsystem.IconButton
-import androidx.compose.material3.InputChip
+import cx.deco.android.designsystem.InputChip
 import androidx.compose.ui.res.painterResource
 import cx.deco.android.core.chat.Me
 import androidx.compose.material3.ExperimentalMaterial3Api
