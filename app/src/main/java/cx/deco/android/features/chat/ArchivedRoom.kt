@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,7 +35,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * A room archived for everyone (web RoomScene `archived`, shared/roomArchive.ts): read-only. "Restaurar" (any member)
@@ -74,7 +74,7 @@ internal fun ArchivedBanner(archived: RoomArchived, me: String?, names: Map<Stri
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
     val who = archivedBy(archived, me, names, stringResource(R.string.home_you))
-    val locale = Locale.getDefault()
+    val locale = LocalConfiguration.current.locales[0]
     val whenText = remember(archived.at, locale) {
         SimpleDateFormat(if (locale.language == "en") "MMM d" else "d 'de' MMM", locale).format(Date(archived.at.toLong()))
     }
