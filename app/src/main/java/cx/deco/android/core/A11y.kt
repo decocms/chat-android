@@ -647,7 +647,6 @@ object A11y {
     }
 
     object Interactive {
-        const val CONFIRM = "interactive.confirm"
         const val HISTORY = "interactive.history"
         const val POLL_QUESTION = "interactive.pollQuestion"
         const val POLL_POST = "interactive.pollPost"
