@@ -38,7 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import cx.deco.android.designsystem.Button
-import androidx.compose.material3.Card
+import cx.deco.android.designsystem.Card
 import androidx.compose.material3.CardDefaults
 import cx.deco.android.designsystem.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
