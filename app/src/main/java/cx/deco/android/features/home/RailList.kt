@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.designsystem.collapsibleChevron
 import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.core.ui.uniqueItems
@@ -355,7 +356,7 @@ private fun FolderRow(
                 painterResource(R.drawable.ic_room_chevron_down),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp).size(20.dp).rotate(if (open) 0f else -90f),
+                modifier = Modifier.padding(start = 6.dp).size(20.dp).then(Modifier.collapsibleChevron(open)),
             )
         }
         Icon(

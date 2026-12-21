@@ -221,4 +221,5 @@
     <string name="chat_peek_you">You</string>
     <string name="chat_peek_working_one">is working on it</string>
     <string name="chat_peek_working_many">are working on it</string>
+    <string name="chat_bot_message">Message sent by a bot</string>
 </resources>

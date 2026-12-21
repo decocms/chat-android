@@ -446,7 +446,7 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
         // "14:21 · via Decochat for Android" (SentVia): an agent's model joins it when the name line shows the
         // agent's @name instead (authorName). With it, name and time share the line.
         if (message.isBot) {
-            Text("BOT", Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            cx.deco.android.designsystem.BotTag(stringResource(R.string.chat_bot_message), Modifier.align(Alignment.CenterVertically))
         }
         val via = if (message.isBot) null else SentVia.line(message.sentVia, message.via.takeIf { message.isAgent && message.agentName != null })
         Text(
@@ -468,24 +468,14 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
 @Composable
 private fun ChatMarkPill(mark: InboxChat.Mark, modifier: Modifier = Modifier) {
     val notice = mark == InboxChat.Mark.Notice
-    val tint = if (notice) DecoColors.success else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (notice) DecoColors.success.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-            .testTag(if (notice) A11y.Chat.MARK_NOTICE else A11y.Chat.MARK_PRIVATE),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Icon(painterResource(if (notice) R.drawable.ic_inbox_bell else R.drawable.ic_room_lock), null, Modifier.size(12.dp), tint = tint)
-        Text(
-            stringResource(if (notice) R.string.inbox_chat_mark_notice else R.string.inbox_chat_mark_private),
-            style = MaterialTheme.typography.labelSmall,
-            color = tint,
-            maxLines = 1,
-        )
-    }
+    // web Message.svelte: <Badge size="sm" variant="lime"> with the bell, or variant="muted" with the lock.
+    cx.deco.android.designsystem.DecoTag(
+        stringResource(if (notice) R.string.inbox_chat_mark_notice else R.string.inbox_chat_mark_private),
+        modifier.testTag(if (notice) A11y.Chat.MARK_NOTICE else A11y.Chat.MARK_PRIVATE),
+        variant = if (notice) cx.deco.android.designsystem.DecoTag.Variant.Lime else cx.deco.android.designsystem.DecoTag.Variant.Muted,
+        size = cx.deco.android.designsystem.DecoTag.Size.Sm,
+        icon = { Icon(painterResource(if (notice) R.drawable.ic_inbox_bell else R.drawable.ic_room_lock), null, Modifier.size(12.dp)) },
+    )
 }
 
 /** The checkbox column while selecting (web `pl-11` instead of `pl-3`). */
