@@ -83,6 +83,12 @@ import cx.deco.android.core.ui.Badges
 import cx.deco.android.core.ui.StateBadge
 import androidx.compose.ui.res.pluralStringResource
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.features.home.ListShow
+import cx.deco.android.features.home.ListViewActiveLine
+import cx.deco.android.features.home.ListViewButton
+import cx.deco.android.features.home.ListViewEmpty
+import cx.deco.android.features.home.ListViews
+import cx.deco.android.features.home.rememberListView
 
 /**
  * The room's threads on a wide screen (room-sidebar.*, web Sidebar + InboxList): the room itself on top, then one
@@ -143,8 +149,13 @@ fun ThreadsList(
     val waitLanding = RoomForYou.landingWaits(scope, mine.size)
     LaunchedEffect(roomId, waitLanding) { if (!waitLanding && landed == null) landed = RoomForYou.landing(RoomForYou.picked, mine.size) }
     val forYou = landed ?: chip
+    // ⇅ "Ordenar e mostrar" (per person, per room): the filter and the order over the tab's rows, newest first by default.
+    val listView = rememberListView(ListViews.room(roomId), me?.email ?: state.me)
+    val arranged = remember(mine, all, forYou, listView.view, state, me, thread) {
+        PhoneThreads.arrange(if (forYou) mine else all, listView.view, state, me, roomId, thread)
+    }
     // decocms/chat#1523: the open thread keeps the place it was drawn at, read or not, until another one opens.
-    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", if (forYou) mine else all, all)
+    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", arranged, all)
     val shown = rows.take(PhoneThreads.PAGE * pages)
     // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
     // tab or another room is drawn in place.
@@ -168,24 +179,34 @@ fun ThreadsList(
                 stringResource(R.string.threads_panel_for_you) to mine.size,
                 stringResource(R.string.threads_panel_all) to all.size,
             )
-            SingleChoiceSegmentedButtonRow(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).height(ControlSize.button)
-                    .testTag(A11y.Room.THREAD_TABS),
+            Row(
+                Modifier.fillMaxWidth().padding(end = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                labels.forEachIndexed { i, (label, count) ->
-                    SegmentedButton(
-                        selected = (i == 0) == forYou,
-                        onClick = { pick(i == 0) },
-                        shape = SegmentedButtonDefaults.itemShape(i, labels.size),
-                        icon = {},
-                        modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
-                    ) {
-                        Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                SingleChoiceSegmentedButtonRow(
+                    Modifier.weight(1f).padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.md, bottom = Spacing.md).height(ControlSize.button)
+                        .testTag(A11y.Room.THREAD_TABS),
+                ) {
+                    labels.forEachIndexed { i, (label, count) ->
+                        SegmentedButton(
+                            selected = (i == 0) == forYou,
+                            onClick = { pick(i == 0) },
+                            shape = SegmentedButtonDefaults.itemShape(i, labels.size),
+                            icon = {},
+                            modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
+                        ) {
+                            Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
+                // ⇅ after the tabs: the header's last icon here (this header has no search).
+                ListViewButton(listView)
             }
         }
-        if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
+        if (!listView.view.isDefault) item(key = "listView") { ListViewActiveLine(listView) }
+        if (rows.isEmpty() && listView.view.show != ListShow.All && (if (forYou) mine else all).isNotEmpty()) {
+            item(key = "empty") { ListViewEmpty(listView) }
+        } else if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
             // web InboxList `data-inbox-empty="you"`: nothing waits on you here; "N threads abertas" goes to Todas.
             item(key = "empty") {
                 val open = RoomForYou.openCount(all)

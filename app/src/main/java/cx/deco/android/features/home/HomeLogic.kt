@@ -29,8 +29,8 @@ fun <T> conversationOrder(at: (T) -> Double): Comparator<T> = compareByDescendin
  * web `notifiedFirst` (shared/state/select.ts, decocms/chat#1545): a list of threads with your notifications on top, the
  * rows with a red number ([red]: a mention, a reply to you, a task in review) first, then the others, each part in the
  * order it came ([conversationOrder]). Only the red number moves a row, not bold (thread 000df478).
- * No list uses it: every list is newest first (Gimenes, deco.chat df22340d msg 4594, decocms/chat#1556). It is kept for
- * the sort button being designed (thread df22340d), which turns this order on.
+ * Every list is newest first by default (Gimenes, deco.chat df22340d msg 4594, decocms/chat#1556); the ⇅ menu's
+ * "Notificações primeiro" turns this order on (ListViews.arrange, thread df22340d).
  */
 fun <T> notifiedFirst(rows: List<T>, red: (T) -> Int): List<T> {
     val (top, rest) = rows.partition { red(it) > 0 }
@@ -58,6 +58,19 @@ fun phoneRooms(me: Me?): List<Book> = phoneList(me, dms = false)
 
 /** The DMs tab: your DMs and groups, newest first. */
 fun phoneDms(me: Me?): List<Book> = phoneList(me, dms = true)
+
+/**
+ * What the ⇅ menu knows of a DM or group ([ListViews.arrange]): it waits on you, and is notified, with a red number
+ * (/api/me's count for it, or people's lines unread); you wrote last when its last line is yours. DMs have no done.
+ */
+fun dmFacts(book: Book, me: Me?): RowFacts {
+    val notified = (me?.waitCount(book.id) ?: 0) > 0 || book.unread is Book.Unread.Human
+    return RowFacts(waitsOnYou = notified, youWroteLast = me != null && book.lastBy == me.email, notified = notified)
+}
+
+/** The DMs list (newest first) as ⇅ shows it; [open] (the conversation on screen) is never left out. */
+fun arrangeDms(books: List<Book>, view: ListView, me: Me?, open: String? = null): List<Book> =
+    ListViews.arrange(books, view, ListViews.DMS, { dmFacts(it, me) }) { it.id == open }
 
 /** A DM, a group or the old chat channel: a row of the DMs tab (web home/model.ts `isConversationRoom`). */
 fun isConversationRoom(me: Me?, id: String): Boolean =

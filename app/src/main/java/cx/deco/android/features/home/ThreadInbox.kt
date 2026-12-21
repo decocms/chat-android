@@ -208,12 +208,30 @@ object ThreadInbox {
     }
 
     /**
-     * The threads and the conversations in one list (web ThreadInbox `lines`): newest first, a red number or bold plays
-     * no part (conversationOrder; decocms/chat#1556, df22340d msg 4594).
+     * The threads and the conversations in one list (web ThreadInbox `lines`), newest first (conversationOrder,
+     * decocms/chat#1523, #1556); bold and the red number play no part. ⇅ Notificações primeiro puts the red ones on top
+     * ([arrange], [notifiedFirst], decocms/chat#1545).
      */
     fun lines(rows: List<Row>, conversations: List<Book>, me: Me? = null): List<Line> =
         (rows.map(Line::Thread) + conversations.map { Line.Conversation(it, me?.waitCount(it.id) ?: 0) })
             .sortedWith(conversationOrder { it.at })
+
+    /**
+     * What the ⇅ menu knows of a line ([ListViews.arrange]): it waits on you when it asks you something or has a badge
+     * (a DM: [dmFacts]); you wrote last when its last line is yours; notified = a red number or an @. The Inbox's
+     * threads are open ones (done ones are not listed), so none is done.
+     */
+    fun facts(line: Line, me: Me?): RowFacts = when (line) {
+        is Line.Thread -> {
+            val notified = line.red > 0 || line.row.badge != null
+            RowFacts(
+                waitsOnYou = line.row.ask != null || notified,
+                youWroteLast = me != null && line.row.item.last?.author == me.email,
+                notified = notified,
+            )
+        }
+        is Line.Conversation -> dmFacts(line.book, me)
+    }
 
     /** The line open beside the list and the place it had when it opened (web threadInbox.ts `OpenPlace`). */
     data class OpenPlace(val key: String, val index: Int)

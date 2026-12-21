@@ -129,6 +129,21 @@ object A11y {
         const val EMPTY = "tabs.list.empty"
     }
 
+    /** ⇅ "Ordenar e mostrar" on a list (the Inbox, the DMs, a room's threads; iOS A11y.ListView). */
+    object ListView {
+        const val BUTTON = "listView.button"
+        const val MENU = "listView.menu"
+        fun show(key: String) = "listView.show.$key"
+        fun sort(key: String) = "listView.sort.$key"
+        const val RESET = "listView.reset"
+        /** The line under the tabs that says what changed; a chip's × puts its group back. */
+        const val ACTIVE = "listView.active"
+        fun clear(group: String) = "listView.clear.$group"
+        /** Nothing under the filter, and its "Mostrar todas". */
+        const val EMPTY = "listView.empty"
+        const val SHOW_ALL = "listView.showAll"
+    }
+
     /** "Seus agents" of the Inbox: Agents and Uso e ritmo (iOS A11y.InboxAgents). */
     object InboxAgents {
         const val TABS = "inboxAgents.tabs"

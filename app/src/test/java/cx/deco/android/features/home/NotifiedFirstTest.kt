@@ -8,7 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** A red number is on its row; every list is newest first (web scripts/state-facts.test.ts, decocms/chat#1545, #1556). */
+/** A red number is on its row, and first in its list under ⇅ Notificações primeiro (web scripts/state-facts.test.ts, decocms/chat#1545). */
 class NotifiedFirstTest {
     @Test fun aUWaitIsTheRowsNumberAtEveryLevel_anMWaitIsTheAt() {
         for (level in listOf("mentions", "activity", "verbose")) {
@@ -38,12 +38,15 @@ class NotifiedFirstTest {
         )
     }
 
-    @Test fun theInboxsRows_aThreadUnreadForYouStaysUnderNewerThreads_withItsNumber() {
-        // a reply to you in an old thread (a u wait, no m wait), at "Só menções", under a newer thread
+    @Test fun theInboxsRows_underNotificationsFirst_aThreadUnreadForYouIsOnTopOfNewerThreads_withItsNumber() {
+        // a reply to you in an old thread (a u wait, no m wait), at "Só menções", under a newer thread; the default
+        // (Recentes) keeps it under it, ⇅ Notificações primeiro puts it on top (ListViewTest)
         val me = Me(email = "me", waits = listOf(Me.Wait(bookId = "B", ref = "utOld", thread = "tOld")), counts = mapOf("B" to mapOf("tOld" to 1)))
         val rows = ThreadInbox.rows(listOf(InboxThread(bookId = "B", thread = "tNew", ts = 990.0), InboxThread(bookId = "B", thread = "tOld", ts = 100.0)), me)
         val lines = ThreadInbox.lines(rows, emptyList(), me)
         assertEquals(listOf("B/tNew", "B/tOld"), lines.map { (it as ThreadInbox.Line.Thread).row.key })
+        val notif = ListViews.arrange(lines, ListView(sort = ListSort.Notif), ListViews.INBOX, { ThreadInbox.facts(it, me) })
+        assertEquals(listOf("B/tOld", "B/tNew"), notif.map { (it as ThreadInbox.Line.Thread).row.key })
         assertEquals(StateBadge.Mark.Count(1), rows.first { it.item.thread == "tOld" }.badge)
     }
 

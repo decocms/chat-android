@@ -62,6 +62,9 @@ class DecoApplication : Application(), AppContainer, SingletonImageLoader.Factor
     val prefs by lazy { Prefs(Prefs.store(this)) }
     val lock by lazy { AppLock(enabled = { prefs.lockEnabled }) }
 
+    /** ⇅ "Ordenar e mostrar": each list's choice, per person (features/home/ListView). */
+    val listViews by lazy { cx.deco.android.features.home.ListViewStore(Prefs.store(this)) }
+
     /** The chime, local notifications and push (features/notifications). */
     val alerts by lazy {
         val prefs = AlertPrefs(Prefs.store(this))

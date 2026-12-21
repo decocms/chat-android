@@ -22,7 +22,7 @@ import org.junit.Test
 class RoomForYouTest {
     private val T = 1_700_000_000.0
 
-    /** "mine" is mine by the room's copy; "theirs" only the server says is for me; "asks" waits on me (its badge does not move it: the newest first, decocms/chat#1523, #1556). */
+    /** "mine" is mine by the room's copy; "theirs" only the server says is for me; "asks" waits on me (its badge does not move it: the newest first, decocms/chat#1523; ⇅ Notificações primeiro puts it first, ListViewTest). */
     private val state = RoomState(
         me = "me@x",
         loaded = true,

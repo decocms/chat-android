@@ -106,6 +106,8 @@ fun ThreadInboxList(
     selected: String? = null,
     /** "Marcar como feita" on the row open beside the list: the thread closes with it (web `navigate("/?inbox")`). */
     onCloseSelected: () -> Unit = {},
+    /** ⇅ "Ordenar e mostrar" of the Inbox ([ListViews.INBOX]), its button in the home's header; null = the default. */
+    listView: ListViewState? = null,
 ) {
     val meState by model.me.collectAsStateWithLifecycle()
     val state by model.threads.collectAsStateWithLifecycle()
@@ -125,10 +127,19 @@ fun ThreadInboxList(
     // The line open beside the list keeps its place until another opens (web ThreadInbox `opened`, openPlace): a new
     // message in it would move it to the top as you read it.
     val opened = remember { arrayOfNulls<ThreadInbox.OpenPlace>(1) }
-    val lines = remember(rows, conversations, state.ready, holding, selected) {
-        opened[0] = ThreadInbox.openPlace(opened[0], selected?.let { "thread:$it" }, held)
-        val sorted = if (state.ready) ThreadInbox.keepOpen(ThreadInbox.lines(rows, conversations, me), opened[0]) else emptyList()
-        val out = if (holding) ThreadInbox.hold(sorted, held) else sorted
+    // ⇅: the filter and the order over the lines (newest first by default); the open line is never filtered out. A new
+    // choice redraws at once, even while a page is on its way.
+    val view = listView?.view ?: ListView.DEFAULT
+    val drawnView = remember { arrayOf(view) }
+    val lines = remember(rows, conversations, state.ready, holding, selected, view) {
+        val openKey = selected?.let { "thread:$it" }
+        opened[0] = ThreadInbox.openPlace(opened[0], openKey, held)
+        val arranged = ListViews.arrange(ThreadInbox.lines(rows, conversations, me), view, ListViews.INBOX, { ThreadInbox.facts(it, me) }) {
+            it.key == openKey
+        }
+        val sorted = if (state.ready) ThreadInbox.keepOpen(arranged, opened[0]) else emptyList()
+        val out = if (holding && drawnView[0] == view) ThreadInbox.hold(sorted, held) else sorted
+        drawnView[0] = view
         held.clear()
         out.forEachIndexed { i, line -> held[line.key] = i }
         out
@@ -170,6 +181,9 @@ fun ThreadInboxList(
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
                 }
+                // Nothing under the ⇅ filter: say so, with "Mostrar todas".
+                listView != null && lines.isEmpty() && (rows.isNotEmpty() || conversations.isNotEmpty()) &&
+                    listView.view.show != ListShow.All -> item(key = "listViewEmpty") { ListViewEmpty(listView) }
                 rows.isNotEmpty() -> Unit
                 state.error != null -> item(key = "error") {
                     Column(
