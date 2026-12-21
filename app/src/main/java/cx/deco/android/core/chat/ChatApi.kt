@@ -399,6 +399,15 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** The room's channel bots (profile.bot-card: who created each one and when). */
     suspend fun roomBots(bookId: String): List<RoomBot> = decode<RoomBotsResult>(get(url("api/books", bookId, "bots"))).bots
 
+    /** "Adicionar bot" (web hooks/botsApi.ts install): its token and signing secret come only in this answer. */
+    suspend fun installBot(bookId: String, name: String, url: String): RoomBot =
+        decode(send("POST", url("api/books", bookId, "bots"), json { put("name", name); put("url", url) }))
+
+    /** "Remover bot": out of this room (deleted with its token when it was its last room). */
+    suspend fun removeBot(bookId: String, botId: String) {
+        send("DELETE", url("api/books", bookId, "bots", botId), json {})
+    }
+
     /** The room's roster (every agent and channel bot, with its @handle), from the same read as [roomAgents]. */
     suspend fun roomRoster(bookId: String): List<RosterAgent> = decode<RoomAgentsResult>(agentReads.read(bookId)).roster
 
@@ -812,7 +821,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 val message = runCatching {
                     ChatJson.parseToJsonElement(bytes.decodeToString()).jsonObject["error"]?.jsonPrimitive?.content
                 }.getOrNull()
-                throw ApiException(response.code, message ?: "HTTP ${response.code}", message)
+                throw ApiException(response.code, message ?: "HTTP ${response.code}", message, bytes.decodeToString())
             }
             bytes
         }
@@ -874,7 +883,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 }
 
 /** A refused call: its HTTP [status]; [error] is the body's `error` (null = the answer said nothing, e.g. a route this server lacks). */
-class ApiException(val status: Int, message: String, val error: String? = null) : IOException(message)
+class ApiException(val status: Int, message: String, val error: String? = null, val body: String? = null) : IOException(message)
 
 /** What this app's push handling supports, told to the server on subscribe (ChatApi.pushSubscribe). */
 val PUSH_CAPS = listOf("conversation", "silent")
