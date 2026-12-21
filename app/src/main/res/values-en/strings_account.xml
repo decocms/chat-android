@@ -119,4 +119,15 @@
     <string name="delete_account_send">Send the request by email</string>
     <string name="delete_account_details">See details</string>
     <string name="delete_account_mail_body">I want to delete my deco.chat account.\n\nAccount email: %1$s</string>
+    <string name="settings_auto_approve">Approve all</string>
+    <string name="settings_auto_approve_hint">Your agents\' permission requests are approved on their own, with no question.</string>
+    <string name="settings_level">Notification level</string>
+    <string name="settings_level_mentions">Mentions only</string>
+    <string name="settings_level_activity">Activity</string>
+    <string name="settings_level_verbose">Detailed</string>
+    <string name="settings_level_mentions_hint">Mentions, replies and notices addressed to you.</string>
+    <string name="settings_level_activity_hint">Also notifies about activity in the threads you follow.</string>
+    <string name="settings_level_verbose_hint">Includes activity and notices about stalled or closed threads.</string>
+    <string name="settings_level_legacy">Stalled-thread notices stay on until you choose a level.</string>
+    <string name="settings_save_failed">Could not save. Try again.</string>
 </resources>

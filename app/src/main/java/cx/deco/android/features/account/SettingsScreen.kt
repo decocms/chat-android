@@ -26,6 +26,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -528,15 +530,94 @@ private fun LockToggle() {
     }
 }
 
-/** Conta: email, sair de todos os aparelhos, excluir conta. */
+/** Conta: email, Aprovar tudo, nível de notificações, sair de todos os aparelhos, excluir conta (web AccountPanel). */
 private fun LazyListScope.accountSection(me: Me, model: SettingsModel, onSignOut: () -> Unit) {
     header(R.string.settings_account)
     item(key = "email") {
         LabeledRow(stringResource(R.string.email_label)) { Text(me.email, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
+    item(key = "autoApprove") { AutoApproveRow(me, model) }
+    item(key = "notificationLevel") { NotificationLevelRow(me, model) }
     item(key = "signOutAll") { SignOutAllRow(model, onSignOut) }
     item(key = "deleteAccount") { DeleteAccountRow(me.email) }
     item(key = "end") { HorizontalDivider(Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.outline) }
+}
+
+/**
+ * account.auto-approve (web AutoApproveSetting.svelte): "Aprovar tudo", on unless /api/me says an explicit false. On,
+ * the server approves every permission request of your agents.
+ */
+@Composable
+private fun AutoApproveRow(me: Me, model: SettingsModel) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val on = state.autoApprove ?: (me.autoApprove != false)
+    SettingRow(
+        label = stringResource(R.string.settings_auto_approve),
+        hint = stringResource(R.string.settings_auto_approve_hint),
+        failed = state.autoApproveFailed,
+    ) {
+        Switch(
+            checked = on,
+            onCheckedChange = model::setAutoApprove,
+            enabled = !state.autoApproveBusy,
+            modifier = Modifier.testTag("settings.autoApprove"),
+        )
+    }
+}
+
+/** web NotificationLevelSetting.svelte: the levels and their hints, in order. */
+private val LEVELS = listOf(
+    "mentions" to (R.string.settings_level_mentions to R.string.settings_level_mentions_hint),
+    "activity" to (R.string.settings_level_activity to R.string.settings_level_activity_hint),
+    "verbose" to (R.string.settings_level_verbose to R.string.settings_level_verbose_hint),
+)
+
+/**
+ * account.settings (web NotificationLevelSetting.svelte): "Nível de notificações", Só menções, Atividade or Detalhado,
+ * saved on the account (POST /api/me/notification-level). Someone with the old stale-thread notices on and no level
+ * chosen yet is told they stay on until a first choice, and no level shows as picked.
+ */
+@Composable
+private fun NotificationLevelRow(me: Me, model: SettingsModel) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val level = state.levelPending ?: me.notificationLevel ?: "mentions"
+    val legacyStale = me.notificationLevel == null && me.vibeStaleAlerts == true
+    val busy = state.levelPending != null
+    var open by remember { mutableStateOf(false) }
+    val (label, hint) = LEVELS.firstOrNull { it.first == level }?.second ?: LEVELS.first().second
+    SettingRow(
+        label = stringResource(R.string.settings_level),
+        hint = stringResource(hint) + if (legacyStale) " " + stringResource(R.string.settings_level_legacy) else "",
+        failed = state.levelFailed,
+    ) {
+        Box {
+            OutlinedButton(onClick = { open = true }, enabled = !busy, modifier = Modifier.testTag("settings.notificationLevel")) {
+                Text(if (legacyStale && !busy) stringResource(R.string.settings_level_mentions) else stringResource(label))
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for ((value, texts) in LEVELS) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(texts.first)) },
+                        onClick = { open = false; model.setNotificationLevel(value) },
+                        modifier = Modifier.testTag("settings.notificationLevel.$value"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A setting with a hint under its label and, when its write failed, "Não deu para salvar. Tente de novo.". */
+@Composable
+private fun SettingRow(label: String, hint: String, failed: Boolean, trailing: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = TouchSize.min).padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = Spacing.md), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (failed) Text(stringResource(R.string.settings_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        trailing()
+    }
 }
 
 /** account.signout-all: "Sair de todos os aparelhos" › "Sair de tudo" › confirm "Sair" (the web's AccountPanel). */
