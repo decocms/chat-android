@@ -79,7 +79,7 @@ import kotlinx.coroutines.launch
  * The phone home's Threads tab (web HomePanel's ThreadInbox, decocms/chat #1481/#1493; iOS `InboxList.swift`): one row
  * per open thread that is for you across your rooms, in the room's thread row: who spoke last with the room's icon on
  * the corner (web `roomIconById`: the room's own icon, its initial only when it has none), the title and the time, then
- * "room · Name: preview" and the red number. Unread first, then newest ([ThreadInbox.order]). Dismissed and done threads
+ * "room · Name: preview" and the red number. Newest first ([ThreadInbox.lines]), through the pill ([ListPills]). Dismissed and done threads
  * are not listed. The next page loads when the list's foot comes into view (web's IntersectionObserver `nearEnd`); with
  * no next page the foot is gone, so it never loops. A tap opens the thread (reading it, here and in its room).
  */
@@ -106,8 +106,10 @@ fun ThreadInboxList(
     selected: String? = null,
     /** "Marcar como feita" on the row open beside the list: the thread closes with it (web `navigate("/?inbox")`). */
     onCloseSelected: () -> Unit = {},
-    /** ⇅ "Ordenar e mostrar" of the Inbox ([ListViews.INBOX]), its button in the home's header; null = the default. */
-    listView: ListViewState? = null,
+    /** The pill's filter (web InboxNav `filter`: Não lidas, Esperando você, Abertas); Pra você: every line. */
+    filter: ListFilter = ListFilter.All,
+    /** The numbers of Não lidas and Esperando você over every line (web `inboxCounts`), for the pills above the list. */
+    onCounts: (ListPills.Counts) -> Unit = {},
 ) {
     val meState by model.me.collectAsStateWithLifecycle()
     val state by model.threads.collectAsStateWithLifecycle()
@@ -127,19 +129,19 @@ fun ThreadInboxList(
     // The line open beside the list keeps its place until another opens (web ThreadInbox `opened`, openPlace): a new
     // message in it would move it to the top as you read it.
     val opened = remember { arrayOfNulls<ThreadInbox.OpenPlace>(1) }
-    // ⇅: the filter and the order over the lines (newest first by default); the open line is never filtered out. A new
-    // choice redraws at once, even while a page is on its way.
-    val view = listView?.view ?: ListView.DEFAULT
-    val drawnView = remember { arrayOf(view) }
-    val lines = remember(rows, conversations, state.ready, holding, selected, view) {
+    // The pill's filter over the lines, newest first (list-pills arrangeList); the open line is never filtered out. A new
+    // pill redraws at once, even while a page is on its way.
+    val all = remember(rows, conversations, me) { ThreadInbox.lines(rows, conversations, me) }
+    val counts = remember(all) { ListPills.counts(all, ThreadInbox::facts) }
+    LaunchedEffect(counts) { onCounts(counts) }
+    val drawnFilter = remember { arrayOf(filter) }
+    val lines = remember(all, state.ready, holding, selected, filter) {
         val openKey = selected?.let { "thread:$it" }
         opened[0] = ThreadInbox.openPlace(opened[0], openKey, held)
-        val arranged = ListViews.arrange(ThreadInbox.lines(rows, conversations, me), view, ListViews.INBOX, { ThreadInbox.facts(it, me) }) {
-            it.key == openKey
-        }
+        val arranged = ListPills.arrange(all, filter, ThreadInbox::facts) { it.key == openKey }
         val sorted = if (state.ready) ThreadInbox.keepOpen(arranged, opened[0]) else emptyList()
-        val out = if (holding && drawnView[0] == view) ThreadInbox.hold(sorted, held) else sorted
-        drawnView[0] = view
+        val out = if (holding && drawnFilter[0] == filter) ThreadInbox.hold(sorted, held) else sorted
+        drawnFilter[0] = filter
         held.clear()
         out.forEachIndexed { i, line -> held[line.key] = i }
         out
@@ -181,9 +183,21 @@ fun ThreadInboxList(
                         CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                     }
                 }
-                // Nothing under the ⇅ filter: say so, with "Mostrar todas".
-                listView != null && lines.isEmpty() && (rows.isNotEmpty() || conversations.isNotEmpty()) &&
-                    listView.view.show != ListShow.All -> item(key = "listViewEmpty") { ListViewEmpty(listView) }
+                // Nothing under the pill (web InboxNav `empty`).
+                filter != ListFilter.All && lines.isEmpty() -> item(key = "pillEmpty") {
+                    Text(
+                        stringResource(
+                            when (filter) {
+                                ListFilter.Unread -> R.string.listpills_empty_unread
+                                ListFilter.Waiting -> R.string.listpills_empty_waiting
+                                else -> R.string.listpills_empty_open
+                            },
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 40.dp).testTag(A11y.ListPills.EMPTY),
+                    )
+                }
                 rows.isNotEmpty() -> Unit
                 state.error != null -> item(key = "error") {
                     Column(

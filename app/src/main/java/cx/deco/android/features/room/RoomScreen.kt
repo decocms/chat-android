@@ -512,14 +512,15 @@ fun RoomScreen(
                 Row(Modifier.padding(padding).fillMaxSize()) {
                     if (!receiveOnly && layout.sidebar) {
                         Surface(Modifier.width(RoomShell.SIDEBAR_DP.dp).fillMaxHeight().testTag(A11y.Room.SIDEBAR), color = MaterialTheme.colorScheme.background) {
-                            ThreadsList(model, state, roomTitle, thread, me, onOpen = model::open)
+                            ThreadsList(model, state, roomTitle, thread, me, pane = scope, onOpen = model::open)
                         }
                         VerticalDivider()
                     }
                     if (threadsPanel) {
                         ThreadsPanel(
-                            model, state, roomTitle, thread, me,
+                            model, state, roomTitle, thread, me, pane = scope,
                             onOpen = { model.open(it, fromList = thread == MAIN_THREAD); showThreads = false },
+                            onOpenHit = { t, m -> scope.openThread(t, m); showThreads = false },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }

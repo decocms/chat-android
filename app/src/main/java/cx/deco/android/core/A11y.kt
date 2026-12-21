@@ -112,11 +112,8 @@ object A11y {
         /** "Você", the bar's last item: your settings (web PhoneTabs `profile`). */
         const val PROFILE = "tabs.profile"
         fun tab(id: String) = "tabs.$id"
-        /** A wide screen's home: the sidebar's tabs, Pra você | DMs (web SmartSidebar `data-home-tab`). */
-        fun sidebarTab(id: String) = "tabs.sidebar.$id"
-        /** The sidebar's + (new message) and search, after its tabs (web SmartSidebar `data-home-tabs-action`, `data-inbox-search-open`). */
+        /** A wide screen's home: the + (new message) after the search (web ListTopBar `data-list-new`). */
         const val SIDEBAR_NEW = "tabs.sidebar.new"
-        const val SIDEBAR_SEARCH = "tabs.sidebar.search"
         /** The Inbox's row pinned on top of both tabs (web ChatPinned `data-chat-pinned`). */
         const val SIDEBAR_PINNED = "tabs.sidebar.pinned"
         /** A DM or group among Pra você's threads (web InboxNav `data-inbox-conversation`). */
@@ -129,19 +126,18 @@ object A11y {
         const val EMPTY = "tabs.list.empty"
     }
 
-    /** ⇅ "Ordenar e mostrar" on a list (the Inbox, the DMs, a room's threads; iOS A11y.ListView). */
-    object ListView {
-        const val BUTTON = "listView.button"
-        const val MENU = "listView.menu"
-        fun show(key: String) = "listView.show.$key"
-        fun sort(key: String) = "listView.sort.$key"
-        const val RESET = "listView.reset"
-        /** The line under the tabs that says what changed; a chip's × puts its group back. */
-        const val ACTIVE = "listView.active"
-        fun clear(group: String) = "listView.clear.$group"
-        /** Nothing under the filter, and its "Mostrar todas". */
-        const val EMPTY = "listView.empty"
-        const val SHOW_ALL = "listView.showAll"
+    /** A list's top bar and pills, version B (web list-pills, decocms/chat#1564): the Inbox and a room's threads. */
+    object ListPills {
+        const val ROW = "listPills.row"
+        fun pill(key: String) = "listPills.pill.$key"
+        /** The bar's search field and its + (the Inbox's new message, a room's Nova thread). */
+        const val SEARCH = "listPills.search"
+        const val NEW = "listPills.new"
+        /** A room's Nova thread: its first message and its button. */
+        const val NEW_THREAD_FIELD = "listPills.newThread.field"
+        const val NEW_THREAD_SEND = "listPills.newThread.send"
+        /** Nothing under a pill. */
+        const val EMPTY = "listPills.empty"
     }
 
     /** "Seus agents" of the Inbox: Agents and Uso e ritmo (iOS A11y.InboxAgents). */
@@ -226,7 +222,6 @@ object A11y {
         const val OFFLINE = "room.offline"
         const val THREADS = "room.threads"
         const val THREADS_PANEL = "room.threadsPanel"
-        const val THREAD_TABS = "room.threadTabs"
         const val SIDEBAR = "room.sidebar"
         const val STATUS = "room.status"
         const val SKELETON = "room.skeleton"
@@ -267,7 +262,6 @@ object A11y {
         fun threadDrag(epic: String) = "room.threadDrag.$epic"
         fun threadUp(epic: String) = "room.threadUp.$epic"
         fun threadDown(epic: String) = "room.threadDown.$epic"
-        fun tab(tab: String) = "room.tab.$tab"
         fun suggestion(i: Int) = "room.suggestion.$i"
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -148,83 +149,118 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
 object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_room_search, PaneSlot.Bar) {
     @Composable
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
-        val model = viewModel(key = "search/${room.roomId}") { RoomSearchModel(room.api, room.roomId) }
+        val model = rememberRoomSearch(room)
         val search by model.state.collectAsStateWithLifecycle()
         val state by room.session.state.collectAsStateWithLifecycle()
         LaunchedEffect(Unit) { if (search.searchable && !search.searched) model.search(reset = true) }
 
         LazyColumn(modifier.fillMaxWidth()) {
             item(key = "field") {
-                OutlinedTextField(
-                    value = search.query,
-                    onValueChange = model::setQuery,
-                    placeholder = { Text(stringResource(if (room.isDm) R.string.search_dm_field else R.string.search_field, state.title)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_search), contentDescription = null) },
-                    trailingIcon = if (state.members.size > 1) {
-                        { PeoplePicker(search.from, state, model::toggleFrom) }
-                    } else {
-                        null
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { model.search(reset = true) }),
-                    modifier = Modifier.fillMaxWidth().padding(Spacing.xl).testTag(A11y.Pane.SEARCH_FIELD),
+                RoomSearchField(
+                    model, search, state,
+                    placeholder = stringResource(if (room.isDm) R.string.search_dm_field else R.string.search_field, state.title),
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.xl),
                 )
             }
-            search.from?.let { email ->
-                // web RoomSearchField `data-search-person`: the chosen person, with a way to take them out of the search.
-                item(key = "person") {
-                    FilterChip(
-                        selected = true,
-                        onClick = { model.toggleFrom(email) },
-                        label = { Text(state.displayName(email)) },
-                        trailingIcon = { Icon(painterResource(R.drawable.ic_room_close), contentDescription = null) },
-                        modifier = Modifier.padding(horizontal = Spacing.screen).testTag(A11y.Pane.searchPerson(email)),
-                    )
-                }
+            roomSearchResults(model, search, state, room::openThread)
+        }
+    }
+}
+
+/** The room's search, one per room: the search pane and the threads' top bar (version B, decocms/chat#1564) share it. */
+@Composable
+fun rememberRoomSearch(room: RoomPaneScope): RoomSearchModel =
+    viewModel(key = "search/${room.roomId}") { RoomSearchModel(room.api, room.roomId) }
+
+/** The room's search field (web RoomSearchField): the words, and the person filter when the room has people. */
+@Composable
+fun RoomSearchField(
+    model: RoomSearchModel,
+    search: RoomSearchModel.State,
+    state: RoomState,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    tag: String = A11y.Pane.SEARCH_FIELD,
+) {
+    OutlinedTextField(
+        value = search.query,
+        onValueChange = model::setQuery,
+        placeholder = { Text(placeholder, maxLines = 1) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_room_search), contentDescription = null) },
+        trailingIcon = if (state.members.size > 1) {
+            { PeoplePicker(search.from, state, model::toggleFrom) }
+        } else {
+            null
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { model.search(reset = true) }),
+        modifier = modifier.testTag(tag),
+    )
+}
+
+/**
+ * The search's results (the person chip, the hits with author, time and the words in bold, "Mais"); a tap opens the
+ * message ([onOpen]: thread, message).
+ */
+fun LazyListScope.roomSearchResults(
+    model: RoomSearchModel,
+    search: RoomSearchModel.State,
+    state: RoomState,
+    onOpen: (thread: String, messageId: Long?) -> Unit,
+) {
+    search.from?.let { email ->
+        // web RoomSearchField `data-search-person`: the chosen person, with a way to take them out of the search.
+        item(key = "person") {
+            FilterChip(
+                selected = true,
+                onClick = { model.toggleFrom(email) },
+                label = { Text(state.displayName(email)) },
+                trailingIcon = { Icon(painterResource(R.drawable.ic_room_close), contentDescription = null) },
+                modifier = Modifier.padding(horizontal = Spacing.screen).testTag(A11y.Pane.searchPerson(email)),
+            )
+        }
+    }
+    search.error?.let { error ->
+        item(key = "error") { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) }
+    }
+    if (search.searched && search.hits.isEmpty() && !search.loading) {
+        item(key = "empty") {
+            Text(
+                if (search.term.isEmpty()) stringResource(R.string.search_empty) else stringResource(R.string.search_empty_term, search.term),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(Spacing.xl).testTag(A11y.Pane.SEARCH_EMPTY),
+            )
+        }
+    }
+    uniqueItems(search.hits, key = { "hit:${it.id}" }) { hit ->
+        Column(
+            Modifier.fillMaxWidth().clickable { onOpen(hit.thread, hit.id) }
+                .padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        ) {
+            Text(
+                listOf(state.displayName(hit.author), hit.topic ?: stringResource(R.string.search_main), RelativeTime.listTime(hit.ts)).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(highlight(hit.snippet, search.query), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (search.loading) {
+        item(key = "loading") {
+            Row(Modifier.fillMaxWidth().padding(Spacing.xl), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator()
             }
-            search.error?.let { error ->
-                item(key = "error") { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) }
-            }
-            if (search.searched && search.hits.isEmpty() && !search.loading) {
-                item(key = "empty") {
-                    Text(
-                        if (search.term.isEmpty()) stringResource(R.string.search_empty) else stringResource(R.string.search_empty_term, search.term),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(Spacing.xl).testTag(A11y.Pane.SEARCH_EMPTY),
-                    )
-                }
-            }
-            uniqueItems(search.hits, key = { "hit:${it.id}" }) { hit ->
-                Column(
-                    Modifier.fillMaxWidth().clickable { room.openThread(hit.thread, hit.id) }
-                        .padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                ) {
-                    Text(
-                        listOf(state.displayName(hit.author), hit.topic ?: stringResource(R.string.search_main), RelativeTime.listTime(hit.ts)).joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(highlight(hit.snippet, search.query), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (search.loading) {
-                item(key = "loading") {
-                    Row(Modifier.fillMaxWidth().padding(Spacing.xl), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else if (search.more) {
-                item(key = "more") {
-                    TextButton(onClick = model::more, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Pane.SEARCH_MORE)) {
-                        Text(stringResource(R.string.search_more))
-                    }
-                }
+        }
+    } else if (search.more) {
+        item(key = "more") {
+            TextButton(onClick = model::more, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Pane.SEARCH_MORE)) {
+                Text(stringResource(R.string.search_more))
             }
         }
     }
