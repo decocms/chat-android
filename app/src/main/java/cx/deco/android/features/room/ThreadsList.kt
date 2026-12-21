@@ -101,8 +101,15 @@ fun ThreadsList(
     modifier: Modifier = Modifier,
 ) {
     val roomId = model.roomId
-    var forYou by rememberSaveable(roomId) { mutableStateOf(true) }
-    var pages by rememberSaveable(roomId, forYou) { mutableIntStateOf(1) }
+    // room-sidebar.tabs (web InboxList `picked`, `landed`): the room opens on the chip you last picked, or on Todas when
+    // Pra você has nothing, decided once per room when its read is in; a later change does not move you.
+    var landed by rememberSaveable(roomId) { mutableStateOf<Boolean?>(null) }
+    val chip = landed ?: RoomForYou.picked
+    fun pick(mine: Boolean) {
+        RoomForYou.picked = mine
+        landed = mine
+    }
+    var pages by rememberSaveable(roomId, chip) { mutableIntStateOf(1) }
     var preview by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
     val container = LocalAppContainer.current
@@ -124,12 +131,15 @@ fun ThreadsList(
     val scope by model.forYou.state.collectAsStateWithLifecycle()
     val waits = remember(me, roomId) { RoomForYou.waitsSignature(me, roomId) }
     LaunchedEffect(waits) { model.forYou.waitsChanged(waits) }
-    val previewPages = if (forYou) pages else 1
+    val previewPages = if (chip) pages else 1
     val tab = remember(state, me, sending, scope, previewPages) {
         RoomForYou.tab(state, me, roomId, scope, RoomForYou.PAGE * previewPages, sending)
     }
     val mine = tab.rows
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
+    val waitLanding = RoomForYou.landingWaits(scope, mine.size)
+    LaunchedEffect(roomId, waitLanding) { if (!waitLanding && landed == null) landed = RoomForYou.landing(RoomForYou.picked, mine.size) }
+    val forYou = landed ?: chip
     // decocms/chat#1523: the open thread keeps the place it was drawn at, read or not, until another one opens.
     val rows = model.hold.rows(thread, if (forYou) "mine" else "all", if (forYou) mine else all, all)
     val shown = rows.take(PhoneThreads.PAGE * pages)
@@ -162,7 +172,7 @@ fun ThreadsList(
                 labels.forEachIndexed { i, (label, count) ->
                     SegmentedButton(
                         selected = (i == 0) == forYou,
-                        onClick = { forYou = i == 0 },
+                        onClick = { pick(i == 0) },
                         shape = SegmentedButtonDefaults.itemShape(i, labels.size),
                         icon = {},
                         modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
@@ -172,7 +182,27 @@ fun ThreadsList(
                 }
             }
         }
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
+            // web InboxList `data-inbox-empty="you"`: nothing waits on you here; "N threads abertas" goes to Todas.
+            item(key = "empty") {
+                val open = RoomForYou.openCount(all)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.lg).testTag(A11y.Room.THREADS + ".emptyYou"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    Text(
+                        stringResource(R.string.threads_panel_empty_for_you),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (open > 0) {
+                        val label = if (open == 1) stringResource(R.string.threads_open_one) else stringResource(R.string.threads_open_many, open)
+                        TextButton(onClick = { pick(false) }, modifier = Modifier.testTag(A11y.Room.THREADS + ".openThreads")) { Text(label) }
+                    }
+                }
+            }
+        } else if (rows.isEmpty()) {
             item(key = "empty") {
                 Text(
                     stringResource(
