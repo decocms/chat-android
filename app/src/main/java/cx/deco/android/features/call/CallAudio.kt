@@ -155,6 +155,13 @@ class CallPrefsStore(context: Context) : CallPrefs {
         get() = prefs.getBoolean("noise", true)
         set(value) = prefs.edit().putBoolean("noise", value).apply()
 
+    /** call.hold-music: "Desligar a música", on this device (web localStorage `call:hold-music`). */
+    val holdMusic = object : HoldMusic.Storage {
+        override var off: Boolean
+            get() = prefs.getBoolean("hold_music_off", false)
+            set(value) = prefs.edit().putBoolean("hold_music_off", value).apply()
+    }
+
     override var frontCamera: Boolean
         get() = prefs.getBoolean("front", true)
         set(value) = prefs.edit().putBoolean("front", value).apply()

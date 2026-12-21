@@ -202,6 +202,12 @@ fun CallStage(
                 else -> Grid(people.map(tile), onTap = { focus = it.peer.email }, onLong = { menuFor = it.peer.email.takeIf { e -> e != me } })
             }
         }
+        // call.hold-music: alone in the call, deco.records plays for me until someone comes (web HoldMusicCard).
+        if (view.phase == CallView.Phase.In && view.others == 0) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.md).padding(top = Spacing.sm), contentAlignment = Alignment.Center) {
+                HoldMusicCard(hub.music, compact = !fullscreen)
+            }
+        }
         Notices(view, session, room, me, onPostMeet)
         Controls(
             view = view,

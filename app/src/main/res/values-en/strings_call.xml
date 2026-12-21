@@ -89,4 +89,12 @@
     <string name="call_blur_strong">Strong</string>
     <string name="call_ring_channel">Incoming calls</string>
     <string name="call_hear_me">Hear my microphone</string>
+    <string name="call_hold_music_off">Hold music is off</string>
+    <string name="call_hold_music_turn_on">Turn the music on</string>
+    <string name="call_hold_music_turn_off">Turn the music off</string>
+    <string name="call_hold_music_next">Next song</string>
+    <string name="call_hold_music_alone">Just you in the call</string>
+    <string name="call_hold_music_soon">A deco.records song starts in a moment</string>
+    <string name="call_hold_music_listen">Listen on deco.records</string>
+    <string name="call_hold_music_play">Play</string>
 </resources>
