@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.lazy.LazyColumn
 import cx.deco.android.designsystem.AlertDialog
 import cx.deco.android.designsystem.DropdownMenu
@@ -114,7 +116,7 @@ object RemindersPane : RoomPane("reminders", R.string.pane_reminders, R.drawable
 }
 
 @Composable
-private fun ReminderRow(r: Reminder, state: RoomState, onToggle: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun ReminderRow(r: Reminder, state: RoomState, onToggle: (Boolean) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     var expanded by rememberSaveable(r.id) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -130,12 +132,25 @@ private fun ReminderRow(r: Reminder, state: RoomState, onToggle: (Boolean) -> Un
             r.nextAt?.takeIf { r.enabled && r.error == null }?.let {
                 Text(stringResource(R.string.reminder_next, RelativeTime.relative(it)), style = MaterialTheme.typography.bodySmall, color = muted)
             }
-            r.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            r.error?.let {
+                // The server's reason with the alert mark, as the web (RemindersPanel.svelte).
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.testTag(A11y.Pane.reminderError(r.id))) {
+                    Icon(
+                        painterResource(R.drawable.ic_room_alert_circle),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 1.dp).size(IconSize.sm),
+                    )
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
             if (expanded && r.name != null) Text(r.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Spacing.xs))
         }
         Switch(
             checked = r.enabled,
             onCheckedChange = onToggle,
+            // A reminder with an error cannot be switched on or off until it is fixed (web: `disabled={!!reminder.error}`).
+            enabled = DocRules.canToggle(r),
             modifier = Modifier.semantics { contentDescription = onLabel }.testTag(A11y.Pane.reminderOn(r.id)),
         )
         Box {

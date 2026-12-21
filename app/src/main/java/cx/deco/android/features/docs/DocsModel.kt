@@ -94,6 +94,9 @@ object DocRules {
         return ui.copy(editing = false, draft = "", unsaved = if (!confirmed && ui.typed) ui.draft else null)
     }
 
+    /** reminders.edit: "Ligado" is locked while the reminder has an error (web RemindersPanel.svelte). */
+    fun canToggle(reminder: Reminder): Boolean = reminder.error == null
+
     fun reminderName(name: String): String = name.trim().replace(Regex("""\.md$""", RegexOption.IGNORE_CASE), "").replace(Regex("""[\\/]"""), "-")
 
     /** decisions.list: newest first, grouped by day ("Hoje", "Ontem", the date). */

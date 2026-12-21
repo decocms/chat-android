@@ -361,6 +361,7 @@ object A11y {
         fun decision(id: Long) = "pane.decision.$id"
         fun reminder(id: String) = "pane.reminder.$id"
         fun reminderOn(id: String) = "pane.reminderOn.$id"
+        fun reminderError(id: String) = "pane.reminderError.$id"
         fun reminderMenu(id: String) = "pane.reminderMenu.$id"
     }
 
