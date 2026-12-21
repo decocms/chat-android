@@ -44,7 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
@@ -111,8 +111,8 @@ import cx.deco.android.core.chat.WaitDone
 import java.net.URI
 import java.time.ZoneId
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
