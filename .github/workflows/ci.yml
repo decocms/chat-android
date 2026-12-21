@@ -1,5 +1,7 @@
 # Every PR and main: compile (assembleDebug), the JVM unit tests (testDebugUnitTest: app/src/test) and Android lint. The release build's emulator
 # smoke test is in release.yml (PRs that change the build).
+# ci-ok (https://github.com/decocms/gh-ci-ok): `gate` skips `build` when the PR head already has the `ci-ok` status
+# (a local `gh ci-ok` run passed, or is running), and the `ci-ok` job posts `ci-ok` = success when the jobs passed.
 name: CI
 
 on:
@@ -13,7 +15,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: read
+    outputs:
+      skip: ${{ steps.gate.outputs.skip }}
+    steps:
+      - id: gate
+        uses: decocms/gh-ci-ok/gate@v1
+
   build:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,3 +67,15 @@ jobs:
           name: lint-report
           path: app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
+
+  # The one status for branch protection to require: posted by `gh ci-ok` (local) or here. Never posts failure.
+  ci-ok:
+    needs: [gate, build]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - uses: decocms/gh-ci-ok/post@v1
+        with:
+          needs: ${{ toJSON(needs) }}

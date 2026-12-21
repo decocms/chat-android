@@ -60,6 +60,14 @@ In this repo:
 - Flags: no build flags (Android Auto, and with it `decoCarApp`, was removed for the Play production review;
   README › Android Auto). For a per-person flag, read the server's `flags` from `/api/me` (decocms/chat `src/flags.ts`;
   adding a flag there is a core change).
+- Local signoff (`gh ci-ok`, [decocms/gh-ci-ok](https://github.com/decocms/gh-ci-ok)): the `ci-ok` commit status is
+  green when either Actions or your machine ran the checks. Push, then `gh ci-ok` runs `.github/ci-ok.yml` (the same
+  `./gradlew assembleDebug testDebugUnitTest lintDebug` as `CI`). It refuses a dirty tree or an unpushed HEAD, cancels
+  the `CI` runs for the commit at start, and posts `ci-ok` = success or failure at the end (`gh ci-ok rerun` hands a
+  failed commit back to Actions). In `ci.yml`, the `gate` job skips `build` when `ci-ok` is already success or a local
+  run is alive, and the `ci-ok` job posts success when `build` passed. `Release` (the smoke test) is not part of it and
+  still runs. `ci-ok` is the check that branch protection will require. Trust: anyone with write access can post a
+  status; the description says who signed off.
 - Gaps: no UI or instrumented tests in CI (only the build, lint and the release smoke test); no cubic; the repo is private
   on the free plan, so `main` can have no branch protection.
 
