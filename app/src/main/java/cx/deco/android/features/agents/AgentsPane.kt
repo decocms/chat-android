@@ -30,6 +30,7 @@ import androidx.compose.material3.CardDefaults
 import cx.deco.android.designsystem.DropdownMenu
 import cx.deco.android.designsystem.DropdownMenuItem
 import cx.deco.android.designsystem.FilterChip
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import cx.deco.android.designsystem.IconButton
@@ -79,6 +80,7 @@ import cx.deco.android.core.chat.RoomAgent
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.params
 import cx.deco.android.core.chat.stripMarkdownForPreview
+import cx.deco.android.core.ui.DecoDot
 import cx.deco.android.core.ui.ErrorState
 import cx.deco.android.core.ui.LoadingState
 import cx.deco.android.core.ui.ONLINE
@@ -220,6 +222,20 @@ private fun AgentsList(
 
         if (mine.isNotEmpty()) {
             header(R.string.agents_mine)
+            // agents.status: how many listen, connect or need you (a server from before it sends no status: no line).
+            mine.mapNotNull { it.live?.status }.takeIf { it.isNotEmpty() }?.let { statuses ->
+                item(key = "mineSummary") {
+                    val lang = stringResource(R.string.agents_stage_lang)
+                    AgentStatusText.summary(lang, statuses)?.let { text ->
+                        Text(
+                            text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.xl).padding(bottom = Spacing.xs).testTag(A11y.Agents.MINE_SUMMARY),
+                        )
+                    }
+                }
+            }
             uniqueItems(mine, key = { "mine/${it.key}" }) { row ->
                 MineRow(row, busy = row.key in ui.busy, model = model)
             }
@@ -379,30 +395,13 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("✻ @${row.name}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val status = rowStatus(row.status)
-                val off = row.status as? Agents.RowStatus.OffBecause
-                Text(
-                    listOfNotNull(row.detail?.takeIf { it.isNotBlank() }, status).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        row.status == Agents.RowStatus.Listening -> ONLINE
-                        off != null && off.reason != "offline" -> DecoColors.destructive
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = if (off != null) 3 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // agents.off-reason: what to do, in full, under the row (web AgentRows `fix`).
-                if (off != null) {
-                    val lang = stringResource(R.string.agents_stage_lang)
-                    AgentStageText.of(lang, off.reason, off.vars)?.let { text ->
-                        Text(
-                            text.fix,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = Spacing.xxs).testTag(A11y.Agents.mine(row.key) + ".fix"),
-                        )
-                    }
+                val live = row.live
+                val lang = stringResource(R.string.agents_stage_lang)
+                val liveLine = live?.let { AgentStatusText.line(lang, it.status.kind, it.agent, it.machine) }
+                if (live != null && liveLine != null) {
+                    LiveStatus(row, live, liveLine, lang, busy, model)
+                } else {
+                    OldStatus(row)
                 }
             }
             if (row.switch != null) {
@@ -455,6 +454,89 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
             },
             dismissButton = { TextButton(onClick = { removing = false }) { Text(stringResource(R.string.agents_cancel)) } },
         )
+    }
+}
+
+/** The row's line from before agents.status (an older server): listening, opening, off or offline, and why it is off. */
+@Composable
+private fun OldStatus(row: Agents.Mine) {
+    val status = rowStatus(row.status)
+    val off = row.status as? Agents.RowStatus.OffBecause
+    Text(
+        listOfNotNull(row.detail?.takeIf { it.isNotBlank() }, status).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = when {
+            row.status == Agents.RowStatus.Listening -> ONLINE
+            off != null && off.reason != "offline" -> DecoColors.destructive
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        maxLines = if (off != null) 3 else 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    // agents.off-reason: what to do, in full, under the row (web AgentRows `fix`).
+    if (off != null) {
+        val lang = stringResource(R.string.agents_stage_lang)
+        AgentStageText.of(lang, off.reason, off.vars)?.let { text ->
+            Text(
+                text.fix,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xxs).testTag(A11y.Agents.mine(row.key) + ".fix"),
+            )
+        }
+    }
+}
+
+/**
+ * agents.status: a dot in the status's tone, one short line (strong only when it needs you, " no {machine}" when the
+ * action is on the computer) and at most one button: Fazer login / Abrir → focus, Tentar de novo → retry,
+ * Atualizar / Instalar → the command copied.
+ */
+@Composable
+private fun LiveStatus(row: Agents.Mine, live: Agents.Live, line: String, lang: String, busy: Boolean, model: AgentsModel) {
+    val context = LocalContext.current
+    val bad = live.status.tone == "bad"
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag(A11y.Agents.status(row.key))) {
+        val tone = when (live.status.tone) {
+            "on" -> ONLINE
+            "warn" -> WARN
+            "bad" -> DecoColors.destructive
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        // The app is handling it (abrindo, reconectando): a small spinner in place of the dot.
+        if (live.status.kind == "starting" || live.status.kind == "retrying") {
+            CircularProgressIndicator(color = tone, strokeWidth = 1.5.dp, modifier = Modifier.size(IconSize.xs))
+        } else {
+            DecoDot(tone)
+        }
+        Spacer(Modifier.width(Spacing.xs))
+        Text(
+            line,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (bad) FontWeight.Medium else null,
+            color = if (bad) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    val action = AgentStatusText.action(live.status.action)
+    val label = AgentStatusText.button(lang, live.status.action, live.agent)
+    if (action != null && label != null && (action != AgentStatusText.Action.Retry || row.roomAgent)) {
+        var copied by remember(action) { mutableStateOf(false) }
+        val copiedText = stringResource(R.string.agents_copied)
+        OutlinedButton(
+            onClick = {
+                when (action) {
+                    AgentStatusText.Action.Focus -> model.focus(row)
+                    AgentStatusText.Action.Retry -> model.retry(row)
+                    AgentStatusText.Action.CopyUpdate -> { copy(context, AgentStatusText.UPDATE_COMMAND); copied = true }
+                    AgentStatusText.Action.CopyInstall -> { copy(context, AgentStatusText.installCommand(live.kind)); copied = true }
+                }
+            },
+            enabled = !busy,
+            contentPadding = PaddingValues(horizontal = Spacing.lg),
+            modifier = Modifier.padding(top = Spacing.xs).height(ControlSize.button).testTag(A11y.Agents.statusAction(row.key)),
+        ) { Text(if (copied) copiedText else label, style = MaterialTheme.typography.labelLarge) }
     }
 }
 

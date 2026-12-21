@@ -396,6 +396,10 @@ object A11y {
         const val QUEUE_DISMISS_STATUS = "agents.queueDismissStatus"
         const val QUEUE_REVIEWED = "agents.queueReviewed"
         const val ERROR = "agents.error"
+        /** agents.status: the summary under "Seus agents", a row's status line and its one button. */
+        const val MINE_SUMMARY = "agents.mineSummary"
+        fun status(id: String) = "agents.status.$id"
+        fun statusAction(id: String) = "agents.statusAction.$id"
         /** Configurações › Seus agents conectados (track D). */
         const val GRANTS = "agents.grants"
         fun revoke(id: String) = "agents.revoke.$id"

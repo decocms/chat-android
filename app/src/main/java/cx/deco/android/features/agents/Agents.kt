@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.core.chat.AgentStatus
 import cx.deco.android.core.chat.AgentsRoom
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomAgent
@@ -118,7 +119,12 @@ object Agents {
         val persona: String? = null,
         /** [persona] is a room agent's id (`a_…`, `/api/books/:id/room-agents`), not a persona's. */
         val roomAgent: Boolean = false,
+        /** agents.status: the server's status of a room agent; null = an older server ([status] says it the old way). */
+        val live: Live? = null,
     )
+
+    /** A room agent's status ([AgentStatusText]) with what its line names: its client ("Claude Code") and computer. */
+    data class Live(val status: AgentStatus, val kind: String, val agent: String, val machine: String?)
 
     /**
      * Your rows: your agents (personas) first, with the context of the process
@@ -207,6 +213,7 @@ object Agents {
                 context = process?.context,
                 persona = a.id,
                 roomAgent = true,
+                live = a.status?.let { Live(it, a.kind, kindName(a.kind), a.machineName?.takeIf { n -> n.isNotBlank() } ?: a.machine) },
             )
         }
         val processes = rows.mapNotNull { it.process }.toSet()
