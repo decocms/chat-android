@@ -13,7 +13,10 @@ import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
 
 /**
  * The wire's shapes. iOS: `App/Core/Chat/ChatModels.swift`; server:
@@ -819,4 +822,24 @@ fun stripMarkdownForPreview(markdown: String): String {
     var line = markdown.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     while (line.isNotEmpty() && line[0] in "#>-*+") line = line.drop(1).trim()
     return line.replace("**", "").replace("`", "")
+}
+
+private val CARD_FENCE = Regex("^```card(?![\\w-])\\s*(.*?)(?:```|$)(.*)$", RegexOption.DOT_MATCHES_ALL)
+
+/**
+ * A reply's quote line (web Message.svelte): a message that opens with a ```card fence reads as the card's title
+ * (its top `title`, or its root element's), then what follows the fence, not as the raw JSON. Anything else, or a
+ * fence that does not parse or has no title, is [stripMarkdownForPreview] as before.
+ */
+fun quotePreview(text: String): String {
+    val match = CARD_FENCE.find(text.trim()) ?: return stripMarkdownForPreview(text)
+    val title = runCatching {
+        val spec = ChatJson.parseToJsonElement(match.groupValues[1].trim()).jsonObject
+        fun str(o: JsonObject?, key: String) = (o?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+        str(spec, "title") ?: str(spec, "root")?.let { root ->
+            str((spec["elements"] as? JsonObject)?.get(root)?.let { it as? JsonObject }?.get("props") as? JsonObject, "title")
+        }
+    }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return stripMarkdownForPreview(text)
+    val rest = stripMarkdownForPreview(match.groupValues[2])
+    return if (rest.isEmpty()) title else "$title $rest"
 }
