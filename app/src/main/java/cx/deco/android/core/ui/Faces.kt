@@ -13,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import cx.deco.android.designsystem.decoDark
@@ -75,6 +77,27 @@ fun Avatar(
                     .background(if (online) ONLINE else MaterialTheme.colorScheme.outline)
                     .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
             )
+        }
+    }
+}
+
+/**
+ * dms.group (web Avatar.svelte `kind: "group"`): a group conversation's face, its first two other people on a
+ * diagonal of a [size] tile, the second ringed by the background.
+ */
+@Composable
+fun GroupAvatar(people: List<Pair<String, Double?>>, label: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val face = size * 0.68f
+    Box(modifier.size(size).semantics { contentDescription = label }) {
+        people.getOrNull(0)?.let { (email, version) ->
+            Avatar(email, email, Modifier.align(Alignment.TopStart), size = face, photoVersion = version)
+        }
+        people.getOrNull(1)?.let { (email, version) ->
+            Box(
+                Modifier.align(Alignment.BottomEnd).size(face + 4.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center,
+            ) { Avatar(email, email, size = face, photoVersion = version) }
         }
     }
 }

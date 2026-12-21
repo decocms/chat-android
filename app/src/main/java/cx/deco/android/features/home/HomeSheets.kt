@@ -30,6 +30,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.ui.res.painterResource
+import cx.deco.android.core.chat.Me
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -164,8 +169,24 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
     var sentTo by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val error = sheetError(model)
-    val people = matchingPeople(state.me?.people.orEmpty().filter { it.email != state.me?.email }, query)
-    val email = typedEmail(query)?.takeIf { e -> people.none { it.email == e } }
+    // dms.group (web NewMessage `picked`): "+" on a person puts them in a chip; 2 or more (up to GROUP_MAX, you not
+    // counted) open a private group. A tap on a person still opens the 1:1 DM in one step.
+    var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var groupBusy by remember { mutableStateOf(false) }
+    var groupFailed by remember { mutableStateOf(false) }
+    val everyone = state.me?.people.orEmpty().filter { it.email != state.me?.email }
+    val people = matchingPeople(everyone.filter { it.email !in picked }, query)
+    // A message request goes to one email alone: not while you pick people for a group.
+    val email = typedEmail(query)?.takeIf { e -> picked.isEmpty() && people.none { it.email == e } }
+    val group: () -> Unit = {
+        if (!groupBusy && picked.size >= 2) scope.launch {
+            groupBusy = true
+            groupFailed = false
+            val id = model.group(picked)
+            groupBusy = false
+            if (id != null) opened(id) else groupFailed = true
+        }
+    }
     val write: (String) -> Unit = { to ->
         scope.launch {
             when (val result = model.write(to, text)) {
@@ -181,11 +202,20 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text(stringResource(R.string.home_new_message_search)) },
+                placeholder = { Text(stringResource(if (picked.isEmpty()) R.string.home_new_message_search else R.string.home_group_add_people)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).testTag(A11y.Home.NEW_MESSAGE_SEARCH),
             )
+            if (picked.isNotEmpty()) {
+                GroupPicked(
+                    picked.map { e -> e to everyone.firstOrNull { it.email == e } },
+                    busy = groupBusy,
+                    onRemove = { e -> picked = picked - e },
+                    onCreate = group,
+                )
+            }
+            if (groupFailed) ErrorLine(stringResource(R.string.home_group_failed))
             ErrorLine(error)
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 sentTo?.let { to ->
@@ -219,14 +249,63 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) ->
                     ) {
                         Avatar(person.email, person.name ?: person.email, size = AvatarSize.list, photoVersion = person.avatar)
                         Spacer(Modifier.width(10.dp))
-                        Column {
+                        Column(Modifier.weight(1f)) {
                             Text(person.name ?: person.email)
                             Text(person.email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        // dms.group: "+" puts the person in the group (web `data-add-to-group`).
+                        if (picked.size < GROUP_MAX) {
+                            IconButton(
+                                onClick = { picked = picked + person.email; query = ""; groupFailed = false },
+                                enabled = !groupBusy,
+                                modifier = Modifier.testTag("home.addToGroup.${person.email}"),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_add),
+                                    stringResource(R.string.home_group_add, person.name ?: person.email),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
                 item(key = "end") { Spacer(Modifier.height(24.dp)) }
             }
+        }
+    }
+}
+
+/** web shared/dm.ts GROUP_MAX: at most this many people in a group, you not counted. */
+private const val GROUP_MAX = 20
+
+/**
+ * dms.group (web NewMessage `data-new-message-picked`): the people picked, a chip each with ×, then "Criar grupo com
+ * N pessoas" (with one: disabled, and "Adicione mais uma pessoa para criar o grupo privado.").
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupPicked(people: List<Pair<String, Me.Person?>>, busy: Boolean, onRemove: (String) -> Unit, onCreate: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            for ((email, person) in people) {
+                val name = person?.name ?: email
+                InputChip(
+                    selected = false,
+                    onClick = { if (!busy) onRemove(email) },
+                    label = { Text(name, maxLines = 1) },
+                    avatar = { Avatar(email, name, size = 20.dp, photoVersion = person?.avatar) },
+                    trailingIcon = {
+                        Icon(painterResource(R.drawable.ic_chat_close), stringResource(R.string.home_group_remove, name), Modifier.size(14.dp))
+                    },
+                    modifier = Modifier.testTag("home.picked.$email"),
+                )
+            }
+        }
+        if (people.size == 1) {
+            Text(stringResource(R.string.home_group_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Button(onClick = onCreate, enabled = !busy && people.size >= 2, modifier = Modifier.fillMaxWidth().testTag("home.createGroup")) {
+            Text(if (people.size > 1) stringResource(R.string.home_group_create, people.size) else stringResource(R.string.home_group_start))
         }
     }
 }

@@ -377,6 +377,15 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun connect(email: String, text: String? = null): String? =
         decode<ConnectResult>(send("POST", url("api/friends"), json { put("email", email); if (text != null) put("text", text) })).id
 
+    /**
+     * dms.group: a private group conversation with these people (2 to [GROUP_MAX], you not counted; POST /api/groups,
+     * web NewMessage `ongroup`): its room's id.
+     */
+    suspend fun openGroup(emails: List<String>): String =
+        decode<GroupResult>(send("POST", url("api/groups"), json { putJsonArray("emails") { emails.forEach { add(JsonPrimitive(it)) } } })).id
+
+    @Serializable private data class GroupResult(val id: String, val invited: List<String> = emptyList())
+
     // Broadcasts ("Novo comunicado", decocms/chat web/features/broadcasts/api.ts). iOS: ChatAPI "MARK: Broadcasts".
 
     /** Your own company's domains (the domain chips); empty on a free provider. Also the screen's open event. */
