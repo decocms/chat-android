@@ -122,8 +122,12 @@ fun ThreadInboxList(
     // list keeps the order it drew until it comes (`holding`): it moves once. A read here moves its row at once.
     val holding = state.ready && meState.waitsRevision != state.revision
     val held = remember { HashMap<String, Int>() }
-    val lines = remember(rows, conversations, state.ready, holding) {
-        val sorted = if (state.ready) ThreadInbox.lines(rows, conversations) else emptyList()
+    // The line open beside the list keeps its place until another opens (web ThreadInbox `opened`, openPlace): its red
+    // number goes as you read it.
+    val opened = remember { arrayOfNulls<ThreadInbox.OpenPlace>(1) }
+    val lines = remember(rows, conversations, state.ready, holding, selected) {
+        opened[0] = ThreadInbox.openPlace(opened[0], selected?.let { "thread:$it" }, held)
+        val sorted = if (state.ready) ThreadInbox.keepOpen(ThreadInbox.lines(rows, conversations, me), opened[0]) else emptyList()
         val out = if (holding) ThreadInbox.hold(sorted, held) else sorted
         held.clear()
         out.forEachIndexed { i, line -> held[line.key] = i }
