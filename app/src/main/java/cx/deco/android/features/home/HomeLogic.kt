@@ -129,21 +129,6 @@ fun homeEmpty(me: Me?, shown: List<Book>, query: String, searching: Boolean): Ho
     else -> HomeEmpty.AllRead
 }
 
-/** ThreadInbox.waitAsk on the web. Low-priority reminders and read signals have no badge. */
-enum class RequestPriority { High, Medium }
-
-val InboxItem.requestPriority: RequestPriority?
-    get() = when (this) {
-        is InboxItem.Task -> RequestPriority.Medium
-        is InboxItem.Mention -> null
-        is InboxItem.Wait -> when (ref.firstOrNull()) {
-            'a', 'b' -> RequestPriority.High
-            // c: a broadcast to mark done or read (decocms/chat#1381), a person's ask.
-            'm', 't', 'c' -> RequestPriority.Medium
-            else -> null
-        }
-    }
-
 /** One thing waiting on you (inbox.global): an ask, a mention, a task in review. */
 sealed interface InboxItem {
     enum class Kind { Ask, Review, Mention }
