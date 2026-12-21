@@ -147,4 +147,7 @@
     <string name="threads_open_many">%1$d threads abertas</string>
     <string name="people_presence_online">Online</string>
     <string name="people_presence_offline">Offline</string>
+    <string name="search_person_field">Buscar pessoa…</string>
+    <string name="search_person_none">Ninguém com esse nome</string>
+    <string name="search_person_you">Você</string>
 </resources>

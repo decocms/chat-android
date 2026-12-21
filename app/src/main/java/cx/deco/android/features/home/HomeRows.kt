@@ -304,11 +304,26 @@ fun SectionHeader(text: String) {
     )
 }
 
+/**
+ * A search result row: web SearchPalette's `commandItemVariants({ size: "lg" })` (ds.command), inset so its text lines
+ * up with the list's ([Spacing.screen]).
+ */
+@Composable
+private fun SearchRow(onOpen: () -> Unit, modifier: Modifier, content: @Composable () -> Unit) {
+    cx.deco.android.designsystem.CommandItem(
+        onClick = onOpen,
+        modifier = Modifier.padding(horizontal = Spacing.screen - cx.deco.android.designsystem.CommandTokens.LG_PADDING_X).then(modifier),
+        size = cx.deco.android.designsystem.CommandTokens.Size.Lg,
+    ) {
+        Column(Modifier.weight(1f)) { content() }
+    }
+}
+
 @Composable
 fun SearchThreadRow(thread: SearchResult.Thread, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.searchThread(thread.id))) {
-        Text(thread.title)
-        Text(thread.room, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SearchRow(onOpen, Modifier.testTag(A11y.Home.searchThread(thread.id))) {
+        Text(thread.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(thread.room, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -322,15 +337,15 @@ fun SearchLinkRow(target: AppLink.Room, me: Me?, onOpen: () -> Unit) {
     val open = stringResource(R.string.home_search_open_link)
     val title = book?.let { roomTitle(it, me, stringResource(R.string.home_you)).ifBlank { stringResource(R.string.home_untitled) } } ?: open
     val detail = if (book != null) open else "/b/${target.roomId}" + target.thread?.let { "?t=$it" }.orEmpty()
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.SEARCH_LINK)) {
-        Text(title)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SearchRow(onOpen, Modifier.testTag(A11y.Home.SEARCH_LINK)) {
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 fun SearchMessageRow(hit: SearchResult.Hit, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = Spacing.screen, vertical = 8.dp).testTag(A11y.Home.searchMessage(hit.id))) {
+    SearchRow(onOpen, Modifier.testTag(A11y.Home.searchMessage(hit.id))) {
         Text(hit.snippet, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(
             "${hit.room} · ${hit.topic ?: stringResource(R.string.home_main_thread)}",
