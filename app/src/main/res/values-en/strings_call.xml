@@ -88,4 +88,5 @@
     <string name="call_blur_light">Light</string>
     <string name="call_blur_strong">Strong</string>
     <string name="call_ring_channel">Incoming calls</string>
+    <string name="call_hear_me">Hear my microphone</string>
 </resources>
