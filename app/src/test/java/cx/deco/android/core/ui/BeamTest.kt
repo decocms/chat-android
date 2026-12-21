@@ -24,4 +24,12 @@ class BeamTest {
         )
         assertEquals("ana@x.com", Beam.key("  Ana@X.com "))
     }
+
+    /** web boring.ts `marble` for three titles (values printed by node from the web source). */
+    @Test fun sameMarblesAsTheWeb() {
+        fun p(c: String, x: Long, y: Long, r: Long) = Beam.Part(c, x, y, 1.5, r)
+        assertEquals(Beam.Marble("#ffc116", p("#69daec", 2, -2, 114), p("#151042", 3, -3, 171)), Beam.marble("Produto"))
+        assertEquals(Beam.Marble("#ffc116", p("#69daec", 2, -2, 354), p("#151042", 3, -3, 171)), Beam.marble("deco.chat"))
+        assertEquals(Beam.Marble("#ffc116", p("#69daec", 2, 2, 18), p("#151042", -7, 7, -207)), Beam.marble("Time de vendas"))
+    }
 }
