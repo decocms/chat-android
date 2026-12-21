@@ -269,6 +269,14 @@ fun decoDark(): Boolean = LocalDecoDark.current
 @Composable
 fun DecoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDecoDark provides dark) {
-        MaterialTheme(colorScheme = decoColorScheme(dark), typography = DecoTypography, shapes = DecoShapes, content = content)
+        MaterialTheme(colorScheme = decoColorScheme(dark), typography = DecoTypography, shapes = DecoShapes) {
+            val indication = androidx.compose.runtime.remember(dark) {
+                DecoIndication(
+                    ring = if (dark) DecoColors.Dark.ring else DecoColors.Light.ring,
+                    pressed = if (dark) DecoColors.Dark.accent else DecoColors.Light.accent,
+                )
+            }
+            CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides indication, content = content)
+        }
     }
 }
