@@ -365,6 +365,7 @@ fun ChatPane(
         AppLinkNames.shared.use(api) { api.link(it) }
     }
     val account by container.me.state.collectAsStateWithLifecycle()
+    val archivedRestore = remember(roomId) { ArchivedRestore(roomId) }
     // composer.wait-done (web Composer.svelte `waitHere`): with no question of your Claude here, the thread's highest
     // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
     // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
@@ -579,6 +580,8 @@ fun ChatPane(
                     }
                 },
         ) {
+            // A room archived for everyone (web RoomScene `archived`): who and when on top, with Restaurar.
+            state.archived?.let { ArchivedBanner(it, state.me, state.names, archivedRestore) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (cover != null) {
                     // Over the messages, which stay as they are underneath (the list keeps its place for the way back).
@@ -768,6 +771,8 @@ fun ChatPane(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            } else if (state.archived != null) {
+                ArchivedComposer(archivedRestore)
             } else if (smartComposer == InboxChat.Composer.Off) {
                 AgentOffBar(onTurnOn = { roomActions?.openPane(InboxAgentsPane.id) })
             } else if (composerAsks.isNotEmpty() && !ui.typingAnswer) {
