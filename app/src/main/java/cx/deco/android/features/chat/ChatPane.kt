@@ -105,6 +105,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import cx.deco.android.core.chat.WaitDone
 import java.net.URI
 import java.time.ZoneId
 import androidx.activity.compose.BackHandler
@@ -343,6 +346,15 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         AppLinkNames.shared.use(api) { api.link(it) }
     }
     val account by container.me.state.collectAsStateWithLifecycle()
+    // composer.wait-done (web Composer.svelte `waitHere`): with no question of your Claude here, the thread's highest
+    // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
+    // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
+    val done by container.me.done.collectAsStateWithLifecycle()
+    val waitHere = if (composerAsks.isEmpty() && askHere) WaitDone.first(WaitDone.of(account.me, roomId, thread)) else null
+    var waitOpen by remember(roomId, thread) { mutableStateOf(false) }
+    var waitBusy by remember(roomId, thread) { mutableStateOf(false) }
+    LaunchedEffect(waitHere == null) { if (waitHere == null) waitOpen = false }
+    DisposableEffect(roomId, thread) { onDispose { container.me.flushDone() } }
     val waits = account.me?.takeIf { it.email == state.me }?.waits.orEmpty()
     val attention = remember(messages, state.me, thread, roomId, waits, rich.context.me, ui.sendingThread, ui.reactedNow) {
         unansweredRows(messages, state.me, thread, roomId, waits, rich.context, ui.sendingThread, ui.reactedNow)
@@ -731,6 +743,31 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                 AgentOffBar(onTurnOn = { roomActions?.openPane(InboxAgentsPane.id) })
             } else if (composerAsks.isNotEmpty() && !ui.typingAnswer) {
                 ComposerAskCard(model, ui, composerAsks)
+            } else if (waitHere != null && waitOpen) {
+                ComposerWaitCard(
+                    waitHere, busy = waitBusy,
+                    onAction = { action ->
+                        when (val effect = action.effect) {
+                            WaitDone.Effect.Compose -> {
+                                waitOpen = false
+                                WaitDone.messageId(waitHere)?.let { id -> state.byId[id]?.takeUnless { it.deleted }?.let { model.reply(id) } }
+                                runCatching { composerFocus.requestFocus() }
+                            }
+                            is WaitDone.Effect.Resolve -> {
+                                waitOpen = false
+                                container.me.doneWait(roomId, thread, waitHere.ref)
+                            }
+                            is WaitDone.Effect.Command -> scope.launch {
+                                waitBusy = true
+                                val ok = model.command(effect.method, buildJsonObject { effect.params.forEach { (k, v) -> put(k, v) } })
+                                waitBusy = false
+                                // A command did it (Aprovar): hidden until /api/me has it gone (web resolved "done").
+                                if (ok) { waitOpen = false; container.me.hideWait(roomId, waitHere.ref).settle(true) }
+                            }
+                        }
+                    },
+                    onClose = { waitOpen = false },
+                )
             } else {
                 val answering = composerAsks.firstOrNull { it.id == ui.answering }?.takeIf { ui.typingAnswer }
                 BackHandler(enabled = answering != null) { model.backToAsk() }
@@ -744,6 +781,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     slots = ComposerSlots(
                         above = {
                             answering?.let { ComposerAskPill(model, it, composerAsks.size) }
+                                ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
+                            if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
                             if (dictation.listening) Listening(onDiscard = dictation::discard)
                             OrphanDrafts(
                                 remember(ui.drafts, state.epics, state.loaded) { Drafts.orphans(ui.drafts, state) },

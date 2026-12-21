@@ -204,4 +204,13 @@
     <string name="composer_ask_next">Próxima</string>
     <string name="composer_ask_always">Aprovar sempre para %1$s</string>
     <string name="composer_ask_rule_failed">Não deu pra criar a regra. Tente de novo.</string>
+    <string name="composer_wait_title_b">Seu agent espera você no terminal</string>
+    <string name="composer_wait_title_m">Uma mensagem pra você</string>
+    <string name="composer_wait_title_t">Uma tarefa sua em revisão</string>
+    <string name="composer_wait_reply">Responder</string>
+    <string name="composer_wait_done">Feito</string>
+    <string name="composer_wait_approve">Aprovar</string>
+    <string name="composer_wait_return">Devolver</string>
+    <string name="composer_wait_close">Fechar</string>
+    <string name="composer_wait_undo">Desfazer</string>
 </resources>

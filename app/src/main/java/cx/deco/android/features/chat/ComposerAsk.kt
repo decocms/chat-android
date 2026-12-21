@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.chat.ComposerAsks
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.PermissionInput
+import cx.deco.android.core.chat.WaitDone
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.RoomLayout
@@ -443,6 +445,142 @@ fun ComposerAskPill(model: ChatModel, ask: Message, count: Int) {
         if (view.kind != ComposerAsks.Kind.Question) {
             Text(stringResource(R.string.composer_ask_deny_hint), style = MaterialTheme.typography.labelSmall, color = muted)
         }
+    }
+}
+
+/** composer.wait-done: the bar's title for a wait of the thread (web doneAction.ts `doneTitle`). */
+@Composable
+private fun waitTitle(wait: Me.Wait) = stringResource(
+    when (WaitDone.kind(wait.ref)) {
+        'b' -> R.string.composer_wait_title_b
+        't' -> R.string.composer_wait_title_t
+        else -> R.string.composer_wait_title_m
+    },
+)
+
+/** web badge.ts BADGE_ICON: b alert-circle (red), m at-sign, t check. */
+@Composable
+private fun WaitIcon(wait: Me.Wait, size: androidx.compose.ui.unit.Dp) {
+    when (WaitDone.kind(wait.ref)) {
+        'b' -> Icon(painterResource(R.drawable.ic_room_alert_circle), null, Modifier.size(size), tint = MaterialTheme.colorScheme.error)
+        't' -> Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(size), tint = LocalContentColor.current)
+        else -> Text("@", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = LocalContentColor.current)
+    }
+}
+
+@Composable
+private fun waitLabel(label: WaitDone.Label) = stringResource(
+    when (label) {
+        WaitDone.Label.Reply -> R.string.composer_wait_reply
+        WaitDone.Label.Done -> R.string.composer_wait_done
+        WaitDone.Label.Approve -> R.string.composer_wait_approve
+        WaitDone.Label.Return -> R.string.composer_wait_return
+        WaitDone.Label.Other -> R.string.composer_ask_other
+    },
+)
+
+/**
+ * composer.wait-done (web ComposerAsk.svelte `data-ask-wait`): the thread's highest wait on you, opened from its pill
+ * ([ComposerWaitPill]), in the composer's place: its title, its text and its actions ([WaitDone.actions]): Responder /
+ * ✓ Feito (m, b), ✓ Aprovar / Devolver / Outra coisa… (t). A tap or 1–9 runs one; × (or Esc) folds it back to the pill.
+ */
+@Composable
+fun ComposerWaitCard(wait: Me.Wait, busy: Boolean, onAction: (WaitDone.Action) -> Unit, onClose: () -> Unit) {
+    val actions = remember(wait.ref) { WaitDone.actions(wait) }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(wait.id) { runCatching { focus.requestFocus() } }
+    val title = waitTitle(wait)
+    val shape = RoundedCornerShape(RoomLayout.fieldCorner)
+    Column(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+            .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom)
+            .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+            .focusRequester(focus).focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || event.isAltPressed || event.isCtrlPressed || event.isMetaPressed) return@onPreviewKeyEvent false
+                val code = event.key.nativeKeyCode
+                when {
+                    event.key == Key.Escape -> { onClose(); true }
+                    code in AndroidKeyEvent.KEYCODE_1..AndroidKeyEvent.KEYCODE_9 && code - AndroidKeyEvent.KEYCODE_1 < actions.size -> {
+                        if (!busy) onAction(actions[code - AndroidKeyEvent.KEYCODE_1]); true
+                    }
+                    event.key == Key.Enter || event.key == Key.NumPadEnter -> {
+                        if (!busy) actions.firstOrNull { it.primary }?.let(onAction); true
+                    }
+                    else -> false
+                }
+            }
+            .semantics { contentDescription = title }
+            .testTag("$TAG.wait")
+            .padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) { WaitIcon(wait, 14.dp) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                wait.text?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            IconButton(onClick = onClose, enabled = !busy, modifier = Modifier.size(32.dp).testTag("$TAG.wait.close")) {
+                Icon(
+                    painterResource(R.drawable.ic_chat_close), stringResource(R.string.composer_wait_close), Modifier.size(IconSize.sm),
+                    tint = muted,
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            actions.forEachIndexed { index, action ->
+                val label = waitLabel(action.label)
+                AskOption(index, if (action.check) "✓ $label" else label, false, busy) { onAction(action) }
+            }
+        }
+        Text(stringResource(R.string.composer_ask_keys), style = MaterialTheme.typography.labelSmall, color = muted)
+    }
+}
+
+/**
+ * composer.wait-done (web Composer.svelte `data-ask-pill` for a wait): over the composer, the thread's wait folded to a
+ * pill (its icon, its title and "Responder"); a tap opens [ComposerWaitCard].
+ */
+@Composable
+fun ComposerWaitPill(wait: Me.Wait, onOpen: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))
+            .clickable(onClick = onOpen)
+            .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+            .testTag("$TAG.wait.pill"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        WaitIcon(wait, 12.dp)
+        Text(waitTitle(wait), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.composer_wait_reply), style = MaterialTheme.typography.labelMedium, color = muted)
+    }
+}
+
+/** composer.wait-done (web Composer.svelte `data-done-undo`): "✓ Feito  Desfazer" over the composer for [WaitDone.UNDO_MS]. */
+@Composable
+fun DoneUndoRow(onUndo: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        Modifier.testTag("$TAG.wait.undo"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(12.dp), tint = muted)
+        Text(stringResource(R.string.composer_wait_done), style = MaterialTheme.typography.labelMedium, color = muted)
+        Text(
+            stringResource(R.string.composer_wait_undo),
+            Modifier.clickable(onClick = onUndo).padding(Spacing.xxs).testTag("$TAG.wait.undoButton"),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium,
+        )
     }
 }
 
