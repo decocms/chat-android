@@ -228,8 +228,13 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         })
     }
 
-    suspend fun setArchived(bookId: String, archived: Boolean) {
-        send("POST", url("api/books", bookId, "archive"), json { put("archived", archived) })
+    /** "Arquivar" (POST /api/books/:id/archive). [scope] "room": for everyone (web shared/roomArchive.ts); null: only
+     *  for you (a DM, a group, an old archive). archived false restores. */
+    suspend fun setArchived(bookId: String, archived: Boolean, scope: String? = null) {
+        send("POST", url("api/books", bookId, "archive"), json {
+            put("archived", archived)
+            if (scope != null) put("scope", scope)
+        })
     }
 
     suspend fun leave(bookId: String) {
@@ -245,7 +250,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("DELETE", url("api/books", bookId), json {})
     }
 
-    suspend fun archived(): List<ArchivedRoom> = decode<ArchivedResult>(get(url("api/archived"))).books
+    /** GET /api/archived: yours only (`books`), your company's for everyone (`org`), and the rest you're in (`rooms`). */
+    suspend fun archived(): ArchivedList = decode(get(url("api/archived")))
 
     suspend fun companyRooms(): CompanyRooms = decode(get(url("api/org/rooms")))
 
@@ -832,7 +838,6 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class LoginsResult(val logins: List<Login> = emptyList())
     @Serializable private data class AvatarResult(val avatar: Double)
     @Serializable private data class HandleResult(val handle: String)
-    @Serializable private data class ArchivedResult(val books: List<ArchivedRoom> = emptyList())
     @Serializable private data class JoinResult(val member: Boolean? = null)
     @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
     @Serializable private data class IconResult(val icon: Double? = null)

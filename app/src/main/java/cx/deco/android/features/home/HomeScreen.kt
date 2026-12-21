@@ -92,6 +92,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.AppContainer
 import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.RoomArchive
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
@@ -639,25 +640,80 @@ internal fun ConfirmDialog(c: Confirm, model: HomeModel, onDone: () -> Unit) {
         )
         return
     }
+    if (c is Confirm.Archive) {
+        ArchiveRoomDialog(c.book, title, onConfirm = { onDone(); model.archive(c.book) }, onDismiss = onDone)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_title else R.string.home_confirm_archive_title)) },
-        text = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_body else R.string.home_confirm_archive_body, title)) },
+        title = { Text(stringResource(R.string.home_confirm_leave_title)) },
+        text = { Text(stringResource(R.string.home_confirm_leave_body, title)) },
         confirmButton = {
             TextButton(
                 onClick = {
                     onDone()
-                    if (c is Confirm.Leave) model.leave(c.book) else model.archive(c.book)
+                    model.leave(c.book)
                 },
-                modifier = Modifier.testTag(if (c is Confirm.Leave) A11y.Home.CONFIRM_LEAVE else A11y.Home.CONFIRM_ARCHIVE),
+                modifier = Modifier.testTag(A11y.Home.CONFIRM_LEAVE),
             ) {
-                Text(
-                    stringResource(if (c is Confirm.Leave) R.string.home_leave else R.string.home_archive),
-                    color = if (c is Confirm.Leave) DecoColors.destructive else Color.Unspecified,
-                )
+                Text(stringResource(R.string.home_leave), color = DecoColors.destructive)
             }
         },
         dismissButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.home_cancel)) } },
+    )
+}
+
+/**
+ * "Arquivar" asks first (web AppNavigationDialogs' archive): a room is archived for everyone (shared/roomArchive.ts),
+ * so the dialog lists what that changes and the button says "Arquivar sala"; a DM or a group only for you.
+ */
+@Composable
+internal fun ArchiveRoomDialog(book: Book, title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val forAll = RoomArchive.scopeOf(book) == "room"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (book.dm) stringResource(R.string.home_confirm_archive_dm_title, title)
+                else stringResource(R.string.home_confirm_archive_title, title),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    stringResource(
+                        when {
+                            book.dm -> R.string.home_confirm_archive_dm_body
+                            forAll -> R.string.home_archive_room_help
+                            else -> R.string.home_confirm_archive_body
+                        },
+                    ),
+                )
+                if (forAll) {
+                    listOf(
+                        R.string.home_archive_room_out,
+                        R.string.home_archive_room_agents,
+                        R.string.home_archive_room_stays,
+                        R.string.home_archive_room_restore,
+                    ).forEach { line ->
+                        Text(
+                            "• " + stringResource(line),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(A11y.Home.CONFIRM_ARCHIVE)) {
+                Text(
+                    stringResource(if (forAll) R.string.home_archive_room_action else R.string.home_archive),
+                    color = DecoColors.destructive,
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_cancel)) } },
     )
 }
 

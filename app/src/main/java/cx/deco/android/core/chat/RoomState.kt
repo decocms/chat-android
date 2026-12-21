@@ -7,6 +7,8 @@ package cx.deco.android.core.chat
  */
 data class RoomState(
     val title: String = "",
+    /** Archived for everyone (web RoomScene `archived`): read-only, with the banner and "Restaurar". Null = not. */
+    val archived: RoomArchived? = null,
     val me: String? = null,
     val names: Map<String, String> = emptyMap(),
     val avatars: Map<String, Double> = emptyMap(),
@@ -141,6 +143,7 @@ data class RoomState(
             val incoming = PrivateAsks.visible(who, s.messages, if (replace) emptyMap() else byId)
             copy(
                 title = s.book?.title?.takeIf { it.isNotEmpty() } ?: title,
+                archived = if (s.book != null) s.book.archived else archived,
                 me = s.me ?: me,
                 names = s.names ?: names,
                 avatars = s.avatars ?: avatars,
@@ -231,7 +234,10 @@ data class RoomState(
         is RoomEvent.Decisions -> copy(decisions = event.decisions)
         is RoomEvent.Reminders -> copy(reminders = event.reminders)
         is RoomEvent.Suggestions -> copy(suggestions = event.suggestions)
-        is RoomEvent.Meta -> if (event.title.isNullOrEmpty()) this else copy(title = event.title)
+        is RoomEvent.Meta -> copy(
+            title = event.title?.takeIf { it.isNotEmpty() } ?: title,
+            archived = if (event.archivedChanged) event.archived else archived,
+        )
         RoomEvent.Connections -> copy(connectionsVersion = connectionsVersion + 1)
         is RoomEvent.AccessLost -> copy(lost = event.removed, loaded = true)
         is RoomEvent.PollChanged -> copy(polls = polls + (event.poll.id to event.poll))

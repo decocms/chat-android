@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.RoomArchive
 import cx.deco.android.core.chat.CompanyRooms
 import cx.deco.android.core.chat.Inbox
 import cx.deco.android.core.chat.InboxThread
@@ -592,7 +593,10 @@ class HomeModel(
         }
     }
 
-    fun archive(book: Book) = change({ it.removing(book.id) }) { api.setArchived(book.id, true) }
+    /** "Arquivar": a room for everyone (scope "room"), a DM or a group only for you (web rooms/session.ts archive). */
+    fun archive(book: Book) = change({ it.removing(book.id) }) {
+        api.setArchived(book.id, true, RoomArchive.scopeOf(book))
+    }
 
     fun leave(book: Book) = change({ it.removing(book.id) }) { api.leave(book.id) }
 

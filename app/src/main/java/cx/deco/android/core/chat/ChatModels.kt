@@ -433,7 +433,11 @@ data class RoomSnapshot(
     val transcriptOff: Boolean? = null,
 ) {
     @Serializable
-    data class BookInfo(val title: String? = null)
+    data class BookInfo(
+        val title: String? = null,
+        /** Archived for everyone (shared/roomArchive.ts): who and when; absent = not. */
+        val archived: RoomArchived? = null,
+    )
 }
 
 /** A file in a room (shared/room.ts AttachmentSchema). */
@@ -646,6 +650,27 @@ data class ArchivedRoom(
     val title: String = "",
     @SerialName("archived_at") val archivedAt: Double? = null,
     val summary: String? = null,
+    /** Members' emails, comma-separated. */
+    val members: String? = null,
+    @Serializable(with = FlexBool::class) val dm: Boolean = false,
+    @Serializable(with = FlexBool::class) val group: Boolean = false,
+    /** Archived for everyone (`org` and `rooms`): who did it. */
+    @SerialName("archived_by") val archivedBy: String? = null,
+    @SerialName("archived_by_name") val archivedByName: String? = null,
+    /** Whether you are a member (a company room is listed to its whole domain). True for `books`. */
+    @Serializable(with = FlexBool::class) val member: Boolean = true,
+)
+
+/** GET /api/archived (shared/schemas.ts ArchivedResult). */
+@Serializable
+data class ArchivedList(
+    /** Archived only for you: DMs, groups and rooms archived before "Arquivar sala". */
+    val books: List<ArchivedRoom> = emptyList(),
+    /** Your company domain's rooms archived for everyone, member or not. */
+    val org: List<ArchivedRoom> = emptyList(),
+    /** The other rooms archived for everyone where you are a member. */
+    val rooms: List<ArchivedRoom> = emptyList(),
+    val domain: String? = null,
 )
 
 @Serializable

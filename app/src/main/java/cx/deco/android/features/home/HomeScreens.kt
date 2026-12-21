@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
+import cx.deco.android.core.chat.ArchivedList
 import cx.deco.android.core.chat.ArchivedRoom
+import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.CompanyRooms
 import cx.deco.android.core.ui.ONLINE
@@ -71,51 +73,130 @@ private suspend fun <T> catching(block: suspend () -> T): Result<T> = try {
     Result.failure(e)
 }
 
-/** Salas arquivadas (home.archived): Abrir or Restaurar. iOS: `ArchivedView`. */
+/**
+ * Salas arquivadas (home.archived, web home/ArchivedPanel.svelte): the company's rooms archived for everyone, then
+ * "Minhas" (the other rooms archived for everyone and the ones you archived only for yourself), then the archived
+ * conversations. Each row says who archived it and when, with "Entrar" ("Ver" when you are not a member) and
+ * "Restaurar" (members only; a room archived for everyone comes back for everyone). iOS: `ArchivedView`.
+ */
 @Composable
 fun ArchivedScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) -> Unit) {
-    var rooms by remember { mutableStateOf<List<ArchivedRoom>?>(null) }
+    val container = LocalAppContainer.current
+    val me = container.me.state.collectAsStateWithLifecycle().value.me?.email
+    var view by remember { mutableStateOf<ArchivedList?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pending by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(api) {
-        catching { api.archived() }.onSuccess { rooms = it }.onFailure { error = it.message ?: it.toString() }
+        catching { api.archived() }.onSuccess { view = it }.onFailure { error = it.message ?: it.toString() }
     }
+    fun ago(at: Double?) = at?.let { DateUtils.getRelativeTimeSpanString(it.toLong()).toString() }.orEmpty()
+
+    @Composable
+    fun byLine(room: ArchivedRoom): String {
+        val count = room.members?.split(",")?.count { it.isNotBlank() } ?: 0
+        return listOfNotNull(
+            if (room.archivedBy == me) stringResource(R.string.archived_by_you, ago(room.archivedAt))
+            else stringResource(
+                R.string.archived_by,
+                room.archivedByName?.split(" ")?.firstOrNull()?.takeIf { it.isNotEmpty() }
+                    ?: room.archivedBy?.substringBefore("@").orEmpty(),
+                ago(room.archivedAt),
+            ),
+            if (count == 1) stringResource(R.string.archived_member) else stringResource(R.string.archived_members, count),
+            if (room.member) null else stringResource(R.string.archived_not_member),
+        ).joinToString(" · ")
+    }
+
+    fun restore(id: String) {
+        val now = view ?: return
+        val forAll = (now.org + now.rooms).firstOrNull { it.id == id }
+        if (pending != null || (forAll != null && !forAll.member)) return
+        pending = id
+        error = null
+        scope.launch {
+            catching { api.setArchived(id, false, if (forAll != null) "room" else null) }
+                .onSuccess {
+                    view = now.copy(
+                        books = now.books.filter { it.id != id },
+                        org = now.org.filter { it.id != id },
+                        rooms = now.rooms.filter { it.id != id },
+                    )
+                    catching { container.me.load() }
+                }
+                .onFailure { error = it.message ?: it.toString() }
+            pending = null
+        }
+    }
+
+    @Composable
+    fun ArchivedRow(room: ArchivedRoom, line: String, member: Boolean, open: Int = if (member) R.string.archived_enter else R.string.archived_see) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(room.title)
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OutlinedButton(onClick = { onOpenRoom(room.id) }, contentPadding = SMALL) {
+                Text(stringResource(open))
+            }
+            if (member) {
+                Spacer(Modifier.width(6.dp))
+                Button(
+                    onClick = { restore(room.id) },
+                    enabled = pending == null,
+                    contentPadding = SMALL,
+                    modifier = Modifier.testTag(A11y.Home.restore(room.id)),
+                ) { Text(stringResource(R.string.archived_restore)) }
+            }
+        }
+    }
+
+    @Composable
+    fun ArchivedHeading(text: String) {
+        Text(
+            text,
+            Modifier.padding(start = Spacing.screen, end = Spacing.screen, top = Spacing.xl, bottom = Spacing.xs),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
     Scaffold(topBar = { DecoTopBar(stringResource(R.string.home_archived), onBack = onBack) }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            val v = view
+            val mine = v?.books.orEmpty().filter { !it.dm && !it.group }
+            val dms = v?.books.orEmpty().filter { it.dm || it.group }
             LazyColumn(Modifier.fillMaxSize().testTag(A11y.Home.ARCHIVED_LIST)) {
-                if (rooms?.isEmpty() == true) {
+                item {
+                    Text(
+                        stringResource(R.string.archived_help),
+                        Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.sm),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (v != null && v.books.isEmpty() && v.org.isEmpty() && v.rooms.isEmpty()) {
                     item { EmptyState(stringResource(R.string.archived_empty), Modifier.fillParentMaxSize()) }
                 }
-                items(rooms.orEmpty(), key = { it.id }) { room ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(room.title)
-                            room.archivedAt?.let { at ->
-                                Text(
-                                    stringResource(R.string.archived_at, DateUtils.getRelativeTimeSpanString(at.toLong()).toString()),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        OutlinedButton(onClick = { onOpenRoom(room.id) }, contentPadding = SMALL) { Text(stringResource(R.string.archived_open)) }
-                        Spacer(Modifier.width(6.dp))
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    catching { api.setArchived(room.id, false) }
-                                        .onSuccess { rooms = rooms?.filter { it.id != room.id } }
-                                        .onFailure { error = it.message ?: it.toString() }
-                                }
-                            },
-                            contentPadding = SMALL,
-                            modifier = Modifier.testTag(A11y.Home.restore(room.id)),
-                        ) { Text(stringResource(R.string.archived_restore)) }
+                if (v != null && v.org.isNotEmpty()) {
+                    item { ArchivedHeading(stringResource(R.string.archived_org, v.domain.orEmpty())) }
+                    items(v.org, key = { "org:" + it.id }) { room -> ArchivedRow(room, byLine(room), room.member) }
+                }
+                if (v != null && (v.rooms.isNotEmpty() || mine.isNotEmpty())) {
+                    item { ArchivedHeading(stringResource(R.string.archived_mine)) }
+                    items(v.rooms, key = { "rooms:" + it.id }) { room -> ArchivedRow(room, byLine(room), room.member) }
+                    items(mine, key = { "mine:" + it.id }) { room ->
+                        ArchivedRow(room, stringResource(R.string.archived_only_you, ago(room.archivedAt)), true)
+                    }
+                }
+                if (dms.isNotEmpty()) {
+                    item { ArchivedHeading(stringResource(R.string.home_conversations)) }
+                    items(dms, key = { "dm:" + it.id }) { room ->
+                        ArchivedRow(room, stringResource(R.string.archived_at, ago(room.archivedAt)), true, R.string.archived_open)
                     }
                 }
                 error?.let { item { Text(it, color = DecoColors.destructive, modifier = Modifier.padding(16.dp)) } }
             }
-            if (rooms == null && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (view == null && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
     }
 }
