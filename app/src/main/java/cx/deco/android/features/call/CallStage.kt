@@ -40,7 +40,7 @@ import androidx.compose.foundation.verticalScroll
 import cx.deco.android.designsystem.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
+import cx.deco.android.designsystem.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -50,10 +50,10 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import cx.deco.android.designsystem.OutlinedTextField
+import cx.deco.android.designsystem.RadioButton
+import cx.deco.android.designsystem.Slider
+import cx.deco.android.designsystem.Switch
 import androidx.compose.material3.Text
 import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable

@@ -40,8 +40,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import cx.deco.android.designsystem.OutlinedTextField
+import cx.deco.android.designsystem.Switch
 import androidx.compose.material3.Text
 import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable

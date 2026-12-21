@@ -12,14 +12,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
+import cx.deco.android.designsystem.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Text
 import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
@@ -139,7 +139,6 @@ private fun TaskRow(task: Epic.Task, state: RoomState, onToggle: () -> Unit, onE
         Checkbox(
             checked = task.done,
             onCheckedChange = { onToggle() },
-            colors = CheckboxDefaults.colors(checkedColor = DecoColors.success),
             modifier = Modifier.semantics { contentDescription = doneLabel }.testTag(A11y.Tasks.toggle(task.id)),
         )
         Column(
