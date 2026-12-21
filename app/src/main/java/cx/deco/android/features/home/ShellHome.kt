@@ -346,10 +346,12 @@ private fun WideConversation(model: HomeModel, book: Book, me: cx.deco.android.c
 
 /**
  * The top of the phone home: the search field alone, full width, outside the list so it stays (web `sticky top-0`).
- * Every tab searches in place (web HomeSearch, decocms/chat#1530): no other screen opens.
+ * Every tab searches in place (web HomeSearch, decocms/chat#1530): no other screen opens. A room's threads panel on a
+ * phone draws this same field (web HomeSearch `room`, Gimenes df22340d msg 5184): [placeholder] "Buscar na sala", its
+ * words filter the room's threads and messages, × clears them.
  */
 @Composable
-private fun TopSearch(
+internal fun TopSearch(
     query: String,
     onQuery: (String) -> Unit,
     onFocus: (Boolean) -> Unit = {},
@@ -357,11 +359,14 @@ private fun TopSearch(
     modifier: Modifier = Modifier.fillMaxWidth(),
     /** The field's end margin: less when the + is after it (wide). */
     end: Dp = Spacing.screen,
+    /** The room's words (web HomeSearch `room.placeholder`); the home's "Buscar" when null. */
+    placeholder: String? = null,
+    tag: String = A11y.Tabs.ROOMS_SEARCH,
 ) {
     OutlinedTextField(
         value = query,
         onValueChange = onQuery,
-        placeholder = { Text(stringResource(R.string.inbox_rooms_search)) },
+        placeholder = { Text(placeholder ?: stringResource(R.string.inbox_rooms_search)) },
         leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
@@ -376,7 +381,7 @@ private fun TopSearch(
         shape = CircleShape,
         modifier = modifier.padding(start = Spacing.screen, end = end, top = Spacing.md, bottom = Spacing.md)
             .onFocusChanged { onFocus(it.isFocused) }
-            .testTag(A11y.Tabs.ROOMS_SEARCH),
+            .testTag(tag),
     )
 }
 
@@ -389,16 +394,11 @@ private fun TopSearch(
 private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit, onNewBroadcast: () -> Unit, onNewThread: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Box {
-        FloatingActionButton(
+        HomeFabButton(
             onClick = { menu = true },
-            shape = CircleShape,
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
-            modifier = Modifier.size(HomeFabLayout.size).testTag(A11y.Home.FAB).tourTarget("new"),
-        ) {
-            Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.home_new), modifier = Modifier.size(IconSize.lg))
-        }
+            label = stringResource(R.string.home_new),
+            modifier = Modifier.testTag(A11y.Home.FAB).tourTarget("new"),
+        )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.listpills_new_thread)) },
@@ -421,6 +421,24 @@ private fun HomeFab(onNewRoom: () -> Unit, onNewMessage: () -> Unit, onNewBroadc
                 modifier = Modifier.testTag(A11y.Home.NEW_MESSAGE),
             )
         }
+    }
+}
+
+/**
+ * The floating +'s button (web home/shape.ts `HOME_FAB_BUTTON`): round, 56, raised. A room's threads panel on a phone
+ * draws the same + (web RoomNewThread `fab`, Gimenes df22340d msg 5184).
+ */
+@Composable
+internal fun HomeFabButton(onClick: () -> Unit, label: String, modifier: Modifier = Modifier) {
+    FloatingActionButton(
+        onClick = onClick,
+        shape = CircleShape,
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+        modifier = modifier.size(HomeFabLayout.size),
+    ) {
+        Icon(painterResource(R.drawable.ic_add), contentDescription = label, modifier = Modifier.size(IconSize.lg))
     }
 }
 
