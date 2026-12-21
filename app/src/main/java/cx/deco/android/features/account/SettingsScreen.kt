@@ -1,5 +1,7 @@
 package cx.deco.android.features.account
 
+import cx.deco.android.designsystem.Elevation
+import cx.deco.android.designsystem.decoShadow
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.AvatarSize
 import android.app.Activity
@@ -124,10 +126,9 @@ private fun Notice(state: SettingsModel.State, model: SettingsModel, modifier: M
         }
     }
     Surface(
-        modifier = modifier.navigationBarsPadding().padding(16.dp).testTag(A11y.Account.STATUS),
+        modifier = modifier.navigationBarsPadding().padding(16.dp).decoShadow(Elevation.Level.Md, Radius.pill).testTag(A11y.Account.STATUS),
         shape = Radius.pill,
         color = MaterialTheme.colorScheme.surfaceVariant,
-        shadowElevation = 3.dp,
     ) {
         Text(
             text,

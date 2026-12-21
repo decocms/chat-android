@@ -124,7 +124,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                 value = ui.draft,
                 onValueChange = model::setDraft,
                 placeholder = { Text(stringResource(R.string.doc_editor_hint)) },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = cx.deco.android.designsystem.DecoFonts.mono),
                 modifier = modifier.padding(Spacing.md).testTag(A11y.Doc.EDITOR),
             )
             return

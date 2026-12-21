@@ -178,7 +178,7 @@ private fun PollView(poll: Poll, state: RoomState) {
                             color = if (mine) RichColors.mine else muted,
                         )
                         Text(option, Modifier.weight(1f).padding(start = 8.dp))
-                        Text("${voters.size}", fontFamily = FontFamily.Monospace)
+                        Text("${voters.size}", fontFamily = cx.deco.android.designsystem.DecoFonts.mono)
                     }
                     LinearProgressIndicator(
                         progress = { voters.size.toFloat() / total },
@@ -301,7 +301,7 @@ private fun CardElement(
             FoldInlineText(
                 text("content"),
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = if (style == "code") FontFamily.Monospace else null,
+                    fontFamily = if (style == "code") cx.deco.android.designsystem.DecoFonts.mono else null,
                     fontWeight = if (style == "bold") FontWeight.SemiBold else null,
                     color = if (style == "muted") muted else MaterialTheme.colorScheme.onSurface,
                 ),
@@ -312,7 +312,7 @@ private fun CardElement(
         }
         "Field", "Stat" -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text("label"), style = MaterialTheme.typography.labelMedium, color = muted)
-            Text(text("value"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            Text(text("value"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, fontFamily = cx.deco.android.designsystem.DecoFonts.mono)
             if (text("delta").isNotEmpty()) Text(text("delta"), style = MaterialTheme.typography.labelSmall)
         }
         "Table" -> {

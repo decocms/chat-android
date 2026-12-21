@@ -349,7 +349,7 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
         if (tools) {
             c.tools.forEach { t ->
                 Column(Modifier.padding(horizontal = Spacing.xxxl, vertical = Spacing.xs)) {
-                    Text(t.name, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    Text(t.name, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.labelMedium)
                     t.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }

@@ -361,7 +361,7 @@ private fun AskReview(asks: List<Message>, answers: Map<Long, String>, busy: Boo
  */
 @Composable
 private fun AskInput(input: PermissionInput.Input) {
-    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = cx.deco.android.designsystem.DecoFonts.mono)
     when (input) {
         PermissionInput.Input.None -> Unit
         is PermissionInput.Input.Code -> Text(input.text, Modifier.fillMaxWidth().testTag("$TAG.input.code"), style = mono)

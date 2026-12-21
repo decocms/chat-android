@@ -40,9 +40,9 @@ object DraftMark {
     }
 
     /** Appends the pencil (see [inline]), the bold "Rascunho:" in the warning color and the draft's line. */
-    fun AnnotatedString.Builder.appendDraft(label: String, text: String) {
+    fun AnnotatedString.Builder.appendDraft(label: String, text: String, warning: androidx.compose.ui.graphics.Color = DecoColors.Light.warning) {
         appendInlineContent(PENCIL, "✎")
-        withStyle(SpanStyle(color = DecoColors.warning, fontWeight = FontWeight.Medium)) { append("$label:") }
+        withStyle(SpanStyle(color = warning, fontWeight = FontWeight.Medium)) { append("$label:") }
         append(" ")
         append(text)
     }

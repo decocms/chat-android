@@ -170,7 +170,7 @@ fun WelcomeDialog(inviter: String, room: String?, origin: String, roomId: String
                     val copied = stringResource(R.string.welcome_copied)
                     Text(
                         prompt,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = cx.deco.android.designsystem.DecoFonts.mono,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
                     )

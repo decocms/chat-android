@@ -204,7 +204,8 @@ fun avatarColor(key: String): Color {
 }
 
 /** The dot for "online" (dms.list). */
-val ONLINE = DecoColors.success
+val ONLINE: androidx.compose.ui.graphics.Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = DecoColors.success
 
 /**
  * One letter or glyph centred in a small shape: the line is exactly the font size, trimmed, so a 16 dp face
