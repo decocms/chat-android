@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.features.onboarding.tourTarget
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.layout.layout
@@ -213,7 +214,7 @@ fun Composer(
                     BasicTextField(
                         value = draft,
                         onValueChange = { model.setDraft(it, thread) },
-                        modifier = Modifier.fillMaxWidth().heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
+                        modifier = Modifier.fillMaxWidth().tourTarget("composer").heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
                             .focusRequester(focus).onFocusChanged {
                                 // chat.typing-indicator: leaving the field is a typing.end (web: on blur).
                                 if (focused && !it.isFocused) model.typingStopped()

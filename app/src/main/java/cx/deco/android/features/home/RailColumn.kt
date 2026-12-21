@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.features.onboarding.tourTarget
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import cx.deco.android.designsystem.TextButton
@@ -375,7 +376,8 @@ private fun RoomTile(book: Book, me: Me?, now: Long, selected: Boolean, onClick:
                     role = Role.Button
                     this.selected = selected
                 }
-                .testTag(A11y.Rail.room(book.id)),
+                .testTag(A11y.Rail.room(book.id))
+                .tourTarget("rooms"),
         ) {
             RoomIcon(book, size = RailLayout.tile, modifier = Modifier.clip(RoundedCornerShape(if (selected) RailLayout.tile / 3 else RailLayout.tile / 4)))
         }
@@ -449,7 +451,8 @@ private fun Cube(waiting: Int, working: Boolean, current: Boolean, onClick: () -
                     role = Role.Button
                     selected = current
                 }
-                .testTag(A11y.Rail.INBOX),
+                .testTag(A11y.Rail.INBOX)
+                .tourTarget("inbox"),
         )
         if (waiting > 0 || indicator == RailCube.Indicator.Badge) {
             Box(Modifier.size(RailLayout.tile)) {
@@ -573,7 +576,9 @@ private fun FolderTile(
 /** A round button at the rail's foot: 48 to touch, the icon 24. */
 @Composable
 private fun RailButton(icon: Int, label: String, tag: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(RailLayout.tile).testTag(tag)) {
+    // onboarding.tour: the rail's Buscar and + are the tour's "search" and "new".
+    val stop = when (tag) { A11y.Rail.SEARCH -> "search"; A11y.Rail.PLUS -> "new"; else -> null }
+    IconButton(onClick = onClick, modifier = Modifier.size(RailLayout.tile).testTag(tag).then(if (stop != null) Modifier.tourTarget(stop) else Modifier)) {
         Icon(painterResource(icon), contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.lg))
     }
 }
@@ -588,7 +593,8 @@ private fun AccountTile(me: Me?, onOpenSettings: () -> Unit, onOpenArchived: () 
             Modifier.size(RailLayout.tile).clip(CircleShape)
                 .combinedClickableCompat { menu = true }
                 .semantics { contentDescription = account; role = Role.Button }
-                .testTag(A11y.Rail.ACCOUNT),
+                .testTag(A11y.Rail.ACCOUNT)
+                .tourTarget("guide"),
             contentAlignment = Alignment.Center,
         ) { Avatar(me?.email.orEmpty(), me?.name ?: me?.email ?: "?", size = RailLayout.tile - Spacing.md, photoVersion = me?.avatar) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -602,6 +608,9 @@ private fun AccountTile(me: Me?, onOpenSettings: () -> Unit, onOpenArchived: () 
                 modifier = Modifier.testTag(A11y.Home.ARCHIVED))
             DropdownMenuItem(text = { Text(stringResource(R.string.home_guide)) }, onClick = { menu = false; onGuide() },
                 modifier = Modifier.testTag(A11y.Rail.GUIDE))
+            // onboarding.tour: "Ver o tour" (web AppNavigation's guide menu).
+            DropdownMenuItem(text = { Text(stringResource(R.string.tour_show)) }, onClick = { menu = false; cx.deco.android.features.onboarding.Tour.start() },
+                modifier = Modifier.testTag("rail.tour"))
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_sign_out_device), color = DecoColors.destructive) },

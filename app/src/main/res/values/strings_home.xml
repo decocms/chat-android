@@ -165,4 +165,6 @@
     <string name="home_group_start">Criar grupo</string>
     <string name="home_group_create">Criar grupo com %1$d pessoas</string>
     <string name="home_group_failed">Não deu para criar o grupo. Tente de novo.</string>
+    <string name="tour_open_guide">Abrir o guia</string>
+    <string name="tour_show">Ver o tour</string>
 </resources>

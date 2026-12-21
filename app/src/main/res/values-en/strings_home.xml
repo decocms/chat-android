@@ -163,4 +163,6 @@
     <string name="home_group_start">Start group</string>
     <string name="home_group_create">Start group with %1$d people</string>
     <string name="home_group_failed">Couldn\'t start the group. Try again.</string>
+    <string name="tour_open_guide">Open the guide</string>
+    <string name="tour_show">Show the tour</string>
 </resources>

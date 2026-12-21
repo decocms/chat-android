@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.features.chat.DraftMark
@@ -100,6 +101,8 @@ fun ThreadsList(
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // onboarding.tour: the room's topics are the tour's "topics" stop.
+    @Suppress("NAME_SHADOWING") val modifier = modifier.tourTarget("topics")
     val roomId = model.roomId
     // room-sidebar.tabs (web InboxList `picked`, `landed`): the room opens on the chip you last picked, or on Todas when
     // Pra você has nothing, decided once per room when its read is in; a later change does not move you.
