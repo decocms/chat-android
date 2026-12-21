@@ -51,6 +51,24 @@ object AppArgs {
         return ref.substring(0, at) to parse(ref.substring(at + 1))
     }
 
+    /** An app route (web apps/model.ts AppRouteTarget): a connection's catalog ([tool] null) or one app with its args. */
+    data class Route(val connection: String, val tool: String?, val args: Map<String, String>)
+
+    private val CONNECTION = Regex("^(?:room|[a-f0-9]{12})$")
+    private val TOOL = Regex("^[\\w.-]{1,100}$")
+
+    /** web appRouteTarget: `#app:<connection>[/<tool>][?a=b]` (a card's LinkButton, app_open); null when not legal. */
+    fun route(hash: String): Route? {
+        if (!hash.startsWith("#app:")) return null
+        val (path, args) = split(hash.removePrefix("#app:"))
+        args ?: return null
+        val match = Regex("^([^/]+)(?:/([^/]+))?$").matchEntire(path) ?: return null
+        val tool = match.groupValues[2].ifEmpty { null }
+        if (tool == null && args.isNotEmpty()) return null
+        if (!CONNECTION.matches(match.groupValues[1]) || (tool != null && !TOOL.matches(tool))) return null
+        return Route(match.groupValues[1], tool, args)
+    }
+
     /** Keeps only the keys the tool's inputSchema declares (all, when it declares no properties); numbers and booleans by type. */
     fun input(args: Map<String, String>, inputSchema: JsonElement?): JsonObject {
         val properties = ((inputSchema as? JsonObject)?.get("properties") as? JsonObject)

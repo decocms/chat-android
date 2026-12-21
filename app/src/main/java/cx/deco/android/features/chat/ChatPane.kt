@@ -321,7 +321,14 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
 
     val onLink: (String) -> Unit = { url ->
         val link = ChatLink.parse(url, hosts)
+        // apps.default-args: `#app:<connection>/<tool>?a=b` in this room (app_open's card) opens that app in Apps with its
+        // args (web CardView appRouteTarget); `#app:<connection>` the Apps pane.
+        val app = cx.deco.android.features.apps.AppArgs.route("#" + url.substringAfter('#', ""))
         when {
+            app != null && (link == null || link.roomId == roomId) && roomActions != null -> {
+                app.tool?.let { tool -> cx.deco.android.features.apps.AppLaunch.request(roomId, app.connection, tool, tool, app.args) }
+                roomActions.openPane(cx.deco.android.features.apps.AppsPane.id)
+            }
             link == null -> runCatching { uriHandler.openUri(url) }
             link.file != null && link.roomId == roomId -> {
                 val name = state.files.firstOrNull { it.id == link.file }

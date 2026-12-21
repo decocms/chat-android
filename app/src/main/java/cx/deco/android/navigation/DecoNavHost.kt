@@ -170,6 +170,10 @@ fun DecoNavHost(
 
     /** A link to a room opens where it says (thread, message, pane, file): from outside the app or pasted in the search. */
     val openLink: (AppLink.Room) -> Unit = { target ->
+        // apps.default-args: the app of a `#app:` link (app_open) opens in Apps with its args once the room is there.
+        target.app?.let { cx.deco.android.features.apps.AppArgs.route("#$it") }?.let { r ->
+            r.tool?.let { tool -> cx.deco.android.features.apps.AppLaunch.request(target.roomId, r.connection, tool, tool, r.args) }
+        }
         open(Room(target.roomId, target.thread, target.message, target.pane, target.file), ShellNav.From.Outside)
     }
 

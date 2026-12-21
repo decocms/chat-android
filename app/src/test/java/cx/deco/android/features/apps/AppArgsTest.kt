@@ -44,4 +44,21 @@ class AppArgsTest {
         assertTrue(PinTarget.resolve(Pin(id = "p", kind = "app", ref = "abcdef012345/x?org"), emptyList()) is PinTarget.Unavailable)
         assertEquals("c1/dashboard?org=acme", AppSource.Connection("c1", "dashboard", "D", mapOf("org" to "acme")).key)
     }
+
+    @Test fun anAppOpenLinkCarriesItsArgs() {
+        assertEquals(AppArgs.Route("abcdef012345", "dashboard", mapOf("org" to "acme")), AppArgs.route("#app:abcdef012345/dashboard?org=acme"))
+        assertEquals(AppArgs.Route("room", "board", emptyMap()), AppArgs.route("#app:room/board"))
+        assertEquals(AppArgs.Route("abcdef012345", null, emptyMap()), AppArgs.route("#app:abcdef012345"))
+        assertNull(AppArgs.route("#app:abcdef012345?org=acme"))
+        assertNull(AppArgs.route("#app:nothex/dashboard"))
+        assertNull(AppArgs.route("#app:abcdef012345/dashboard?org"))
+        assertNull(AppArgs.route("#doc"))
+        assertEquals(
+            "https://chat.x/b/room01#app:abcdef012345/dashboard?org=acme",
+            cx.deco.android.features.chat.CardSpec.link("#app:abcdef012345/dashboard?org=acme", "https://chat.x", "room01"),
+        )
+        val link = cx.deco.android.navigation.AppLink.parse("https://chat.x/b/room01#app:abcdef012345/dashboard?org=acme", "https://chat.x") as cx.deco.android.navigation.AppLink.Room
+        assertEquals("apps", link.pane)
+        assertEquals("app:abcdef012345/dashboard?org=acme", link.app)
+    }
 }
