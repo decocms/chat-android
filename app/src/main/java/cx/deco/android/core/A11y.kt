@@ -273,6 +273,8 @@ object A11y {
         const val EXPAND = "doc.expand"
         const val EXIT_FULL = "doc.exitFull"
         const val MENU = "doc.menu"
+        const val COPY = "doc.copy"
+        const val COPIED = "doc.copied"
         const val SCOPE = "doc.scope"
         const val MERMAID = "doc.mermaid"
         const val CARD = "doc.card"

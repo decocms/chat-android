@@ -5,6 +5,8 @@ import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +36,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -153,7 +160,8 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
             when {
                 doc == null -> LoadingState(Modifier.fillMaxWidth().padding(top = Spacing.huge))
                 doc.isBlank() && state.epic(key) == null -> EmptyState(stringResource(R.string.doc_empty), Modifier.fillMaxWidth().testTag(A11y.Doc.EMPTY))
-                else -> DocBody(doc, key, state, room, model)
+                // documents.click-edit: a tap on the text opens the editor (the ⋮ menu's Editar).
+                else -> DocBody(doc, key, state, room, model, onTapText = { model.edit(doc) })
             }
         }
 
@@ -205,6 +213,23 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
             )
             return
         }
+        // documents.copy: the whole doc as Markdown; always shown on a touch screen (web/desktop: on hover).
+        val context = LocalContext.current
+        val copyable = DocRules.copyable(state.docs[key])
+        var copied by rememberSaveable(key) { mutableStateOf(false) }
+        LaunchedEffect(copied) {
+            if (copied) {
+                delay(DocRules.COPIED_MS)
+                copied = false
+            }
+        }
+        PaneAction.Icon(
+            if (copied) R.drawable.ic_chat_check else R.drawable.ic_chat_copy,
+            stringResource(if (copied) R.string.doc_copied else R.string.doc_copy),
+            onClick = { copyable?.let { cx.deco.android.features.chat.copy(context, it); copied = true } },
+            enabled = copyable != null,
+            modifier = Modifier.testTag(if (copied) A11y.Doc.COPIED else A11y.Doc.COPY),
+        )
         var menu by remember { mutableStateOf(false) }
         Box {
             PaneAction.Icon(R.drawable.ic_room_more, stringResource(R.string.doc_menu), onClick = { menu = true }, modifier = Modifier.testTag(A11y.Doc.MENU))
@@ -263,28 +288,39 @@ private fun Unsaved(text: String, onUse: () -> Unit, onDiscard: () -> Unit) {
     }
 }
 
-/** The doc's parts drawn; in a thread, its "## Tarefas" checklist is the live task list. */
+/**
+ * The doc's parts drawn; in a thread, its "## Tarefas" checklist is the live task list. The text selects with a long
+ * press (documents.select); with [onTapText], a tap on the Markdown text opens the editor (documents.click-edit).
+ * Links, tasks, cards and apps keep their own tap: they take the press before the text's tap sees it.
+ */
 @Composable
-private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneScope, model: DocsModel) {
+private fun DocBody(text: String, key: String, state: RoomState, room: RoomPaneScope, model: DocsModel, onTapText: (() -> Unit)? = null) {
     val epic = if (key.isEmpty()) null else state.epic(key)
     val parts = remember(text, epic != null) { DocParts.parse(text, liveTasks = epic != null) }
     val send: (List<Command>) -> Unit = { model.send(it, room::notify) }
+    val tap by rememberUpdatedState(onTapText)
+    val tapText = if (onTapText == null) Modifier else Modifier.pointerInput(Unit) {
+        // onLongPress is the selection's: a long press never also opens the editor.
+        detectTapGestures(onLongPress = {}, onTap = { tap?.invoke() })
+    }
     DocRich(state, room) {
-        Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TEXT), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-            // A thread whose doc lost its section still shows its tasks.
-            if (epic != null && !DocParts.hasTasksSection(text)) TaskList(epic, state, send)
-            for (part in parts) {
-                when (part) {
-                    is DocPart.Markdown -> DocMarkdownText(part.text)
-                    is DocPart.Mermaid -> MermaidBlock(part.source)
-                    is DocPart.Card -> DocCard(part.json, state)
-                    is DocPart.App -> DocAppBlock(
-                        part,
-                        state.files,
-                        onResize = { size -> DocParts.resize(text, part, size)?.let { send(listOf(DocCommands.save(key, it))) } },
-                        onOpenApps = { room.openPane("apps") },
-                    )
-                    DocPart.Tasks -> if (epic != null) TaskList(epic, state, send)
+        SelectionContainer {
+            Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TEXT), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                // A thread whose doc lost its section still shows its tasks.
+                if (epic != null && !DocParts.hasTasksSection(text)) TaskList(epic, state, send)
+                for (part in parts) {
+                    when (part) {
+                        is DocPart.Markdown -> DocMarkdownText(part.text, tapText)
+                        is DocPart.Mermaid -> MermaidBlock(part.source)
+                        is DocPart.Card -> DocCard(part.json, state)
+                        is DocPart.App -> DocAppBlock(
+                            part,
+                            state.files,
+                            onResize = { size -> DocParts.resize(text, part, size)?.let { send(listOf(DocCommands.save(key, it))) } },
+                            onOpenApps = { room.openPane("apps") },
+                        )
+                        DocPart.Tasks -> if (epic != null) TaskList(epic, state, send)
+                    }
                 }
             }
         }

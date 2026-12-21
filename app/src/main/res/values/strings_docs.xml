@@ -8,6 +8,8 @@
     <string name="doc_versions">Versões do doc</string>
     <string name="doc_expand">Expandir</string>
     <string name="doc_exit_full">Sair da tela cheia</string>
+    <string name="doc_copy">Copiar doc</string>
+    <string name="doc_copied">Copiado</string>
     <string name="doc_menu">Mais opções do doc</string>
     <string name="doc_room">Doc da sala</string>
     <string name="doc_thread">Doc da thread</string>
