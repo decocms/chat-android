@@ -10,10 +10,15 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 
 /**
  * ds.avatar: a person without a picture shows a face drawn from their email (web `lib/components/boring.ts` `beam`,
@@ -95,6 +100,29 @@ object Beam {
         )
     }
 
+    /** web boring.ts `marble`: a room's or an org's picture when it has no icon (80 × 80 canvas). */
+    data class Part(val color: String, val x: Long, val y: Long, val scale: Double, val rotate: Long)
+    data class Marble(val background: String, val first: Part, val second: Part)
+
+    fun marble(name: String, colors: List<String> = PALETTE): Marble {
+        val n = hash(name)
+        fun part(i: Int) = Part(
+            color = pick(n + i, colors),
+            x = unit(n * (i + 1), 8, 1),
+            y = unit(n * (i + 1), 8, 2),
+            scale = 1.2 + unit(n * (i + 1), 4) / 10.0,
+            rotate = unit(n * (i + 1), 360, 1),
+        )
+        val (a, b, c) = Triple(part(0), part(1), part(2))
+        // As on the web, both shapes take the third part's scale.
+        return Marble(a.color, b.copy(scale = c.scale), c)
+    }
+
+    const val MARBLE_FIRST = "M32.414 59.35L50.376 70.5H72.5v-71H33.728L26.5 13.381l19.057 27.08L32.414 59.35z"
+    const val MARBLE_SECOND = "M22.216 24L0 46.75l14.108 38.129L78 86l-3.081-59.276-22.378 4.005 12.972 20.186-23.35 27.395L22.215 24z"
+    /** feGaussianBlur stdDeviation 7, in canvas units. */
+    const val MARBLE_BLUR = 7f
+
     fun color(hex: String): Color = Color(("FF" + hex.removePrefix("#")).toLong(16))
 }
 
@@ -129,6 +157,39 @@ fun BeamFace(seed: String, modifier: Modifier = Modifier) {
                 }
                 drawRoundRect(ink, topLeft = Offset(f.leftEye.toFloat(), 14f), size = Size(1.5f, 2f), cornerRadius = CornerRadius(1f))
                 drawRoundRect(ink, topLeft = Offset(f.rightEye.toFloat(), 14f), size = Size(1.5f, 2f), cornerRadius = CornerRadius(1f))
+            }
+        }
+    }
+}
+
+/** The marble [Beam.marble] gives for [seed] (web Avatar.svelte `marbled`), filling its box like `xMidYMid slice`. */
+@Composable
+fun MarbleFace(seed: String, modifier: Modifier = Modifier) {
+    val m = remember(seed) { Beam.marble(seed) }
+    val first = remember { androidx.compose.ui.graphics.vector.PathParser().parsePathString(Beam.MARBLE_FIRST).toPath() }
+    val second = remember { androidx.compose.ui.graphics.vector.PathParser().parsePathString(Beam.MARBLE_SECOND).toPath() }
+    Canvas(modifier) {
+        val k = maxOf(size.width, size.height) / 80f
+        translate((size.width - 80f * k) / 2f, (size.height - 80f * k) / 2f) {
+            scale(k, k, pivot = Offset.Zero) {
+                drawRect(Beam.color(m.background), size = Size(80f, 80f))
+                fun shape(path: Path, part: Beam.Part, overlay: Boolean) = withTransform({
+                    translate(part.x.toFloat(), part.y.toFloat())
+                    rotate(part.rotate.toFloat(), pivot = Offset(40f, 40f))
+                    scale(part.scale.toFloat(), part.scale.toFloat(), pivot = Offset.Zero)
+                }) {
+                    drawIntoCanvas { canvas ->
+                        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = Beam.color(part.color).toArgb()
+                            // feGaussianBlur stdDeviation 7 ≈ a blur radius of twice that.
+                            maskFilter = android.graphics.BlurMaskFilter(Beam.MARBLE_BLUR * 2f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                            if (overlay) xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.OVERLAY)
+                        }
+                        canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint)
+                    }
+                }
+                shape(first, m.first, overlay = false)
+                shape(second, m.second, overlay = true)
             }
         }
     }
