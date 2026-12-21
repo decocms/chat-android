@@ -230,7 +230,7 @@ fun ThreadInboxList(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ThreadInboxRow(
+internal fun ThreadInboxRow(
     row: ThreadInbox.Row,
     me: Me?,
     modifier: Modifier = Modifier,

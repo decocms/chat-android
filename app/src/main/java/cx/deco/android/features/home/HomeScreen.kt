@@ -696,6 +696,8 @@ internal fun RoomMenu(
     /** Your email: "Apagar sala" shows only to the room's owner ([RoomDelete.offered]). */
     you: String? = null,
     onDelete: () -> Unit = {},
+    /** navigation.favorites: "Favoritar sala" / "Tirar dos favoritos" (the rail's menu, web RoomMenu); null = not offered. */
+    onFavorite: ((Boolean) -> Unit)? = null,
 ) {
     val clipboard = LocalClipboard.current
     val origin = LocalAppContainer.current.api.origin.toString()
@@ -706,6 +708,15 @@ internal fun RoomMenu(
         if (roomUnread(me, book)) {
             DropdownMenuItem(text = { Text(stringResource(R.string.home_mark_read)) }, onClick = { onDismiss(); onMarkRead() },
                 modifier = Modifier.testTag(A11y.Home.MARK_READ))
+        }
+        if (onFavorite != null && !book.isDM) {
+            val on = book.isFavorite
+            DropdownMenuItem(
+                text = { Text(stringResource(if (on) R.string.nav_unfavorite else R.string.nav_favorite)) },
+                leadingIcon = { Icon(painterResource(if (on) R.drawable.ic_star_filled else R.drawable.ic_star), null) },
+                onClick = { onDismiss(); onFavorite(!on) },
+                modifier = Modifier.testTag("home.favorite." + if (on) "off" else "on"),
+            )
         }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.home_copy_link)) },

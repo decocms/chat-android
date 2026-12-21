@@ -1,5 +1,12 @@
 package cx.deco.android.features.home
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import cx.deco.android.core.ui.uniqueItems
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -92,6 +99,8 @@ fun RailColumn(
     selected: String?,
     onHome: () -> Unit,
     onOpenRoom: (roomId: String) -> Unit,
+    /** navigation.favorites: a thread from a starred room's list. */
+    onOpenThread: (roomId: String, thread: String) -> Unit = { id, _ -> onOpenRoom(id) },
     onCompany: () -> Unit,
     onSearch: () -> Unit,
     onNewRoom: () -> Unit,
@@ -145,6 +154,7 @@ fun RailColumn(
             noFolders = me?.folders.isNullOrEmpty(),
             you = me?.email,
             onDelete = { confirm = Confirm.Delete(book) },
+            onFavorite = { on -> model.favorite(book, on) },
         )
         if (!book.isDM) ReorderMenu(reorderFor == book.id, book.id, shape, onDismiss = { reorderFor = null }, onShape = model::saveRail)
     }
@@ -177,6 +187,8 @@ fun RailColumn(
             current = Rail.atHome(me, selected),
             onClick = onHome,
         )
+        // navigation.favorites (web PinnedRooms): the starred rooms under the cube, in a folder behind a star.
+        PinnedRooms(model, me, now, selected, onOpenRoom, onOpenThread) { book -> Menus(book) }
         Separator()
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -600,3 +612,163 @@ private fun AccountTile(me: Me?, onOpenSettings: () -> Unit, onOpenArchived: () 
     }
 }
 
+
+/**
+ * navigation.favorites (web application/PinnedRooms.svelte): the rooms you starred, right under the cube, in the
+ * order of their stars, in a folder behind a star. A tap on the star opens or closes it, and it stays so on this
+ * device ([HomeModel.pinsOpen]; open when never set). A pointer resting on a tile (150 ms) opens a list beside it with
+ * your threads of that room only, drawn as the Inbox draws them, and "Abrir sala"; a tap on the tile opens the room,
+ * a long press its menu.
+ */
+@Composable
+private fun PinnedRooms(
+    model: HomeModel,
+    me: Me?,
+    now: Long,
+    selected: String?,
+    onOpenRoom: (String) -> Unit,
+    onOpenThread: (String, String) -> Unit,
+    menus: @Composable (Book) -> Unit,
+) {
+    val rooms = Rail.favorites(me)
+    if (rooms.isEmpty()) return
+    val open by model.pinsOpen.collectAsStateWithLifecycle()
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var listFor by remember { mutableStateOf<String?>(null) }
+    val label = stringResource(R.string.nav_pins)
+    val here = rooms.any { it.id == selected }
+    Column(
+        Modifier.padding(top = Spacing.xs).width(RailLayout.tile + Spacing.sm).clip(RoundedCornerShape(16.dp))
+            .background(if (open) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+            .padding(vertical = if (open) Spacing.xs else 0.dp)
+            .testTag("rail.pins"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        IconButton(
+            onClick = { listFor = null; model.togglePins() },
+            modifier = Modifier.size(RailLayout.tile).semantics { stateDescription = if (open) "open" else "closed" }.testTag("rail.pins.star"),
+        ) {
+            Icon(
+                painterResource(if (open) R.drawable.ic_star_filled else R.drawable.ic_star),
+                contentDescription = label,
+                tint = if (!open && here) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(IconSize.md),
+            )
+        }
+        if (open) rooms.forEach { book ->
+            Box(Modifier.testTag("rail.pins.room.${book.id}").hoverOpens { on -> listFor = if (on) book.id else listFor.takeIf { it != book.id } }) {
+                RoomTile(
+                    book, me, now,
+                    selected = book.id == selected,
+                    onClick = { listFor = null; onOpenRoom(book.id) },
+                    onLongClick = { listFor = null; menuFor = book.id },
+                )
+                if (menuFor == book.id) {
+                    // The room's own menu (its star among it), as on its tile below.
+                    menus(book)
+                }
+                if (listFor == book.id) {
+                    PinnedThreads(model, me, book, onDismiss = { listFor = null }, onOpenRoom = { listFor = null; onOpenRoom(book.id) }) { thread ->
+                        listFor = null
+                        onOpenThread(book.id, thread)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The pointer resting on it for 150 ms (web PopoverTrigger openDelay/closeDelay 150): [onHover] true, leaving it false. */
+private fun Modifier.hoverOpens(onHover: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    kotlinx.coroutines.coroutineScope {
+        var job: kotlinx.coroutines.Job? = null
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent()
+                when (event.type) {
+                    androidx.compose.ui.input.pointer.PointerEventType.Enter -> {
+                        job?.cancel(); job = launch { delay(150); onHover(true) }
+                    }
+                    androidx.compose.ui.input.pointer.PointerEventType.Exit -> {
+                        job?.cancel(); job = launch { delay(150); onHover(false) }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+
+/** A starred room's list (web PinnedRooms PopoverContent): its title, your threads there, "Abrir sala". */
+@Composable
+private fun PinnedThreads(model: HomeModel, me: Me?, book: Book, onDismiss: () -> Unit, onOpenRoom: () -> Unit, onOpenThread: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var attempt by remember { mutableStateOf(0) }
+    // Dismissed or done here leaves the list at once (decocms/chat#1524): the rows follow the model's sets.
+    val dismissed by model.dismissed.collectAsStateWithLifecycle()
+    val done by model.done.collectAsStateWithLifecycle()
+    val rows by androidx.compose.runtime.produceState<Result<List<ThreadInbox.Row>>?>(null, book.id, attempt, dismissed, done) {
+        value = runCatching { model.pinnedThreads(book.id) }
+    }
+    val title = roomTitle(book, me, stringResource(R.string.home_you)).ifBlank { "deco.chat" }
+    androidx.compose.ui.window.Popup(
+        alignment = Alignment.TopStart,
+        offset = androidx.compose.ui.unit.IntOffset(with(androidx.compose.ui.platform.LocalDensity.current) { (RailLayout.tile + Spacing.sm).roundToPx() }, 0),
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+    ) {
+        androidx.compose.material3.Surface(
+            Modifier.width(320.dp).heightIn(max = 480.dp).testTag("rail.pins.threads.${book.id}"),
+            shape = RoundedCornerShape(Radius.control),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shadowElevation = 8.dp,
+        ) {
+            Column {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = Spacing.md, end = Spacing.md, top = Spacing.md, bottom = Spacing.xs)
+                        .semantics { contentDescription = context.getString(R.string.nav_pins_threads, title) },
+                )
+                Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    val loaded = rows
+                    when {
+                        loaded == null -> Box(Modifier.fillMaxWidth().padding(Spacing.lg), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        }
+                        loaded.isFailure -> Column(Modifier.fillMaxWidth().padding(Spacing.md), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.nav_pins_failed), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+                        }
+                        loaded.getOrThrow().isEmpty() -> Text(
+                            stringResource(R.string.nav_pins_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(Spacing.md),
+                        )
+                        else -> loaded.getOrThrow().forEach { row ->
+                            ThreadInboxRow(
+                                row,
+                                me,
+                                onCopyLink = {
+                                    cx.deco.android.features.room.copyText(context, cx.deco.android.features.room.RoomShell.threadLink(model.api.origin.toString(), row.item.bookId, row.item.thread))
+                                    model.say(R.string.link_copied)
+                                },
+                                onDismiss = { model.dismissThread(row) },
+                                onDone = { scope.launch { model.markDone(row) } },
+                            ) { onOpenThread(row.item.thread) }
+                        }
+                    }
+                }
+                HorizontalDivider()
+                TextButton(onClick = onOpenRoom, modifier = Modifier.fillMaxWidth().padding(Spacing.xs).testTag("rail.pins.openRoom")) {
+                    Text(stringResource(R.string.nav_pins_open_room), modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
