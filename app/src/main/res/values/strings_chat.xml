@@ -213,4 +213,6 @@
     <string name="composer_wait_return">Devolver</string>
     <string name="composer_wait_close">Fechar</string>
     <string name="composer_wait_undo">Desfazer</string>
+    <string name="chat_code_copy">Copiar código</string>
+    <string name="chat_code_copied">Copiado</string>
 </resources>

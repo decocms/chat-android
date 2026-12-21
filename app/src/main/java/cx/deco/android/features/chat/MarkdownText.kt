@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.RoomColors
@@ -296,18 +298,54 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
                     Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
                     FoldInlineText(block.text, Modifier.padding(start = 10.dp), style = body.copy(color = muted))
                 }
-                is MarkdownBlock.Code -> Box(
-                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.md))
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    // Code at bodySmall (13/18), monospace.
-                    Text(block.text, Modifier.padding(Spacing.md + Spacing.xxs), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, color = color))
-                }
+                is MarkdownBlock.Code -> CodeBlock(block.text, color)
                 is MarkdownBlock.Table -> MarkdownTable(block, body)
             }
         }
     }
 }
+
+/**
+ * rich-text.code-copy (web rich-text/CodeBlock.svelte): a code block that scrolls sideways, with "Copiar código" at its
+ * top right, always shown on a touch screen; after a copy it is a check ("Copiado") for 2 s.
+ */
+@Composable
+private fun CodeBlock(code: String, color: Color) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var copied by androidx.compose.runtime.saveable.rememberSaveable(code) { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            kotlinx.coroutines.delay(COPIED_MS)
+            copied = false
+        }
+    }
+    Box(Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(Radius.md)).testTag("chat.code")) {
+        Box(Modifier.horizontalScroll(rememberScrollState())) {
+            // Code at bodySmall (13/18), monospace; room on the right for the button.
+            Text(
+                code,
+                Modifier.padding(start = Spacing.md + Spacing.xxs, top = Spacing.md + Spacing.xxs, bottom = Spacing.md + Spacing.xxs, end = 40.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, color = color),
+            )
+        }
+        androidx.compose.material3.IconButton(
+            onClick = { copy(context, code); copied = true },
+            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.xs).size(28.dp)
+                .background(MaterialTheme.colorScheme.background, androidx.compose.foundation.shape.CircleShape)
+                .testTag(if (copied) "chat.code.copied" else "chat.code.copy"),
+        ) {
+            androidx.compose.material3.Icon(
+                androidx.compose.ui.res.painterResource(if (copied) R.drawable.ic_chat_check else R.drawable.ic_chat_copy),
+                stringResource(if (copied) R.string.chat_code_copied else R.string.chat_code_copy),
+                Modifier.size(14.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** web CodeBlock.svelte: the check stays 2 s. */
+private const val COPIED_MS = 2_000L
 
 @Composable
 private fun MarkdownTable(table: MarkdownBlock.Table, body: TextStyle) {
