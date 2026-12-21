@@ -109,6 +109,7 @@ import cx.deco.android.core.chat.Attachment
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.ReadPoint
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.CHAT_NAME
 import cx.deco.android.core.chat.isChatChannelId
@@ -181,8 +182,13 @@ fun RoomScreen(
             followingProjected = container.me.followingProjected,
         ) { scope ->
             container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState()).also { session ->
-                // chat.unread-divider: what you had read here, before this open's socket reads the room.
-                session.readPoint = container.me.state.value.me?.books?.firstOrNull { it.id == roomId }?.readId
+                // chat.unread-divider: what you had read here, before this open's socket reads the room: the one read
+                // point (ReadPoint, decocms/chat#1537), so a read a moment ago counts before /api/me has it.
+                session.readPoint = ReadPoint.of(
+                    container.me.state.value.me?.books?.firstOrNull { it.id == roomId }?.readId,
+                    container.me.reads.value,
+                    roomId,
+                )
             }
         }.also { it.followed = asked }
     }
