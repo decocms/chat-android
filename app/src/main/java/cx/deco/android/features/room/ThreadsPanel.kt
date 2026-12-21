@@ -58,6 +58,7 @@ import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.ThreadBold
 import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.AvatarSize
@@ -282,7 +283,13 @@ object PhoneThreads {
             val badge = RoomShell.badge(me, roomId, epic.id)
             Row(
                 epic = epic,
-                unread = epic.id in state.unreadThreads || badge != null,
+                // ThreadBold, as every list: the room knows whether you saw the thread's newest line (web facts.ts readId).
+                unread = ThreadBold.bold(
+                    red = me?.threadCount(roomId, epic.id) ?: 0,
+                    lastId = 1L,
+                    readId = if (epic.id in state.unreadThreads) 0L else 1L,
+                    dismissed = epic.id in state.dismissedThreads,
+                ),
                 at = maxOf(ms(epic.created), latest[epic.id] ?: 0.0),
                 badge = badge,
             )

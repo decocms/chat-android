@@ -4,6 +4,7 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.ThreadBold
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.StateBadge
 
@@ -19,7 +20,7 @@ object ThreadInbox {
 
     data class Row(
         val item: InboxThread,
-        /** Unread for you (the room's count for the thread, /api/me `counts`): bold, with the red number. */
+        /** Bold: new since you read it, or a red number ([ThreadBold], as every list of threads). */
         val unread: Boolean,
         val badge: StateBadge.Mark?,
         /**
@@ -121,9 +122,16 @@ object ThreadInbox {
      * left out ([done]: marked done here a moment ago, before the next read has it). A thread whose ask is not on a
      * page yet is a row of its own, from its wait, so everything that waits on you is in the list from the start
      * (web `threadInboxRows`). Never main: main and DMs are the other tabs'. [dismissed]: "Não tenho interesse" said
-     * here, before /api/me has it (web `dismissals`).
+     * here, before /api/me has it (web `dismissals`). [reads]: threads read here, "room/thread" → the newest id read
+     * (MeRepository.reads), over the page's `read_id` until it catches up (web intents.ts `read`).
      */
-    fun rows(threads: List<InboxThread>, me: Me?, done: Set<String> = emptySet(), dismissed: Set<String> = emptySet()): List<Row> {
+    fun rows(
+        threads: List<InboxThread>,
+        me: Me?,
+        done: Set<String> = emptySet(),
+        dismissed: Set<String> = emptySet(),
+        reads: Map<String, Long> = emptyMap(),
+    ): List<Row> {
         val waits = me?.waits.orEmpty()
         val gone = waits.filter { it.threadDismissed == 1 }.mapTo(HashSet()) { it.key() } + dismissed + done
         val byThread = waits.groupBy { it.key() }
@@ -131,7 +139,9 @@ object ThreadInbox {
         fun row(item: InboxThread): Row {
             val count = me?.threadCount(item.bookId, item.thread) ?: 0
             val here = byThread[item.key].orEmpty()
-            return Row(item, count > 0, StateBadge.of(here.map { it.ref }, count, level), ask(here))
+            val readId = maxOf(item.readPoint(me?.email), reads[item.key] ?: 0L)
+            val bold = ThreadBold.bold(count, item.last?.id ?: 0L, readId)
+            return Row(item, bold, StateBadge.of(here.map { it.ref }, count, level), ask(here))
         }
         val seen = HashSet<String>()
         val out = ArrayList<Row>()

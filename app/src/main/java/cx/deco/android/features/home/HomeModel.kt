@@ -57,6 +57,8 @@ class HomeModel(
     val me: StateFlow<MeRepository.State> = repo.state
     /** inbox.send-to-top: your sends of the last 30 s (SentActivity), raising their threads in the Inbox. */
     val activity: StateFlow<Map<String, Double>> = repo.activity
+    /** Threads read here (MeRepository.reads): plain at once in the Threads list (decocms/chat#1535). */
+    val reads: StateFlow<Map<String, Long>> = repo.reads
     /** DM contacts with the app open (/ws-me presence). */
     val online: StateFlow<Set<String>> = repo.online
 

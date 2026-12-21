@@ -83,6 +83,13 @@ class MeRepository(
     val activity: StateFlow<Map<String, Double>> = _activity.asStateFlow()
 
     /**
+     * The threads read here, "room/thread" → the newest message id read ([readNow]): the Threads list draws them plain
+     * at once, over the page's `read_id` until it catches up (ThreadBold, web intents.ts `read`, decocms/chat#1535).
+     */
+    private val _reads = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val reads: StateFlow<Map<String, Long>> = _reads.asStateFlow()
+
+    /**
      * You sent a message in (room, thread) (ChatModel.send, when it shows in the thread, before the room answers): it
      * goes to the top of the rooms/DMs and the Inbox at once (web personal.ts `sent`). A failed send keeps the place
      * until [SentActivity.ACTIVITY_MS], as the server's next read has it.
@@ -141,10 +148,13 @@ class MeRepository(
     /**
      * The room on screen reads (room, thread) (RoomScreen: the thread it opens at and each one picked there): its red
      * number goes at once (web session.ts `readNow`, decocms/chat#1504), so Back draws the list read in its place and
-     * it does not sort itself when /api/me comes back. An alert's guess for it goes too.
+     * it does not sort itself when /api/me comes back. An alert's guess for it goes too. [upto]: the thread's newest
+     * message on screen, so it is plain in every list at once ([reads]).
      */
-    fun readNow(room: String, thread: String) {
-        arrived = arrived - SentActivity.key(room, thread)
+    fun readNow(room: String, thread: String, upto: Long = 0L) {
+        val key = SentActivity.key(room, thread)
+        if (upto > (_reads.value[key] ?: 0L)) _reads.update { it + (key to upto) }
+        arrived = arrived - key
         update { ReadNow.apply(it, room, thread) }
     }
 
@@ -239,6 +249,7 @@ class MeRepository(
         stop()
         cache?.clear()
         _state.value = State()
+        _reads.value = emptyMap()
         _online.value = emptySet()
         arrived = emptyMap()
         quiet = emptySet()
