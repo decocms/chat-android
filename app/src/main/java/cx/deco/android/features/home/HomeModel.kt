@@ -658,6 +658,9 @@ class HomeModel(
         return id.value?.let(Written::Open) ?: Written.Requested
     }
 
+    /** dms.group: opens a private group with these people (web NewMessage `group`): its room, or null (said why). */
+    suspend fun group(emails: List<String>): String? = attempt { api.openGroup(emails) }?.value?.also { repo.load() }
+
     sealed interface Written {
         data class Open(val roomId: String) : Written
         data object Requested : Written

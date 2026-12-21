@@ -158,4 +158,11 @@
     <string name="ask_more">e mais %1$d</string>
     <string name="thread_done_failed">Não deu pra marcar como feita. Tente de novo.</string>
     <string name="thread_menu_label">Ações da thread</string>
+    <string name="home_group_add_people">Adicionar mais pessoas</string>
+    <string name="home_group_note">Adicione mais uma pessoa para criar o grupo privado.</string>
+    <string name="home_group_add">Adicionar %1$s ao grupo</string>
+    <string name="home_group_remove">Tirar %1$s</string>
+    <string name="home_group_start">Criar grupo</string>
+    <string name="home_group_create">Criar grupo com %1$d pessoas</string>
+    <string name="home_group_failed">Não deu para criar o grupo. Tente de novo.</string>
 </resources>

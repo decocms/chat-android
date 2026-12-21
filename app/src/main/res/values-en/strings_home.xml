@@ -156,4 +156,11 @@
     <string name="ask_more">and %1$d more</string>
     <string name="thread_done_failed">Couldn\'t mark it as done. Try again.</string>
     <string name="thread_menu_label">Thread actions</string>
+    <string name="home_group_add_people">Add more people</string>
+    <string name="home_group_note">Add one more person to start the private group.</string>
+    <string name="home_group_add">Add %1$s to the group</string>
+    <string name="home_group_remove">Remove %1$s</string>
+    <string name="home_group_start">Start group</string>
+    <string name="home_group_create">Start group with %1$d people</string>
+    <string name="home_group_failed">Couldn\'t start the group. Try again.</string>
 </resources>

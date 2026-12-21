@@ -47,6 +47,7 @@ import cx.deco.android.core.chat.SearchResult
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.core.ui.RoomIcon
+import cx.deco.android.core.ui.GroupAvatar
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.RoomColors
 import cx.deco.android.designsystem.decoDark
@@ -59,6 +60,11 @@ import cx.deco.android.core.ui.IconSize
  * last and what, when, and its marks — unread, waiting on you, an agent at work.
  * iOS: `RoomRow` in `App/Features/Home/HomeRows.swift`.
  */
+/** dms.group: a group's first two other people (web `group.others`), with their picture's version when you know it. */
+fun groupFaces(book: Book, me: Me): List<Pair<String, Double?>> =
+    book.members.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() && !it.equals(me.email, ignoreCase = true) }
+        .distinct().take(2).map { email -> email to me.people.firstOrNull { it.email.equals(email, ignoreCase = true) }?.avatar }
+
 @Composable
 fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Modifier = Modifier) {
     val you = stringResource(R.string.home_you)
@@ -86,6 +92,9 @@ fun RoomRow(book: Book, me: Me?, online: Set<String>, nowMs: Long, modifier: Mod
                     photoVersion = book.peerAvatar ?: if (peer == me.email) me.avatar else null,
                     online = isOnline,
                 )
+            } else if (book.group && me != null) {
+                // dms.group: the first two other people on a diagonal (web ConversationRow `kind: "group"`).
+                GroupAvatar(groupFaces(book, me), title, size = AvatarSize.row)
             } else {
                 RoomIcon(book, size = AvatarSize.row)
             }
