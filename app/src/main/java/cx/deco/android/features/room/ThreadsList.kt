@@ -1,12 +1,12 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.features.chat.DraftMark
 import androidx.compose.ui.text.buildAnnotatedString
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
-import cx.deco.android.core.ui.ControlSize
 import androidx.compose.foundation.layout.height
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
@@ -29,25 +29,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import cx.deco.android.designsystem.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,12 +79,16 @@ import cx.deco.android.core.ui.Badges
 import cx.deco.android.core.ui.StateBadge
 import androidx.compose.ui.res.pluralStringResource
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.features.home.ListPills
+import cx.deco.android.features.home.RoomPill
 
 /**
- * The room's threads on a wide screen (room-sidebar.*, web Sidebar + InboxList): the room itself on top, then one
- * segmented control Pra você | Todas (web inboxChips; done threads stay in Todas, muted), the threads by their latest
- * activity alone, unread or not (web conversationOrder, decocms/chat#1523, PhoneThreads; a thread you just sent in goes up at once), @vibe's
- * suggestions and Fixados. No manual order (decocms/chat#961, #1090). The list grows a page at a time as it scrolls.
+ * The room's threads on a wide screen (room-sidebar.*, web Sidebar + InboxList), version B (decocms/chat#1564): the top
+ * bar (the room's search, always open, and + Nova thread, [RoomTopBar]), then the pills Pra você · Todas · Não lidas N ·
+ * Fixados ([RoomPillRow]; done threads stay in Todas, muted; Fixados draws the room's pins in the list's place, there
+ * is no pin button), then the room itself and the threads by their latest activity alone, unread or not (web
+ * conversationOrder, decocms/chat#1523, PhoneThreads; a thread you just sent in goes up at once), and @vibe's
+ * suggestions. No sort (the ⇅ menu is gone). The list grows a page at a time as it scrolls.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,18 +98,24 @@ fun ThreadsList(
     roomTitle: String,
     thread: String,
     me: Me?,
+    /** The room's panes' scope: its search (the top bar's field) opens a hit's message as the search pane does. */
+    pane: RoomPaneScope,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // onboarding.tour: the room's topics are the tour's "topics" stop.
+    @Suppress("NAME_SHADOWING") val modifier = modifier.tourTarget("topics")
     val roomId = model.roomId
-    // room-sidebar.tabs (web InboxList `picked`, `landed`): the room opens on the chip you last picked, or on Todas when
+    // room-sidebar.tabs (web InboxList `picked`, `landed`): the room opens on the pill you last picked, or on Todas when
     // Pra você has nothing, decided once per room when its read is in; a later change does not move you.
-    var landed by rememberSaveable(roomId) { mutableStateOf<Boolean?>(null) }
+    var landed by rememberSaveable(roomId) { mutableStateOf<RoomPill?>(null) }
     val chip = landed ?: RoomForYou.picked
-    fun pick(mine: Boolean) {
-        RoomForYou.picked = mine
-        landed = mine
+    fun pick(pill: RoomPill) {
+        RoomForYou.picked = pill
+        landed = pill
     }
+    val search = rememberRoomSearch(pane)
+    val searchState by search.state.collectAsStateWithLifecycle()
     var pages by rememberSaveable(roomId, chip) { mutableIntStateOf(1) }
     var preview by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
@@ -131,7 +138,7 @@ fun ThreadsList(
     val scope by model.forYou.state.collectAsStateWithLifecycle()
     val waits = remember(me, roomId) { RoomForYou.waitsSignature(me, roomId) }
     LaunchedEffect(waits) { model.forYou.waitsChanged(waits) }
-    val previewPages = if (chip) pages else 1
+    val previewPages = if (chip == RoomPill.You) pages else 1
     val tab = remember(state, me, sending, scope, previewPages) {
         RoomForYou.tab(state, me, roomId, scope, RoomForYou.PAGE * previewPages, sending)
     }
@@ -139,14 +146,27 @@ fun ThreadsList(
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
     val waitLanding = RoomForYou.landingWaits(scope, mine.size)
     LaunchedEffect(roomId, waitLanding) { if (!waitLanding && landed == null) landed = RoomForYou.landing(RoomForYou.picked, mine.size) }
-    val forYou = landed ?: chip
+    val active = RoomPills.active(landed ?: chip, pins = true)
+    val forYou = active == RoomPill.You
+    // The pill's filter over its rows, newest first (web list-pills arrangeList); the open thread is never left out.
+    val arranged = remember(mine, all, active, thread) { RoomPills.rows(active, mine, all, thread) }
+    val unreadCount = remember(all) { RoomPills.unread(all) }
     // decocms/chat#1523: the open thread keeps the place it was drawn at, read or not, until another one opens.
-    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", if (forYou) mine else all, all)
+    val rows = model.hold.rows(thread, active.key, arranged, all)
     val shown = rows.take(PhoneThreads.PAGE * pages)
     // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
     // tab or another room is drawn in place.
-    val slide = rememberRowSlide(roomId, forYou)
-    LazyColumn(modifier.fillMaxWidth().testTag(A11y.Room.THREADS + ".list")) {
+    val slide = rememberRowSlide(roomId, active)
+    val searching = searchState.query.isNotBlank() || searchState.from != null
+    Column(modifier.fillMaxWidth()) {
+    RoomTopBar(search, searchState, state, model.session, onCreated = { onOpen(it) })
+    if (!searching) RoomPillRow(active, pins = true, unread = unreadCount, onPick = ::pick)
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(A11y.Room.THREADS + ".list")) {
+        // The search's words put its results in the list's place (web ListTopBar `value`).
+        if (searching) {
+            roomSearchResults(search, searchState, state, pane::openThread)
+            return@LazyColumn
+        }
         // room-sidebar.header: the room's own row opens the main conversation.
         item(key = "main") {
             ThreadRow(
@@ -160,29 +180,15 @@ fun ThreadsList(
                 onClick = { onOpen(MAIN_THREAD) },
             )
         }
-        item(key = "tabs") {
-            val labels = listOf(
-                stringResource(R.string.threads_panel_for_you) to mine.size,
-                stringResource(R.string.threads_panel_all) to all.size,
-            )
-            SingleChoiceSegmentedButtonRow(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md).height(ControlSize.button)
-                    .testTag(A11y.Room.THREAD_TABS),
-            ) {
-                labels.forEachIndexed { i, (label, count) ->
-                    SegmentedButton(
-                        selected = (i == 0) == forYou,
-                        onClick = { pick(i == 0) },
-                        shape = SegmentedButtonDefaults.itemShape(i, labels.size),
-                        icon = {},
-                        modifier = Modifier.height(ControlSize.button).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
-                    ) {
-                        Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
+        if (active == RoomPill.Pins) {
+            // Fixados: the room's pinned items in the list's place (web InboxList `active === "pins"`).
+            if (state.pins.isEmpty()) item(key = "noPins") { NoPins() }
+            uniqueItems(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, state.files, openPin) }
+            return@LazyColumn
         }
-        if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
+        if (rows.isEmpty() && active == RoomPill.Unread) {
+            item(key = "empty") { PillEmpty(ListPills.roomFilter(active)) }
+        } else if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
             // web InboxList `data-inbox-empty="you"`: nothing waits on you here; "N threads abertas" goes to Todas.
             item(key = "empty") {
                 val open = RoomForYou.openCount(all)
@@ -198,7 +204,7 @@ fun ThreadsList(
                     )
                     if (open > 0) {
                         val label = if (open == 1) stringResource(R.string.threads_open_one) else stringResource(R.string.threads_open_many, open)
-                        TextButton(onClick = { pick(false) }, modifier = Modifier.testTag(A11y.Room.THREADS + ".openThreads")) { Text(label) }
+                        TextButton(onClick = { pick(RoomPill.All) }, modifier = Modifier.testTag(A11y.Room.THREADS + ".openThreads")) { Text(label) }
                     }
                 }
             }
@@ -275,10 +281,7 @@ fun ThreadsList(
                 )
             }
         }
-        if (state.pins.isNotEmpty()) {
-            item(key = "pins") { SectionTitle(stringResource(R.string.pins_title)) }
-            uniqueItems(state.pins, key = { "pin:${it.id}" }) { pin -> PinLine(pin, state.files, openPin) }
-        }
+    }
     }
 
     val index = preview
@@ -442,7 +445,7 @@ private fun ThreadRow(
             if (draft != null) {
                 val label = stringResource(R.string.chat_draft)
                 Text(
-                    buildAnnotatedString { with(DraftMark) { appendDraft(label, draft) } },
+                    buildAnnotatedString { with(DraftMark) { appendDraft(label, draft, DecoColors.warning) } },
                     inlineContent = DraftMark.inline,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

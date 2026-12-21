@@ -20,6 +20,8 @@ sealed interface AppLink {
         /** A pane to open: "doc", "files", "apps". */
         val pane: String? = null,
         val file: String? = null,
+        /** apps.default-args: the app a `#app:<connection>/<tool>?a=b` link opens, as written after `#`. */
+        val app: String? = null,
     ) : AppLink
 
     data class Home(val inbox: Boolean = false) : AppLink
@@ -66,6 +68,7 @@ sealed interface AppLink {
                             else -> null
                         },
                         file = FILE.find(hash)?.groupValues?.get(1),
+                        app = hash.takeIf { it.startsWith("app:") },
                     )
                 }
             }

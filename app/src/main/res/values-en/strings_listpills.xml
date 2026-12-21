@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="listpills_unread">Unread</string>
+    <string name="listpills_waiting">Waiting on you</string>
+    <string name="listpills_open">Open</string>
+    <string name="listpills_pins">Pinned</string>
+    <string name="listpills_search">Search</string>
+    <string name="listpills_empty_unread">Nothing new now.</string>
+    <string name="listpills_empty_waiting">Nothing waiting on you now.</string>
+    <string name="listpills_empty_open">No open threads.</string>
+    <string name="listpills_new_thread">New thread</string>
+    <string name="listpills_new_thread_field">Write the first message…</string>
+    <string name="listpills_new_thread_send">Create thread</string>
+    <string name="listpills_new_thread_failed">Could not create the thread.</string>
+    <string name="listpills_no_pins">Nothing pinned in this room.</string>
+</resources>

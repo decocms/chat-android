@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.designsystem.rememberRowSlide
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -18,19 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,13 +66,16 @@ import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.StateBadge
 import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.features.home.AgentTile
+import cx.deco.android.features.home.ListPills
+import cx.deco.android.features.home.RoomPill
 
 /**
  * The phone's threads panel (web #1481, deco.chat msgs 3364, 3381): the foot bar's Threads opens the room's threads in
  * the chat's place, under the top bar ("Threads", the room under it), and the foot bar stays with Threads open. The rows
- * are the home's thread rows, 16 dp in, on the page's background. On top, the room's main conversation, then one
- * full-width segmented control, 44 dp: Pra você | Todas. No "Não lidas" toggle (web
- * conversationOrder: the newest first, unread or not) and no Fixados or "Ordenar" on a phone. The list loads as it scrolls: a page at a time from the
+ * are the home's thread rows, 16 dp in, on the page's background. On top, the computer's top bar and pills (version B,
+ * decocms/chat#1564: the room's search, always open, + Nova thread, then Pra você · Todas · Não lidas N; no Fixados on
+ * a phone, its pins are the room's own section), then the room's main conversation and the threads, newest first (web
+ * conversationOrder, unread or not; no sort). The list loads as it scrolls: a page at a time from the
  * room's local copy, with no "Mostrar mais" click; with nothing left the list's foot is gone, so it never loops. A tap on
  * a row opens that thread (the caller closes the panel). A long press: done / reopen, the link and, for who may, delete.
  */
@@ -86,9 +87,15 @@ fun ThreadsPanel(
     roomTitle: String,
     thread: String,
     me: Me?,
+    /** The room's panes' scope: its search (the top bar's field) is the search pane's. */
+    pane: RoomPaneScope,
     onOpen: (String) -> Unit,
+    /** A search hit: its thread at its message (the caller closes the panel). */
+    onOpenHit: (thread: String, messageId: Long?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // onboarding.tour: the room's topics are the tour's "topics" stop.
+    @Suppress("NAME_SHADOWING") val modifier = modifier.tourTarget("topics")
     if (!state.loaded) {
         ThreadsSkeleton(modifier)
         return
@@ -97,14 +104,16 @@ fun ThreadsPanel(
     val book = me?.books?.firstOrNull { it.id == roomId }
     val context = LocalContext.current
     val origin = LocalAppContainer.current.api.origin.toString()
-    // room-sidebar.tabs (web InboxList `picked`, `landed`): the room opens on the chip you last picked, or on Todas when
+    // room-sidebar.tabs (web InboxList `picked`, `landed`): the room opens on the pill you last picked, or on Todas when
     // Pra você has nothing, decided once per room when its read is in; a later change does not move you.
-    var landed by rememberSaveable(roomId) { mutableStateOf<Boolean?>(null) }
+    var landed by rememberSaveable(roomId) { mutableStateOf<RoomPill?>(null) }
     val chip = landed ?: RoomForYou.picked
-    fun pick(mine: Boolean) {
-        RoomForYou.picked = mine
-        landed = mine
+    fun pick(pill: RoomPill) {
+        RoomForYou.picked = pill
+        landed = pill
     }
+    val search = rememberRoomSearch(pane)
+    val searchState by search.state.collectAsStateWithLifecycle()
     var pages by rememberSaveable(roomId, chip) { mutableIntStateOf(1) }
     var preview by remember { mutableStateOf<Int?>(null) }
 
@@ -115,7 +124,7 @@ fun ThreadsPanel(
     val scope by model.forYou.state.collectAsStateWithLifecycle()
     val waits = remember(me, roomId) { RoomForYou.waitsSignature(me, roomId) }
     LaunchedEffect(waits) { model.forYou.waitsChanged(waits) }
-    val previewPages = if (chip) pages else 1
+    val previewPages = if (chip == RoomPill.You) pages else 1
     val tab = remember(state, me, sending, scope, previewPages) {
         RoomForYou.tab(state, me, roomId, scope, RoomForYou.PAGE * previewPages, sending)
     }
@@ -123,15 +132,28 @@ fun ThreadsPanel(
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
     val waitLanding = RoomForYou.landingWaits(scope, mine.size)
     LaunchedEffect(roomId, waitLanding) { if (!waitLanding && landed == null) landed = RoomForYou.landing(RoomForYou.picked, mine.size) }
-    val forYou = landed ?: chip
+    val active = RoomPills.active(landed ?: chip, pins = false)
+    val forYou = active == RoomPill.You
+    // The pill's filter over its rows, newest first (web list-pills arrangeList); the open thread is never left out.
+    val arranged = remember(mine, all, active, thread) { RoomPills.rows(active, mine, all, thread) }
+    val unreadCount = remember(all) { RoomPills.unread(all) }
     // decocms/chat#1523: the open thread keeps the place it was drawn at, read or not, until another one opens.
-    val rows = model.hold.rows(thread, if (forYou) "mine" else "all", if (forYou) mine else all, all)
+    val rows = model.hold.rows(thread, active.key, arranged, all)
     val shown = rows.take(PhoneThreads.PAGE * pages)
     // inbox.send-to-top (web flipList.ts in room-sidebar InboxList): a thread with news slides to the top; the other
     // tab or another room is drawn in place.
-    val slide = rememberRowSlide(roomId, forYou)
+    val slide = rememberRowSlide(roomId, active)
 
-    LazyColumn(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag(A11y.Room.THREADS_PANEL)) {
+    val searching = searchState.query.isNotBlank() || searchState.from != null
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    RoomTopBar(search, searchState, state, model.session, onCreated = onOpen)
+    if (!searching) RoomPillRow(active, pins = false, unread = unreadCount, onPick = ::pick)
+    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(A11y.Room.THREADS_PANEL)) {
+        // The search's words put its results in the list's place (web ListTopBar `value`).
+        if (searching) {
+            roomSearchResults(search, searchState, state, onOpenHit)
+            return@LazyColumn
+        }
         item(key = "main") {
             PanelRow(
                 title = roomTitle,
@@ -145,30 +167,9 @@ fun ThreadsPanel(
                 onClick = { onOpen(MAIN_THREAD) },
             )
         }
-        item(key = "tabs") {
-            val labels = listOf(
-                stringResource(R.string.threads_panel_for_you) to mine.size,
-                stringResource(R.string.threads_panel_all) to all.size,
-            )
-            SingleChoiceSegmentedButtonRow(
-                Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.md).height(44.dp)
-                    .testTag(A11y.Room.THREAD_TABS),
-            ) {
-                labels.forEachIndexed { i, (label, count) ->
-                    val on = (i == 0) == forYou
-                    SegmentedButton(
-                        selected = on,
-                        onClick = { pick(i == 0) },
-                        shape = SegmentedButtonDefaults.itemShape(i, labels.size),
-                        icon = {},
-                        modifier = Modifier.height(44.dp).testTag(A11y.Room.tab(if (i == 0) "mine" else "all")),
-                    ) {
-                        Text("$label $count", maxLines = 1, style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-            }
-        }
-        if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
+        if (rows.isEmpty() && active == RoomPill.Unread) {
+            item(key = "empty") { PillEmpty(ListPills.roomFilter(active)) }
+        } else if (rows.isEmpty() && forYou && !RoomForYou.failed(scope)) {
             // web InboxList `data-inbox-empty="you"`: nothing waits on you here; "N threads abertas" goes to Todas.
             item(key = "empty") {
                 val open = RoomForYou.openCount(all)
@@ -184,7 +185,7 @@ fun ThreadsPanel(
                     )
                     if (open > 0) {
                         val label = if (open == 1) stringResource(R.string.threads_open_one) else stringResource(R.string.threads_open_many, open)
-                        TextButton(onClick = { pick(false) }, modifier = Modifier.testTag(A11y.Room.THREADS + ".openThreads")) { Text(label) }
+                        TextButton(onClick = { pick(RoomPill.All) }, modifier = Modifier.testTag(A11y.Room.THREADS + ".openThreads")) { Text(label) }
                     }
                 }
             }
@@ -265,6 +266,7 @@ fun ThreadsPanel(
                 )
             }
         }
+    }
     }
 
     val index = preview

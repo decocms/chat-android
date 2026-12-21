@@ -83,6 +83,9 @@ interface CallMedia {
 
     suspend fun stats(): Stats
 
+    /** call.mic-test (web session.ts toggleHearMe): my microphone as the call sends it, played to me, as a sound test. */
+    fun hearMe(on: Boolean) {}
+
     /** Everything stops: the connection, the microphone, the camera, the screen. */
     fun close()
 }

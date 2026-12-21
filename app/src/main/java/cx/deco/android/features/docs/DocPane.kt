@@ -1,5 +1,6 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.features.onboarding.tourTarget
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
@@ -19,18 +20,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +88,8 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
+        // onboarding.tour: the room's doc is the tour's "doc" stop.
+        @Suppress("NAME_SHADOWING") val modifier = modifier.tourTarget("doc")
         val model = model(room)
         val state by room.session.state.collectAsStateWithLifecycle()
         val thread by room.session.thread.collectAsStateWithLifecycle()
@@ -131,7 +134,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
                 value = ui.draft,
                 onValueChange = model::setDraft,
                 placeholder = { Text(stringResource(R.string.doc_editor_hint)) },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = cx.deco.android.designsystem.DecoFonts.mono),
                 modifier = modifier.padding(Spacing.md).testTag(A11y.Doc.EDITOR),
             )
             return

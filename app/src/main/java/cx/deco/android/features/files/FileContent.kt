@@ -34,12 +34,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
+import cx.deco.android.designsystem.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +52,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -94,17 +98,55 @@ fun FileContent(room: String, file: Attachment, modifier: Modifier = Modifier, o
         FilesModel.View.Image -> ZoomableImage(room, file, modifier, onZoomed)
         FilesModel.View.Pdf -> LocalFile(room, file, modifier) { PdfPages(it, Modifier.fillMaxSize()) }
         FilesModel.View.Audio -> LocalFile(room, file, modifier) { AudioPlayer(it, file, Modifier.fillMaxSize()) }
+        FilesModel.View.Video -> LocalFile(room, file, modifier) {
+            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                cx.deco.android.core.ui.VideoPlayer(android.net.Uri.fromFile(it), autoStart = true)
+            }
+        }
         FilesModel.View.Html -> FileText(room, file, modifier) { HtmlView(it, Modifier.fillMaxSize()) }
-        FilesModel.View.Markdown -> FileText(room, file, modifier) {
-            MarkdownView(it, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp))
+        FilesModel.View.Markdown -> FileText(room, file, modifier) { text ->
+            // files.source-toggle (web file-viewer/SourceToggle.svelte): Renderizado | Código; the choice holds for
+            // the next Markdown file while the app runs (web sessionStorage).
+            Column(Modifier.fillMaxSize()) {
+                SourceToggle(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                if (SourceMode.code) {
+                    SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        Text(text, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("files.source.code"))
+                    }
+                } else {
+                    MarkdownView(text, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp))
+                }
+            }
         }
         FilesModel.View.Csv -> FileText(room, file, modifier) { CsvTable(it, Modifier.fillMaxSize()) }
         FilesModel.View.Text -> FileText(room, file, modifier) {
             SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text(it, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall)
             }
         }
         FilesModel.View.Download -> OtherFile(room, file, modifier)
+    }
+}
+
+/** web file-viewer/sourceMode.ts: how a Markdown file shows, formatted or its source; the last choice, for the session. */
+object SourceMode {
+    var code by mutableStateOf(false)
+}
+
+/** "Renderizado | Código" over a Markdown file (web SourceToggle.svelte). */
+@Composable
+private fun SourceToggle(modifier: Modifier = Modifier) {
+    val options = listOf(false to stringResource(R.string.files_source_rendered), true to stringResource(R.string.files_source_code))
+    SingleChoiceSegmentedButtonRow(modifier.testTag("files.source")) {
+        options.forEachIndexed { i, (code, label) ->
+            SegmentedButton(
+                selected = SourceMode.code == code,
+                onClick = { SourceMode.code = code },
+                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                icon = {},
+                modifier = Modifier.testTag(if (code) "files.source.toCode" else "files.source.toRendered"),
+            ) { Text(label, style = MaterialTheme.typography.labelMedium) }
+        }
     }
 }
 

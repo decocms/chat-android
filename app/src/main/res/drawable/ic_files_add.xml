@@ -1,10 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "file-plus-02" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:autoMirrored="false">
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
+        android:pathData="M 20 10.5 L 20 6.8 C 20 5.12 20 4.28 19.673 3.638 A 3 3 0 0 0 18.362 2.327 C 17.72 2 16.88 2 15.2 2 L 8.8 2 C 7.12 2 6.28 2 5.638 2.327 A 3 3 0 0 0 4.327 3.638 C 4 4.28 4 5.12 4 6.8 L 4 17.2 C 4 18.88 4 19.72 4.327 20.362 A 3 3 0 0 0 5.638 21.673 C 6.28 22 7.12 22 8.8 22 L 12 22 M 14 11 L 8 11 M 10 15 L 8 15 M 16 7 L 8 7 M 18 21 L 18 15 M 15 18 L 21 18"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

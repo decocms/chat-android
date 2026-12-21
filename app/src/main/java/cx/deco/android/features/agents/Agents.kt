@@ -97,6 +97,8 @@ object Agents {
         data object Listening : RowStatus
         data object Opening : RowStatus
         data object Off : RowStatus
+        /** agents.off-reason: the server turned it off, with why and what to do ([AgentStageText]). */
+        data class OffBecause(val reason: String, val vars: AgentStageText.Vars) : RowStatus
         data object Offline : RowStatus
         data object Muted : RowStatus
         data class Seen(val at: Double) : RowStatus
@@ -172,6 +174,20 @@ object Agents {
      * decocms/chat#717: every agent of yours here comes as `mine` (the runner's and the ones opened
      * by hand), renamed and removed through room-agents; a connection that runs none stays a session.
      */
+    /** web AgentRows `case "off"`: with the server's reason it says why; else plain "desligado". */
+    fun offStatus(a: RoomAgentRow): RowStatus = a.offReason?.takeIf { it in AgentStageText.REASONS }?.let { reason ->
+        RowStatus.OffBecause(
+            reason,
+            AgentStageText.Vars(
+                machine = a.machineName?.takeIf { it.isNotBlank() } ?: a.machine.orEmpty(),
+                agent = kindName(a.kind),
+                kind = a.kind,
+                managed = a.managed,
+                detail = a.offDetail,
+            ),
+        )
+    } ?: RowStatus.Off
+
     private fun roomAgents(rows: List<RoomAgentRow>, yours: List<RoomAgent>): List<Mine> {
         val ids = rows.map { it.id }.toSet()
         val agents = rows.map { a ->
@@ -181,7 +197,7 @@ object Agents {
                 name = a.name,
                 detail = listOfNotNull(kindName(a.kind), a.machineName).filter { it.isNotBlank() }.joinToString(" · "),
                 status = when {
-                    !a.on -> RowStatus.Off
+                    !a.on -> offStatus(a)
                     a.listening -> RowStatus.Listening
                     !a.online -> RowStatus.Offline
                     else -> RowStatus.Opening

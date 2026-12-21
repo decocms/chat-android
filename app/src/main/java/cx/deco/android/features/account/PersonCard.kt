@@ -20,12 +20,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,9 +62,9 @@ import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.rememberReducedMotion
 
 internal val HoloPurple = Color(0xFF8A7BFF)
-private val HoloFrom = Color(0xFF0E5A27)
-private val HoloMid = Color(0xFF151042)
-private val HoloTo = Color(0xFF052E12)
+internal val HoloFrom = Color(0xFF0E5A27)
+internal val HoloMid = Color(0xFF151042)
+internal val HoloTo = Color(0xFF052E12)
 
 /**
  * The person card (profile.person-card): tapping a face in the chat opens

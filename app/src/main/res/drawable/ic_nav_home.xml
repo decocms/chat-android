@@ -1,9 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "home-02" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z" />
+        android:pathData="M 9 21 L 9 13.6 C 9 13.04 9 12.76 9.109 12.546 A 1 1 0 0 1 9.546 12.109 C 9.76 12 10.04 12 10.6 12 L 13.4 12 C 13.96 12 14.24 12 14.454 12.109 A 1 1 0 0 1 14.891 12.546 C 15 12.76 15 13.04 15 13.6 L 15 21 M 11.018 2.764 L 4.235 8.039 C 3.782 8.392 3.555 8.569 3.392 8.789 A 2 2 0 0 0 3.074 9.439 C 3 9.704 3 9.991 3 10.565 L 3 17.8 C 3 18.92 3 19.48 3.218 19.908 A 2 2 0 0 0 4.092 20.782 C 4.52 21 5.08 21 6.2 21 L 17.8 21 C 18.92 21 19.48 21 19.908 20.782 A 2 2 0 0 0 20.782 19.908 C 21 19.48 21 18.92 21 17.8 L 21 10.565 C 21 9.991 21 9.704 20.926 9.439 A 2.002 2.002 0 0 0 20.608 8.789 C 20.445 8.569 20.218 8.392 19.765 8.039 L 12.982 2.764 C 12.631 2.491 12.455 2.354 12.262 2.302 A 1 1 0 0 0 11.739 2.302 C 11.545 2.354 11.369 2.491 11.018 2.764 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

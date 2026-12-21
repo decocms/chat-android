@@ -85,6 +85,8 @@ class MainActivity : ComponentActivity() {
                     }
                     // notifications.push: Android 13+ asks once, the first time the app opens signed in.
                     if (auth == AuthModel.State.SignedIn && !locked) AskNotificationsOnce()
+                    // onboarding.tour: over the app, under the lock (web AppShell's Tour).
+                    if (auth == AuthModel.State.SignedIn && !locked) cx.deco.android.features.onboarding.TourOverlay()
                     // account.device-lock: over everything, only while signed in.
                     if (locked && auth == AuthModel.State.SignedIn) LockScreen(deco.lock)
                 }

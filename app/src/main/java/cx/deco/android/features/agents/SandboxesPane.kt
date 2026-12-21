@@ -26,18 +26,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.AlertDialog
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.RadioButton
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.OutlinedCard
+import cx.deco.android.designsystem.RadioButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -342,7 +342,7 @@ private fun LogSheet(log: String, onDismiss: () -> Unit) {
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     log.ifBlank { stringResource(R.string.sandboxes_logs_empty) },
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = cx.deco.android.designsystem.DecoFonts.mono,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

@@ -14,15 +14,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,7 +135,7 @@ fun DocAppBlock(
     val source: AppSource? = remember(file?.id, connection) {
         when {
             file != null -> AppSource.Room(part.tool, file.id)
-            connection != null -> connection!!.let { c -> AppSource.Connection(c.id, part.tool, c.apps.first { it.tool == part.tool }.title ?: part.tool) }
+            connection != null -> connection!!.let { c -> AppSource.Connection(c.id, part.tool, c.apps.first { it.tool == part.tool }.title ?: part.tool, part.args) }
             else -> null
         }
     }

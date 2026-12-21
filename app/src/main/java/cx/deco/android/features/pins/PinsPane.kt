@@ -25,17 +25,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.AlertDialog
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -169,7 +169,7 @@ fun rememberOpenPin(
             is PinTarget.Live -> if (target.href.startsWith("https://")) live = target else openOutside(context, target.href)
             is PinTarget.File -> file = target.file ?: Attachment(target.id, target.label)
             is PinTarget.App -> {
-                AppLaunch.request(roomId, target.connection, target.tool, target.label)
+                AppLaunch.request(roomId, target.connection, target.tool, target.label, target.args)
                 openPane("apps")
             }
             is PinTarget.Unavailable -> notify(unavailable)

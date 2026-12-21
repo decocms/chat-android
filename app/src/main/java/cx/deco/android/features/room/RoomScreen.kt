@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.chat.FocusPeekLine
 import cx.deco.android.features.chat.DraftMark
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
@@ -61,13 +62,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import cx.deco.android.designsystem.DecoColors
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
@@ -77,7 +78,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -511,14 +512,15 @@ fun RoomScreen(
                 Row(Modifier.padding(padding).fillMaxSize()) {
                     if (!receiveOnly && layout.sidebar) {
                         Surface(Modifier.width(RoomShell.SIDEBAR_DP.dp).fillMaxHeight().testTag(A11y.Room.SIDEBAR), color = MaterialTheme.colorScheme.background) {
-                            ThreadsList(model, state, roomTitle, thread, me, onOpen = model::open)
+                            ThreadsList(model, state, roomTitle, thread, me, pane = scope, onOpen = model::open)
                         }
                         VerticalDivider()
                     }
                     if (threadsPanel) {
                         ThreadsPanel(
-                            model, state, roomTitle, thread, me,
+                            model, state, roomTitle, thread, me, pane = scope,
                             onOpen = { model.open(it, fromList = thread == MAIN_THREAD); showThreads = false },
+                            onOpenHit = { t, m -> scope.openThread(t, m); showThreads = false },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -538,7 +540,25 @@ fun RoomScreen(
                                     horizontalArrangement = Arrangement.End,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) { over.Actions(scope) }
-                                PaneBody(over, scope)
+                                // room-shell.focus-peek: the doc hides the messages on a phone, the composer stays
+                                // under it, and what came back since it opened shows right above the composer; a tap
+                                // puts the chat back (web RoomScene `focusPeek`).
+                                if (over.id == "doc" && !receiveOnly && state.loaded) {
+                                    ChatPane(
+                                        roomId = roomId, threadId = thread, modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        cover = {
+                                            Column(Modifier.fillMaxSize()) {
+                                                Box(Modifier.weight(1f).fillMaxWidth()) { PaneBody(over, scope) }
+                                                FocusPeekLine(
+                                                    roomId, thread, me?.email, onOpen = model::closePane,
+                                                    Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                                                )
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    Box(Modifier.weight(1f).fillMaxWidth()) { PaneBody(over, scope) }
+                                }
                             } else {
                                 if (!receiveOnly && !isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
                                     StartCard(

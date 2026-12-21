@@ -1,5 +1,7 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.designsystem.Elevation
+import cx.deco.android.designsystem.decoShadow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +58,7 @@ fun UnreadDivider(count: Int) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
         Box(Modifier.weight(1f).height(1.dp).background(line))
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+        Surface(Modifier.decoShadow(Elevation.Level.Sm, CircleShape), shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
             Text(
                 text,
                 Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
@@ -113,8 +115,8 @@ private fun RoundJump(label: String, tag: String, onClick: () -> Unit, badge: In
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 3.dp,
-            modifier = Modifier.size(ControlSize.iconButton).testTag(tag).semantics {
+            // ds.elevation: web JumpToLatest `shadow-md`.
+            modifier = Modifier.decoShadow(Elevation.Level.Md, CircleShape).size(ControlSize.iconButton).testTag(tag).semantics {
                 contentDescription = label
                 role = Role.Button
             },

@@ -64,7 +64,8 @@ fun Avatar(
             if (isAgent) {
                 Text("✻", color = DecoColors.brandLime, fontWeight = FontWeight.Bold, style = glyph((size.value * 0.5f).sp))
             } else {
-                Text(initial(name.ifBlank { email }), color = Color.White, fontWeight = FontWeight.SemiBold, style = glyph((size.value * 0.42f).sp))
+                // ds.avatar: web Avatar.svelte's `face` fallback, the face the email draws (boring.ts beam).
+                BeamFace(email, Modifier.size(size))
             }
             if (photo != null) {
                 AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
@@ -112,8 +113,8 @@ fun ChatMark(size: Dp, modifier: Modifier = Modifier) {
 }
 
 /**
- * A room's own icon when it has one (as the web's rail), else its initial on a
- * soft square in its tint (or a colour from its id). iOS `RoomIcon`.
+ * A room's own icon when it has one (as the web's rail), else the marble its
+ * title draws (web RoomAvatar.svelte / Avatar.svelte `marbled`).
  */
 @Composable
 fun RoomIcon(room: Book, modifier: Modifier = Modifier, size: Dp = 40.dp) =
@@ -126,21 +127,10 @@ fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifi
         ChatMark(size, modifier)
         return
     }
-    val color = Tint.color(tint) ?: avatarColor(roomId)
-    val shape = RoundedCornerShape(corner)
-    // Dark: the letter a step lighter and the square a little stronger, or a blue "D" on a 20% blue over near-black
-    // is hard to read (papercut audit, epic aa91f41e).
-    val dark = decoDark()
-    val letter = if (dark) lerp(color, Color.White, 0.4f) else color
-    val fill = when {
-        dark -> if (tint != null) 0.32f else 0.26f
-        else -> if (tint != null) 0.2f else 0.15f
-    }
-    Box(
-        modifier.size(size).clip(shape).background(color.copy(alpha = fill)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(title.firstOrNull()?.toString() ?: "#", color = letter, fontWeight = FontWeight.SemiBold, style = glyph((size.value * 0.42f).sp))
+    // ds.avatar: web avatar.ts `room` → its icon, else the marble its title draws (boring.ts marble). The tint is
+    // the backdrop around the rail's tile (web tintBackdrop), not the avatar.
+    Box(modifier.size(size).clip(RoundedCornerShape(corner)), contentAlignment = Alignment.Center) {
+        MarbleFace(title.ifBlank { "deco.chat" }, Modifier.size(size))
         val origin = originOrNull()
         if (icon != null && origin != null) {
             AsyncImage(model = ChatImages.roomIcon(origin, roomId, icon), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
@@ -204,7 +194,8 @@ fun avatarColor(key: String): Color {
 }
 
 /** The dot for "online" (dms.list). */
-val ONLINE = DecoColors.success
+val ONLINE: androidx.compose.ui.graphics.Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = DecoColors.success
 
 /**
  * One letter or glyph centred in a small shape: the line is exactly the font size, trimmed, so a 16 dp face

@@ -234,7 +234,7 @@ private fun meterLabel(meter: Team.Meter) =
 
 /** "Uso": each window's bar with the pace tick, when it resets and the projection (web AgentUsage, full). */
 @Composable
-private fun Usage(meters: Team.Meters, track: Color) {
+internal fun Usage(meters: Team.Meters, track: Color) {
     Column(
         Modifier.alpha(if (meters.stale) 0.6f else 1f).testTag(A11y.Pane.TEAM_USAGE),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),

@@ -1,9 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "video-recorder-off" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M21,6.5l-4,4V7c0,-0.55 -0.45,-1 -1,-1H9.82L21,17.18V6.5zM3.27,2L2,3.27 4.73,6H4c-0.55,0 -1,0.45 -1,1v10c0,0.55 0.45,1 1,1h12c0.21,0 0.39,-0.08 0.54,-0.18L19.73,21 21,19.73 3.27,2z" />
+        android:pathData="M 5 5 A 3 3 0 0 0 2 8 L 2 16 A 3 3 0 0 0 5 19 L 14 19 A 3.001 3.001 0 0 0 16.87 16.875 M 17 12 L 20.634 8.366 C 21.063 7.937 21.277 7.723 21.461 7.709 A 0.5 0.5 0 0 1 21.881 7.882 C 22 8.022 22 8.326 22 8.932 L 22 15.069 C 22 15.674 22 15.977 21.88 16.118 A 0.5 0.5 0 0 1 21.46 16.291 C 21.277 16.277 21.063 16.063 20.634 15.634 L 17 12 Z M 17 12 L 17 9.8 C 17 8.12 17 7.28 16.673 6.638 A 3 3 0 0 0 15.362 5.327 C 14.72 5 13.88 5 12.2 5 L 9.5 5 M 2 2 L 22 22"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

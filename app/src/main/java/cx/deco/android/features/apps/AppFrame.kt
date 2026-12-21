@@ -17,14 +17,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.AlertDialog
+import cx.deco.android.designsystem.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -174,6 +174,9 @@ object AppWebView {
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
+        // apps.room-media (web AppFrame.svelte `allow="autoplay; fullscreen"`, chat#1296, #1299): an app plays its room's
+        // audio (deco_chat_file) and media from https://www.decocms.com with autoplay in its frame.
+        web.settings.mediaPlaybackRequiresUserGesture = false
         web.setBackgroundColor(android.graphics.Color.TRANSPARENT)
         web.webViewClient = object : WebViewClient() {
             // The app is its HTML: navigating the frame away is not allowed; a link asks through ui/open-link.

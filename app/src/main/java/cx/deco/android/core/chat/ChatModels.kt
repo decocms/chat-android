@@ -188,8 +188,13 @@ data class Book(
     @SerialName("rail_folder") val railFolder: String? = null,
     /** A call is on: who is in it, as a JSON array of names (null = no call). */
     @SerialName("in_call") val inCall: String? = null,
+    /** navigation.favorites: when you starred it (ms); null or 0 = not in your Favoritos. */
+    @SerialName("favorite_at") val favoriteAt: Double? = null,
 ) {
     val isDM: Boolean get() = dm
+
+    /** web home/model.ts isFavorite: the room is in your Favoritos. */
+    val isFavorite: Boolean get() = (favoriteAt ?: 0.0) > 0
     val isChatChannel: Boolean get() = isChatChannelId(id)
     /** The legacy channel or your Inbox's row (decocms/chat #1460): chat's conversation, drawn with chat's mark. */
     val isOfficialChat: Boolean get() = isOfficialChatId(id)
@@ -298,7 +303,7 @@ data class Message(
     @SerialName("agent_id") val agentId: String? = null,
 ) {
     @Serializable
-    data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null)
+    data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null, val size: Double? = null)
 
     val isAgent: Boolean get() = kind == "agent"
     val isBot: Boolean get() = isAgent && (agentKind == "webhook" || agentKind == "channel")
@@ -690,6 +695,51 @@ data class SearchResult(val epics: List<Thread> = emptyList(), val messages: Lis
 @Serializable
 data class RoomOrg(val domain: String? = null, val org: String? = null) {
     val open: Boolean get() = org != null
+}
+
+/**
+ * One agent or channel bot of the room, of any person (`GET /api/books/:id/agents` `roster`, shared/schemas.ts
+ * RosterAgent). [handle] is the tag that names it, without the `@`: show and insert it; never derive it from [name]
+ * (decocms/chat#1378). Absent from an older server.
+ */
+@Serializable
+data class RosterAgent(
+    val email: String = "",
+    val name: String = "",
+    @SerialName("agent_id") val agentId: String? = null,
+    /** claude, codex…, or "channel" for a channel bot. */
+    val kind: String? = null,
+    val avatar: Double? = null,
+    val removed: Boolean? = null,
+    val handle: String? = null,
+) {
+    val isChannelBot: Boolean get() = kind == "channel"
+}
+
+/** A room's channel bot (`GET /api/books/:id/bots`, shared/schemas.ts Bot): only what its card shows. */
+@Serializable
+data class RoomBot(
+    val id: String,
+    val name: String = "",
+    /** Its creator's display name, never an email; absent in older servers. */
+    @SerialName("created_by_name") val createdByName: String? = null,
+    @SerialName("created_at") val createdAt: Double = 0.0,
+    /** `paused`: its URL failed too many times in a row; no events go out until a resume. */
+    val status: String? = null,
+    /** Its one picture, on our own origin (`/api/books/:id/bot-avatar/:bot_id?v=`), or null. */
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    /** Only in the install's answer (web InstalledBot): shown once. */
+    val token: String? = null,
+    @SerialName("signing_secret") val signingSecret: String? = null,
+    /** The @handle asked for, when a person has it: the bot got [name] (`<asked>-bot`). */
+    val asked: String? = null,
+) {
+    companion object {
+        private val OWNER = Regex("^bot-([0-9a-f]{16})@channel\\.invalid$")
+
+        /** shared/channelBot.ts channelBotId: a channel bot's id from its synthetic owner's email; null for anyone else. */
+        fun idOf(email: String): String? = OWNER.matchEntire(email)?.groupValues?.get(1)
+    }
 }
 
 /** An agent in a room (`GET /api/books/:id/agents`, shared/schemas.ts RoomAgent). */

@@ -23,6 +23,8 @@ object ThreadInbox {
         /** Bold: new since you read it, or a red number ([ThreadBold], as every list of threads). */
         val unread: Boolean,
         val badge: StateBadge.Mark?,
+        /** Its red number (web `row.badge?.count`), for the Não lidas pill ([facts]). */
+        val red: Int = 0,
         /**
          * The most urgent thing that waits on you there (web `inboxAsk`), a thread wait that asks you to close it
          * included ([Kind.Close]/[Kind.Stale], no message), or null: you only follow it.
@@ -141,7 +143,7 @@ object ThreadInbox {
             val here = byThread[item.key].orEmpty()
             val readId = maxOf(item.readPoint(me?.email), reads[item.key] ?: 0L)
             val bold = ThreadBold.bold(count, item.last?.id ?: 0L, readId)
-            return Row(item, bold, StateBadge.of(here.map { it.ref }, count, level), ask(here))
+            return Row(item, bold, StateBadge.of(here.map { it.ref }, count, level), red = count, ask = ask(here))
         }
         val seen = HashSet<String>()
         val out = ArrayList<Row>()
@@ -187,25 +189,69 @@ object ThreadInbox {
         val key: String
         val unread: Boolean
         val at: Double
+        /** Its red number, for the Não lidas pill ([facts]). */
+        val red: Int
 
         data class Thread(val row: Row) : Line {
             override val key get() = "thread:" + row.key
             override val unread get() = row.unread
             override val at get() = row.item.ts
+            override val red get() = row.red
         }
 
-        data class Conversation(val book: Book) : Line {
+        /** A DM or group with its red number (web InboxNav `red`: the room's, [Me.waitCount]). */
+        data class Conversation(val book: Book, override val red: Int = 0) : Line {
             override val key get() = "dm:" + book.id
             override val unread get() = book.unread != Book.Unread.None
             override val at get() = book.updatedAt
         }
     }
 
-    /** The threads and the conversations in one list, web conversationOrder: the newest first, unread or not. */
-    fun lines(rows: List<Row>, conversations: List<Book>): List<Line> =
-        if (conversations.isEmpty()) rows.map(Line::Thread)
-        else (rows.map(Line::Thread) + conversations.map(Line::Conversation))
+    /**
+     * The threads and the conversations in one list (web ThreadInbox `lines`), newest first (conversationOrder,
+     * decocms/chat#1523, #1556); bold and the red number play no part: Não lidas filters them instead ([ListPills]).
+     */
+    fun lines(rows: List<Row>, conversations: List<Book>, me: Me? = null): List<Line> =
+        (rows.map(Line::Thread) + conversations.map { Line.Conversation(it, me?.waitCount(it.id) ?: 0) })
             .sortedWith(conversationOrder { it.at })
+
+    /**
+     * A line's facts for the list's pills ([ListPills], web threadInbox.ts `threadFacts` and list-pills
+     * `conversationFacts`): a thread is unread when bold or with a red number, waits on you when it asks you something,
+     * and is open when not done; a DM or group is unread when bold or red, waits on you when red, and is never open.
+     */
+    fun facts(line: Line): ListRowFacts = when (line) {
+        is Line.Thread -> ListRowFacts(
+            at = line.at,
+            unread = line.row.unread || line.red > 0,
+            waitsOnYou = line.row.ask != null,
+            open = !line.row.item.done,
+        )
+        is Line.Conversation -> ListPills.conversationFacts(line.at, line.red, line.unread)
+    }
+
+    /** The line open beside the list and the place it had when it opened (web threadInbox.ts `OpenPlace`). */
+    data class OpenPlace(val key: String, val index: Int)
+
+    /**
+     * web `openPlace` (decocms/chat#1545): the open line keeps the place it was drawn at when it opened, until another
+     * one opens (as the room's list, PhoneThreads `heldPlace`): a new message in it would move it to the top while you
+     * read it. [drawn] is the list's order as last drawn (key → index). Nothing open, or a line not
+     * drawn yet: none.
+     */
+    fun openPlace(held: OpenPlace?, open: String?, drawn: Map<String, Int>): OpenPlace? {
+        if (open == null) return null
+        if (held?.key == open) return held
+        return drawn[open]?.let { OpenPlace(open, it) }
+    }
+
+    /** web `keepOpen`: the lines with the open one at its held place ([openPlace]). */
+    fun <T : Line> keepOpen(lines: List<T>, held: OpenPlace?): List<T> {
+        val line = held?.let { h -> lines.firstOrNull { it.key == h.key } } ?: return lines
+        val out = lines.filter { it.key != held.key }.toMutableList()
+        out.add(minOf(held.index, out.size), line)
+        return out
+    }
 
     /**
      * The order drawn last, kept while a page is on its way (web ThreadInbox `holding`, decocms/chat#1516): the lines

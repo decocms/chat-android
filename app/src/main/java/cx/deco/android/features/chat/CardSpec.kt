@@ -116,10 +116,10 @@ data class CardSpec(val root: String, val elements: Map<String, Element>, val st
             else -> e.toString()
         }
 
-        /** A card link: `#m<id>` / `#e<id>` / `#doc` in this room, else the URL as given. */
+        /** A card link: `#m<id>` / `#e<id>` / `#doc` / `#app:…` (app_open, apps.default-args) in this room, else the URL as given. */
         fun link(raw: String, origin: String, room: String): String = when {
             raw.startsWith("#e") -> "$origin/b/$room?t=${raw.drop(2)}"
-            raw.startsWith("#m") || raw.startsWith("#doc") -> "$origin/b/$room$raw"
+            raw.startsWith("#m") || raw.startsWith("#doc") || raw.startsWith("#app:") -> "$origin/b/$room$raw"
             else -> raw
         }
 

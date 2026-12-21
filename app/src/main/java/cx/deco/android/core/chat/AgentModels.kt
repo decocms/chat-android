@@ -62,6 +62,10 @@ data class RoomAgentRow(
     val process: String? = null,
     /** Its client's plan usage on its machine (5 hours, week), as its runner last reported it; null = unknown. */
     val usage: AgentUsage? = null,
+    /** agents.off-reason: why the server turned its switch off (src/switchSettle.ts); null when its person did, or it is on. */
+    @SerialName("off_reason") val offReason: String? = null,
+    /** With [offReason]: the last lines its terminal showed when its runner gave up opening it. */
+    @SerialName("off_detail") val offDetail: String? = null,
 )
 
 /**

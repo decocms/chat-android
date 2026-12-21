@@ -21,15 +21,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -185,118 +185,4 @@ fun CompanyRoomsScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) ->
 @Composable
 private fun Muted(text: String) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
-}
-
-/**
- * First run with no rooms (onboarding.steps, onboarding.agent-wait): your
- * name, your Claude, your first room — "Passo n de 3", each skippable.
- * iOS: `OnboardingView` in `App/Features/Home/HomeScreens.swift`.
- */
-@Composable
-fun OnboardingView(model: HomeModel, modifier: Modifier = Modifier, opened: (String) -> Unit) {
-    val state by model.me.collectAsStateWithLifecycle()
-    val agentConnected by model.agentConnected.collectAsStateWithLifecycle()
-    val known = state.me?.name.orEmpty()
-    var step by rememberSaveable { mutableIntStateOf(if (known.isNotBlank()) 2 else 1) }
-    var name by rememberSaveable { mutableStateOf(known) }
-    var room by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    LaunchedEffect(step) { if (step == 2) model.waitForAgent() }
-
-    fun next() {
-        if (step < 3) step++ else model.finishOnboarding()
-    }
-
-    fun advance() = scope.launch {
-        busy = true
-        when (step) {
-            1 -> if (name.isBlank() || model.setName(name)) next()
-            2 -> next()
-            else -> if (room.isBlank()) {
-                next()
-            } else {
-                model.startRoom(room)?.let { id ->
-                    model.finishOnboarding()
-                    opened(id)
-                }
-            }
-        }
-        busy = false
-    }
-
-    Column(modifier.fillMaxSize().imePadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text(
-            stringResource(R.string.onboarding_step, step),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag(A11y.Onboarding.STEP),
-        )
-        when (step) {
-            1 -> {
-                Title(stringResource(R.string.onboarding_name_title))
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = { Text(stringResource(R.string.onboarding_name_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag(A11y.Onboarding.NAME),
-                )
-            }
-            2 -> {
-                Title(stringResource(R.string.onboarding_claude_title))
-                Text(stringResource(R.string.onboarding_claude_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SelectionContainer {
-                    Text(
-                        stringResource(R.string.onboarding_command),
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md))
-                            .background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
-                    )
-                }
-                if (agentConnected == true) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag(A11y.Onboarding.AGENT_CONNECTED)) {
-                        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = ONLINE)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.onboarding_agent_connected), color = ONLINE)
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.onboarding_agent_waiting), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            else -> {
-                Title(stringResource(R.string.onboarding_room_title))
-                OutlinedTextField(
-                    value = room,
-                    onValueChange = { room = it },
-                    placeholder = { Text(stringResource(R.string.home_new_room_question)) },
-                    minLines = 2,
-                    maxLines = 5,
-                    modifier = Modifier.fillMaxWidth().testTag(A11y.Onboarding.ROOM),
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (step > 1) {
-                TextButton(onClick = { step-- }, modifier = Modifier.testTag(A11y.Onboarding.BACK)) { Text(stringResource(R.string.onboarding_back)) }
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = ::next, modifier = Modifier.testTag(A11y.Onboarding.SKIP)) { Text(stringResource(R.string.onboarding_skip)) }
-            Button(onClick = { advance() }, enabled = !busy, modifier = Modifier.testTag(A11y.Onboarding.NEXT)) {
-                Text(stringResource(if (step == 3) R.string.onboarding_create_room else R.string.onboarding_continue))
-            }
-        }
-    }
-}
-
-@Composable
-private fun Title(text: String) {
-    Text(text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 }

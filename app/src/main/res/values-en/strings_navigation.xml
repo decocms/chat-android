@@ -78,4 +78,11 @@
         <item quantity="one">%d unread message</item>
         <item quantity="other">%d unread messages</item>
     </plurals>
+    <string name="nav_favorite">Add room to favorites</string>
+    <string name="nav_unfavorite">Remove from favorites</string>
+    <string name="nav_pins">Pinned rooms</string>
+    <string name="nav_pins_threads">Your threads in %1$s</string>
+    <string name="nav_pins_empty">None of your threads in this room.</string>
+    <string name="nav_pins_failed">Could not load your threads.</string>
+    <string name="nav_pins_open_room">Open room</string>
 </resources>

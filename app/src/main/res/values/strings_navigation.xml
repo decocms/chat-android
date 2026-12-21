@@ -79,4 +79,11 @@
         <item quantity="one">%d mensagem não lida</item>
         <item quantity="other">%d mensagens não lidas</item>
     </plurals>
+    <string name="nav_favorite">Favoritar sala</string>
+    <string name="nav_unfavorite">Tirar dos favoritos</string>
+    <string name="nav_pins">Salas fixadas</string>
+    <string name="nav_pins_threads">Suas threads em %1$s</string>
+    <string name="nav_pins_empty">Nenhuma thread sua nesta sala.</string>
+    <string name="nav_pins_failed">Não foi possível carregar suas threads.</string>
+    <string name="nav_pins_open_room">Abrir sala</string>
 </resources>

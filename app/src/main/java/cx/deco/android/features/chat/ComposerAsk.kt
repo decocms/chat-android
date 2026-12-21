@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import cx.deco.android.designsystem.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -361,7 +361,7 @@ private fun AskReview(asks: List<Message>, answers: Map<Long, String>, busy: Boo
  */
 @Composable
 private fun AskInput(input: PermissionInput.Input) {
-    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = cx.deco.android.designsystem.DecoFonts.mono)
     when (input) {
         PermissionInput.Input.None -> Unit
         is PermissionInput.Input.Code -> Text(input.text, Modifier.fillMaxWidth().testTag("$TAG.input.code"), style = mono)

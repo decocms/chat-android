@@ -11,14 +11,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import cx.deco.android.designsystem.AlertDialog
+import cx.deco.android.designsystem.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -170,7 +170,7 @@ fun WelcomeDialog(inviter: String, room: String?, origin: String, roomId: String
                     val copied = stringResource(R.string.welcome_copied)
                     Text(
                         prompt,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = cx.deco.android.designsystem.DecoFonts.mono,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
                     )

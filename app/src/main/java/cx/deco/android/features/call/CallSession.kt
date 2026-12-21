@@ -48,6 +48,8 @@ data class CallView(
     val peers: List<CallPeer> = emptyList(),
     /** My microphone's level now, 0 to 100 (the meter in Mais opções). */
     val level: Int = 0,
+    /** "Ouvir meu microfone" is on (call.mic-test). */
+    val hearingMe: Boolean = false,
     /** My camera's picture before it goes to the call (the camera dialog). */
     val preview: CallVideo? = null,
 ) {
@@ -203,6 +205,13 @@ class CallSession(
         media.setMicEnabled(!muted)
         patch { it.copy(muted = muted) }
         if (_view.value.phase == CallView.Phase.In) command("call.mute") { put("muted", muted) }
+    }
+
+    /** "Ouvir meu microfone" (web session.ts toggleHearMe): a sound test, my voice as the others get it. */
+    fun toggleHearMe() {
+        val on = !_view.value.hearingMe
+        media.hearMe(on)
+        patch { it.copy(hearingMe = on) }
     }
 
     fun toggleNoise(): Boolean {

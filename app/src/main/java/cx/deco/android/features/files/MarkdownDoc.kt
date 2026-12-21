@@ -114,7 +114,7 @@ object MarkdownDoc {
             when {
                 g[2].isNotEmpty() -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(inline(g[2], code, link)) }
                 g[3].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(inline(g[3], code, link)) }
-                g[4].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = code)) { append(g[4]) }
+                g[4].isNotEmpty() -> withStyle(SpanStyle(fontFamily = cx.deco.android.designsystem.DecoFonts.mono, background = code)) { append(g[4]) }
                 g[5].isNotEmpty() -> withLink(LinkAnnotation.Url(g[6], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[5]) }
                 else -> withLink(LinkAnnotation.Url(g[7], TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) { append(g[7]) }
             }
@@ -160,7 +160,7 @@ fun MarkdownView(text: String, modifier: Modifier = Modifier) {
                 is MarkdownDoc.Block.Code -> Box(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(codeBg).horizontalScroll(rememberScrollState()).padding(10.dp),
                 ) {
-                    Text(block.text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    Text(block.text, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall)
                 }
                 MarkdownDoc.Block.Rule -> HorizontalDivider()
             }

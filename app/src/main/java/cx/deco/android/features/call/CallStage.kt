@@ -37,25 +37,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
+import cx.deco.android.designsystem.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.OutlinedTextField
+import cx.deco.android.designsystem.RadioButton
+import cx.deco.android.designsystem.Slider
+import cx.deco.android.designsystem.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -200,6 +200,12 @@ fun CallStage(
                     Strip(people.filter { it.email != focus }.map(tile), onTap = { focus = it.peer.email }, onLong = { menuFor = it.peer.email.takeIf { e -> e != me } })
                 }
                 else -> Grid(people.map(tile), onTap = { focus = it.peer.email }, onLong = { menuFor = it.peer.email.takeIf { e -> e != me } })
+            }
+        }
+        // call.hold-music: alone in the call, deco.records plays for me until someone comes (web HoldMusicCard).
+        if (view.phase == CallView.Phase.In && view.others == 0) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.md).padding(top = Spacing.sm), contentAlignment = Alignment.Center) {
+                HoldMusicCard(hub.music, compact = !fullscreen)
             }
         }
         Notices(view, session, room, me, onPostMeet)
@@ -596,6 +602,11 @@ private fun MoreOptions(hub: CallHub, session: CallSession, view: CallView, room
         LinearProgressIndicator(progress = { view.level / 100f }, modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.sm).testTag(A11y.Call.MIC_LEVEL))
         HorizontalDivider(Modifier.padding(vertical = Spacing.md))
         Section(stringResource(R.string.call_audio_treatment))
+        // call.mic-test: a sound test, my voice as the others get it (web CallStage "Ouvir meu microfone").
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = Spacing.sm)) {
+            Text(stringResource(R.string.call_hear_me), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Switch(checked = view.hearingMe, onCheckedChange = { session.toggleHearMe() }, modifier = Modifier.testTag(A11y.Call.HEAR_ME))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.call_noise), style = MaterialTheme.typography.bodyLarge)

@@ -10,6 +10,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import okhttp3.HttpUrl
@@ -194,6 +197,11 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
      * after the car PR; an older server reads the whole room whatever the body says, so
      * callers send [thread] only to a server that sent structured pushes).
      */
+    /** navigation.favorites: the star on a room (yours only), `POST /api/books/:id/favorite`. */
+    suspend fun setFavorite(bookId: String, favorite: Boolean) {
+        send("POST", url("api/books", bookId, "favorite"), json { put("favorite", favorite) })
+    }
+
     suspend fun markRead(bookId: String, thread: String? = null, upTo: Long? = null) {
         send("POST", url("api/books", bookId, "read"), json {
             if (thread != null) put("thread", thread)
@@ -373,6 +381,36 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** The agents connected to a room, with listening/seen and context (room-sidebar.agent-presence). */
     suspend fun roomAgents(bookId: String): List<RoomAgent> = decode<RoomAgentsResult>(agentReads.read(bookId)).agents
 
+    /**
+     * rich-text.tweet-cards: a post on X (GET /api/tweets/:id). null when X has no visible post; throws on a rate limit
+     * or a network failure (web tweets.ts fromServer), so the loader asks again next time.
+     */
+    suspend fun tweet(id: String): TweetResult? = try {
+        decode<TweetResult>(get(url("api/tweets", id)))
+    } catch (e: ApiException) {
+        if (e.status == 429) throw e else null
+    } catch (e: kotlinx.serialization.SerializationException) {
+        null
+    }
+
+    /** One request per post for the whole app (web loadTweet). */
+    val tweets = Tweets.Loader { tweet(it) }
+
+    /** The room's channel bots (profile.bot-card: who created each one and when). */
+    suspend fun roomBots(bookId: String): List<RoomBot> = decode<RoomBotsResult>(get(url("api/books", bookId, "bots"))).bots
+
+    /** "Adicionar bot" (web hooks/botsApi.ts install): its token and signing secret come only in this answer. */
+    suspend fun installBot(bookId: String, name: String, url: String): RoomBot =
+        decode(send("POST", url("api/books", bookId, "bots"), json { put("name", name); put("url", url) }))
+
+    /** "Remover bot": out of this room (deleted with its token when it was its last room). */
+    suspend fun removeBot(bookId: String, botId: String) {
+        send("DELETE", url("api/books", bookId, "bots", botId), json {})
+    }
+
+    /** The room's roster (every agent and channel bot, with its @handle), from the same read as [roomAgents]. */
+    suspend fun roomRoster(bookId: String): List<RosterAgent> = decode<RoomAgentsResult>(agentReads.read(bookId)).roster
+
     /** A DM with someone: its room id when it opens at once, null when it became a message request. */
     suspend fun connect(email: String, text: String? = null): String? =
         decode<ConnectResult>(send("POST", url("api/friends"), json { put("email", email); if (text != null) put("text", text) })).id
@@ -412,6 +450,38 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** GET /api/broadcasts/:id: its thread in your smart Inbox, or null while it has none. */
     suspend fun broadcastTracker(id: String): BroadcastTracker? =
         decode<BroadcastResult>(get(url("api/broadcasts", id))).broadcast.tracker
+
+    /** One broadcast and its people ("Ver todos"); [panel]: it just opened (its event on the server). */
+    suspend fun broadcastDetail(id: String, panel: Boolean = false): BroadcastDetail =
+        decode(get(url("api/broadcasts", id).newBuilder().apply { if (panel) addQueryParameter("from", "panel") }.build()))
+
+    /** "Lembrar pendentes", once in 24 h: too soon (429) says when it works again. */
+    suspend fun broadcastNudge(id: String): BroadcastNudge = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url("api/broadcasts", id, "nudge")).post(json {}).header("accept", "application/json").build()
+        http.newCall(request).execute().use { response ->
+            val text = response.body.string()
+            val body = runCatching { ChatJson.parseToJsonElement(text).jsonObject }.getOrNull()
+            val next = body?.get("next_at")?.jsonPrimitive?.doubleOrNull?.toLong()
+            when {
+                response.code == 429 -> BroadcastNudge.TooSoon(next)
+                !response.isSuccessful -> {
+                    val message = body?.get("error")?.jsonPrimitive?.contentOrNull
+                    throw ApiException(response.code, message ?: "HTTP ${response.code}", message)
+                }
+                else -> BroadcastNudge.Sent(body?.get("nudged")?.jsonPrimitive?.intOrNull ?: 0, next)
+            }
+        }
+    }
+
+    /** "Encerrar": nobody else gets it or a reminder; the pending people lose the wait. */
+    suspend fun broadcastClose(id: String) {
+        send("POST", url("api/broadcasts", id, "close"), json {})
+    }
+
+    /** "Dispensar" one person (out of the count); [undo] brings them back. */
+    suspend fun broadcastDismiss(id: String, email: String, undo: Boolean) {
+        send("POST", url("api/broadcasts", id, "dismiss"), json { put("email", email); if (undo) put("undo", true) })
+    }
 
     /** In-room search (room-shell.room-search): words and/or a person, paged by [before]. */
     suspend fun roomSearch(bookId: String, query: String, from: String? = null, before: Long? = null): RoomSearchResult {
@@ -663,6 +733,12 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
             get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()),
         ).html
 
+    /** The app's HTML and its tool's inputSchema (apps.default-args). */
+    suspend fun appUIAndSchema(bookId: String, connection: String, tool: String): Pair<String, JsonElement?> =
+        decode<ConnectionUiResult>(
+            get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()),
+        ).let { it.html to it.tool?.inputSchema }
+
     /** A connection's tool; the answer is the MCP CallToolResult, as JSON. */
     suspend fun callTool(bookId: String, connection: String, name: String, arguments: JsonElement): JsonElement {
         val bytes = send("POST", url("api/books", bookId, "connections", connection, "call"), json {
@@ -745,7 +821,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
                 val message = runCatching {
                     ChatJson.parseToJsonElement(bytes.decodeToString()).jsonObject["error"]?.jsonPrimitive?.content
                 }.getOrNull()
-                throw ApiException(response.code, message ?: "HTTP ${response.code}", message)
+                throw ApiException(response.code, message ?: "HTTP ${response.code}", message, bytes.decodeToString())
             }
             bytes
         }
@@ -761,7 +837,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     @Serializable private data class PostResult(val ok: Boolean = true, val error: String? = null)
     @Serializable private data class IconResult(val icon: Double? = null)
     @Serializable private data class GrantsResult(val agents: List<Grant> = emptyList())
-    @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList())
+    @Serializable private data class RoomBotsResult(val bots: List<RoomBot> = emptyList())
+    @Serializable private data class RoomAgentsResult(val agents: List<RoomAgent> = emptyList(), val roster: List<RosterAgent> = emptyList())
     @Serializable private data class SmartInboxResult(val id: String)
     @Serializable private data class ConnectResult(val id: String? = null)
     @Serializable private data class BroadcastDomainsResult(val domains: List<String> = emptyList())
@@ -777,7 +854,8 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         @Serializable data class ReminderResult(val ok: Boolean = true, val error: String? = null)
     }
     @Serializable private data class ConnectionsResult(val connections: List<Connection> = emptyList())
-    @Serializable private data class ConnectionUiResult(val html: String = "")
+    @Serializable private data class ConnectionUiResult(val html: String = "", val tool: ConnectionUiTool? = null)
+    @Serializable private data class ConnectionUiTool(val inputSchema: JsonElement? = null)
     @Serializable private data class CreateConnectionResult(val connection: NewConnection? = null)
 
     /** A new connection: [Connection] plus `needs_sign_in`. */
@@ -805,7 +883,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
 }
 
 /** A refused call: its HTTP [status]; [error] is the body's `error` (null = the answer said nothing, e.g. a route this server lacks). */
-class ApiException(val status: Int, message: String, val error: String? = null) : IOException(message)
+class ApiException(val status: Int, message: String, val error: String? = null, val body: String? = null) : IOException(message)
 
 /** What this app's push handling supports, told to the server on subscribe (ChatApi.pushSubscribe). */
 val PUSH_CAPS = listOf("conversation", "silent")

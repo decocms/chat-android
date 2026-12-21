@@ -144,4 +144,9 @@
     <string name="room_threads">Threads</string>
     <string name="threads_open_one">1 open thread</string>
     <string name="threads_open_many">%1$d open threads</string>
+    <string name="people_presence_online">Online</string>
+    <string name="people_presence_offline">Offline</string>
+    <string name="search_person_field">Search person…</string>
+    <string name="search_person_none">Nobody by that name</string>
+    <string name="search_person_you">You</string>
 </resources>

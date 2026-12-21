@@ -1,25 +1,44 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.core.chat.RoomState
+
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import cx.deco.android.core.ui.Avatar
+import cx.deco.android.designsystem.IconButton
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.CommandTokens
+import cx.deco.android.designsystem.CommandItem
+import cx.deco.android.designsystem.CommandInput
+import cx.deco.android.designsystem.CommandGroup
+import cx.deco.android.designsystem.CommandEmpty
+import cx.deco.android.designsystem.Command
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -130,88 +149,118 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
 object RoomSearchPane : RoomPane("search", R.string.pane_search, R.drawable.ic_room_search, PaneSlot.Bar) {
     @Composable
     override fun Content(room: RoomPaneScope, modifier: Modifier) {
-        val model = viewModel(key = "search/${room.roomId}") { RoomSearchModel(room.api, room.roomId) }
+        val model = rememberRoomSearch(room)
         val search by model.state.collectAsStateWithLifecycle()
         val state by room.session.state.collectAsStateWithLifecycle()
         LaunchedEffect(Unit) { if (search.searchable && !search.searched) model.search(reset = true) }
 
         LazyColumn(modifier.fillMaxWidth()) {
             item(key = "field") {
-                OutlinedTextField(
-                    value = search.query,
-                    onValueChange = model::setQuery,
-                    placeholder = { Text(stringResource(if (room.isDm) R.string.search_dm_field else R.string.search_field, state.title)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_search), contentDescription = null) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { model.search(reset = true) }),
-                    modifier = Modifier.fillMaxWidth().padding(Spacing.xl).testTag(A11y.Pane.SEARCH_FIELD),
+                RoomSearchField(
+                    model, search, state,
+                    placeholder = stringResource(if (room.isDm) R.string.search_dm_field else R.string.search_field, state.title),
+                    modifier = Modifier.fillMaxWidth().padding(Spacing.xl),
                 )
             }
-            if (state.members.size > 1) {
-                item(key = "people") {
-                    Column(Modifier.padding(horizontal = Spacing.screen)) {
-                        Text(stringResource(R.string.search_filter_person), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                            state.members.forEach { email ->
-                                FilterChip(
-                                    selected = search.from == email,
-                                    onClick = { model.toggleFrom(email) },
-                                    label = { Text(state.displayName(email)) },
-                                    trailingIcon = if (search.from == email) {
-                                        { Icon(painterResource(R.drawable.ic_room_close), contentDescription = null) }
-                                    } else {
-                                        null
-                                    },
-                                    modifier = Modifier.testTag(A11y.Pane.searchPerson(email)),
-                                )
-                            }
-                        }
-                    }
-                }
+            roomSearchResults(model, search, state, room::openThread)
+        }
+    }
+}
+
+/** The room's search, one per room: the search pane and the threads' top bar (version B, decocms/chat#1564) share it. */
+@Composable
+fun rememberRoomSearch(room: RoomPaneScope): RoomSearchModel =
+    viewModel(key = "search/${room.roomId}") { RoomSearchModel(room.api, room.roomId) }
+
+/** The room's search field (web RoomSearchField): the words, and the person filter when the room has people. */
+@Composable
+fun RoomSearchField(
+    model: RoomSearchModel,
+    search: RoomSearchModel.State,
+    state: RoomState,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    tag: String = A11y.Pane.SEARCH_FIELD,
+) {
+    OutlinedTextField(
+        value = search.query,
+        onValueChange = model::setQuery,
+        placeholder = { Text(placeholder, maxLines = 1) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_room_search), contentDescription = null) },
+        trailingIcon = if (state.members.size > 1) {
+            { PeoplePicker(search.from, state, model::toggleFrom) }
+        } else {
+            null
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { model.search(reset = true) }),
+        modifier = modifier.testTag(tag),
+    )
+}
+
+/**
+ * The search's results (the person chip, the hits with author, time and the words in bold, "Mais"); a tap opens the
+ * message ([onOpen]: thread, message).
+ */
+fun LazyListScope.roomSearchResults(
+    model: RoomSearchModel,
+    search: RoomSearchModel.State,
+    state: RoomState,
+    onOpen: (thread: String, messageId: Long?) -> Unit,
+) {
+    search.from?.let { email ->
+        // web RoomSearchField `data-search-person`: the chosen person, with a way to take them out of the search.
+        item(key = "person") {
+            FilterChip(
+                selected = true,
+                onClick = { model.toggleFrom(email) },
+                label = { Text(state.displayName(email)) },
+                trailingIcon = { Icon(painterResource(R.drawable.ic_room_close), contentDescription = null) },
+                modifier = Modifier.padding(horizontal = Spacing.screen).testTag(A11y.Pane.searchPerson(email)),
+            )
+        }
+    }
+    search.error?.let { error ->
+        item(key = "error") { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) }
+    }
+    if (search.searched && search.hits.isEmpty() && !search.loading) {
+        item(key = "empty") {
+            Text(
+                if (search.term.isEmpty()) stringResource(R.string.search_empty) else stringResource(R.string.search_empty_term, search.term),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(Spacing.xl).testTag(A11y.Pane.SEARCH_EMPTY),
+            )
+        }
+    }
+    uniqueItems(search.hits, key = { "hit:${it.id}" }) { hit ->
+        Column(
+            Modifier.fillMaxWidth().clickable { onOpen(hit.thread, hit.id) }
+                .padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        ) {
+            Text(
+                listOf(state.displayName(hit.author), hit.topic ?: stringResource(R.string.search_main), RelativeTime.listTime(hit.ts)).joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(highlight(hit.snippet, search.query), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (search.loading) {
+        item(key = "loading") {
+            Row(Modifier.fillMaxWidth().padding(Spacing.xl), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator()
             }
-            search.error?.let { error ->
-                item(key = "error") { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) }
-            }
-            if (search.searched && search.hits.isEmpty() && !search.loading) {
-                item(key = "empty") {
-                    Text(
-                        if (search.term.isEmpty()) stringResource(R.string.search_empty) else stringResource(R.string.search_empty_term, search.term),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(Spacing.xl).testTag(A11y.Pane.SEARCH_EMPTY),
-                    )
-                }
-            }
-            uniqueItems(search.hits, key = { "hit:${it.id}" }) { hit ->
-                Column(
-                    Modifier.fillMaxWidth().clickable { room.openThread(hit.thread, hit.id) }
-                        .padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Pane.searchHit(hit.id)),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-                ) {
-                    Text(
-                        listOf(state.displayName(hit.author), hit.topic ?: stringResource(R.string.search_main), RelativeTime.listTime(hit.ts)).joinToString(" · "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(highlight(hit.snippet, search.query), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (search.loading) {
-                item(key = "loading") {
-                    Row(Modifier.fillMaxWidth().padding(Spacing.xl), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator()
-                    }
-                }
-            } else if (search.more) {
-                item(key = "more") {
-                    TextButton(onClick = model::more, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Pane.SEARCH_MORE)) {
-                        Text(stringResource(R.string.search_more))
-                    }
-                }
+        }
+    } else if (search.more) {
+        item(key = "more") {
+            TextButton(onClick = model::more, modifier = Modifier.padding(horizontal = Spacing.md).testTag(A11y.Pane.SEARCH_MORE)) {
+                Text(stringResource(R.string.search_more))
             }
         }
     }
@@ -231,5 +280,52 @@ fun highlight(text: String, query: String): AnnotatedString {
     return buildAnnotatedString {
         append(text)
         pattern.findAll(text).forEach { addStyle(SpanStyle(fontWeight = FontWeight.Bold), it.range.first, it.range.last + 1) }
+    }
+}
+
+/**
+ * "Filtrar por pessoa" (web RoomSearchField's people popover): a [Command] with "Buscar pessoa…", the room's people
+ * with their face, "· Você" and a check on the chosen one, and "Ninguém com esse nome" (ds.command).
+ */
+@Composable
+private fun PeoplePicker(from: String?, state: RoomState, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    IconButton(onClick = { open = true }, modifier = Modifier.testTag(A11y.Pane.SEARCH_PEOPLE)) {
+        Icon(
+            painterResource(R.drawable.ic_room_people),
+            contentDescription = stringResource(R.string.search_filter_person),
+            tint = if (from != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false; query = "" }) {
+        Command(Modifier.width(256.dp)) {
+            CommandInput(query, { query = it }, stringResource(R.string.search_person_field), size = CommandTokens.InputSize.Sm)
+            val people = state.members.filter { email ->
+                query.isBlank() || listOf(state.displayName(email), email).any { it.contains(query.trim(), ignoreCase = true) }
+            }
+            Column(Modifier.heightIn(max = CommandTokens.LIST_MAX_HEIGHT).verticalScroll(rememberScrollState())) {
+                if (people.isEmpty()) CommandEmpty(stringResource(R.string.search_person_none))
+                CommandGroup(heading = null) {
+                    people.forEach { email ->
+                        CommandItem(onClick = { open = false; query = ""; onPick(email) }, modifier = Modifier.testTag(A11y.Pane.searchPersonOption(email))) {
+                            Avatar(email, state.displayName(email), size = 24.dp, photoVersion = state.avatars[email])
+                            Text(
+                                state.displayName(email) + if (email == state.me) " · " + stringResource(R.string.search_person_you) else "",
+                                Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                modifier = Modifier.size(CommandTokens.ICON).alpha(if (from == email) 1f else 0f),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -28,13 +28,15 @@ object FilesModel {
     }
 
     /** How the viewer draws a file (web file-viewer/model.ts viewerKind). */
-    enum class View { Image, Audio, Html, Pdf, Markdown, Csv, Text, Download }
+    enum class View { Image, Audio, Video, Html, Pdf, Markdown, Csv, Text, Download }
 
     fun view(type: String, name: String): View {
         val mime = type.substringBefore(';').trim().lowercase()
         return when {
             mime.startsWith("image/") && mime != "image/svg+xml" -> View.Image
             mime.startsWith("audio/") -> View.Audio
+            // files.inline-video (web shared/composition.ts VIDEO_TYPES): mp4, mov and webm play in the viewer.
+            mime.startsWith("video/") -> View.Video
             html(mime, name) -> View.Html
             mime == "application/pdf" -> View.Pdf
             mime == "text/markdown" || (mime == "text/plain" && Regex("\\.(md|markdown)$", RegexOption.IGNORE_CASE).containsMatchIn(name)) -> View.Markdown
