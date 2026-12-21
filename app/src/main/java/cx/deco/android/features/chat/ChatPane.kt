@@ -787,6 +787,16 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                             answering?.let { ComposerAskPill(model, it, composerAsks.size) }
                                 ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
                             if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
+                            // onboarding.welcome-chat: the welcome's end in the room it turned into (web WelcomeLanding).
+                            cx.deco.android.features.welcome.WelcomeLandingCard(
+                                roomId = roomId,
+                                link = "$origin/b/$roomId",
+                                name = (container.me.state.value.me?.name ?: "").split(" ").firstOrNull().orEmpty(),
+                                messages = state.messages(cx.deco.android.core.chat.MAIN_THREAD),
+                                onInvite = { roomActions?.openPane(cx.deco.android.features.room.PeoplePane.id) },
+                                onConnect = { roomActions?.openPane(cx.deco.android.features.agents.AgentsPane.id) },
+                                writeDoc = { text -> model.command("doc", kotlinx.serialization.json.buildJsonObject { put("text", text) }) },
+                            )
                             if (dictation.listening) Listening(onDiscard = dictation::discard)
                             OrphanDrafts(
                                 remember(ui.drafts, state.epics, state.loaded) { Drafts.orphans(ui.drafts, state) },

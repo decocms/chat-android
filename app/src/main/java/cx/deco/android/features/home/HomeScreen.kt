@@ -1,5 +1,6 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.features.welcome.WelcomeChat
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.navigation.AppLink
 import cx.deco.android.navigation.RecentPlaces
@@ -60,6 +61,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -183,9 +185,14 @@ fun HomeScreen(
 
     val me = state.me
     val ready = me != null
-    if (ready && me.books.isEmpty() && !onboardingDone) {
+    // onboarding.welcome-chat (web welcomeEligible): a new person (no room yet, the first run not over on this device)
+    // gets the welcome conversation. Once it opened it stays until it ends in a room (web WELCOME_FLAG_KEY), so the
+    // first room it makes or joins does not end it.
+    var welcoming by rememberSaveable { mutableStateOf(false) }
+    if (ready && me.books.isEmpty() && !onboardingDone) welcoming = true
+    if (ready && welcoming && !onboardingDone) {
         Scaffold(modifier = Modifier.testTag(A11y.Home.ROOT)) { padding ->
-            OnboardingView(model, Modifier.padding(padding)) { id -> onOpenRoom(id, null) }
+            WelcomeChat(model, Modifier.padding(padding)) { id -> onOpenRoom(id, null) }
         }
         return
     }
