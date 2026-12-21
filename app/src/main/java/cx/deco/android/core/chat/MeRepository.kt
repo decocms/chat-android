@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.decodeFromJsonElement
 
 /**
  * `/api/me` kept fresh: the last good copy at once from the disk cache, the
@@ -46,9 +47,23 @@ class MeRepository(
          * it and keeps its order until that page comes (decocms/chat#1516).
          */
         val waitsRevision: Int = 0,
+        /**
+         * [me] is the account's saved copy ([AccountCopy]), not an /api/me answer yet: the unread line takes no read
+         * point from it (web `fromCopy`, decocms/chat#1538).
+         */
+        val fromCopy: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
+
+    /** The Threads list's saved threads, in page order, drawn before its first page ([AccountCopy]); null: none. */
+    private val _savedThreads = MutableStateFlow<List<InboxThread>?>(null)
+    val savedThreads: StateFlow<List<InboxThread>?> = _savedThreads.asStateFlow()
+
+    /** What the next [AccountCopy] holds: the last /api/me answer as it came, and the Threads list's last pages. */
+    private var savedMe: kotlinx.serialization.json.JsonElement? = null
+    private var savedAccount: String? = null
+    private var savedInbox: List<InboxThread>? = null
     val state: StateFlow<State> = _state.asStateFlow()
 
     /** DM contacts with the app open (/ws-me presence). */
@@ -169,18 +184,19 @@ class MeRepository(
 
     /** The server's answer ([Fresh]), or null when it failed (the last good copy stays). */
     suspend fun load(): Fresh? = loadLock.withLock {
-        if (_state.value.me == null) {
-            cache?.read(CACHE)?.let { bytes ->
-                runCatching { ChatJson.decodeFromString<Me>(bytes.decodeToString()) }.getOrNull()?.let { cached ->
-                    _state.value = State(me = cached.copy(quiet = quiet), loading = false)
-                }
-            }
-        }
+        if (_state.value.me == null) readCopy()
         if (_state.value.me == null) _state.update { it.copy(loading = true, error = null) }
         val asked = now()
         try {
             val (fresh, raw) = api.meWithBytes()
-            cache?.write(CACHE, raw)
+            // Another account's copy is not this one's (web resetIdentity): it goes, with the threads it drew.
+            if (savedAccount != null && !savedAccount.equals(fresh.email, ignoreCase = true)) {
+                cache?.delete(AccountCopy.FILE)
+                savedInbox = null
+                _savedThreads.value = null
+            }
+            savedMe = runCatching { ChatJson.parseToJsonElement(raw.decodeToString()) }.getOrNull()
+            savedAccount = fresh.email
             arrived = Arrived.after(arrived, asked)
             val waits = fresh.waits.map { listOf(it.bookId, it.thread, it.ref, it.ts, it.threadDismissed) }
             if (waits != serverWaits) waitsRevision++
@@ -190,6 +206,7 @@ class MeRepository(
                 loading = false,
                 waitsRevision = waitsRevision,
             )
+            writeCopy()
             // navigation.room-cache (docs/replica.md "Prune"): a room no longer in your list leaves the device.
             cache?.let { runCatching { RoomCache(it).keep(fresh.books.map { b -> b.id }) } }
             Fresh(fresh, asked).also { _fresh.tryEmit(it) }
@@ -200,6 +217,43 @@ class MeRepository(
             _state.update { if (it.me == null) it.copy(loading = false, error = e.message ?: e.toString()) else it.copy(loading = false) }
             null
         }
+    }
+
+    /** The saved copy, drawn at once when it is still good ([AccountCopy.verdict]); else it goes. */
+    private fun readCopy() {
+        val cache = cache ?: return
+        cache.delete(LEGACY_CACHE)
+        val bytes = cache.read(AccountCopy.FILE)?.takeIf { it.isNotEmpty() }
+        val copy = bytes?.let { runCatching { ChatJson.decodeFromString<AccountCopy>(it.decodeToString()) }.getOrElse { AccountCopy() } }
+        val me = copy?.me?.let { runCatching { ChatJson.decodeFromJsonElement<Me>(it) }.getOrNull() }
+        val verdict = AccountCopy.verdict(copy, null, now())
+        if (verdict != AccountCopy.Verdict.Use || copy == null || me == null) {
+            if (verdict == AccountCopy.Verdict.Drop || copy != null) cache.delete(AccountCopy.FILE)
+            return
+        }
+        savedMe = copy.me
+        savedAccount = copy.account
+        savedInbox = copy.inbox
+        _savedThreads.value = copy.inbox
+        _state.value = State(me = me.copy(quiet = quiet), loading = false, fromCopy = true)
+    }
+
+    /**
+     * The Threads list's pages as they came, in their order (HomeModel): saved with the next copy. Server copies only.
+     */
+    fun savedInbox(threads: List<InboxThread>) {
+        savedInbox = threads.take(AccountCopy.THREADS)
+        writeCopy()
+    }
+
+    /** Saves the copy once an /api/me answer says whose it is. */
+    private fun writeCopy() {
+        val cache = cache ?: return
+        val me = savedMe ?: return
+        if (_state.value.fromCopy) return
+        val account = savedAccount ?: return
+        val copy = AccountCopy.of(me, account, savedInbox, now())
+        cache.write(AccountCopy.FILE, ChatJson.encodeToString(AccountCopy.serializer(), copy).encodeToByteArray())
     }
 
     /** Listens on /ws-me while [active] (the app in the foreground). */
@@ -249,6 +303,10 @@ class MeRepository(
         stop()
         cache?.clear()
         _state.value = State()
+        _savedThreads.value = null
+        savedMe = null
+        savedAccount = null
+        savedInbox = null
         _reads.value = emptyMap()
         _online.value = emptySet()
         arrived = emptyMap()
@@ -267,6 +325,7 @@ class MeRepository(
     }
 
     private companion object {
-        const val CACHE = "me.json"
+        /** Before the account copy: `/api/me` alone, with no account, version or age. */
+        const val LEGACY_CACHE = "me.json"
     }
 }

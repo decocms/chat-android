@@ -184,8 +184,10 @@ fun RoomScreen(
             container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState()).also { session ->
                 // chat.unread-divider: what you had read here, before this open's socket reads the room: the one read
                 // point (ReadPoint, decocms/chat#1537), so a read a moment ago counts before /api/me has it.
+                // The account's saved copy has older read points than the room's (decocms/chat#1538): none from it.
+                val me = container.me.state.value.takeUnless { it.fromCopy }?.me
                 session.readPoint = ReadPoint.of(
-                    container.me.state.value.me?.books?.firstOrNull { it.id == roomId }?.readId,
+                    me?.books?.firstOrNull { it.id == roomId }?.readId,
                     container.me.reads.value,
                     roomId,
                 )
