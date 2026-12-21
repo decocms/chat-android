@@ -69,6 +69,10 @@ data class Me(
      * null from an older server = "mentions". A thread's badge reads it ([cx.deco.android.core.ui.StateBadge]).
      */
     @SerialName("notification_level") val notificationLevel: String? = null,
+    /** account.auto-approve: "Aprovar tudo"; absent (older server or cache) = on, only an explicit false is off. */
+    @SerialName("auto_approve") val autoApprove: Boolean? = null,
+    /** The legacy stale-thread notices: on, they stay on until a notification level is first chosen. */
+    @SerialName("vibe_stale_alerts") val vibeStaleAlerts: Boolean? = null,
     /**
      * Threads this device knows are done or dismissed, "room/thread" (web state/facts.ts `done`, `dismissed`): the
      * Inbox's done threads and the ones marked done or "Não tenho interesse" here a moment ago (HomeModel). Not on the

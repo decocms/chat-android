@@ -54,6 +54,18 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun setHandle(handle: String): String =
         decode<HandleResult>(send("POST", url("api/me/handle"), json { put("handle", handle) })).handle
 
+    /** account.auto-approve: POST /api/me/auto-approve {on}; the saved value. */
+    suspend fun setAutoApprove(on: Boolean): Boolean =
+        decode<OnResult>(send("POST", url("api/me/auto-approve"), json { put("on", on) })).on
+
+    /** account.settings: POST /api/me/notification-level {level} ("mentions", "activity", "verbose"); the saved level. */
+    suspend fun setNotificationLevel(level: String): String =
+        decode<LevelResult>(send("POST", url("api/me/notification-level"), json { put("level", level) })).level
+
+    @Serializable private data class OnResult(val on: Boolean)
+
+    @Serializable private data class LevelResult(val level: String)
+
     suspend fun setProfilePublic(on: Boolean): ProfileSettings =
         decode(send("POST", url("api/me/profile"), json { put("public", on) }))
 

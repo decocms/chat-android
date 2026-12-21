@@ -126,4 +126,15 @@
     <string name="delete_account_send">Enviar pedido por e-mail</string>
     <string name="delete_account_details">Ver detalhes</string>
     <string name="delete_account_mail_body">Quero excluir minha conta do deco.chat.\n\nE-mail da conta: %1$s</string>
+    <string name="settings_auto_approve">Aprovar tudo</string>
+    <string name="settings_auto_approve_hint">Os pedidos de permissão dos seus agents são aprovados sozinhos, sem perguntar.</string>
+    <string name="settings_level">Nível de notificações</string>
+    <string name="settings_level_mentions">Só menções</string>
+    <string name="settings_level_activity">Atividade</string>
+    <string name="settings_level_verbose">Detalhado</string>
+    <string name="settings_level_mentions_hint">Menções, respostas e avisos dirigidos a você.</string>
+    <string name="settings_level_activity_hint">Também avisa sobre atividade nas threads que você acompanha.</string>
+    <string name="settings_level_verbose_hint">Inclui a atividade e os avisos de threads paradas ou fechadas.</string>
+    <string name="settings_level_legacy">Os avisos de threads paradas continuam ligados até você escolher um nível.</string>
+    <string name="settings_save_failed">Não deu para salvar. Tente de novo.</string>
 </resources>

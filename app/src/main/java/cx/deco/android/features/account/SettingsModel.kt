@@ -42,6 +42,13 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         /** A write on its way ("Esperando confirmação…"). */
         val saving: Boolean = false,
         val notice: Notice? = null,
+        /** account.auto-approve: the switch while its write goes (null: /api/me's), and whether the last one failed. */
+        val autoApprove: Boolean? = null,
+        val autoApproveBusy: Boolean = false,
+        val autoApproveFailed: Boolean = false,
+        /** account.settings: the level being saved (web `notificationLevelPending`), and whether the last one failed. */
+        val levelPending: String? = null,
+        val levelFailed: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
@@ -106,6 +113,32 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         save(onError = { _state.update { it.copy(isPublic = before) } }) {
             val saved = api.setProfilePublic(on).public
             _state.update { it.copy(isPublic = saved) }
+        }
+    }
+
+    /**
+     * account.auto-approve (web AutoApproveSetting.svelte): the switch moves at once; the saved value wins, and a failure
+     * puts it back and says "Não deu para salvar. Tente de novo.".
+     */
+    fun setAutoApprove(on: Boolean) {
+        if (_state.value.autoApproveBusy) return
+        _state.update { it.copy(autoApprove = on, autoApproveBusy = true, autoApproveFailed = false) }
+        viewModelScope.launch {
+            val saved = optional { api.setAutoApprove(on) }
+            if (saved != null) me.update { it.copy(autoApprove = saved) }
+            _state.update { it.copy(autoApprove = null, autoApproveBusy = false, autoApproveFailed = saved == null) }
+        }
+    }
+
+    /** account.settings (web account/session.ts `setNotificationLevel`): one write at a time; the saved level goes to /api/me's copy. */
+    fun setNotificationLevel(level: String) {
+        val current = _state.value
+        if (current.levelPending != null || account.value.me?.notificationLevel == level) return
+        _state.update { it.copy(levelPending = level, levelFailed = false) }
+        viewModelScope.launch {
+            val saved = optional { api.setNotificationLevel(level) }
+            if (saved != null) me.update { it.copy(notificationLevel = saved) }
+            _state.update { it.copy(levelPending = null, levelFailed = saved == null) }
         }
     }
 
