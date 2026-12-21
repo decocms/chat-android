@@ -23,7 +23,7 @@ object ThreadInbox {
         /** Bold: new since you read it, or a red number ([ThreadBold], as every list of threads). */
         val unread: Boolean,
         val badge: StateBadge.Mark?,
-        /** Its red number (web `row.badge?.count`), for [notifiedFirst] when the sort button is on (df22340d msg 4594). */
+        /** Its red number (web `row.badge?.count`), for the Não lidas pill ([facts]). */
         val red: Int = 0,
         /**
          * The most urgent thing that waits on you there (web `inboxAsk`), a thread wait that asks you to close it
@@ -189,7 +189,7 @@ object ThreadInbox {
         val key: String
         val unread: Boolean
         val at: Double
-        /** Its red number, for [notifiedFirst] when the sort button is on (df22340d msg 4594). */
+        /** Its red number, for the Não lidas pill ([facts]). */
         val red: Int
 
         data class Thread(val row: Row) : Line {
@@ -209,28 +209,25 @@ object ThreadInbox {
 
     /**
      * The threads and the conversations in one list (web ThreadInbox `lines`), newest first (conversationOrder,
-     * decocms/chat#1523, #1556); bold and the red number play no part. ⇅ Notificações primeiro puts the red ones on top
-     * ([arrange], [notifiedFirst], decocms/chat#1545).
+     * decocms/chat#1523, #1556); bold and the red number play no part: Não lidas filters them instead ([ListPills]).
      */
     fun lines(rows: List<Row>, conversations: List<Book>, me: Me? = null): List<Line> =
         (rows.map(Line::Thread) + conversations.map { Line.Conversation(it, me?.waitCount(it.id) ?: 0) })
             .sortedWith(conversationOrder { it.at })
 
     /**
-     * What the ⇅ menu knows of a line ([ListViews.arrange]): it waits on you when it asks you something or has a badge
-     * (a DM: [dmFacts]); you wrote last when its last line is yours; notified = a red number or an @. The Inbox's
-     * threads are open ones (done ones are not listed), so none is done.
+     * A line's facts for the list's pills ([ListPills], web threadInbox.ts `threadFacts` and list-pills
+     * `conversationFacts`): a thread is unread when bold or with a red number, waits on you when it asks you something,
+     * and is open when not done; a DM or group is unread when bold or red, waits on you when red, and is never open.
      */
-    fun facts(line: Line, me: Me?): RowFacts = when (line) {
-        is Line.Thread -> {
-            val notified = line.red > 0 || line.row.badge != null
-            RowFacts(
-                waitsOnYou = line.row.ask != null || notified,
-                youWroteLast = me != null && line.row.item.last?.author == me.email,
-                notified = notified,
-            )
-        }
-        is Line.Conversation -> dmFacts(line.book, me)
+    fun facts(line: Line): ListRowFacts = when (line) {
+        is Line.Thread -> ListRowFacts(
+            at = line.at,
+            unread = line.row.unread || line.red > 0,
+            waitsOnYou = line.row.ask != null,
+            open = !line.row.item.done,
+        )
+        is Line.Conversation -> ListPills.conversationFacts(line.at, line.red, line.unread)
     }
 
     /** The line open beside the list and the place it had when it opened (web threadInbox.ts `OpenPlace`). */

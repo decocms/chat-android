@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.home.RoomPill
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.InboxThreadsPage
@@ -22,7 +23,7 @@ import org.junit.Test
 class RoomForYouTest {
     private val T = 1_700_000_000.0
 
-    /** "mine" is mine by the room's copy; "theirs" only the server says is for me; "asks" waits on me (its badge does not move it: the newest first, decocms/chat#1523; ⇅ Notificações primeiro puts it first, ListViewTest). */
+    /** "mine" is mine by the room's copy; "theirs" only the server says is for me; "asks" waits on me (its badge does not move it: the newest first, decocms/chat#1523). */
     private val state = RoomState(
         me = "me@x",
         loaded = true,
@@ -158,9 +159,10 @@ class RoomForYouTest {
 
     // room-sidebar.tabs: web inbox.ts inboxLanding and InboxList's `wait`.
     @Test fun aRoomLandsOnThePickedChipOrOnTodasWhenPraVoceIsEmpty() {
-        assertEquals(true, RoomForYou.landing(picked = true, you = 2))
-        assertEquals(false, RoomForYou.landing(picked = true, you = 0))
-        assertEquals(false, RoomForYou.landing(picked = false, you = 2))
+        assertEquals(RoomPill.You, RoomForYou.landing(picked = RoomPill.You, you = 2))
+        assertEquals(RoomPill.All, RoomForYou.landing(picked = RoomPill.You, you = 0))
+        assertEquals(RoomPill.All, RoomForYou.landing(picked = RoomPill.All, you = 2))
+        assertEquals(RoomPill.Unread, RoomForYou.landing(picked = RoomPill.Unread, you = 0))
     }
 
     @Test fun theLandingWaitsForPraVocesRead() {

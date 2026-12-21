@@ -255,7 +255,6 @@ fun RailShell(
                         onOpenRoom(Room(target.roomId, target.thread, target.message, target.pane, target.file), ShellNav.From.Outside)
                     },
                     onEdit = onEdit,
-                    onSearch = onSearch,
                     onCompany = onCompany,
                     onNewRoom = onNewRoom,
                     onNewMessage = onNewMessage,
