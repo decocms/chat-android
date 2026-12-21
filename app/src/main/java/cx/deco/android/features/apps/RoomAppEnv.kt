@@ -34,6 +34,7 @@ class RoomAppEnv(
     override suspend fun roomAudio(fileId: String) = api.roomAudio(roomId, fileId)
     override suspend fun roomFile(fileId: String) = api.file(roomId, fileId).decodeToString()
     override suspend fun appUI(connection: String, tool: String) = api.appUI(roomId, connection, tool)
+    override suspend fun appUIAndSchema(connection: String, tool: String) = api.appUIAndSchema(roomId, connection, tool)
     override suspend fun callTool(connection: String, name: String, arguments: JsonElement) = api.callTool(roomId, connection, name, arguments)
     override suspend fun setContext(connection: String, tool: String, text: String) = api.setAppContext(roomId, connection, tool, text)
     override suspend fun connections() = api.connections(roomId)

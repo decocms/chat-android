@@ -112,11 +112,8 @@ object A11y {
         /** "Você", the bar's last item: your settings (web PhoneTabs `profile`). */
         const val PROFILE = "tabs.profile"
         fun tab(id: String) = "tabs.$id"
-        /** A wide screen's home: the sidebar's tabs, Pra você | DMs (web SmartSidebar `data-home-tab`). */
-        fun sidebarTab(id: String) = "tabs.sidebar.$id"
-        /** The sidebar's + (new message) and search, after its tabs (web SmartSidebar `data-home-tabs-action`, `data-inbox-search-open`). */
+        /** A wide screen's home: the + (new message) after the search (web ListTopBar `data-list-new`). */
         const val SIDEBAR_NEW = "tabs.sidebar.new"
-        const val SIDEBAR_SEARCH = "tabs.sidebar.search"
         /** The Inbox's row pinned on top of both tabs (web ChatPinned `data-chat-pinned`). */
         const val SIDEBAR_PINNED = "tabs.sidebar.pinned"
         /** A DM or group among Pra você's threads (web InboxNav `data-inbox-conversation`). */
@@ -127,6 +124,20 @@ object A11y {
         const val ROOMS_UNREAD = "tabs.rooms.unread"
         /** The list's empty line (Salas or DMs). */
         const val EMPTY = "tabs.list.empty"
+    }
+
+    /** A list's top bar and pills, version B (web list-pills, decocms/chat#1564): the Inbox and a room's threads. */
+    object ListPills {
+        const val ROW = "listPills.row"
+        fun pill(key: String) = "listPills.pill.$key"
+        /** The bar's search field and its + (the Inbox's new message, a room's Nova thread). */
+        const val SEARCH = "listPills.search"
+        const val NEW = "listPills.new"
+        /** A room's Nova thread: its first message and its button. */
+        const val NEW_THREAD_FIELD = "listPills.newThread.field"
+        const val NEW_THREAD_SEND = "listPills.newThread.send"
+        /** Nothing under a pill. */
+        const val EMPTY = "listPills.empty"
     }
 
     /** "Seus agents" of the Inbox: Agents and Uso e ritmo (iOS A11y.InboxAgents). */
@@ -211,7 +222,6 @@ object A11y {
         const val OFFLINE = "room.offline"
         const val THREADS = "room.threads"
         const val THREADS_PANEL = "room.threadsPanel"
-        const val THREAD_TABS = "room.threadTabs"
         const val SIDEBAR = "room.sidebar"
         const val STATUS = "room.status"
         const val SKELETON = "room.skeleton"
@@ -252,7 +262,6 @@ object A11y {
         fun threadDrag(epic: String) = "room.threadDrag.$epic"
         fun threadUp(epic: String) = "room.threadUp.$epic"
         fun threadDown(epic: String) = "room.threadDown.$epic"
-        fun tab(tab: String) = "room.tab.$tab"
         fun suggestion(i: Int) = "room.suggestion.$i"
     }
 
@@ -273,6 +282,8 @@ object A11y {
         const val EXPAND = "doc.expand"
         const val EXIT_FULL = "doc.exitFull"
         const val MENU = "doc.menu"
+        const val COPY = "doc.copy"
+        const val COPIED = "doc.copied"
         const val SCOPE = "doc.scope"
         const val MERMAID = "doc.mermaid"
         const val CARD = "doc.card"
@@ -281,6 +292,10 @@ object A11y {
         const val OLD_VERSION = "doc.oldVersion"
         const val RESTORE = "doc.restore"
         const val CURRENT = "doc.current"
+        const val RESTORE_CONFIRM = "doc.restoreConfirm"
+        const val IN_CHAT = "doc.inChat"
+        const val VERSION_PILL = "doc.versionPill"
+        const val LIVE = "doc.live"
         const val EMPTY = "doc.empty"
         fun app(name: String) = "doc.app.$name"
         fun appSize(size: String) = "doc.appSize.$size"
@@ -289,8 +304,6 @@ object A11y {
 
     /** Tarefas (features/docs): mirrors chat-ios `A11y.Tasks`. */
     object Tasks {
-        const val NEW = "tasks.new"
-        const val ADD = "tasks.add"
         const val PROGRESS = "tasks.progress"
         const val TITLE = "tasks.title"
         const val OWNER = "tasks.owner"
@@ -315,6 +328,7 @@ object A11y {
         const val CONFIRM_CANCEL_INVITE = "pane.confirmCancelInvite"
         const val CONFIRM_DECLINE = "pane.confirmDecline"
         const val SEARCH_FIELD = "pane.searchField"
+        const val SEARCH_PEOPLE = "pane.searchPeople"
         const val SEARCH_MORE = "pane.searchMore"
         const val SEARCH_EMPTY = "pane.searchEmpty"
         const val DELETE_DECISION = "pane.deleteDecision"
@@ -344,10 +358,12 @@ object A11y {
         fun teamStatus(key: String) = "pane.teamStatus.$key"
         fun teamPace(window: String) = "pane.teamPace.$window"
         fun searchPerson(email: String) = "pane.searchPerson.$email"
+        fun searchPersonOption(email: String) = "pane.searchPersonOption.$email"
         fun searchHit(id: Long) = "pane.searchHit.$id"
         fun decision(id: Long) = "pane.decision.$id"
         fun reminder(id: String) = "pane.reminder.$id"
         fun reminderOn(id: String) = "pane.reminderOn.$id"
+        fun reminderError(id: String) = "pane.reminderError.$id"
         fun reminderMenu(id: String) = "pane.reminderMenu.$id"
     }
 
@@ -444,6 +460,8 @@ object A11y {
         fun versions(name: String) = "files.versions.$name"
         fun version(id: String) = "files.version.$id"
         fun threadFile(id: String) = "files.threadFile.$id"
+        fun pinFile(id: String) = "files.pinFile.$id"
+        fun pinned(id: String) = "files.pinned.$id"
         /** A file row in Arquivos (`pane.file.<id>`). */
         fun file(id: String) = "pane.file.$id"
         /** A pin in Fixados (`pane.pin.<id>`). */
@@ -687,6 +705,7 @@ object A11y {
         const val RECORDING = "call.recording"
         const val FULLSCREEN = "call.fullscreen"
         const val NOISE = "call.noise"
+        const val HEAR_ME = "call.hearMe"
         const val MIC_LEVEL = "call.micLevel"
         const val VOLUME = "call.volume"
         const val SILENCE = "call.silence"

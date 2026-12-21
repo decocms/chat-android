@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A barra de cima e as pílulas das listas, versão B (features/home/ListPills, decocms/chat#1564). -->
+<resources>
+    <string name="listpills_unread">Não lidas</string>
+    <string name="listpills_waiting">Esperando você</string>
+    <string name="listpills_open">Abertas</string>
+    <string name="listpills_pins">Fixados</string>
+    <string name="listpills_search">Buscar</string>
+    <string name="listpills_empty_unread">Nada novo agora.</string>
+    <string name="listpills_empty_waiting">Nada esperando você agora.</string>
+    <string name="listpills_empty_open">Nenhuma thread aberta.</string>
+    <string name="listpills_new_thread">Nova thread</string>
+    <string name="listpills_new_thread_field">Escreva a primeira mensagem…</string>
+    <string name="listpills_new_thread_send">Criar thread</string>
+    <string name="listpills_new_thread_failed">Não deu pra criar a thread.</string>
+    <string name="listpills_no_pins">Nada fixado nesta sala.</string>
+</resources>

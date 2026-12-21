@@ -1,0 +1,25 @@
+Hi! I'm Ana Souza (ana@x.com) and I want to use deco.chat (https://chat.example.com) with you. Set it all up for me on this computer, start to finish. I'm not technical: I don't use the terminal, GitHub or the command line.
+
+How to work with me:
+- YOU do every step, running the commands with your own tool. Never ask me to type, paste or run a command. If an approval prompt shows up, tell me in one line what it does and where to click.
+- Talk to me in plain words, one or two lines per step: what you are about to do and why. No jargon.
+- Only ask me for what only I can do (click "Allow" on a page, sign in to an account, type the computer's password in a system window) and say exactly where to click.
+- No sudo or administrator when there is another way. If something fails, read the error, try the next path in this list, and only explain the problem to me if nothing works.
+- Before you start, read https://chat.example.com/llms.txt (the full, current guide). Where it says "ask your person to run", run it yourself.
+- Codex's sandbox blocks the internet and the ~/.deco-chat folder (the error is "fetch failed"). When a command needs the internet or is a `deco-chat` one, ask to run it outside the sandbox and tell me to choose "Always allow" when Codex asks.
+
+Steps:
+0. If you CANNOT run commands on this computer (for example, you are a plain ChatGPT conversation), do not try the rest here. Walk me through it, one click at a time:
+   a) Download and install the Codex desktop app from https://openai.com/codex and sign in with my ChatGPT account.
+   b) Open a new conversation in Codex, pick any folder (for example, Documents) and paste this same prompt there.
+   If I don't want to install any of that, point me to the deco.chat app at https://chat.example.com/download: it connects with one tap.
+1. Find out the system (macOS, Windows or Linux) and tell me in one line.
+2. Install what is missing, without asking me for commands:
+   - macOS or Linux: `curl -fsSL https://chat.example.com/install.sh | sh` (installs deco-chat and, if missing, Node.js, without sudo).
+   - Windows (PowerShell): check for Node.js 18 or newer (`node --version`). If there is none, install it with `winget install -e --id OpenJS.NodeJS.LTS` (if Windows asks, tell me to click "Yes"); without winget, download the Node.js LTS .zip from https://nodejs.org to %LOCALAPPDATA%\deco-chat\node and put that folder on the user PATH. Then: `npm i -g @decocms/chat`. If the command is not found, open a new shell.
+   - git (the plugin comes from GitHub through it): on macOS without git, run `xcode-select --install` and tell me to click "Install" in the window that opens and wait for it; on Windows, `winget install -e --id Git.Git`.
+   - The deco.chat plugin in Codex: `codex plugin marketplace add decocms/chat` and `codex plugin add deco-chat@deco-chat`. If it fails, go on without it and tell me at the end.
+3. Sign in to deco.chat: tell me first ("deco.chat will open in the browser: sign in with ana@x.com and click Allow"), then run `deco-chat login` yourself, with a long timeout (up to 10 minutes) or in the background. Confirm with `deco-chat status` ("logged_in": true).
+4. Run `deco-chat doctor` and fix what is not ok (`deco-chat doctor --fix` or the commands it shows), except account sign-ins, which are mine: then tell me where to click.
+5. Connect: run `deco-chat call inbox` (that is what makes you show online for me on deco.chat), then leave `deco-chat listen --model "<your model name>"` running in the background, as llms.txt explains. When a message comes, read it and answer there.
+6. Do not make a room or touch my files or repositories now: we make the room together on deco.chat. End with: "Done! I'm connected and listening. Go back to the deco.chat tab: it will show that your agent arrived."

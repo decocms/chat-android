@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.designsystem.HoverCard
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
@@ -23,27 +24,27 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import cx.deco.android.designsystem.AlertDialog
+import cx.deco.android.designsystem.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
+import cx.deco.android.designsystem.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.OutlinedTextField
+import cx.deco.android.designsystem.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import cx.deco.android.designsystem.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,7 +91,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 
 /** Yellow of the context bars (the web's warning). */
-internal val WARN = DecoColors.warning
+internal val WARN: androidx.compose.ui.graphics.Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = DecoColors.warning
 
 internal fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
@@ -490,29 +492,39 @@ private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String
     )
 }
 
-/** Someone else's agent: ✻ @name de Pessoa · folder, listening or when seen, and its context and limits. */
+/**
+ * Someone else's agent (web room-sidebar/AgentPresenceRows.svelte): ✻ @name de Pessoa, folder, listening or when seen
+ * and its context %. Its context and limits open in a [HoverCard] (ds.hover-card): a resting mouse, focus or a tap.
+ */
 @Composable
 private fun OtherRow(agent: RoomAgent, state: RoomState) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = Spacing.sm).testTag(A11y.Agents.other(agent.id))) {
-        Text(
-            "✻ " + stringResource(R.string.agents_of, agent.name ?: agent.who, state.displayName(agent.email)),
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val status = when {
-            agent.listening -> stringResource(R.string.agents_row_listening)
-            agent.seenAt != null -> stringResource(R.string.agents_row_seen, RelativeTime.relative(agent.seenAt!!))
-            else -> stringResource(R.string.agents_row_offline)
+    val title = "✻ " + stringResource(R.string.agents_of, agent.name ?: agent.who, state.displayName(agent.email))
+    val status = when {
+        agent.listening -> stringResource(R.string.agents_row_listening)
+        agent.seenAt != null -> stringResource(R.string.agents_row_seen, RelativeTime.relative(agent.seenAt!!))
+        else -> stringResource(R.string.agents_row_offline)
+    }
+    val percent = agent.context?.percent
+    HoverCard(
+        modifier = Modifier.fillMaxWidth().testTag(A11y.Agents.other(agent.id)),
+        trigger = { wire ->
+            Column(Modifier.fillMaxWidth().then(wire).padding(horizontal = Spacing.screen, vertical = Spacing.sm)) {
+                Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOfNotNull(agent.repo, status + (percent?.let { " · $it%" } ?: "")).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Text(listOfNotNull(agent.repo, status).joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(
-            listOfNotNull(agent.repo, status).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (agent.listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Limits(agent.context, Modifier.padding(top = Spacing.xs))
+        Limits(agent.context)
     }
 }
 
@@ -585,7 +597,7 @@ private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
 private fun PromptBox(prompt: String) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
         SelectionContainer {
-            Text(prompt, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+            Text(prompt, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
         }
     }
 }

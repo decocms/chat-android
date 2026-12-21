@@ -47,7 +47,8 @@ sealed interface RoomEvent {
     data class Decisions(val decisions: List<Decision>) : RoomEvent
     data class Reminders(val reminders: List<Reminder>) : RoomEvent
     data class Suggestions(val suggestions: List<Suggestion>) : RoomEvent
-    data class Meta(val title: String?) : RoomEvent
+    /** The room's meta: a new title, or archived for everyone / restored ([archivedChanged]; [archived] null = restored). */
+    data class Meta(val title: String?, val archived: RoomArchived? = null, val archivedChanged: Boolean = false) : RoomEvent
     /** The room's MCP connections changed (`conns`): the Apps pane reads its list again. */
     data object Connections : RoomEvent
     /** The room refused this socket: removed from it, or never had access. */
@@ -138,6 +139,7 @@ sealed interface RoomEvent {
                         text = str("text").orEmpty(),
                         by = decodeOr(p["by"], emptyList()),
                         ts = (p["ts"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
+                        msgId = long("msg_id"),
                     ),
                 )
                 "online" -> Online(decode(p["online"] ?: return null))
@@ -157,7 +159,7 @@ sealed interface RoomEvent {
                 "decisions" -> Decisions(decode(p["decisions"] ?: return null))
                 "reminders" -> Reminders(decode(p["reminders"] ?: return null))
                 "suggestions" -> Suggestions(decodeOr(p["suggestions"], emptyList()))
-                "meta" -> Meta(str("title"))
+                "meta" -> Meta(str("title"), decodeOr(p["archived"], null as RoomArchived?), p.containsKey("archived"))
                 "conns" -> Connections
                 "threadFollow" -> ThreadFollow(decodeOr(p["dismissed"], emptyList()), str("unread"))
                 "poll" -> PollChanged(decode(p["poll"] ?: return null))

@@ -211,4 +211,16 @@
     <string name="composer_wait_undo">Undo</string>
     <string name="chat_code_copy">Copy code</string>
     <string name="chat_code_copied">Copied</string>
+    <string name="chat_bot_label">Bot</string>
+    <string name="chat_tweet_open">Open on X</string>
+    <string name="chat_peek_not_sent">Not sent</string>
+    <string name="chat_peek_you">You</string>
+    <string name="chat_peek_working_one">is working on it</string>
+    <string name="chat_peek_working_many">are working on it</string>
+    <string name="chat_bot_message">Message sent by a bot</string>
+    <plurals name="chat_poll_votes">
+        <item quantity="one">1 vote</item>
+        <item quantity="other">%d votes</item>
+    </plurals>
+    <string name="chat_forward_none">Nothing by that name.</string>
 </resources>

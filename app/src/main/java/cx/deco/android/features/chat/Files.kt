@@ -1,5 +1,8 @@
 package cx.deco.android.features.chat
 
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.mutableStateOf
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import android.content.ActivityNotFoundException
@@ -25,9 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,7 +108,53 @@ fun FileChip(file: Message.File, actions: RowActions, interactive: Boolean = tru
             contentScale = ContentScale.Crop,
         )
         file.type.startsWith("audio/") -> AudioChip(file, room, interactive)
+        file.type.startsWith("video/") -> VideoChip(file, room, actions, interactive)
         else -> FileCard(file, enabled = interactive) { actions.onFile(file) }
+    }
+}
+
+/**
+ * files.inline-video (web Attachments.svelte `data-message-video`): a video plays right in the chat, up to 420 wide and
+ * 320 tall, with the platform's controls; its name and size under it open it in the viewer. The bytes come with the
+ * person's session (downloaded to the cache on the first tap, as an audio file).
+ */
+@Composable
+private fun VideoChip(file: Message.File, room: String, actions: RowActions, interactive: Boolean) {
+    val context = LocalContext.current
+    val api = LocalAppContainer.current.api
+    val scope = rememberCoroutineScope()
+    var local by remember(file.id) { mutableStateOf<java.io.File?>(null) }
+    var loading by remember(file.id) { mutableStateOf(false) }
+    Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        val ready = local
+        if (ready != null) {
+            cx.deco.android.core.ui.VideoPlayer(android.net.Uri.fromFile(ready), Modifier.heightIn(max = 320.dp), autoStart = true)
+        } else {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Radius.controlShape)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, Radius.controlShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable(enabled = interactive && !loading) {
+                        loading = true
+                        scope.launch {
+                            local = runCatching { FileDownload.local(context, api, room, file.id, file.name) }.getOrNull()
+                            loading = false
+                        }
+                    }
+                    .testTag(A11y.Chat.file(file.id) + ".video"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loading) CircularProgressIndicator(Modifier.size(IconSize.md), strokeWidth = 2.dp)
+                else Icon(painterResource(R.drawable.ic_chat_play), stringResource(R.string.chat_audio_play), Modifier.size(IconSize.lg))
+            }
+        }
+        Text(
+            file.name + (file.size?.let { cx.deco.android.features.files.FilesModel.size(it) }?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+            modifier = Modifier.clickable(enabled = interactive) { actions.onFile(file) }.testTag(A11y.Chat.file(file.id)),
+        )
     }
 }
 

@@ -1,10 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "folder-plus" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:autoMirrored="false">
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M20,6h-8l-2,-2L4,4c-1.11,0 -1.99,0.89 -1.99,2L2,18c0,1.11 0.89,2 2,2h16c1.11,0 2,-0.89 2,-2L22,8c0,-1.11 -0.89,-2 -2,-2zM19,14h-3v3h-2v-3h-3v-2h3L14,9h2v3h3v2z" />
+        android:pathData="M 13 7 L 11.884 4.769 C 11.564 4.127 11.403 3.806 11.164 3.571 A 2 2 0 0 0 10.416 3.109 C 10.1 3 9.74 3 9.022 3 L 5.2 3 C 4.08 3 3.52 3 3.092 3.218 A 2 2 0 0 0 2.218 4.092 C 2 4.52 2 5.08 2 6.2 L 2 7 M 2 7 L 17.2 7 C 18.88 7 19.72 7 20.362 7.327 A 3 3 0 0 1 21.673 8.638 C 22 9.28 22 10.12 22 11.8 L 22 16.2 C 22 17.88 22 18.72 21.673 19.362 A 3 3 0 0 1 20.362 20.673 C 19.72 21 18.88 21 17.2 21 L 6.8 21 C 5.12 21 4.28 21 3.638 20.673 A 3 3 0 0 1 2.327 19.362 C 2 18.72 2 17.88 2 16.2 L 2 7 Z M 12 17 L 12 11 M 9 14 L 15 14"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

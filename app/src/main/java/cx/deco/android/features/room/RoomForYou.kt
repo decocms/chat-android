@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.home.RoomPill
 import cx.deco.android.core.chat.InboxThreadsPage
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
@@ -50,11 +51,15 @@ object RoomForYou {
      */
     fun failed(scope: Scope): Boolean = scope.phase == Phase.Error
 
-    /** web InboxList `picked`: the chip you last picked (Pra você = true), for every room, while the app runs. */
-    @Volatile var picked: Boolean = true
+    /** web InboxList `picked`: the pill you last picked, for every room, while the app runs. */
+    @Volatile var picked: RoomPill = RoomPill.You
 
-    /** web `inboxLanding`: a room opens on the chip you last picked, or on Todas when Pra você has nothing. */
-    fun landing(picked: Boolean, you: Int): Boolean = picked && you > 0
+    /**
+     * web InboxList `landing` (`inboxLanding`): a room opens on the pill you last picked, but on Todas when Pra você has
+     * nothing; Não lidas and Fixados stay picked from room to room.
+     */
+    fun landing(picked: RoomPill, you: Int): RoomPill =
+        if (picked == RoomPill.You && you == 0) RoomPill.All else picked
 
     /**
      * web InboxList `wait`: the room's chip is decided once, when Pra você's read is in (not loading with nothing yet,

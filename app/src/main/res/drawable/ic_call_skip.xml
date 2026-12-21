@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "skip-forward" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M 19 5 L 19 19 M 7.6 17.92 L 13.438 13.25 C 13.972 12.822 14.239 12.609 14.336 12.35 A 1 1 0 0 0 14.336 11.65 C 14.239 11.391 13.972 11.178 13.438 10.75 L 7.6 6.08 C 6.767 5.414 6.35 5.08 6 5.08 A 1 1 0 0 0 5.217 5.457 C 5 5.73 5 6.263 5 7.329 L 5 16.671 C 5 17.737 5 18.27 5.218 18.543 A 1 1 0 0 0 6.001 18.919 C 6.351 18.919 6.767 18.586 7.6 17.92 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

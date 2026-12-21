@@ -1,0 +1,3 @@
+# `gh ci-ok` (https://github.com/decocms/gh-ci-ok): the local equivalent of .github/workflows/ci.yml (its one Gradle
+# run). Not here: release.yml's emulator smoke test, which runs on its own for PRs that change the build.
+run: ./gradlew assembleDebug testDebugUnitTest lintDebug

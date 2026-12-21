@@ -4,8 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.Decision
+import cx.deco.android.core.chat.DocVersion
+import cx.deco.android.core.chat.DocVersionText
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Reminder
 import cx.deco.android.core.chat.RoomSession
 import cx.deco.android.core.chat.params
@@ -26,7 +29,7 @@ data class Command(val method: String, val params: JsonObject)
 /**
  * What the doc, tasks, decisions and reminders panes send (decocms/chat
  * `src/book.ts` room commands). Pure, so the tests pin each shape.
- * iOS: `RoomModel` saveDoc/toggle/addTask/updateTask/deleteTask/….
+ * iOS: `RoomModel` saveDoc/toggle/updateTask/deleteTask/….
  */
 object DocCommands {
     /** "" (the room's doc) goes without `epic`. */
@@ -44,9 +47,6 @@ object DocCommands {
     fun files() = Command("files.get", params())
 
     fun toggle(task: Epic.Task) = Command("task.toggle", params { put("id", task.id) })
-
-    fun addTask(epic: String, title: String): Command? =
-        title.trim().takeIf { it.isNotEmpty() }?.let { Command("task.add", params { put("epic", epic); put("title", it) }) }
 
     /**
      * tasks.edit: a rename when the title changed, an assign with only what
@@ -81,11 +81,52 @@ object DocRules {
     /** The doc on screen: the room's ("") on main or when asked for, else the thread's. */
     fun docKey(thread: String, roomDoc: Boolean): String = if (roomDoc || thread == MAIN_THREAD) "" else thread
 
+    /** documents.copy: the doc as it is stored (Markdown), or nothing to copy while it loads or is empty. */
+    fun copyable(doc: String?): String? = doc?.takeIf { it.isNotBlank() }
+
+    /** documents.copy: the copy button shows its check this long (web and desktop: 1.5 s). */
+    const val COPIED_MS = 1_500L
+
     /** A reminder's file name: no ".md", no slashes (web `reminderFileName`). */
     /** documents.edit: leaving the shared editor; what was typed while it was not connected and synced is kept. */
     fun finishLive(ui: DocsModel.Ui): DocsModel.Ui {
         val confirmed = ui.liveStatus == LiveStatus.Connected && ui.synced
         return ui.copy(editing = false, draft = "", unsaved = if (!confirmed && ui.typed) ui.draft else null)
+    }
+
+    /** reminders.edit: "Ligado" is locked while the reminder has an error (web RemindersPanel.svelte). */
+    fun canToggle(reminder: Reminder): Boolean = reminder.error == null
+
+    /**
+     * documents.versions: a version's number as the web's picker says it ("v3"): its place in the list, the newest
+     * the highest. [versions] newest first (RoomState keeps them so). Null when the list does not have it.
+     */
+    fun versionNumber(versions: List<DocVersion>, id: Long): Int? =
+        versions.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { versions.size - it }
+
+    /** Who wrote a version, as the web names them: the agent is Claude, the shared editor and the tasks by what they are. */
+    fun versionBy(by: List<String>, name: (String) -> String, agent: String, live: String, tasks: String): String =
+        by.joinToString(", ") {
+            when (it) {
+                "agent" -> agent
+                "yjs" -> live
+                "tasks" -> tasks
+                else -> name(it)
+            }
+        }
+
+    /**
+     * "Ver na conversa": the doc's own thread (the room's doc is the main one) at the newest message up to the version's
+     * [msgId], the chat at that moment (web `DocumentVersions.chat`). Null without a msgId.
+     */
+    fun openedVersion(version: DocVersionText?, id: Long, key: String): DocVersionText? =
+        version?.takeIf { it.id == id && it.epic == key }
+
+    fun versionInChat(messages: List<Message>, epic: String, msgId: Long?): Pair<String, Long>? {
+        msgId ?: return null
+        val thread = epic.ifEmpty { MAIN_THREAD }
+        val at = messages.filter { it.thread == thread && it.id <= msgId }.maxByOrNull { it.id }
+        return thread to (at?.id ?: msgId)
     }
 
     fun reminderName(name: String): String = name.trim().replace(Regex("""\.md$""", RegexOption.IGNORE_CASE), "").replace(Regex("""[\\/]"""), "-")
@@ -117,6 +158,8 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
         val roomDoc: Boolean = false,
         /** The old version shown above the doc (its id); null = only the current one. */
         val opened: Long? = null,
+        /** The doc [opened] belongs to: another thread's doc on screen closes it (web: `docVersionOpen.epic === key`). */
+        val openedKey: String? = null,
         val saving: Boolean = false,
         /** documents.edit: the shared (Yjs) editor; false = it was refused, the plain text editor instead. */
         val live: Boolean = true,
@@ -191,14 +234,20 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
         send(listOf(DocCommands.versions(key)), onError)
     }
 
+    /** The list only, for the header's pill (the sheet stays closed). */
+    fun fetchVersions(key: String, onError: (String) -> Unit) = send(listOf(DocCommands.versions(key)), onError)
+
     fun hideVersions() = _ui.update { it.copy(versions = false) }
 
-    fun open(version: Long, onError: (String) -> Unit) {
-        _ui.update { it.copy(opened = version, versions = false) }
+    fun open(version: Long, key: String, onError: (String) -> Unit) {
+        _ui.update { it.copy(opened = version, openedKey = key, versions = false) }
         send(listOf(DocCommands.version(version)), onError)
     }
 
-    fun closeVersion() = _ui.update { it.copy(opened = null) }
+    fun closeVersion() = _ui.update { it.copy(opened = null, openedKey = null) }
+
+    /** The doc on screen is now [key]: a version opened from another doc closes, so "Restaurar" never writes it here. */
+    fun showing(key: String) = _ui.update { if (it.openedKey == null || it.openedKey == key) it else it.copy(opened = null, openedKey = null) }
 
     /** "Restaurar": the old text becomes the doc again (a new version). */
     fun restore(key: String, text: String, onError: (String) -> Unit) {

@@ -11,6 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import cx.deco.android.core.chat.Pin
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,18 +26,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
+import cx.deco.android.designsystem.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
+import cx.deco.android.designsystem.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -114,7 +116,7 @@ object FilesPane : RoomPane("files", R.string.pane_files, R.drawable.ic_room_fil
             BackHandler { model.read(null) }
             FileReader(room.roomId, reading, state.files, onBack = { model.read(null) }, onExpand = { model.view(reading) }, onPin = pin, modifier = modifier)
         } else {
-            FilesList(room.roomId, state.files, state.epic(thread)?.files.orEmpty(), ui, model, { state.displayName(it) }, modifier)
+            FilesList(room.roomId, state.files, state.epic(thread)?.files.orEmpty(), state.pins, ui, model, { state.displayName(it) }, modifier)
         }
         ui.viewing?.let { file ->
             FileViewer(room.roomId, file, state.files, onClose = { model.view(null) }, onPin = pin)
@@ -197,6 +199,11 @@ class FilesPaneModel(
             .onFailure { _message.value = it.message }
     }
 
+    /** "Desafixar": the file leaves Fixados. */
+    fun unpin(pin: Pin) = viewModelScope.launch {
+        runCatching { session.command("pin.del", params { put("id", pin.id) }) }.onFailure { _message.value = it.message }
+    }
+
     fun upload(uris: List<Uri>) {
         if (uris.isEmpty()) return
         _ui.update { it.copy(uploading = it.uploading + uris.size) }
@@ -227,6 +234,7 @@ private fun FilesList(
     room: String,
     files: List<Attachment>,
     threadFiles: List<cx.deco.android.core.chat.ThreadFile>,
+    pins: List<Pin>,
     ui: FilesPaneModel.Ui,
     model: FilesPaneModel,
     name: (String) -> String,
@@ -298,16 +306,30 @@ private fun FilesList(
         if (listing.rows.isEmpty() && listing.folders.isEmpty()) {
             item(key = "empty") { EmptyState(stringResource(R.string.files_empty), Modifier.padding(top = Spacing.huge)) }
         }
-        uniqueItems(listing.rows, key = { it.file.id }) { row -> FileRow(room, row, name, model) }
+        uniqueItems(listing.rows, key = { it.file.id }) { row ->
+            val pin = FilesModel.pinOf(pins, row.file.id)
+            FileRow(room, row, name, pinned = pin != null, onOpen = model::open, onPin = { if (pin != null) model.unpin(pin) else model.pin(row.file) })
+        }
     }
 }
 
 @Composable
-private fun FileRow(room: String, row: FilesModel.Row, name: (String) -> String, model: FilesPaneModel) {
+internal fun FileRow(
+    room: String,
+    row: FilesModel.Row,
+    name: (String) -> String,
+    pinned: Boolean,
+    onOpen: (Attachment) -> Unit,
+    onPin: () -> Unit,
+    /** Debug gallery: the long-press menu already open. */
+    menuFirst: Boolean = false,
+) {
     val file = row.file
     val origin = LocalChatOrigin.current
+    // pins.add-remove from the list, as the web's pin on each tile: a long press opens "Fixar na lateral" / "Desafixar".
+    var menu by remember { mutableStateOf(menuFirst) }
     Row(
-        Modifier.fillMaxWidth().clickable { model.open(file) }.padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Files.file(file.id)),
+        Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(file) }, onLongClick = { menu = true }).padding(horizontal = Spacing.screen, vertical = 10.dp).testTag(A11y.Files.file(file.id)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
@@ -329,6 +351,24 @@ private fun FileRow(room: String, row: FilesModel.Row, name: (String) -> String,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Box {
+            if (pinned) {
+                Icon(
+                    painterResource(R.drawable.ic_room_pin),
+                    contentDescription = stringResource(R.string.files_is_pinned),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(IconSize.sm).testTag(A11y.Files.pinned(file.id)),
+                )
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (pinned) R.string.pins_unpin else R.string.files_pin)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_room_pin), contentDescription = null, modifier = Modifier.size(IconSize.md)) },
+                    onClick = { menu = false; onPin() },
+                    modifier = Modifier.testTag(A11y.Files.pinFile(file.id)),
+                )
+            }
+        }
         if (row.versions.size > 1) {
             var open by remember { mutableStateOf(false) }
             Box {
@@ -340,7 +380,7 @@ private fun FileRow(room: String, row: FilesModel.Row, name: (String) -> String,
                     row.versions.forEachIndexed { i, v ->
                         DropdownMenuItem(
                             text = { Text("v${row.versions.size - i} · ${format.format(java.util.Date(v.ts.toLong()))}") },
-                            onClick = { open = false; model.open(v) },
+                            onClick = { open = false; onOpen(v) },
                             modifier = Modifier.testTag(A11y.Files.version(v.id)),
                         )
                     }

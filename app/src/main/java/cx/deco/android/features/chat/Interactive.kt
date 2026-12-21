@@ -1,5 +1,15 @@
 package cx.deco.android.features.chat
 
+import androidx.compose.ui.unit.sp
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.foundation.shape.CircleShape
+
+import androidx.compose.ui.res.pluralStringResource
+
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
@@ -24,14 +34,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import cx.deco.android.designsystem.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -178,7 +188,7 @@ private fun PollView(poll: Poll, state: RoomState) {
                             color = if (mine) RichColors.mine else muted,
                         )
                         Text(option, Modifier.weight(1f).padding(start = 8.dp))
-                        Text("${voters.size}", fontFamily = FontFamily.Monospace)
+                        Text("${voters.size}", fontFamily = cx.deco.android.designsystem.DecoFonts.mono)
                     }
                     LinearProgressIndicator(
                         progress = { voters.size.toFloat() / total },
@@ -187,9 +197,7 @@ private fun PollView(poll: Poll, state: RoomState) {
                         trackColor = MaterialTheme.colorScheme.surfaceVariant,
                         drawStopIndicator = {},
                     )
-                    if (voters.isNotEmpty()) {
-                        Text(voters.joinToString(", ") { state.displayName(it) }, style = MaterialTheme.typography.labelSmall, color = muted)
-                    }
+                    if (voters.isNotEmpty()) PollVoters(option, voters, state, Modifier.testTag("chat.poll.voters.${poll.id}.$i"))
                 }
             }
         }
@@ -304,7 +312,7 @@ private fun CardElement(
             FoldInlineText(
                 text("content"),
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = if (style == "code") FontFamily.Monospace else null,
+                    fontFamily = if (style == "code") cx.deco.android.designsystem.DecoFonts.mono else null,
                     fontWeight = if (style == "bold") FontWeight.SemiBold else null,
                     color = if (style == "muted") muted else MaterialTheme.colorScheme.onSurface,
                 ),
@@ -315,7 +323,7 @@ private fun CardElement(
         }
         "Field", "Stat" -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(text("label"), style = MaterialTheme.typography.labelMedium, color = muted)
-            Text(text("value"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            Text(text("value"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, fontFamily = cx.deco.android.designsystem.DecoFonts.mono)
             if (text("delta").isNotEmpty()) Text(text("delta"), style = MaterialTheme.typography.labelSmall)
         }
         "Table" -> {
@@ -558,4 +566,48 @@ private fun WebHtml(html: String, modifier: Modifier, interactive: Boolean = tru
         onRelease = { it.destroy() },
         modifier = modifier,
     )
+}
+
+/**
+ * ds.hover-card (web PollView.svelte): an option's voters as up to 3 faces and "+N"; resting a mouse on them (400 ms),
+ * or a tap, opens the card with "<option> · N votos" and each voter's face and name.
+ */
+@Composable
+private fun PollVoters(option: String, voters: List<String>, state: RoomState, modifier: Modifier = Modifier) {
+    val count = pluralStringResource(R.plurals.chat_poll_votes, voters.size, voters.size)
+    val ring = MaterialTheme.colorScheme.surface
+    cx.deco.android.designsystem.HoverCard(
+        modifier = modifier,
+        delayMs = 400,
+        trigger = { wire ->
+            Row(
+                wire.semantics { contentDescription = "$option · $count" },
+                horizontalArrangement = Arrangement.spacedBy((-4).dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                voters.take(3).forEach { email ->
+                    Box(Modifier.size(21.dp).clip(CircleShape).background(ring), contentAlignment = Alignment.Center) {
+                        cx.deco.android.core.ui.Avatar(email, state.displayName(email), size = 18.dp, photoVersion = state.avatars[email])
+                    }
+                }
+                if (voters.size > 3) {
+                    Box(
+                        Modifier.size(21.dp).clip(CircleShape).background(ring).padding(1.5.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("+${voters.size - 3}", fontSize = 9.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        },
+    ) {
+        Text("$option · $count", fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 2.dp))
+        voters.forEach { email ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                cx.deco.android.core.ui.Avatar(email, state.displayName(email), size = 24.dp, photoVersion = state.avatars[email])
+                Text(state.displayName(email), Modifier.weight(1f))
+            }
+        }
+    }
 }

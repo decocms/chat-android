@@ -8,6 +8,8 @@
     <string name="doc_versions">Doc versions</string>
     <string name="doc_expand">Expand</string>
     <string name="doc_exit_full">Exit full screen</string>
+    <string name="doc_copy">Copy doc</string>
+    <string name="doc_copied">Copied</string>
     <string name="doc_menu">More doc options</string>
     <string name="doc_room">Room doc</string>
     <string name="doc_thread">Thread doc</string>
@@ -23,8 +25,6 @@
     <string name="doc_app_open_apps">Open in the Apps pane</string>
     <string name="tasks_progress">%1$d/%2$d done</string>
     <string name="tasks_open_thread">Open a thread to see its tasks.</string>
-    <string name="tasks_new">New task</string>
-    <string name="tasks_add">Add</string>
     <string name="tasks_empty">No tasks yet.</string>
     <string name="task_sheet_title">Task</string>
     <string name="task_field_title">Title</string>
@@ -69,4 +69,9 @@
     <string name="doc_unsaved_use">Use</string>
     <string name="doc_unsaved_copy">Copy</string>
     <string name="doc_unsaved_discard">Discard</string>
+    <string name="doc_live">Live</string>
+    <string name="doc_in_chat">See in the chat</string>
+    <string name="doc_restore_confirm">Restore this version? The current doc becomes a version too, nothing is lost.</string>
+    <string name="doc_by_live">live editor</string>
+    <string name="doc_by_tasks">tasks</string>
 </resources>

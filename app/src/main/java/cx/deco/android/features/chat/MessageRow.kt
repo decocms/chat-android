@@ -65,7 +65,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,7 +102,11 @@ import androidx.compose.ui.unit.sp
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.InboxBrief
+import cx.deco.android.core.chat.BroadcastTrack
 import cx.deco.android.core.chat.Message
+import cx.deco.android.core.chat.Tweets
+import cx.deco.android.features.linkpreview.TweetCard
+import cx.deco.android.core.chat.RoomBot
 import cx.deco.android.core.chat.InboxChat
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.features.home.InboxBriefView
@@ -136,7 +140,15 @@ class RowActions(
     val threadMenu: RoomActions? = null,
     /** A chip whose toggle the room refused (system.unconfirmed): it shakes (web optimisticReactions `failed`). */
     val shaking: (Long, String) -> Boolean = { _, _ -> false },
+    /** profile.agent-card: an agent's face or name opens its own card (web CardPopover `agent`); null: its person's. */
+    val onAgent: ((Message) -> Unit)? = null,
 )
+
+/** A tap on an author (face or name): a channel bot's card, an agent's card, else the person's (web CardPopover). */
+private fun RowActions.openAuthor(message: Message) {
+    val agent = onAgent
+    if (message.isAgent && !message.isBot && message.agentName != null && agent != null) agent(message) else onPerson(message.author)
+}
 
 /** "claude-2 de Gui" for an agent, the person's name otherwise. */
 @Composable
@@ -333,7 +345,7 @@ private fun FullRow(
                     if (!grouped) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RoomLayout.stackedFaceGap)) {
                             AuthorFace(state, message, actions, RoomLayout.stackedFace)
-                            AuthorLine(state, message, Modifier.weight(1f, fill = false))
+                            AuthorLine(state, message, Modifier.weight(1f, fill = false), actions)
                         }
                     }
                     parts()
@@ -342,7 +354,7 @@ private fun FullRow(
                 Row(horizontalArrangement = Arrangement.spacedBy(RoomLayout.faceGap)) {
                     if (grouped) Spacer(Modifier.width(AvatarSize.message)) else AuthorFace(state, message, actions, AvatarSize.message)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
-                        if (!grouped) AuthorLine(state, message)
+                        if (!grouped) AuthorLine(state, message, actions = actions)
                         parts()
                     }
                 }
@@ -390,8 +402,11 @@ private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, 
         val name = authorName(state, message)
         val room = LocalRichEnv.current.roomId
         val url = LocalChatOrigin.current?.let { ChatImages.bot(it, room, message) }
+        // profile.bot-card: a channel bot's face opens its card (web CardPopover, channelBotId).
+        val card = RoomBot.idOf(message.author) != null
         Box(
             Modifier.size(size).clip(RoundedCornerShape(size / 4)).background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(if (card) Modifier.clickable { actions.onPerson(message.author) } else Modifier)
                 .testTag(A11y.Chat.avatar(message.id)).semantics { contentDescription = name },
             contentAlignment = Alignment.Center,
         ) {
@@ -402,7 +417,7 @@ private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, 
     }
     val name = state.displayName(message.author)
     Box(
-        Modifier.size(size).clickable { actions.onPerson(message.author) }.testTag(A11y.Chat.avatar(message.id))
+        Modifier.size(size).clickable { actions.openAuthor(message) }.testTag(A11y.Chat.avatar(message.id))
             .semantics { contentDescription = name },
     ) {
         if (message.isAgent) {
@@ -415,7 +430,9 @@ private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, 
 
 /** The author's name, as big as the message under it (17/24; only the weight differs, web Message.svelte), and the time. */
 @Composable
-private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = Modifier) {
+private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = Modifier, actions: RowActions? = null) {
+    // profile.agent-card / profile.bot-card: the name opens the same card as the face (web CardPopover on the name).
+    val tappable = actions != null && message.author != "ai" && (!message.isBot || RoomBot.idOf(message.author) != null)
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(RoomLayout.nameTime)) {
         Text(
             authorName(state, message),
@@ -423,12 +440,13 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
             color = if (message.isAgent && !message.isBot) agentNameColor(message) else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+            modifier = Modifier.weight(1f, fill = false).alignByBaseline()
+                .then(if (tappable) Modifier.clickable { actions!!.openAuthor(message) }.testTag("chat.author.${message.id}") else Modifier),
         )
         // "14:21 · via Decochat for Android" (SentVia): an agent's model joins it when the name line shows the
         // agent's @name instead (authorName). With it, name and time share the line.
         if (message.isBot) {
-            Text("BOT", Modifier.alignByBaseline(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            cx.deco.android.designsystem.BotTag(stringResource(R.string.chat_bot_message), Modifier.align(Alignment.CenterVertically))
         }
         val via = if (message.isBot) null else SentVia.line(message.sentVia, message.via.takeIf { message.isAgent && message.agentName != null })
         Text(
@@ -450,24 +468,14 @@ private fun AuthorLine(state: RoomState, message: Message, modifier: Modifier = 
 @Composable
 private fun ChatMarkPill(mark: InboxChat.Mark, modifier: Modifier = Modifier) {
     val notice = mark == InboxChat.Mark.Notice
-    val tint = if (notice) DecoColors.success else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (notice) DecoColors.success.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-            .testTag(if (notice) A11y.Chat.MARK_NOTICE else A11y.Chat.MARK_PRIVATE),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Icon(painterResource(if (notice) R.drawable.ic_inbox_bell else R.drawable.ic_room_lock), null, Modifier.size(12.dp), tint = tint)
-        Text(
-            stringResource(if (notice) R.string.inbox_chat_mark_notice else R.string.inbox_chat_mark_private),
-            style = MaterialTheme.typography.labelSmall,
-            color = tint,
-            maxLines = 1,
-        )
-    }
+    // web Message.svelte: <Badge size="sm" variant="lime"> with the bell, or variant="muted" with the lock.
+    cx.deco.android.designsystem.DecoTag(
+        stringResource(if (notice) R.string.inbox_chat_mark_notice else R.string.inbox_chat_mark_private),
+        modifier.testTag(if (notice) A11y.Chat.MARK_NOTICE else A11y.Chat.MARK_PRIVATE),
+        variant = if (notice) cx.deco.android.designsystem.DecoTag.Variant.Lime else cx.deco.android.designsystem.DecoTag.Variant.Muted,
+        size = cx.deco.android.designsystem.DecoTag.Size.Sm,
+        icon = { Icon(painterResource(if (notice) R.drawable.ic_inbox_bell else R.drawable.ic_room_lock), null, Modifier.size(12.dp)) },
+    )
 }
 
 /** The checkbox column while selecting (web `pl-11` instead of `pl-3`). */
@@ -530,10 +538,17 @@ private fun Body(
             val brief = remember(message.card, room) {
                 if (message.author == "ai" && isSmartInboxId(room)) InboxBrief.of(message.card) else null
             }
+            // dms.broadcasts: a broadcast's tracking card in your smart Inbox (web InteractiveBody `track`); its card is
+            // for the other clients.
+            val track = remember(message.card, room, brief) {
+                if (brief == null && message.author == "ai" && isSmartInboxId(room)) BroadcastTrack.of(message.card) else null
+            }
             if (brief != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
                     InboxBriefView(message, brief, room)
                 }
+            } else if (track != null) {
+                BroadcastTrackerCard(track, message.id)
             } else MessageFold(message.id, fold, selecting, revealRequest, foldLabel, background) {
                 InteractiveTop(message, state)
                 if (message.text.isNotEmpty()) MarkdownText(message.text)
@@ -547,6 +562,10 @@ private fun Body(
                             Box(semantics) { FileChip(file, actions, interactive = visibility.visible) }
                         }
                     }
+                }
+                // rich-text.tweet-cards: a card for each post on X it links to, at most 2 (web Message.svelte).
+                if (message.text.isNotEmpty()) for (id in remember(message.text) { Tweets.ids(message.text) }) key("tweet-$id") {
+                    TweetCard(id)
                 }
                 if (message.edited) Text(
                     stringResource(R.string.chat_edited),

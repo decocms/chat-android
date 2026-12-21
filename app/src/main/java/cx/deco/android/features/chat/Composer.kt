@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.features.onboarding.tourTarget
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.layout.layout
@@ -38,12 +39,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -213,7 +214,7 @@ fun Composer(
                     BasicTextField(
                         value = draft,
                         onValueChange = { model.setDraft(it, thread) },
-                        modifier = Modifier.fillMaxWidth().heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
+                        modifier = Modifier.fillMaxWidth().tourTarget("composer").heightIn(max = RoomLayout.fieldMax - Spacing.xs * 2)
                             .focusRequester(focus).onFocusChanged {
                                 // chat.typing-indicator: leaving the field is a typing.end (web: on blur).
                                 if (focused && !it.isFocused) model.typingStopped()

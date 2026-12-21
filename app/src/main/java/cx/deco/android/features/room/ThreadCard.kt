@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.designsystem.Elevation
+import cx.deco.android.designsystem.decoShadow
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.background
@@ -8,8 +10,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +54,7 @@ import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastThreadLine
-import androidx.compose.material3.Button
+import cx.deco.android.designsystem.Button
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -217,10 +219,10 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable ()
     Column(
         Modifier
             .fillMaxWidth()
-            .shadow(1.dp, Radius.cardShape)
+            // ds.elevation: web `shadow-edge` (its ring is the card's edge).
+            .decoShadow(Elevation.Level.Edge, Radius.cardShape)
             .clip(Radius.cardShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape),
+            .background(MaterialTheme.colorScheme.surface),
     ) {
         Box {
             Row(

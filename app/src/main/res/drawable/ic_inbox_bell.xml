@@ -1,14 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "bell-01" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:autoMirrored="false">
-    <!-- Untitled UI bell-01, the web's mark of chat's "Aviso oficial" (chat/Message.svelte). -->
+    android:viewportHeight="24">
     <path
+        android:pathData="M 9.354 21 C 10.059 21.622 10.986 22 12 22 S 13.94 21.622 14.646 21 M 18 8 A 6 6 0 0 0 6 8 C 6 11.09 5.22 13.206 4.35 14.605 C 3.615 15.785 3.248 16.376 3.261 16.541 C 3.276 16.723 3.315 16.793 3.461 16.901 C 3.594 17 4.193 17 5.389 17 L 18.61 17 C 19.806 17 20.405 17 20.537 16.902 C 20.684 16.792 20.723 16.723 20.737 16.541 C 20.751 16.376 20.384 15.786 19.649 14.605 C 18.78 13.206 18 11.09 18 8 Z"
         android:strokeColor="#FF000000"
         android:strokeWidth="2"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:pathData="M9.354,21c0.705,0.622 1.632,1 2.646,1s1.94,-0.378 2.646,-1M18,8A6,6 0,1 0,6 8c0,3.09 -0.78,5.206 -1.65,6.605 -0.735,1.18 -1.102,1.771 -1.089,1.936 0.015,0.182 0.054,0.252 0.2,0.36C3.594,17 4.193,17 5.389,17h13.222c1.197,0 1.795,0 1.927,-0.098 0.147,-0.11 0.186,-0.179 0.2,-0.361 0.014,-0.165 -0.353,-0.755 -1.088,-1.936C18.78,13.206 18,11.09 18,8Z" />
+        android:fillColor="#00000000" />
 </vector>

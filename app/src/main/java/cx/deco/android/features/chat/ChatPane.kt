@@ -42,9 +42,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import cx.deco.android.designsystem.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Text
@@ -68,6 +68,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -111,8 +112,8 @@ import cx.deco.android.core.chat.WaitDone
 import java.net.URI
 import java.time.ZoneId
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -132,7 +133,16 @@ import cx.deco.android.designsystem.DecoColors
  * the session too, and the shell follows `session.thread`.
  */
 @Composable
-fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
+fun ChatPane(
+    roomId: String,
+    threadId: String,
+    modifier: Modifier = Modifier,
+    /**
+     * room-shell.focus-peek (web RoomScene `focusPeek`): a pane that hides the messages on a phone (the doc) and leaves
+     * the composer under it; its own foot sits right above the composer.
+     */
+    cover: (@Composable () -> Unit)? = null,
+) {
     val receiveOnly = isChatChannelId(roomId)
     val session = LocalRoomSession.current ?: return
     val container = LocalAppContainer.current
@@ -174,6 +184,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     var viewing by remember { mutableStateOf<Attachment?>(null) }
     var lit by remember { mutableStateOf<Long?>(null) }
     var person by remember { mutableStateOf<String?>(null) }
+    // profile.agent-card: the agent whose card is open (its message: owner, @name, kind).
+    var agentCard by remember { mutableStateOf<Message?>(null) }
     var emojiFor by remember { mutableStateOf<Message?>(null) }
     var showEmoji by remember { mutableStateOf(false) }
     var showPoll by remember { mutableStateOf(false) }
@@ -321,7 +333,14 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
 
     val onLink: (String) -> Unit = { url ->
         val link = ChatLink.parse(url, hosts)
+        // apps.default-args: `#app:<connection>/<tool>?a=b` in this room (app_open's card) opens that app in Apps with its
+        // args (web CardView appRouteTarget); `#app:<connection>` the Apps pane.
+        val app = cx.deco.android.features.apps.AppArgs.route("#" + url.substringAfter('#', ""))
         when {
+            app != null && (link == null || link.roomId == roomId) && roomActions != null -> {
+                app.tool?.let { tool -> cx.deco.android.features.apps.AppLaunch.request(roomId, app.connection, tool, tool, app.args) }
+                roomActions.openPane(cx.deco.android.features.apps.AppsPane.id)
+            }
             link == null -> runCatching { uriHandler.openUri(url) }
             link.file != null && link.roomId == roomId -> {
                 val name = state.files.firstOrNull { it.id == link.file }
@@ -348,10 +367,15 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
         AppLinkNames.shared.use(api) { api.link(it) }
     }
     val account by container.me.state.collectAsStateWithLifecycle()
+    val archivedRestore = remember(roomId) { ArchivedRestore(roomId) }
     // composer.wait-done (web Composer.svelte `waitHere`): with no question of your Claude here, the thread's highest
     // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
     // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
     val done by container.me.done.collectAsStateWithLifecycle()
+    // chat.channel-bots: the room's roster (its bots by their @handle) for the @ list, from the room's one agents read.
+    val roster by androidx.compose.runtime.produceState(emptyList<cx.deco.android.core.chat.RosterAgent>(), roomId) {
+        value = runCatching { container.api.roomRoster(roomId) }.getOrDefault(emptyList())
+    }
     val waitHere = if (composerAsks.isEmpty() && askHere) WaitDone.first(WaitDone.of(account.me, roomId, thread)) else null
     var waitOpen by remember(roomId, thread) { mutableStateOf(false) }
     var waitBusy by remember(roomId, thread) { mutableStateOf(false) }
@@ -528,6 +552,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onBroadcastDone = { model.markBroadcastDone(it) },
             threadMenu = roomActions,
             shaking = { id, emoji -> PendingReactions.Key(id, emoji) in ui.shaking },
+            onAgent = { agentCard = it },
         )
     }
     // An unsent row has no room id yet: nothing to reply to, react to, pick or open a menu on (web: no actions).
@@ -536,6 +561,7 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
             onReply = null,
             onQuote = rowActions.onQuote,
             onPerson = rowActions.onPerson,
+            onAgent = rowActions.onAgent,
             onThread = {},
             onFile = rowActions.onFile,
             onLongPress = {},
@@ -559,7 +585,13 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     }
                 },
         ) {
+            // A room archived for everyone (web RoomScene `archived`): who and when on top, with Restaurar.
+            state.archived?.let { ArchivedBanner(it, state.me, state.names, archivedRestore) }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (cover != null) {
+                    // Over the messages, which stay as they are underneath (the list keeps its place for the way back).
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).zIndex(1f)) { cover() }
+                }
                 if (!state.loaded) {
                     Skeleton()
                 } else {
@@ -744,6 +776,8 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            } else if (state.archived != null) {
+                ArchivedComposer(archivedRestore)
             } else if (smartComposer == InboxChat.Composer.Off) {
                 AgentOffBar(onTurnOn = { roomActions?.openPane(InboxAgentsPane.id) })
             } else if (composerAsks.isNotEmpty() && !ui.typingAnswer) {
@@ -788,13 +822,23 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
                             answering?.let { ComposerAskPill(model, it, composerAsks.size) }
                                 ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
                             if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
+                            // onboarding.welcome-chat: the welcome's end in the room it turned into (web WelcomeLanding).
+                            cx.deco.android.features.welcome.WelcomeLandingCard(
+                                roomId = roomId,
+                                link = "$origin/b/$roomId",
+                                name = (container.me.state.value.me?.name ?: "").split(" ").firstOrNull().orEmpty(),
+                                messages = state.messages(cx.deco.android.core.chat.MAIN_THREAD),
+                                onInvite = { roomActions?.openPane(cx.deco.android.features.room.PeoplePane.id) },
+                                onConnect = { roomActions?.openPane(cx.deco.android.features.agents.AgentsPane.id) },
+                                writeDoc = { text -> model.command("doc", kotlinx.serialization.json.buildJsonObject { put("text", text) }) },
+                            )
                             if (dictation.listening) Listening(onDiscard = dictation::discard)
                             OrphanDrafts(
                                 remember(ui.drafts, state.epics, state.loaded) { Drafts.orphans(ui.drafts, state) },
                                 onCopied = { model.notify(ChatNotice.Copied) },
                                 onDiscard = { model.discardDraft(it) },
                             )
-                            MentionSuggestions(model, state, ui.draft(thread), origin, roomId)
+                            MentionSuggestions(model, state, ui.draft(thread), origin, roomId, roster)
                             // composer.mark-done is gone, as on the web (ComposerAsk.svelte has no done mode, decocms/chat#954):
                             // a thread is closed from its menu / status ("Marcar como feita").
                             AttachmentCards(ui) { model.detach(it) }
@@ -850,8 +894,44 @@ fun ChatPane(roomId: String, threadId: String, modifier: Modifier = Modifier) {
     ui.history?.let { (_, versions) -> HistorySheet(versions, state) { model.closeHistory() } }
     viewing?.let { file -> FileViewer(roomId, file, state.files, onClose = { viewing = null }) }
     // profile.person-card: a tap on a face opens their card; "Ver perfil" goes to the profile.
+    agentCard?.let { m ->
+        val agentName = m.agentName ?: return@let
+        val cardScope = rememberCoroutineScope()
+        val agents by androidx.compose.runtime.produceState<cx.deco.android.core.chat.AgentsRoom?>(null, roomId, m.id) {
+            value = runCatching { container.api.agentsRoom(roomId) }.getOrNull()
+        }
+        val live = remember(agents, state.acks, state.byId) {
+            cx.deco.android.features.account.AgentLive.of(agents, state.acks, state.byId, state.me, System.currentTimeMillis(), m.author, agentName)
+        }
+        cx.deco.android.features.account.AgentCardSheet(
+            owner = m.author,
+            name = agentName,
+            kind = m.agentKind ?: m.via,
+            live = live,
+            onOwner = { agentCard = null; person = m.author },
+            onOpenTask = { msg, t -> agentCard = null; model.open(t); session.focus.value = msg },
+            onToggle = live?.id?.takeIf { m.author == state.me }?.let { id ->
+                { on: Boolean -> cardScope.launch { runCatching { container.api.setDelivery(roomId, on, agent = id) } } }
+            },
+            onDismiss = { agentCard = null },
+        )
+    }
     person?.let { who ->
-        PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })
+        val bot = cx.deco.android.core.chat.RoomBot.idOf(who)
+        if (bot != null) {
+            cx.deco.android.features.account.BotCardSheet(
+                roomId, bot, state.displayName(who), onDismiss = { person = null },
+                onManage = roomActions?.let { actions ->
+                    {
+                        person = null
+                        cx.deco.android.features.room.Bots.reveal.value = bot
+                        actions.openPane(cx.deco.android.features.room.PeoplePane.id)
+                    }
+                },
+            )
+        } else {
+            PersonCardSheet(who, onOpenProfile = { person = null; navigator?.openProfile(it) }, onDismiss = { person = null })
+        }
     }
     if (showEmoji) {
         EmojiPicker(
@@ -1010,7 +1090,7 @@ private fun ProductionBanner(prod: Epic.Production, epic: Epic, messages: List<M
 @Composable
 private fun Skeleton() {
     val description = stringResource(R.string.chat_loading)
-    val muted = MaterialTheme.colorScheme.surfaceVariant
+    val muted = cx.deco.android.designsystem.skeletonColor()
     // The messages' shape (room-shell.phone-layout), so nothing moves when the room arrives.
     Column(
         Modifier.fillMaxSize().padding(horizontal = RoomLayout.messageInset, vertical = RoomLayout.groupTop)
@@ -1019,10 +1099,10 @@ private fun Skeleton() {
     ) {
         val stacked = stackedMessages()
         listOf(220, 160, 260, 120, 200, 240).forEachIndexed { i, width ->
-            val name = @Composable { Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(Radius.xs))) }
+            val name = @Composable { Box(Modifier.width(90.dp).height(11.dp).background(muted, RoundedCornerShape(cx.deco.android.designsystem.Atoms.SKELETON_RADIUS))) }
             val text = @Composable {
-                Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
-                if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(Radius.xs)))
+                Box(Modifier.width(width.dp).height(13.dp).background(muted, RoundedCornerShape(cx.deco.android.designsystem.Atoms.SKELETON_RADIUS)))
+                if (i % 2 == 0) Box(Modifier.width(140.dp).height(13.dp).background(muted, RoundedCornerShape(cx.deco.android.designsystem.Atoms.SKELETON_RADIUS)))
             }
             if (stacked) {
                 // A phone: the small face on the name line, the text under it at the inset (MessageRow's stacked row).

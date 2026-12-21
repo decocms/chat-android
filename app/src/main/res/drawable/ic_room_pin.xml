@@ -1,11 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "pin-02" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:autoMirrored="false">
-    <!-- Material Icons Outlined: PushPin (the ⋮ menu is all outline, as the web's lucide icons). -->
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M14,4v5c0,1.12 0.37,2.16 1,3H9c0.65,-0.86 1,-1.9 1,-3V4h4m3,-2H7c-0.55,0 -1,0.45 -1,1s0.45,1 1,1h1v5c0,1.66 -1.34,3 -3,3v2h5.97v7l1,1 1,-1v-7H19v-2c-1.66,0 -3,-1.34 -3,-3V4h1c0.55,0 1,-0.45 1,-1s-0.45,-1 -1,-1z" />
+        android:pathData="M 8.377 15.616 L 2.72 21.273 M 11.694 6.642 L 10.134 8.202 A 2.1 2.1 0 0 1 9.87 8.444 A 1 1 0 0 1 9.663 8.555 C 9.581 8.587 9.493 8.605 9.316 8.64 L 5.651 9.373 C 4.699 9.563 4.223 9.659 4.001 9.91 A 1 1 0 0 0 3.758 10.71 C 3.804 11.043 4.148 11.387 4.834 12.073 L 11.92 19.159 C 12.606 19.846 12.95 20.189 13.282 20.235 A 1 1 0 0 0 14.083 19.993 C 14.334 19.77 14.429 19.293 14.62 18.342 L 15.353 14.677 A 2.11 2.11 0 0 1 15.438 14.33 A 0.997 0.997 0 0 1 15.548 14.123 C 15.599 14.051 15.663 13.987 15.79 13.86 L 17.351 12.299 C 17.433 12.217 17.473 12.177 17.518 12.141 C 17.558 12.11 17.6 12.081 17.644 12.056 C 17.694 12.027 17.747 12.005 17.852 11.959 L 20.347 10.89 C 21.074 10.578 21.438 10.423 21.603 10.17 A 1 1 0 0 0 21.747 9.423 C 21.687 9.128 21.407 8.848 20.847 8.288 L 15.705 3.145 C 15.145 2.585 14.865 2.305 14.57 2.245 A 1 1 0 0 0 13.822 2.39 C 13.57 2.555 13.415 2.919 13.102 3.646 L 12.034 6.141 A 2.096 2.096 0 0 1 11.937 6.349 A 0.998 0.998 0 0 1 11.852 6.475 A 2.065 2.065 0 0 1 11.694 6.642 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

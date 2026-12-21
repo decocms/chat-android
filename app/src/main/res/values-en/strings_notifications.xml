@@ -11,10 +11,8 @@
     <string name="alerts_open_settings">Open settings</string>
 
     <string name="alerts_channel">For you</string>
-    <string name="alerts_channel_description">Mentions, DMs, people waiting on your answer and what your agent asks.</string>
-    <string name="alerts_ask">%1$s is waiting for your answer</string>
+    <string name="alerts_channel_description">Mentions, replies to you, DMs and what your agent asks.</string>
     <string name="alerts_agent">Your agent asks</string>
-    <string name="alerts_review">Your review is requested</string>
     <string name="alerts_someone">Someone</string>
     <string name="alerts_in_room">%1$s · %2$s</string>
     <!-- car.notifications (Android Auto): the conversation's reply and read actions, your name in it, a reply that failed. -->

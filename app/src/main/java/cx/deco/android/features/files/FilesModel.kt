@@ -8,6 +8,10 @@ import cx.deco.android.core.chat.Attachment
  * `web/app/panels.ts` (fileKind); iOS: `FilesPane.kind/folderOf/grouped`.
  */
 object FilesModel {
+    /** The pin that puts [fileId] in Fixados, if any (web Files.svelte: `kind == "file" && ref == file.id`). */
+    fun pinOf(pins: List<cx.deco.android.core.chat.Pin>, fileId: String): cx.deco.android.core.chat.Pin? =
+        pins.firstOrNull { it.kind == "file" && it.ref == fileId }
+
     /** The tabs in their order; only those with files show (plus Tudo). */
     val kinds = listOf("all", "img", "md", "txt", "html", "pdf", "audio", "other")
 
@@ -28,13 +32,15 @@ object FilesModel {
     }
 
     /** How the viewer draws a file (web file-viewer/model.ts viewerKind). */
-    enum class View { Image, Audio, Html, Pdf, Markdown, Csv, Text, Download }
+    enum class View { Image, Audio, Video, Html, Pdf, Markdown, Csv, Text, Download }
 
     fun view(type: String, name: String): View {
         val mime = type.substringBefore(';').trim().lowercase()
         return when {
             mime.startsWith("image/") && mime != "image/svg+xml" -> View.Image
             mime.startsWith("audio/") -> View.Audio
+            // files.inline-video (web shared/composition.ts VIDEO_TYPES): mp4, mov and webm play in the viewer.
+            mime.startsWith("video/") -> View.Video
             html(mime, name) -> View.Html
             mime == "application/pdf" -> View.Pdf
             mime == "text/markdown" || (mime == "text/plain" && Regex("\\.(md|markdown)$", RegexOption.IGNORE_CASE).containsMatchIn(name)) -> View.Markdown

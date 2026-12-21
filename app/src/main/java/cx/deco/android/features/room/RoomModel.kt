@@ -161,6 +161,12 @@ class RoomModel(
         session.open(thread)
     }
 
+    /** [open], then the chat scrolls to [messageId] ("Ver na conversa", Decisões, Busca, Agents, a doc's link). */
+    fun openAt(thread: String, messageId: Long?) {
+        open(thread)
+        messageId?.let { session.focus.value = it }
+    }
+
     /**
      * navigation.deep-links: the last ask (a link, a notification, a rail tap) this room followed. Kept here, not in
      * the screen, because in the phone's shell the model outlives the screen (RoomStores): a link to a room you left

@@ -1,5 +1,7 @@
 package cx.deco.android.features.account
 
+import cx.deco.android.designsystem.Elevation
+import cx.deco.android.designsystem.decoShadow
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.AvatarSize
 import android.app.Activity
@@ -22,21 +24,21 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import cx.deco.android.designsystem.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
+import cx.deco.android.designsystem.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import cx.deco.android.designsystem.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -124,10 +126,9 @@ private fun Notice(state: SettingsModel.State, model: SettingsModel, modifier: M
         }
     }
     Surface(
-        modifier = modifier.navigationBarsPadding().padding(16.dp).testTag(A11y.Account.STATUS),
+        modifier = modifier.navigationBarsPadding().padding(16.dp).decoShadow(Elevation.Level.Md, Radius.pill).testTag(A11y.Account.STATUS),
         shape = Radius.pill,
         color = MaterialTheme.colorScheme.surfaceVariant,
-        shadowElevation = 3.dp,
     ) {
         Text(
             text,

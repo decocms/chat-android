@@ -67,7 +67,7 @@ import kotlinx.serialization.json.JsonObject
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
- * `--es folders on`: rename, move, new and delete folders, [FolderGallery]).
+ * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -75,6 +75,11 @@ class GalleryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val forceDark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
+        // The parity sweep's screens (doc versions, files, reminders, message menu, polls): ParityGallery.
+        intent.getStringExtra("parity")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ParityGallery(mode) } }
+            return
+        }
         // The new Inbox (decocms/chat #1238): the bar, Salas and "Seus agents", full screen (they scroll themselves).
         // chat's summary of the day in the smart Inbox (decocms/chat #1355): [BriefGallery].
         intent.getStringExtra("brief")?.let { mode ->
@@ -93,6 +98,11 @@ class GalleryActivity : ComponentActivity() {
         }
         intent.getStringExtra("inbox")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { InboxGallery(this, mode) } }
+            return
+        }
+        // reminders.edit: Lembretes, one with an error (`--ez reminders true`): RemindersGallery.
+        if (intent.getBooleanExtra("reminders", false)) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { RemindersGallery() } }
             return
         }
         setContent {

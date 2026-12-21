@@ -32,18 +32,18 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import cx.deco.android.designsystem.OutlinedTextField
+import cx.deco.android.designsystem.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -66,6 +66,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.core.chat.RosterAgent
 import cx.deco.android.core.ui.Avatar
 
 /** composer.mentions: the word being typed when it starts with @ or #, and what it offers. */
@@ -99,6 +100,21 @@ object Mentions {
         ).take(8)
     }
 
+    /**
+     * chat.channel-bots (web composer/model.ts, decocms/chat#1378): the room's channel bots that `@q` names, each by the
+     * server's tag ([RosterAgent.handle], else its folded name), ranked as people, one row per tag; labelled Bot.
+     */
+    fun bots(roster: List<RosterAgent>, token: String): List<Pair<String, RosterAgent>> {
+        if (!token.startsWith("@")) return emptyList()
+        return roster.filter { it.isChannelBot && it.removed != true && it.name.isNotBlank() }
+            .mapNotNull { bot -> (bot.handle ?: MentionRank.fold(bot.name)).takeIf { it.isNotEmpty() }?.let { it to bot } }
+            .distinctBy { it.first }
+            .mapIndexedNotNull { index, (tag, bot) -> MentionRank.rank(token.drop(1), tag, listOf(bot.name), "")?.let { Triple(it, index, tag to bot) } }
+            .sortedWith(compareBy({ it.first }, { it.second }))
+            .map { it.third }
+            .take(8)
+    }
+
     /** Threads of the room matching `#q`. */
     fun threads(state: RoomState, token: String): List<Epic> {
         if (!token.startsWith("#")) return emptyList()
@@ -117,11 +133,12 @@ object Mentions {
 
 /** composer.mentions: typing @ lists the room's people; # lists its threads (a link that reads as a chip). */
 @Composable
-fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin: String, roomId: String) {
+fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin: String, roomId: String, roster: List<RosterAgent> = emptyList()) {
     val token = Mentions.token(draft) ?: return
     val people = Mentions.people(state, token)
+    val bots = Mentions.bots(roster, token)
     val threads = Mentions.threads(state, token)
-    if (people.isEmpty() && threads.isEmpty()) return
+    if (people.isEmpty() && bots.isEmpty() && threads.isEmpty()) return
     // People and threads side by side, all one chip height (32), so a "# thread" is not shorter than a face.
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
         for (email in people) {
@@ -135,6 +152,20 @@ fun MentionSuggestions(model: ChatModel, state: RoomState, draft: String, origin
             ) {
                 Avatar(email, state.displayName(email), size = AvatarSize.sm, photoVersion = state.avatars[email])
                 Text(state.displayName(email), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+            }
+        }
+        // chat.channel-bots: a bot by its own @handle, labelled Bot (web composer/model.ts `label: "Bot"`).
+        for ((tag, bot) in bots) {
+            Row(
+                Modifier.height(ControlSize.chip).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { model.setDraft(Mentions.insert(draft, "@$tag ")) }
+                    .padding(horizontal = Spacing.md)
+                    .testTag("composer.mention.bot.$tag"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("@$tag", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.chat_bot_label), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         for (epic in threads) {

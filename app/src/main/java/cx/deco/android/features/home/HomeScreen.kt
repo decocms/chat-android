@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.features.onboarding.tourTarget
+import cx.deco.android.features.welcome.WelcomeChat
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.navigation.AppLink
 import cx.deco.android.navigation.RecentPlaces
@@ -32,15 +34,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import cx.deco.android.designsystem.AlertDialog
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.DropdownMenu
+import cx.deco.android.designsystem.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -48,7 +50,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -60,6 +62,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -89,6 +92,7 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.AppContainer
 import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.RoomArchive
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
@@ -183,9 +187,14 @@ fun HomeScreen(
 
     val me = state.me
     val ready = me != null
-    if (ready && me.books.isEmpty() && !onboardingDone) {
+    // onboarding.welcome-chat (web welcomeEligible): a new person (no room yet, the first run not over on this device)
+    // gets the welcome conversation. Once it opened it stays until it ends in a room (web WELCOME_FLAG_KEY), so the
+    // first room it makes or joins does not end it.
+    var welcoming by rememberSaveable { mutableStateOf(false) }
+    if (ready && me.books.isEmpty() && !onboardingDone) welcoming = true
+    if (ready && welcoming && !onboardingDone) {
         Scaffold(modifier = Modifier.testTag(A11y.Home.ROOT)) { padding ->
-            OnboardingView(model, Modifier.padding(padding)) { id -> onOpenRoom(id, null) }
+            WelcomeChat(model, Modifier.padding(padding)) { id -> onOpenRoom(id, null) }
         }
         return
     }
@@ -294,12 +303,23 @@ private fun Header(
             )
             // navigation.guide: the guide is a room of your own the server keeps up to date (the web's 📖 by the +).
             // 📖, + and your face: one size (ControlSize.iconButton, 40), each in a 48 touch area.
-            RoundButton(stringResource(R.string.home_guide), enabled = !openingGuide, onClick = onOpenGuide, modifier = Modifier.testTag(A11y.Home.GUIDE)) {
-                if (openingGuide) CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
-                else Icon(painterResource(R.drawable.ic_nav_guide), contentDescription = null, modifier = Modifier.size(IconSize.md))
+            // onboarding.tour: the 📖 is a menu, as the web's: "Abrir o guia" and "Ver o tour".
+            var guideMenu by remember { mutableStateOf(false) }
+            Box {
+                RoundButton(stringResource(R.string.home_guide), enabled = !openingGuide, onClick = { guideMenu = true },
+                    modifier = Modifier.testTag(A11y.Home.GUIDE).tourTarget("guide")) {
+                    if (openingGuide) CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp)
+                    else Icon(painterResource(R.drawable.ic_nav_guide), contentDescription = null, modifier = Modifier.size(IconSize.md))
+                }
+                DropdownMenu(expanded = guideMenu, onDismissRequest = { guideMenu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.tour_open_guide)) }, onClick = { guideMenu = false; onOpenGuide() },
+                        modifier = Modifier.testTag("home.guide.open"))
+                    DropdownMenuItem(text = { Text(stringResource(R.string.tour_show)) }, onClick = { guideMenu = false; cx.deco.android.features.onboarding.Tour.start() },
+                        modifier = Modifier.testTag("home.guide.tour"))
+                }
             }
             Box {
-                RoundButton(stringResource(R.string.home_new), onClick = { plusMenu = true }, modifier = Modifier.testTag(A11y.Home.PLUS)) {
+                RoundButton(stringResource(R.string.home_new), onClick = { plusMenu = true }, modifier = Modifier.testTag(A11y.Home.PLUS).tourTarget("new")) {
                     Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(IconSize.md))
                 }
                 DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
@@ -410,7 +430,7 @@ private fun SearchPill(
                     keyboard?.hide()
                 }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focuser)
-                    .onFocusChanged { onFocus(it.isFocused) }.testTag(A11y.Home.SEARCH),
+                    .onFocusChanged { onFocus(it.isFocused) }.testTag(A11y.Home.SEARCH).tourTarget("search"),
             )
         }
         if (query.isNotEmpty()) {
@@ -534,7 +554,8 @@ private fun RoomList(
                             book, me, online, now,
                             Modifier
                                 .combinedClickable(onClick = { onOpenRoom(book.id, null) }, onLongClick = { menuFor = book.id })
-                                .testTag(A11y.Home.row(book.id)),
+                                .testTag(A11y.Home.row(book.id))
+                                .then(if (book.isDM) Modifier else Modifier.tourTarget("rooms")),
                         )
                         RoomMenu(
                             book = book,
@@ -619,25 +640,80 @@ internal fun ConfirmDialog(c: Confirm, model: HomeModel, onDone: () -> Unit) {
         )
         return
     }
+    if (c is Confirm.Archive) {
+        ArchiveRoomDialog(c.book, title, onConfirm = { onDone(); model.archive(c.book) }, onDismiss = onDone)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_title else R.string.home_confirm_archive_title)) },
-        text = { Text(stringResource(if (c is Confirm.Leave) R.string.home_confirm_leave_body else R.string.home_confirm_archive_body, title)) },
+        title = { Text(stringResource(R.string.home_confirm_leave_title)) },
+        text = { Text(stringResource(R.string.home_confirm_leave_body, title)) },
         confirmButton = {
             TextButton(
                 onClick = {
                     onDone()
-                    if (c is Confirm.Leave) model.leave(c.book) else model.archive(c.book)
+                    model.leave(c.book)
                 },
-                modifier = Modifier.testTag(if (c is Confirm.Leave) A11y.Home.CONFIRM_LEAVE else A11y.Home.CONFIRM_ARCHIVE),
+                modifier = Modifier.testTag(A11y.Home.CONFIRM_LEAVE),
             ) {
-                Text(
-                    stringResource(if (c is Confirm.Leave) R.string.home_leave else R.string.home_archive),
-                    color = if (c is Confirm.Leave) DecoColors.destructive else Color.Unspecified,
-                )
+                Text(stringResource(R.string.home_leave), color = DecoColors.destructive)
             }
         },
         dismissButton = { TextButton(onClick = onDone) { Text(stringResource(R.string.home_cancel)) } },
+    )
+}
+
+/**
+ * "Arquivar" asks first (web AppNavigationDialogs' archive): a room is archived for everyone (shared/roomArchive.ts),
+ * so the dialog lists what that changes and the button says "Arquivar sala"; a DM or a group only for you.
+ */
+@Composable
+internal fun ArchiveRoomDialog(book: Book, title: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val forAll = RoomArchive.scopeOf(book) == "room"
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (book.dm) stringResource(R.string.home_confirm_archive_dm_title, title)
+                else stringResource(R.string.home_confirm_archive_title, title),
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    stringResource(
+                        when {
+                            book.dm -> R.string.home_confirm_archive_dm_body
+                            forAll -> R.string.home_archive_room_help
+                            else -> R.string.home_confirm_archive_body
+                        },
+                    ),
+                )
+                if (forAll) {
+                    listOf(
+                        R.string.home_archive_room_out,
+                        R.string.home_archive_room_agents,
+                        R.string.home_archive_room_stays,
+                        R.string.home_archive_room_restore,
+                    ).forEach { line ->
+                        Text(
+                            "• " + stringResource(line),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(A11y.Home.CONFIRM_ARCHIVE)) {
+                Text(
+                    stringResource(if (forAll) R.string.home_archive_room_action else R.string.home_archive),
+                    color = DecoColors.destructive,
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.home_cancel)) } },
     )
 }
 
@@ -696,6 +772,8 @@ internal fun RoomMenu(
     /** Your email: "Apagar sala" shows only to the room's owner ([RoomDelete.offered]). */
     you: String? = null,
     onDelete: () -> Unit = {},
+    /** navigation.favorites: "Favoritar sala" / "Tirar dos favoritos" (the rail's menu, web RoomMenu); null = not offered. */
+    onFavorite: ((Boolean) -> Unit)? = null,
 ) {
     val clipboard = LocalClipboard.current
     val origin = LocalAppContainer.current.api.origin.toString()
@@ -706,6 +784,15 @@ internal fun RoomMenu(
         if (roomUnread(me, book)) {
             DropdownMenuItem(text = { Text(stringResource(R.string.home_mark_read)) }, onClick = { onDismiss(); onMarkRead() },
                 modifier = Modifier.testTag(A11y.Home.MARK_READ))
+        }
+        if (onFavorite != null && !book.isDM) {
+            val on = book.isFavorite
+            DropdownMenuItem(
+                text = { Text(stringResource(if (on) R.string.nav_unfavorite else R.string.nav_favorite)) },
+                leadingIcon = { Icon(painterResource(if (on) R.drawable.ic_star_filled else R.drawable.ic_star), null) },
+                onClick = { onDismiss(); onFavorite(!on) },
+                modifier = Modifier.testTag("home.favorite." + if (on) "off" else "on"),
+            )
         }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.home_copy_link)) },

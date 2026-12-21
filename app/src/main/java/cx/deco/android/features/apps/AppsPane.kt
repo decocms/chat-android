@@ -24,18 +24,18 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import cx.deco.android.designsystem.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
+import cx.deco.android.designsystem.OutlinedButton
+import cx.deco.android.designsystem.OutlinedTextField
+import cx.deco.android.designsystem.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import cx.deco.android.designsystem.decoDark
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -183,20 +183,20 @@ object AppsModel {
         } else {
             connections.firstOrNull { it.id == request.connection }?.let { c ->
                 val app = c.apps.firstOrNull { it.tool == request.tool }
-                AppSource.Connection(c.id, request.tool, app?.title ?: request.label)
+                AppSource.Connection(c.id, request.tool, app?.title ?: request.label, request.args)
             }
         }
 }
 
 /** A pinned app asked to open in Apps (Fixados → Apps). */
 object AppLaunch {
-    data class Request(val roomId: String, val connection: String, val tool: String, val label: String)
+    data class Request(val roomId: String, val connection: String, val tool: String, val label: String, val args: Map<String, String> = emptyMap())
 
     private val _pending = MutableStateFlow<Request?>(null)
     val pending: StateFlow<Request?> = _pending.asStateFlow()
 
-    fun request(roomId: String, connection: String, tool: String, label: String) {
-        _pending.value = Request(roomId, connection, tool, label)
+    fun request(roomId: String, connection: String, tool: String, label: String, args: Map<String, String> = emptyMap()) {
+        _pending.value = Request(roomId, connection, tool, label, args)
     }
 
     fun consume(request: Request) {
@@ -349,7 +349,7 @@ private fun ConnectionCard(c: Connection, model: AppsPaneModel) {
         if (tools) {
             c.tools.forEach { t ->
                 Column(Modifier.padding(horizontal = Spacing.xxxl, vertical = Spacing.xs)) {
-                    Text(t.name, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium)
+                    Text(t.name, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.labelMedium)
                     t.description?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }

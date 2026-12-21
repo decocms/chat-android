@@ -28,13 +28,14 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 /**
  * One of the person's WebSockets (`/ws/<room>?t=<thread>` or `/ws-me`), JSON-RPC 2.0.
  * iOS: `App/Core/Chat/RoomSocket.swift`; protocol: chat-desktop `docs/socket.md`.
  *
- * Reconnects on its own, backing off 1 s doubling to 30 s and reset by any
- * frame, as the desktop and the web do; `rc` tells the server the last close
+ * Reconnects on its own, backing off 1 s doubling to 30 s (each wait jittered
+ * ×0.5–1.5) and reset by any frame, as the desktop and the web do; `rc` tells the server the last close
  * code; pings every 25 s (OkHttp fails the socket when a pong never comes).
  * A refusal at the door (403/404: not a member) is final: [onEvent] gets
  * [RoomEvent.AccessLost] and the loop ends.
@@ -57,7 +58,15 @@ class RoomSocket(
      */
     private val unauthorized: suspend (String) -> Unit = {},
 ) {
-    data class Backoff(val initialMs: Long = 1_000, val maxMs: Long = 30_000)
+    data class Backoff(val initialMs: Long = 1_000, val maxMs: Long = 30_000) {
+        companion object {
+            /**
+             * A retry's wait, jittered ×0.5–1.5 (the web's personal socket, chat-desktop#379): a deploy closes every
+             * socket at once, and they must not all come back, and read /api/me, in the same second.
+             */
+            fun jittered(waitMs: Long, random: Random = Random.Default): Long = waitMs / 2 + MeReads.spread(waitMs, random)
+        }
+    }
 
     private val http = http.newBuilder().pingInterval(25, TimeUnit.SECONDS).build()
     private val url: HttpUrl = origin.newBuilder().addPathSegments(path.trimStart('/'))
@@ -203,7 +212,7 @@ class RoomSocket(
             if (lastClose == SESSION_ENDED) used?.let { runCatching { unauthorized(it) } }
             failures++
             setConnected(false)
-            delay(wait)
+            delay(Backoff.jittered(wait))
             wait = minOf(wait * 2, backoff.maxMs)
         }
     }

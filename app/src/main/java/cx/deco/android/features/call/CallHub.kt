@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** The call I am in: where it is (for the "Na call" strip and the notification) and its session. */
@@ -53,6 +54,9 @@ class CallHub(
 ) {
     val prefs = CallPrefsStore(context)
     val audio = CallAudio(context, prefs)
+
+    /** call.hold-music: alone in the call, a deco.records song for me (web holdMusic.ts, on the app's call). */
+    val music = HoldMusic(scope, load = { runCatching { api.records() }.getOrDefault(emptyList()) }, player = { MediaHoldPlayer() }, timers = MainTimers(), storage = prefs.holdMusic)
 
     private val _live = MutableStateFlow<LiveCall?>(null)
     val live: StateFlow<LiveCall?> = _live.asStateFlow()
@@ -107,6 +111,12 @@ class CallHub(
         }
         scope.launch {
             AppForeground.visible.collect { visible -> _live.value?.session?.setBackground(!visible) }
+        }
+        scope.launch {
+            _live.collectLatest { live ->
+                music.live(live?.session)
+                live?.session?.view?.collect { music.view(it) }
+            }
         }
     }
 

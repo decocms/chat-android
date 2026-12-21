@@ -202,6 +202,7 @@ fun RailShell(
                 selected = ShellNav.selected(shell),
                 onHome = { peek = false; shellModel.home() },
                 onOpenRoom = { id -> peek = false; besideHome = besideHome - id; onOpenRoom(Room(id), ShellNav.From.Rail) },
+                onOpenThread = { id, thread -> peek = false; besideHome = besideHome - id; onOpenRoom(Room(id, threadId = thread), ShellNav.From.Rail) },
                 onCompany = onCompany,
                 onSearch = onSearch,
                 onNewRoom = onNewRoom,
@@ -254,7 +255,6 @@ fun RailShell(
                         onOpenRoom(Room(target.roomId, target.thread, target.message, target.pane, target.file), ShellNav.From.Outside)
                     },
                     onEdit = onEdit,
-                    onSearch = onSearch,
                     onCompany = onCompany,
                     onNewRoom = onNewRoom,
                     onNewMessage = onNewMessage,

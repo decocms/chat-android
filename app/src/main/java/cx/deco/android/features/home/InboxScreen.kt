@@ -24,24 +24,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import cx.deco.android.designsystem.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import cx.deco.android.designsystem.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.FilterChip
+import cx.deco.android.designsystem.FilterChip
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import cx.deco.android.designsystem.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -257,21 +257,11 @@ private fun InboxRow(
                 modifier = Modifier.width(IconSize.lg),
             )
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                    )
-                    item.requestPriority?.let { priority ->
-                        val high = priority == RequestPriority.High
-                        val tint = if (high) DecoColors.destructive else DecoColors.warning
-                        Text(
-                            stringResource(if (high) R.string.inbox_priority_high else R.string.inbox_priority_medium),
-                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.background(tint.copy(alpha = 0.18f), CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
-                }
+                // No Alta / Média pill (decocms/chat#1355 "sem Alta/Média no Pra você", web InboxRow.svelte).
+                Text(
+                    item.room, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 item.author?.let { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold) }
                 // A broadcast's text is mode|due: its line says who sent it and when it is due (web waitText).
                 val label = (item as? InboxItem.Wait)?.let { broadcastWaitLabel(it.wait) }
