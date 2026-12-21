@@ -80,14 +80,12 @@ object SystemNotifications {
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri())
         }
 
-    /** The notice's title in the person's language: "Ana · Produto", "Ana espera sua resposta · Produto", "Seu agent pergunta · Produto". */
+    /** The notice's title in the person's language: "Ana · Produto", "Seu agent pergunta · Produto". */
     fun title(context: Context, notice: Notice): String {
         val who = notice.who?.takeIf { it.isNotBlank() } ?: context.getString(R.string.alerts_someone)
         val head = when (notice.kind) {
-            Notice.Kind.Dm, Notice.Kind.Mention -> who
-            Notice.Kind.Ask -> context.getString(R.string.alerts_ask, who)
+            Notice.Kind.Dm, Notice.Kind.Mention, Notice.Kind.Message -> who
             Notice.Kind.Agent -> context.getString(R.string.alerts_agent)
-            Notice.Kind.Review -> context.getString(R.string.alerts_review)
         }
         val room = notice.room?.takeIf { it.isNotBlank() && notice.kind != Notice.Kind.Dm }
         return if (room == null) head else context.getString(R.string.alerts_in_room, head, room)
