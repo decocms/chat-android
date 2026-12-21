@@ -145,4 +145,6 @@
     <string name="room_threads">Threads</string>
     <string name="threads_open_one">1 thread aberta</string>
     <string name="threads_open_many">%1$d threads abertas</string>
+    <string name="people_presence_online">Online</string>
+    <string name="people_presence_offline">Offline</string>
 </resources>
