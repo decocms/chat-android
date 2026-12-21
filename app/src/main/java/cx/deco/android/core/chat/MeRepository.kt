@@ -138,6 +138,97 @@ class MeRepository(
         update { it.copy(quiet = keys) }
     }
 
+    /** composer.wait-done: waits resolved here while Desfazer can take them back ([hideWait]), by [Me.Wait.id]. */
+    private var heldWaits: Set<String> = emptySet()
+
+    /** Waits resolved here and sent, until /api/me no longer has them ([HiddenWaits.pending]). */
+    private var sentWaits: Set<String> = emptySet()
+
+    /** The server's last waits, to bring back one whose resolve was refused or undone. */
+    private var serverWaitList: List<Me.Wait> = emptyList()
+
+    /** What [hideWait] returns: [settle] once, true when the server resolved it, false to bring it back. */
+    fun interface WaitHold {
+        fun settle(ok: Boolean)
+    }
+
+    /**
+     * composer.wait-done (web rooms/session.ts `hide`, state/intents.ts `resolve`): the wait leaves every list and
+     * number now (Conversas, Pra você, the room's threads, the counts), also while Desfazer can take it back.
+     */
+    fun hideWait(room: String, ref: String): WaitHold {
+        val id = Me.Wait(bookId = room, ref = ref).id
+        heldWaits = heldWaits + id
+        update { HiddenWaits.apply(it, setOf(id)) }
+        var settled = false
+        return WaitHold { ok ->
+            if (settled) return@WaitHold
+            settled = true
+            heldWaits = heldWaits - id
+            if (ok) {
+                if (serverWaitList.any { it.id == id }) sentWaits = sentWaits + id
+            } else {
+                update { HiddenWaits.restore(it, serverWaitList.firstOrNull { w -> w.id == id }) }
+            }
+        }
+    }
+
+    /** POST /api/waits/resolve; true when the server took it. */
+    suspend fun resolveWait(room: String, ref: String): Boolean = try {
+        api.resolveWait(room, ref)
+        scheduleLoad()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    /** composer.wait-done: a ✓ Feito that Desfazer can still take back (web Composer.svelte `undo`). */
+    data class Done(val room: String, val thread: String, val ref: String)
+
+    private val _done = MutableStateFlow<Done?>(null)
+    val done: StateFlow<Done?> = _done.asStateFlow()
+    private var doneJob: Job? = null
+    private var doneHold: WaitHold? = null
+
+    /**
+     * ✓ Feito (web Composer.svelte `resolved(wait, "undo")`): the wait leaves every list now and goes to the server
+     * after [WaitDone.UNDO_MS], unless [undoDone]; a second one, or leaving the thread ([flushDone]), sends the first at
+     * once. If the server refuses, the wait comes back.
+     */
+    fun doneWait(room: String, thread: String, ref: String) {
+        flushDone()
+        doneHold = hideWait(room, ref)
+        val done = Done(room, thread, ref)
+        _done.value = done
+        doneJob = scope.launch {
+            delay(WaitDone.UNDO_MS)
+            if (_done.value === done) flushDone()
+        }
+    }
+
+    /** Desfazer: the wait is back in every list, and nothing goes to the server. */
+    fun undoDone() {
+        doneJob?.cancel()
+        doneJob = null
+        doneHold?.settle(false)
+        doneHold = null
+        _done.value = null
+    }
+
+    /** Sends the pending ✓ Feito now (Desfazer's time is up, another one, or the thread was left). */
+    fun flushDone() {
+        val done = _done.value ?: return
+        val hold = doneHold
+        val job = doneJob
+        doneJob = null
+        doneHold = null
+        _done.value = null
+        scope.launch { hold?.settle(resolveWait(done.room, done.ref)) }
+        if (job !== null && job.isActive) job.cancel()
+    }
+
     /** inbox.wait-badges: conversations an alert said are unread for you, "room/thread" → when (ms), until a read has them. */
     private var arrived: Map<String, Long> = emptyMap()
     private var arrivedCheck: Job? = null
@@ -201,8 +292,10 @@ class MeRepository(
             val waits = fresh.waits.map { listOf(it.bookId, it.thread, it.ref, it.ts, it.threadDismissed) }
             if (waits != serverWaits) waitsRevision++
             serverWaits = waits
+            serverWaitList = fresh.waits
+            sentWaits = HiddenWaits.pending(sentWaits, fresh.waits)
             _state.value = State(
-                me = fresh.copy(books = SentActivity.books(fresh.books, _activity.value), counts = Arrived.counts(fresh.counts, arrived), quiet = quiet),
+                me = HiddenWaits.apply(fresh, heldWaits + sentWaits).copy(books = SentActivity.books(fresh.books, _activity.value), counts = Arrived.counts(fresh.counts, arrived), quiet = quiet),
                 loading = false,
                 waitsRevision = waitsRevision,
             )
@@ -311,6 +404,13 @@ class MeRepository(
         _online.value = emptySet()
         arrived = emptyMap()
         quiet = emptySet()
+        doneJob?.cancel()
+        doneJob = null
+        doneHold = null
+        _done.value = null
+        heldWaits = emptySet()
+        sentWaits = emptySet()
+        serverWaitList = emptyList()
         arrivedCheck?.cancel()
     }
 

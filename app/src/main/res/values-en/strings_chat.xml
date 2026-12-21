@@ -204,4 +204,13 @@
     <string name="composer_ask_next">Next</string>
     <string name="composer_ask_always">Always approve for %1$s</string>
     <string name="composer_ask_rule_failed">Could not make the rule. Try again.</string>
+    <string name="composer_wait_title_b">Your agent is waiting for you in the terminal</string>
+    <string name="composer_wait_title_m">A message for you</string>
+    <string name="composer_wait_title_t">A task of yours in review</string>
+    <string name="composer_wait_reply">Reply</string>
+    <string name="composer_wait_done">Done</string>
+    <string name="composer_wait_approve">Approve</string>
+    <string name="composer_wait_return">Send back</string>
+    <string name="composer_wait_close">Close</string>
+    <string name="composer_wait_undo">Undo</string>
 </resources>
