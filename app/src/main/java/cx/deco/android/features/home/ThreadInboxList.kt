@@ -276,7 +276,7 @@ internal fun ThreadInboxRow(
             }
         } else if (broadcast == null && draft != null) {
             if (item.room.isNotEmpty()) append(" · ")
-            with(DraftMark) { appendDraft(draftLabel, draft) }
+            with(DraftMark) { appendDraft(draftLabel, draft, cx.deco.android.designsystem.DecoColors.warning) }
         } else if (line != null) {
             if (item.room.isNotEmpty()) append(" · ")
             append(line)

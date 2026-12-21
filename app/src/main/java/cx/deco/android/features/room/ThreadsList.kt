@@ -442,7 +442,7 @@ private fun ThreadRow(
             if (draft != null) {
                 val label = stringResource(R.string.chat_draft)
                 Text(
-                    buildAnnotatedString { with(DraftMark) { appendDraft(label, draft) } },
+                    buildAnnotatedString { with(DraftMark) { appendDraft(label, draft, DecoColors.warning) } },
                     inlineContent = DraftMark.inline,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

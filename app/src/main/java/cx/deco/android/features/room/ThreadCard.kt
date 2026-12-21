@@ -1,5 +1,7 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.designsystem.Elevation
+import cx.deco.android.designsystem.decoShadow
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.IconSize
 import androidx.compose.foundation.background
@@ -217,10 +219,10 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable ()
     Column(
         Modifier
             .fillMaxWidth()
-            .shadow(1.dp, Radius.cardShape)
+            // ds.elevation: web `shadow-edge` (its ring is the card's edge).
+            .decoShadow(Elevation.Level.Edge, Radius.cardShape)
             .clip(Radius.cardShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, Radius.cardShape),
+            .background(MaterialTheme.colorScheme.surface),
     ) {
         Box {
             Row(

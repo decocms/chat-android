@@ -4,6 +4,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -39,34 +42,92 @@ object DecoColors {
         val input = Color(0xFFE4E3E1)
         /** `--vb-secondary-hover`: a chosen segment, a tonal button (visible on a white sheet). */
         val secondaryHover = Color(0xFFEDECEA)
+        /** `--vb-subtle-foreground`: a third level of text (placeholders, a hint). */
+        val subtleForeground = Color(0xFFA4A3A1)
+        /** `--vb-sidebar`: the rail and the threads sidebar. */
+        val sidebar = Color(0xFFFAF9F7)
+        /** `--vb-ring`: the focus ring. */
+        val ring = Color(0xFF0A0A09)
+        /** `--vb-primary-hover`: a pressed primary button. */
+        val primaryHover = Color(0xFF2A2A28)
+        val destructive = Color(0xFFDF2225)
+        val success = Color(0xFF009A41)
+        val warning = Color(0xFFC56E00)
+        /** `--vb-special`: an agent's or a special mark. */
+        val special = Color(0xFF6F5FE0)
+        /** `--vb-notice`. */
+        val notice = Color(0xFF216BF2)
+        /** `--vb-hairline`: a 1 px line over any surface. */
+        val hairline = Color(0x0F000000)
+        /** `--vb-scrim`: under a sheet or a dialog. */
+        val scrim = Color(0x2E000000)
+        /** `--vb-glass` / `--vb-glass-raised` / `--vb-glass-rim`: a floating bar over content. */
+        val glass = Color(0xDBFFFFFF)
+        val glassRaised = Color(0xB3FFFFFF)
+        val glassRim = Color(0xE6FFFFFF)
     }
 
+    /** The web's dark tokens (`:root[data-theme="dark"]`), its oklch converted to sRGB. */
     object Dark {
-        val background = Color(0xFF121212)
-        val card = Color(0xFF191919)
-        val muted = Color(0xFF1E1E1E)
-        val mutedForeground = Color(0xFF878787)
-        val border = Color(0xFF252525)
+        /** oklch(17.5% 0 0). */
+        val background = Color(0xFF101010)
+        /** oklch(21% 0 0). */
+        val card = Color(0xFF181818)
+        /** oklch(23% 0 0). */
+        val muted = Color(0xFF1D1D1D)
+        /** oklch(62% 0 0). */
+        val mutedForeground = Color(0xFF868686)
+        /** oklch(26% 0 0). */
+        val border = Color(0xFF242424)
         val foreground = Color(0xFFF2F2F2)
         val primary = Color(0xFFC4C4C4)
         val primaryForeground = Color(0xFF090909)
         val brandGreenText = Color(0xFFD0EC1A)
-        val highlight = Color(0xFF1B2A4A)
+        val highlight = Color(0xFF263866)
         /** `--vb-popover` (oklch 22%): menus. */
         val popover = Color(0xFF1B1B1B)
         /** `--vb-accent` / `--vb-secondary` (oklch 26%): a chosen segment, a pressed row. */
         val accent = Color(0xFF242424)
         /** `--vb-input` (oklch 28%): a field's outline. */
-        val input = Color(0xFF2E2E2E)
+        val input = Color(0xFF292929)
         /** `--vb-secondary-hover` (oklch 30%): a chosen segment, a tonal button. */
         val secondaryHover = Color(0xFF2E2E2E)
+        /** oklch(50% 0 0). */
+        val subtleForeground = Color(0xFF636363)
+        /** oklch(15.5% 0 0). */
+        val sidebar = Color(0xFF0C0C0C)
+        /** oklch(82% 0 0). */
+        val ring = Color(0xFFC4C4C4)
+        /** oklch(74% 0 0). */
+        val primaryHover = Color(0xFFABABAB)
+        /** oklch(62% 0.22 27). */
+        val destructive = Color(0xFFEE3533)
+        /** oklch(45% 0.15 149). */
+        val success = Color(0xFF006A1E)
+        /** oklch(65% 0.15 70). */
+        val warning = Color(0xFFC87B00)
+        /** oklch(60% 0.16 290). */
+        val special = Color(0xFF816BD8)
+        /** oklch(72% 0.11 245). */
+        val notice = Color(0xFF66ABE5)
+        val hairline = Color(0x1AFFFFFF)
+        val scrim = Color(0x66000000)
+        val glass = Color(0xB81C1C1C)
+        val glassRaised = Color(0x992A2A2A)
+        val glassRim = Color(0x14FFFFFF)
     }
 
-    val destructive = Color(0xFFDF2225)
+    /** ds.color: the status tones of the current theme (web `--vb-destructive`, `--vb-success`, `--vb-warning`,
+     *  `--vb-special`), light or dark as [DecoTheme] was given it. */
+    val destructive: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.destructive else Light.destructive
     /** Done, verified, online, a call: the web's green. */
-    val success = Color(0xFF009A41)
+    val success: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.success else Light.success
     /** Needs a look (in review, unconfirmed, a warning line): the web's amber. */
-    val warning = Color(0xFFC56E00)
+    val warning: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.warning else Light.warning
+    val special: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.special else Light.special
+    /** A third level of text. */
+    val subtleForeground: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.subtleForeground else Light.subtleForeground
+    val hairline: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.hairline else Light.hairline
     /** A link, "in progress", mark as read. Dark text uses [linkDark] (web dark link). */
     val link = Color(0xFF216BF2)
     val linkDark = Color(0xFF739EFF)
@@ -75,8 +136,8 @@ object DecoColors {
 
     /** Avatar fallback colours, picked by a hash of the email (iOS `Avatar.palette`). */
     val avatarPalette = listOf(
-        link, Color(0xFF6F5FE0), success, warning,
-        destructive, Color(0xFF0B8A8A), Color(0xFFB0398C),
+        link, Light.special, Light.success, Light.warning,
+        Light.destructive, Color(0xFF0B8A8A), Color(0xFFB0398C),
     )
 }
 
@@ -90,7 +151,8 @@ private val LightScheme = lightColorScheme(
     surfaceVariant = DecoColors.Light.muted,
     onSurfaceVariant = DecoColors.Light.mutedForeground,
     outline = DecoColors.Light.border,
-    error = DecoColors.destructive,
+    error = DecoColors.Light.destructive,
+    scrim = DecoColors.Light.scrim,
     // The roles Material 3 would otherwise fill with its baseline purple (sheets, menus, dialogs, a chosen
     // segment, dividers, a switch's track): the web's neutral surfaces instead.
     surfaceTint = DecoColors.Light.foreground,
@@ -127,7 +189,8 @@ private val DarkScheme = darkColorScheme(
     surfaceVariant = DecoColors.Dark.muted,
     onSurfaceVariant = DecoColors.Dark.mutedForeground,
     outline = DecoColors.Dark.border,
-    error = DecoColors.destructive,
+    error = DecoColors.Dark.destructive,
+    scrim = DecoColors.Dark.scrim,
     surfaceTint = DecoColors.Dark.foreground,
     secondary = DecoColors.Dark.primary,
     onSecondary = DecoColors.Dark.primaryForeground,
@@ -159,7 +222,7 @@ private val DarkScheme = darkColorScheme(
  * the web phone and iOS's body; only the weight differs.
  */
 private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
+    TextStyle(fontFamily = DecoFonts.sans, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = 0.sp)
 
 val DecoTypography = Typography(
     displaySmall = style(31, 38, FontWeight.SemiBold),     // text-3xl
@@ -174,6 +237,19 @@ val DecoTypography = Typography(
     labelLarge = style(14, 20, FontWeight.Medium),         // text-sm: buttons, chips
     labelMedium = style(12, 16, FontWeight.Medium),        // text-xs: meta, badges
     labelSmall = style(11, 16, FontWeight.Medium),         // text-2xs: time, footers
+)
+
+/**
+ * ds.radius: Material's shape roles on the web's radii (`@theme` `--radius-*`, `--vb-studio-*-radius`), so a menu,
+ * a card, a dialog and a sheet get the web's corners without a shape of their own. Buttons stay pills
+ * (`--radius-button` 9999px, Material's default).
+ */
+val DecoShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),   // rounded-xs: a tooltip, a tag
+    small = RoundedCornerShape(6.dp),        // --radius-sm: a chip
+    medium = RoundedCornerShape(10.dp),      // --radius-control / --radius-lg: a field, a menu, a card
+    large = RoundedCornerShape(14.dp),       // --radius-xl: a card in a message, a dialog
+    extraLarge = RoundedCornerShape(16.dp),  // --radius-surface: a sheet, a panel
 )
 
 /** The scheme [DecoTheme] uses (visible for tests). */
@@ -193,6 +269,6 @@ fun decoDark(): Boolean = LocalDecoDark.current
 @Composable
 fun DecoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDecoDark provides dark) {
-        MaterialTheme(colorScheme = decoColorScheme(dark), typography = DecoTypography, content = content)
+        MaterialTheme(colorScheme = decoColorScheme(dark), typography = DecoTypography, shapes = DecoShapes, content = content)
     }
 }

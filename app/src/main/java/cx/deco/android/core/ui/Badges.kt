@@ -120,7 +120,7 @@ object Badges {
      * The red badge's type (decocms/chat#1409, StateBadge `font-mono tabular-nums`): monospaced with tabular digits,
      * so an "@" has the size and baseline of the digits and a 1-digit badge and an "@" badge are the same size.
      */
-    fun mono(style: TextStyle): TextStyle = style.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum")
+    fun mono(style: TextStyle): TextStyle = style.copy(fontFamily = cx.deco.android.designsystem.DecoFonts.mono, fontFeatureSettings = "tnum")
 }
 
 /**

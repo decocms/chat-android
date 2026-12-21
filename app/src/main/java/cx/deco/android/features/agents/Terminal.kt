@@ -270,7 +270,7 @@ internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Un
     DisposableEffect(session) { onDispose { session.close() } }
     val state by session.state.collectAsStateWithLifecycle()
     var field by remember { mutableStateOf(typingField()) }
-    val style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 15.sp, color = TERMINAL_FG)
+    val style = TextStyle(fontFamily = cx.deco.android.designsystem.DecoFonts.mono, fontSize = 12.sp, lineHeight = 15.sp, color = TERMINAL_FG)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val list = rememberLazyListState()
@@ -343,7 +343,7 @@ internal fun TerminalDialog(card: SandboxCard, api: ChatApi, onDismiss: () -> Un
                         },
                         label = { Text(stringResource(R.string.sandboxes_terminal_input)) },
                         singleLine = true,
-                        textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                        textStyle = TextStyle(fontFamily = cx.deco.android.designsystem.DecoFonts.mono),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.None,
                             autoCorrectEnabled = false,

@@ -184,7 +184,7 @@ fun inline(text: String, visibleLinks: Set<Int>? = null): RichInline {
                 val style = SpanStyle(
                     fontWeight = if (span.bold || span.mention || span.chip != null) FontWeight.SemiBold else null,
                     fontStyle = if (span.italic) FontStyle.Italic else null,
-                    fontFamily = if (span.code) FontFamily.Monospace else null,
+                    fontFamily = if (span.code) cx.deco.android.designsystem.DecoFonts.mono else null,
                     background = when {
                         appLink -> ChipColors.background
                         span.code || span.chip != null -> muted
@@ -325,7 +325,7 @@ private fun CodeBlock(code: String, color: Color) {
             Text(
                 code,
                 Modifier.padding(start = Spacing.md + Spacing.xxs, top = Spacing.md + Spacing.xxs, bottom = Spacing.md + Spacing.xxs, end = 40.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, color = color),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = cx.deco.android.designsystem.DecoFonts.mono, color = color),
             )
         }
         androidx.compose.material3.IconButton(

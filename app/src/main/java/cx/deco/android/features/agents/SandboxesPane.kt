@@ -342,7 +342,7 @@ private fun LogSheet(log: String, onDismiss: () -> Unit) {
             SelectionContainer(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     log.ifBlank { stringResource(R.string.sandboxes_logs_empty) },
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = cx.deco.android.designsystem.DecoFonts.mono,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

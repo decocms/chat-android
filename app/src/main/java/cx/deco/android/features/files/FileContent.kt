@@ -111,7 +111,7 @@ fun FileContent(room: String, file: Attachment, modifier: Modifier = Modifier, o
                 SourceToggle(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
                 if (SourceMode.code) {
                     SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("files.source.code"))
+                        Text(text, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("files.source.code"))
                     }
                 } else {
                     MarkdownView(text, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp))
@@ -121,7 +121,7 @@ fun FileContent(room: String, file: Attachment, modifier: Modifier = Modifier, o
         FilesModel.View.Csv -> FileText(room, file, modifier) { CsvTable(it, Modifier.fillMaxSize()) }
         FilesModel.View.Text -> FileText(room, file, modifier) {
             SelectionContainer(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-                Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                Text(it, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall)
             }
         }
         FilesModel.View.Download -> OtherFile(room, file, modifier)

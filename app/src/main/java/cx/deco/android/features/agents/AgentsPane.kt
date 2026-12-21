@@ -90,7 +90,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 
 /** Yellow of the context bars (the web's warning). */
-internal val WARN = DecoColors.warning
+internal val WARN: androidx.compose.ui.graphics.Color
+    @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable get() = DecoColors.warning
 
 internal fun copy(context: Context, text: String) {
     context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("deco.chat", text))
@@ -585,7 +586,7 @@ private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
 private fun PromptBox(prompt: String) {
     Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
         SelectionContainer {
-            Text(prompt, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+            Text(prompt, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
         }
     }
 }
