@@ -1,10 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "message-circle-01" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:autoMirrored="false">
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M21,6h-2v9H6v2c0,0.55 0.45,1 1,1h11l4,4V7c0,-0.55 -0.45,-1 -1,-1zM17,12V3c0,-0.55 -0.45,-1 -1,-1H3c-0.55,0 -1,0.45 -1,1v14l4,-4h10c0.55,0 1,-0.45 1,-1z" />
+        android:pathData="M 21 11.5 A 8.5 8.5 0 0 1 9.445 19.434 C 9.271 19.368 9.185 19.334 9.115 19.318 A 0.901 0.901 0 0 0 8.929 19.294 A 2.314 2.314 0 0 0 8.626 19.315 L 3.506 19.845 C 3.016 19.895 2.773 19.92 2.629 19.832 A 0.5 0.5 0 0 1 2.395 19.482 C 2.369 19.316 2.485 19.1 2.719 18.668 L 4.355 15.641 C 4.489 15.391 4.557 15.267 4.587 15.147 A 0.899 0.899 0 0 0 4.615 14.821 C 4.605 14.698 4.551 14.538 4.443 14.217 A 8.5 8.5 0 1 1 21 11.5 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

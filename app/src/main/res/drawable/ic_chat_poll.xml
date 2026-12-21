@@ -1,10 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "bar-chart-square-02" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
-    android:viewportHeight="24"
-    android:autoMirrored="false">
+    android:viewportHeight="24">
     <path
-        android:fillColor="#FF000000"
-        android:pathData="M19,3H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V5c0,-1.1 -0.9,-2 -2,-2zM9,17H7v-7h2v7zM13,17h-2V7h2v10zM17,17h-2v-4h2v4z" />
+        android:pathData="M 8 15 L 8 17 M 12 11 L 12 17 M 16 7 L 16 17 M 7.8 21 L 16.2 21 C 17.88 21 18.72 21 19.362 20.673 A 3 3 0 0 0 20.673 19.362 C 21 18.72 21 17.88 21 16.2 L 21 7.8 C 21 6.12 21 5.28 20.673 4.638 A 3 3 0 0 0 19.362 3.327 C 18.72 3 17.88 3 16.2 3 L 7.8 3 C 6.12 3 5.28 3 4.638 3.327 A 3 3 0 0 0 3.327 4.638 C 3 5.28 3 6.12 3 7.8 L 3 16.2 C 3 17.88 3 18.72 3.327 19.362 A 3 3 0 0 0 4.638 20.673 C 5.28 21 6.12 21 7.8 21 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>
