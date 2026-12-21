@@ -25,6 +25,7 @@ import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.IconButton
 import cx.deco.android.features.home.ListFilter
+import cx.deco.android.features.home.HomeFabButton
 import cx.deco.android.features.home.NewThreadLauncherSheet
 import cx.deco.android.features.home.NewThreadTarget
 import cx.deco.android.features.home.ListPills
@@ -90,7 +91,7 @@ internal fun RoomPillRow(active: RoomPill, pins: Boolean, unread: Int, onPick: (
 /**
  * A room's top bar (web ListTopBar in room-sidebar InboxList): the room's search, always open and the bar's whole width
  * ([RoomSearchField], with its person filter; words in it put the results in the list's place), then + when you are a
- * member: Nova thread in this room ([NewThreadLauncherSheet] with the room fixed, web RoomNewThread).
+ * member: Nova thread in this room ([RoomNewThread]).
  */
 @Composable
 internal fun RoomTopBar(
@@ -100,7 +101,6 @@ internal fun RoomTopBar(
     session: RoomSession,
     onCreated: (String) -> Unit,
 ) {
-    var creating by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         RoomSearchField(
             search, searchState, state,
@@ -108,15 +108,34 @@ internal fun RoomTopBar(
             modifier = Modifier.weight(1f).padding(start = Spacing.screen, end = Spacing.xs, top = Spacing.md, bottom = Spacing.sm),
             tag = A11y.ListPills.SEARCH,
         )
-        val member = state.me != null && state.me in state.members
-        if (member) {
-            IconButton(onClick = { creating = true }, modifier = Modifier.padding(end = Spacing.sm).testTag(A11y.ListPills.NEW)) {
-                Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.listpills_new_thread), modifier = Modifier.size(IconSize.md))
-            }
+        RoomNewThread(state, session, onCreated, Modifier.padding(end = Spacing.sm))
+    }
+}
+
+/**
+ * The room's + when you are a member (web RoomNewThread, decocms/chat#1572): "Nova thread" with the room fixed; the
+ * room's own commands make the thread and it opens in the room. The top bar's icon, or on a phone ([fab]) the phone
+ * home's floating + ([HomeFabButton], web RoomNewThread `fab`, Gimenes df22340d msg 5184).
+ */
+@Composable
+internal fun RoomNewThread(
+    state: RoomState,
+    session: RoomSession,
+    onCreated: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    fab: Boolean = false,
+) {
+    var creating by remember { mutableStateOf(false) }
+    val member = state.me != null && state.me in state.members
+    if (!member) return
+    val label = stringResource(R.string.listpills_new_thread)
+    if (fab) {
+        HomeFabButton(onClick = { creating = true }, label = label, modifier = modifier.testTag(A11y.ListPills.NEW))
+    } else {
+        IconButton(onClick = { creating = true }, modifier = modifier.testTag(A11y.ListPills.NEW)) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = label, modifier = Modifier.size(IconSize.md))
         }
     }
-    // web RoomNewThread (decocms/chat#1572): the room's + opens "Nova thread" with the room fixed; the room's own commands
-    // make the thread and it opens in the room.
     if (creating) {
         NewThreadLauncherSheet(
             target = remember(session, state.title) { NewThreadTarget.Room(session.roomId, state.title, session, onOpen = onCreated) },

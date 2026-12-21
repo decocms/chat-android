@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,15 +67,19 @@ import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.StateBadge
 import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.features.home.AgentTile
+import cx.deco.android.features.home.HomeFabLayout
+import cx.deco.android.features.home.TopSearch
 import cx.deco.android.features.home.ListPills
 import cx.deco.android.features.home.RoomPill
 
 /**
  * The phone's threads panel (web #1481, deco.chat msgs 3364, 3381): the foot bar's Threads opens the room's threads in
  * the chat's place, under the top bar ("Threads", the room under it), and the foot bar stays with Threads open. The rows
- * are the home's thread rows, 16 dp in, on the page's background. On top, the computer's top bar and pills (version B,
- * decocms/chat#1564: the room's search, always open, + Nova thread, then Pra você · Todas · Não lidas N; no Fixados on
- * a phone, its pins are the room's own section), then the room's main conversation and the threads, newest first (web
+ * are the home's thread rows, 16 dp in, on the page's background. On top, the phone home's search field ([TopSearch], web
+ * HomeSearch `room`, Gimenes df22340d msg 5184: "Buscar na sala", its words filter the room's threads and messages, ×
+ * clears them), then the pills Pra você · Todas · Não lidas N (no Fixados on a phone, its pins are the room's own
+ * section), and the phone home's floating + over the foot bar ([RoomNewThread] `fab`: Nova thread with the room
+ * fixed). Under them the room's main conversation and the threads, newest first (web
  * conversationOrder, unread or not; no sort). The list loads as it scrolls: a page at a time from the
  * room's local copy, with no "Mostrar mais" click; with nothing left the list's foot is gone, so it never loops. A tap on
  * a row opens that thread (the caller closes the panel). A long press: done / reopen, the link and, for who may, delete.
@@ -145,10 +150,15 @@ fun ThreadsPanel(
     val slide = rememberRowSlide(roomId, active)
 
     val searching = searchState.query.isNotBlank() || searchState.from != null
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-    RoomTopBar(search, searchState, state, model.session, onCreated = onOpen)
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize()) {
+    TopSearch(searchState.query, search::setQuery, onSearchKey = { search.search(reset = true) }, placeholder = stringResource(R.string.pane_search), tag = A11y.ListPills.SEARCH)
     if (!searching) RoomPillRow(active, pins = false, unread = unreadCount, onPick = ::pick)
-    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag(A11y.Room.THREADS_PANEL)) {
+    LazyColumn(
+        Modifier.fillMaxWidth().weight(1f).testTag(A11y.Room.THREADS_PANEL),
+        // The last row scrolls clear of the floating + (web `max-md:pb-24`).
+        contentPadding = PaddingValues(bottom = HomeFabLayout.clearance),
+    ) {
         // The search's words put its results in the list's place (web ListTopBar `value`).
         if (searching) {
             roomSearchResults(search, searchState, state, onOpenHit)
@@ -267,6 +277,10 @@ fun ThreadsPanel(
             }
         }
     }
+    }
+    // The phone home's floating + (web RoomNewThread `fab`, home/shape.ts HOME_FAB_OVER_TABS): 16 in from the end, 16
+    // over the foot bar.
+    RoomNewThread(state, model.session, onOpen, Modifier.align(Alignment.BottomEnd).padding(Spacing.screen), fab = true)
     }
 
     val index = preview
