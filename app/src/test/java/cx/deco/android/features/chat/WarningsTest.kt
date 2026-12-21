@@ -128,9 +128,15 @@ class WarningsTest {
         override val events = MutableSharedFlow<RoomEvent>()
         override fun open(thread: String) {}
         override fun loadOlder() {}
-        override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) = throw error
-        override suspend fun command(method: String, params: JsonObject) = throw error
-        override suspend fun upload(bytes: ByteArray, name: String, type: String): Attachment = throw error
+        override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) {
+            throw error
+        }
+        override suspend fun command(method: String, params: JsonObject) {
+            throw error
+        }
+        override suspend fun upload(bytes: ByteArray, name: String, type: String): Attachment {
+            throw error
+        }
     }
 
     private fun model(error: Exception) = ChatModel(FailingRoom(error), CoroutineScope(Dispatchers.Unconfined))
