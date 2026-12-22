@@ -421,7 +421,10 @@ private fun AuthorFace(state: RoomState, message: Message, actions: RowActions, 
             .semantics { contentDescription = name },
     ) {
         if (message.isAgent) {
-            AgentFace(message.author, name, message.via ?: message.agentName, photoVersion = state.avatars[message.author], size = size)
+            AgentFace(
+                message.author, name, message.via ?: message.agentName, photoVersion = state.avatars[message.author], size = size,
+                picture = message.agentId?.let { LocalAgentPictures.current[it] },
+            )
         } else {
             Avatar(message.author, name, size = size, photoVersion = state.avatars[message.author])
         }
@@ -624,7 +627,9 @@ private fun QuoteLine(state: RoomState, message: Message, id: Long, actions: Row
         horizontalArrangement = Arrangement.spacedBy(RoomLayout.parts),
     ) {
         if (original != null) {
-            Avatar(original.author, state.displayName(original.author), size = AvatarSize.xs, photoVersion = state.avatars[original.author], isAgent = false)
+            // agents.picture: a quoted agent's own picture when it has one (web Message.svelte quote.kind "agent").
+            val picture = original.agentId?.takeIf { original.isAgent }?.let { LocalAgentPictures.current[it] }
+            Avatar(original.author, state.displayName(original.author), size = AvatarSize.xs, photoVersion = state.avatars[original.author], url = picture, isAgent = false)
             Text("@" + authorName(state, original), style = small, color = muted, maxLines = 1)
             Text(
                 stripMarkdownForPreview(original.text),

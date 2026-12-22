@@ -38,6 +38,11 @@ object ChatImages {
             .addPathSegment(if (webhook) "hook-avatar" else "bot-avatar").addPathSegment(id).build().toString()
     }
 
+    /** An agent's own picture (shared/avatar.ts agentAvatarUrl), by its `a_…` id and the roster's version. */
+    fun agent(origin: HttpUrl, roomId: String, agentId: String, version: Double): String =
+        origin.newBuilder().addPathSegments("api/books").addPathSegment(roomId).addPathSegment("agent-avatar")
+            .addPathSegment(agentId).addQueryParameter("v", version.toLong().toString()).build().toString()
+
     /** A room's icon (`Book.iconPath`). */
     fun roomIcon(origin: HttpUrl, roomId: String, version: Double): String =
         origin.newBuilder().addPathSegments("api/books").addPathSegment(roomId).addPathSegment("icon")

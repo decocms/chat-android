@@ -529,7 +529,9 @@ fun ChatPane(
         )
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich, LocalChatModel provides model) {
+    // agents.picture: the room's agents' own pictures (roster), for the faces of their messages and quotes.
+    val agentPictures = rememberAgentPictures(container.api, roomId, container.me.agentsChanged)
+    androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich, LocalChatModel provides model, LocalAgentPictures provides agentPictures) {
         Column(
             modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 // composer.keyboard-inset: the host's Scaffold already pads the nav bar.
