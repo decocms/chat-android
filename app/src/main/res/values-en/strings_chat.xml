@@ -202,13 +202,30 @@
     <string name="composer_ask_always">Always approve for %1$s</string>
     <string name="composer_wait_title_b">Your agent is waiting for you in the terminal</string>
     <string name="composer_wait_title_m">A message for you</string>
-    <string name="composer_wait_title_t">A task of yours in review</string>
     <string name="composer_wait_reply">Reply</string>
     <string name="composer_wait_done">Done</string>
     <string name="composer_wait_approve">Approve</string>
-    <string name="composer_wait_return">Send back</string>
     <string name="composer_wait_close">Close</string>
     <string name="composer_wait_undo">Undo</string>
+    <!-- composer.wait-done "Pedido de ok" (decocms/chat 3bf05c29): a t wait, an agent asks for your ok on a task of yours -->
+    <string name="composer_review_title">%1$s finished a task of yours and asks for your ok</string>
+    <string name="composer_review_title_none">An agent finished a task of yours and asks for your ok</string>
+    <string name="composer_review_chip">%1$s asks for your ok</string>
+    <string name="composer_review_chip_none">An agent asks for your ok</string>
+    <plurals name="composer_review_tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <string name="composer_review_open">Review</string>
+    <string name="composer_review_preview">Preview</string>
+    <string name="composer_review_no_link">No delivery link ·</string>
+    <string name="composer_review_ask_link">Ask for the link</string>
+    <string name="composer_review_ask_link_text">“%1$s”: can you send the delivery link?</string>
+    <string name="composer_review_adjust">Request changes</string>
+    <string name="composer_review_later">Later</string>
+    <string name="composer_review_adjust_placeholder">What should change?</string>
+    <string name="composer_review_adjust_note">Goes to %1$s in this thread</string>
+    <string name="composer_review_adjust_note_none">Goes to the agent in this thread</string>
     <string name="chat_code_copy">Copy code</string>
     <string name="chat_code_copied">Copied</string>
     <string name="chat_bot_label">Bot</string>
