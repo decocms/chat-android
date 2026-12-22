@@ -16,6 +16,9 @@
     <string name="chat_thinking_smart">thinking (carefully)…</string>
     <string name="chat_working_one">%1$s is working on it</string>
     <string name="chat_working_many">%1$s are working on it</string>
+    <string name="chat_doing_one">%1$s is doing:</string>
+    <string name="chat_doing_many">%1$s are doing:</string>
+    <string name="chat_doing_place">%1$d of %2$d</string>
     <string name="chat_quote_message">Message</string>
     <string name="chat_quote_earlier">earlier message</string>
     <string name="chat_reaction">%1$s %2$d</string>

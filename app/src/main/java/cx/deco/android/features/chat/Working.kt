@@ -25,7 +25,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cx.deco.android.R
@@ -38,26 +42,41 @@ import cx.deco.android.core.ui.glyph
 import cx.deco.android.designsystem.AgentColors
 import cx.deco.android.designsystem.AgentKind
 import cx.deco.android.designsystem.rememberReducedMotion
+import cx.deco.android.features.docs.TaskDoing
 
 /**
  * chat.thinking as the web's working card (Chat.svelte `data-chat-working`, room-shell.phone-layout): the last thing
  * in the chat, right above the composer; 12 at the sides, 16 above, corner 16, 16 × 12 inside, in the agent's
- * colour. A 32 square per kind of agent, "Claude de Ana está trabalhando nisso", and ✻ turning at the end.
+ * colour. A 32 square per kind of agent, "Claude de Ana está trabalhando nisso" (or, with a task in [doing], "está
+ * fazendo: <tarefa> · k de n"), and ✻ turning at the end.
  */
 @Composable
-fun WorkingCard(working: List<Ack>, names: List<String>) {
+fun WorkingCard(working: List<Ack>, names: List<String>, doing: TaskDoing.Now? = null) {
     if (working.isEmpty()) return
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
     val kinds = working.map { AgentKind.of(it.who) }.distinct().take(3)
     val tile = AgentColors.tile(kinds.first(), dark)
     val on = AgentColors.onTile(kinds.first(), dark)
-    val text = if (names.size == 1) stringResource(R.string.chat_working_one, names[0]) else stringResource(R.string.chat_working_many, names.joinToString(", "))
+    val who = names.joinToString(", ")
+    // The task in doing (thread 99c40a62): "… está fazendo: <tarefa> · 2 de 5", the title semibold, its place lighter.
+    val text: AnnotatedString = if (doing != null) {
+        val lead = stringResource(if (names.size == 1) R.string.chat_doing_one else R.string.chat_doing_many, who)
+        val place = stringResource(R.string.chat_doing_place, doing.k, doing.n)
+        buildAnnotatedString {
+            append(lead)
+            append(" ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(doing.task.title) }
+            withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = on.copy(alpha = 0.8f))) { append(" · $place") }
+        }
+    } else {
+        AnnotatedString(if (names.size == 1) stringResource(R.string.chat_working_one, who) else stringResource(R.string.chat_working_many, who))
+    }
     Row(
         Modifier.fillMaxWidth()
             .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = Spacing.xl, bottom = Spacing.lg)
             .background(tile, Radius.surfaceShape)
             .padding(horizontal = Spacing.xl, vertical = Spacing.lg)
-            .semantics(mergeDescendants = true) { contentDescription = text }
+            .semantics(mergeDescendants = true) { contentDescription = text.text }
             .testTag(A11y.Interactive.WORKERS),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.lg),

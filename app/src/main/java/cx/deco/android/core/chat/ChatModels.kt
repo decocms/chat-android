@@ -369,7 +369,16 @@ data class Epic(
         val owner: String? = null,
         val status: String? = null,
         val due: String? = null,
-    )
+        /** Since when and by whom it is in doing (decocms/chat shared/room.ts TaskSchema `doing`); older servers omit it. */
+        val doing: Doing? = null,
+    ) {
+        /** An agent (or person) is on it now: "Fazendo agora" (deco.chat thread 99c40a62). */
+        val isDoing: Boolean get() = !done && status == "doing"
+    }
+
+    /** [at]: ms when it went to doing; [by]: the agent's human or the person who moved it; [name]/[kind]: the agent. */
+    @Serializable
+    data class Doing(val at: Double = 0.0, val by: String? = null, val name: String? = null, val kind: String? = null)
 
     /** The four statuses a thread shows (shared/epicStatus.ts, simplified). */
     val displayStatus: String
@@ -393,6 +402,8 @@ data class RoomSnapshot(
     val messages: List<Message> = emptyList(),
     val names: Map<String, String>? = null,
     val epics: List<Epic>? = null,
+    /** The main room's own tasks (shared/room.ts `roomTasks`). */
+    val roomTasks: List<Epic.Task>? = null,
     val members: List<String>? = null,
     val online: List<String>? = null,
     val avatars: Map<String, Double>? = null,

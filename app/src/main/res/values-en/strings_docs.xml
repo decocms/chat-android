@@ -36,6 +36,15 @@
     <string name="task_save">Save</string>
     <string name="task_done">Done</string>
     <string name="task_mark_done">Mark as done</string>
+    <string name="task_doing_who">%1$s doing now</string>
+    <string name="task_doing_anon">Doing now</string>
+    <string name="task_doing_now">now</string>
+    <string name="task_doing_min">%1$d min ago</string>
+    <string name="task_doing_hours">%1$d h ago</string>
+    <plurals name="task_doing_days">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
     <string name="decisions_empty">No decisions logged. Ask your Claude to log the conversation\'s decisions.</string>
     <string name="decision_via">via %1$s</string>
     <string name="decision_kind_decision">decided</string>
