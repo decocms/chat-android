@@ -162,7 +162,7 @@ fun rememberOpenPin(
     var live by remember { mutableStateOf<PinTarget.Live?>(null) }
     var file by remember { mutableStateOf<Attachment?>(null) }
     val context = LocalContext.current
-    val unavailable = stringResource(R.string.pins_unavailable)
+    val unavailable = stringResource(R.string.pins_gone)
     live?.let { LiveFrame(it, name = name, onClose = { live = null }) }
     file?.let { f -> FileViewer(roomId, f, files, onClose = { file = null }) }
     return { pin ->

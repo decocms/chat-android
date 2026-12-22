@@ -68,8 +68,8 @@
     <string name="home_delete_not_owner">Only the room\'s owner can delete it.</string>
     <string name="home_delete_conversation">A conversation can\'t be deleted, only archived.</string>
     <string name="home_delete_gone">Room not found.</string>
-    <string name="home_delete_unavailable">This server can\'t delete rooms yet.</string>
-    <string name="home_delete_failed">Couldn\'t delete the room. Try again.</string>
+    <string name="home_delete_unavailable">Rooms can\'t be deleted here yet.</string>
+    <string name="home_delete_failed">Couldn\'t delete the room.</string>
     <string name="home_agent_working">agent working</string>
     <string name="home_new_room_question">What is it and who\'s in it?</string>
     <string name="home_new_room_hint">E.g.: launch the Android app with ana@company.com</string>
@@ -155,7 +155,7 @@
     <string name="threads_inbox_empty">Nothing for you right now.</string>
     <string name="threads_inbox_failed">Couldn\'t load your threads.</string>
     <string name="threads_inbox_dismiss">Not interested</string>
-    <string name="threads_inbox_dismiss_changed">There are new messages. Open the thread and try again.</string>
+    <string name="threads_inbox_dismiss_changed">The thread has new messages.</string>
     <!-- A room's thread menu: "Não tenho interesse" went through (web threadActions.ts). -->
     <string name="thread_dismissed">Notifications dismissed</string>
     <string name="threads_inbox_dismiss_failed">Couldn\'t dismiss the notifications.</string>
@@ -175,7 +175,7 @@
     <string name="ask_close">Ready to close</string>
     <string name="ask_next_label">Next step</string>
     <string name="ask_more">and %1$d more</string>
-    <string name="thread_done_failed">Couldn\'t mark it as done. Try again.</string>
+    <string name="thread_done_failed">Couldn\'t mark it as done.</string>
     <string name="thread_menu_label">Thread actions</string>
     <string name="home_group_add_people">Add more people</string>
     <string name="home_group_note">Add one more person to start the private group.</string>

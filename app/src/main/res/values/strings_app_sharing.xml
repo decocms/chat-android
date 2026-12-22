@@ -9,7 +9,7 @@
     <string name="apps_share_copy">Copiar link público</string>
     <string name="apps_share_copied">Link copiado. Qualquer pessoa com o link vê este app.</string>
     <string name="apps_share_disabled">Link desativado</string>
-    <string name="apps_share_failed">Não consegui atualizar o link.</string>
+    <string name="apps_share_failed">Não deu para atualizar o link.</string>
     <string name="apps_share_retry">Tentar de novo</string>
     <string name="chat_official_profile">Perfil oficial do deco.chat</string>
     <string name="chat_official_profile_description">Avisos da sala, pedidos de acesso e lembretes aparecem aqui.</string>

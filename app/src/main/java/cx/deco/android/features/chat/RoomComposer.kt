@@ -72,7 +72,7 @@ fun RoomComposer(
                 } catch (e: RoomUploads.Rejected.Size) {
                     model.notify(ChatNotice.TooBig(e.name))
                 } catch (e: RoomUploads.Rejected.Type) {
-                    model.notify(ChatNotice.Said(resources.getString(R.string.files_type_refused, e.name)))
+                    model.notify(ChatNotice.Said(resources.getString(R.string.files_type_refused)))
                 } catch (e: java.io.IOException) {
                     // The file could not be read here: "Não deu para anexar o arquivo.", the reason in the log.
                     Warnings.log("read ${if (photos) "photo" else "file"} ${i + 1}", e)

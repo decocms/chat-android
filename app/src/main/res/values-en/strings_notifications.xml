@@ -2,7 +2,7 @@
 <resources>
     <string name="alerts_notifications">Notifications</string>
     <string name="alerts_notifications_hint">Get notified on this device when someone talks to you, even with the app closed.</string>
-    <string name="alerts_notifications_hint_poll">No push on this server: with the app closed, a notification can take up to 15 minutes.</string>
+    <string name="alerts_notifications_hint_poll">No push: alerts can take up to 15 min.</string>
     <string name="alerts_sound">New message sound</string>
     <string name="alerts_sound_hint">Play a sound for new messages while the app is open.</string>
     <string name="alerts_denied">Blocked on this device. Allow deco.chat notifications in Android settings.</string>
@@ -20,7 +20,7 @@
     <string name="car_reply">Reply</string>
     <string name="car_reply_label">Your reply</string>
     <string name="car_mark_read">Mark as read</string>
-    <string name="car_unsent">Not sent — tap to open</string>
+    <string name="car_unsent">Not sent. Tap to open.</string>
     <string name="car_sending">Sending your reply…</string>
     <string name="car_sending_channel">Background sends</string>
 </resources>

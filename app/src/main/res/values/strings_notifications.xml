@@ -3,7 +3,7 @@
 <resources>
     <string name="alerts_notifications">Notificações</string>
     <string name="alerts_notifications_hint">Receba avisos neste aparelho quando falarem com você, mesmo com o app fechado.</string>
-    <string name="alerts_notifications_hint_poll">Sem push neste servidor: com o app fechado, o aviso pode levar até 15 minutos.</string>
+    <string name="alerts_notifications_hint_poll">Sem push: avisos podem atrasar até 15 min.</string>
     <string name="alerts_sound">Som de mensagem nova</string>
     <string name="alerts_sound_hint">Toca um som para novas mensagens enquanto o app está aberto.</string>
     <string name="alerts_denied">Bloqueadas no aparelho. Permita as notificações do deco.chat nas configurações do Android.</string>
@@ -21,7 +21,7 @@
     <string name="car_reply">Responder</string>
     <string name="car_reply_label">Sua resposta</string>
     <string name="car_mark_read">Marcar como lida</string>
-    <string name="car_unsent">Não enviado — toque para abrir</string>
+    <string name="car_unsent">Não enviada. Toque para abrir.</string>
     <string name="car_sending">Enviando sua resposta…</string>
     <string name="car_sending_channel">Envios em segundo plano</string>
 </resources>

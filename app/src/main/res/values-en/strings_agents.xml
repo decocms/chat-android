@@ -47,8 +47,8 @@
     <string name="agents_queue_doing">doing</string>
     <string name="agents_queue_queued">queued</string>
     <string name="agents_queue_dismiss">Remove from queue (already solved)</string>
-    <string name="agents_queue_failed">Couldn\'t finish. Try again.</string>
-    <string name="agents_queue_unconfirmed">No confirmation yet. Check the current state before trying again.</string>
+    <string name="agents_queue_failed">Couldn\'t finish.</string>
+    <string name="agents_queue_unconfirmed">Not confirmed. Check the queue.</string>
     <string name="agents_queue_reviewed">I checked the current state</string>
     <string name="agents_queue_dismissed">Removed from the queue</string>
     <string name="agents_add">Add agent</string>
@@ -76,7 +76,7 @@
     <string name="sandboxes_pausing">pausing</string>
     <string name="sandboxes_deleted">deleted in Freestyle</string>
     <string name="sandboxes_creating">creating</string>
-    <string name="sandboxes_error">error</string>
+    <string name="sandboxes_error">failed</string>
     <string name="sandboxes_unknown">unknown state</string>
     <string name="sandboxes_cost_unknown">Estimate unavailable</string>
     <string name="sandboxes_cost_help">Running costs about US$0.13/hour on your account; paused, only the disk.</string>
@@ -104,16 +104,16 @@
     <string name="sandboxes_studio_project">Project</string>
     <string name="sandboxes_studio_org_agent">Organization agent</string>
     <string name="sandboxes_studio_loading">Loading projects…</string>
-    <string name="sandboxes_studio_failed">Could not list this organization\'s projects.</string>
+    <string name="sandboxes_studio_failed">Couldn\'t list the projects.</string>
     <string name="sandboxes_studio_create">Create Studio agent</string>
     <string name="sandboxes_studio_agent">Studio agent</string>
     <string name="sandboxes_studio_ready">ready: call it with @%1$s</string>
     <string name="sandboxes_studio_preparing">preparing</string>
     <string name="sandboxes_terminal_connecting">Connecting…</string>
     <string name="sandboxes_terminal_connected">connected</string>
-    <string name="sandboxes_terminal_closed">Connection closed. Close and reopen the terminal to connect again.</string>
+    <string name="sandboxes_terminal_closed">Connection closed. Open the terminal again.</string>
     <string name="sandboxes_terminal_exited">The command ended.</string>
-    <string name="sandboxes_terminal_failed">Could not open the terminal. Check the machine before trying again.</string>
+    <string name="sandboxes_terminal_failed">Couldn\'t open the terminal.</string>
     <string name="sandboxes_terminal_input">Type into the terminal</string>
     <string name="sandboxes_terminal_send">Enter ↵</string>
     <!-- agents.add-wizard (web AgentAddWizard / roomCopy.ts) -->

@@ -111,4 +111,5 @@
     <string name="bt_nudge_failed">Não deu para lembrar os pendentes.</string>
     <string name="bt_close_failed">Não deu para encerrar o comunicado.</string>
     <string name="bt_dismiss_failed">Não deu para dispensar.</string>
+    <string name="pins_gone">Este item não está mais disponível.</string>
 </resources>

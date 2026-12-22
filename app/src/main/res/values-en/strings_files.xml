@@ -19,15 +19,15 @@
     <string name="files_position">%1$d of %2$d</string>
     <string name="files_version">File version</string>
     <string name="files_load_failed">Couldn\'t open the file.</string>
-    <string name="files_no_app">No app on this device opens this file.</string>
+    <string name="files_no_app">No app opens this file.</string>
     <string name="files_pdf_page">Page %1$d of %2$d</string>
     <string name="files_play">Play</string>
     <string name="files_pause">Pause</string>
     <string name="files_pin">Pin to the sidebar</string>
     <string name="files_pinned">Pinned.</string>
-    <string name="files_type_refused">%1$s: the room doesn\'t keep this kind of file.</string>
-    <string name="files_too_big">%1$s is over %2$d MB.</string>
-    <string name="files_unconfirmed">The upload wasn\'t confirmed. Check the list before trying again.</string>
+    <string name="files_type_refused">The room doesn\'t take this file type.</string>
+    <string name="files_too_big">%1$s is too big.</string>
+    <string name="files_unconfirmed">Upload not confirmed. Check the list.</string>
     <string name="files_tab_all">All</string>
     <string name="files_tab_img">Images</string>
     <string name="files_tab_md">Markdown</string>
@@ -44,8 +44,8 @@
     <string name="pins_pin">Pin</string>
     <string name="pins_unpin">Unpin</string>
     <!-- system.unconfirmed (web pins/PinnedItems.svelte issueTitle) -->
-    <string name="pins_offline">No connection. Your draft was kept.</string>
-    <string name="pins_unconfirmed">No confirmation yet. Check the pins before trying again.</string>
+    <string name="pins_offline">No connection. Draft kept.</string>
+    <string name="pins_unconfirmed">Not confirmed. Check the pins.</string>
     <string name="pins_open_browser">Open in the browser</string>
     <string name="pins_copy_link">Copy link</string>
     <string name="pins_live">Live · %1$s</string>

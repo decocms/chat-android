@@ -15,7 +15,7 @@
     <string name="settings_saved">Salvo</string>
     <string name="settings_waiting">Esperando confirmação…</string>
     <string name="photo_change">Trocar foto</string>
-    <string name="photo_unreadable">Não deu pra ler essa imagem. Use PNG, JPEG ou WebP.</string>
+    <string name="photo_unreadable">Use uma imagem PNG, JPEG ou WebP.</string>
     <string name="name_label">Nome</string>
     <string name="name_placeholder">Seu nome</string>
     <string name="name_too_long">Use até 60 caracteres.</string>
@@ -25,7 +25,7 @@
     <string name="profile_public">Perfil público</string>
     <string name="profile_see_mine">Ver meu perfil</string>
     <string name="logins_title">Como você entra</string>
-    <string name="logins_failed">Não deu para carregar o histórico de entrada.</string>
+    <string name="logins_failed">Não deu para carregar o histórico.</string>
     <string name="logins_used">%1$s · %2$d×</string>
     <string name="logins_always">sempre funciona</string>
     <string name="logins_never">ainda não usou</string>
@@ -48,7 +48,7 @@
     <string name="language_label">Idioma</string>
     <string name="language_system">Sistema</string>
     <string name="lock_label">Exigir desbloqueio ao abrir</string>
-    <string name="lock_unavailable">Não disponível: o aparelho não tem biometria nem bloqueio de tela.</string>
+    <string name="lock_unavailable">Este aparelho não tem bloqueio de tela.</string>
     <string name="lock_footer">Com a trava, abrir o app ou voltar depois de 5 minutos pede a biometria ou o PIN do aparelho.</string>
     <string name="lock_enable_prompt">Ativar a trava do deco.chat</string>
     <string name="lock_prompt">Desbloquear o deco.chat</string>
@@ -160,7 +160,7 @@
     <string name="bots_url_hint">https, porta 443. Recebe os eventos assinados. Use {bot_id} no caminho ou na query para pôr o id do bot na URL (ex.: https://exemplo.com/events/{bot_id}).</string>
     <string name="bots_no_name">Dê um nome ao bot.</string>
     <string name="bots_bad_url">Use uma URL https (porta 443), como https://exemplo.com/deco.</string>
-    <string name="bots_add_failed">Não deu pra adicionar o bot. Tente de novo.</string>
+    <string name="bots_add_failed">Não deu para adicionar o bot.</string>
     <string name="bots_handle_reserved">@%1$s é reservado pelo deco.chat.</string>
     <string name="bots_handle_taken">@%1$s já está em uso.</string>
     <string name="bots_handle_taken_suggest">@%1$s já está em uso. Que tal @%2$s?</string>
@@ -174,7 +174,7 @@
     <string name="bots_remove_title">Remover bot</string>
     <string name="bots_remove_body">Remover o bot %1$s desta sala? Ele para de receber mensagens daqui e as mensagens antigas ficam na sala. Se esta for a última sala do bot, o bot é apagado e o token deixa de valer.</string>
     <string name="bots_remove">Remover</string>
-    <string name="bots_remove_failed">Não deu pra remover o bot. Tente de novo.</string>
-    <string name="bots_load_failed">Não deu pra carregar os bots.</string>
+    <string name="bots_remove_failed">Não deu para remover o bot.</string>
+    <string name="bots_load_failed">Não deu para carregar os bots.</string>
     <string name="profile_bot_manage">Gerenciar</string>
 </resources>

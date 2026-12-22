@@ -215,9 +215,9 @@ class FilesPaneModel(
                     val picked = RoomUploads.read(app, uri)
                     RoomUploads.upload(api, roomId, picked)
                 } catch (e: RoomUploads.Rejected.Type) {
-                    _message.value = app.getString(R.string.files_type_refused, e.name)
+                    _message.value = app.getString(R.string.files_type_refused)
                 } catch (e: RoomUploads.Rejected.Size) {
-                    _message.value = app.getString(R.string.files_too_big, e.name, e.limit / (1024 * 1024))
+                    _message.value = app.getString(R.string.files_too_big, e.name)
                 } catch (e: ApiException) {
                     Warnings.log("upload", e)
                     _message.value = app.getString(Warnings.text(e, R.string.fail_upload))

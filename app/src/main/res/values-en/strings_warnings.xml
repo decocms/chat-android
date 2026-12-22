@@ -110,4 +110,5 @@
     <string name="bt_nudge_failed">Couldn\'t remind the pending ones.</string>
     <string name="bt_close_failed">Couldn\'t close the announcement.</string>
     <string name="bt_dismiss_failed">Couldn\'t dismiss.</string>
+    <string name="pins_gone">This item is no longer available.</string>
 </resources>

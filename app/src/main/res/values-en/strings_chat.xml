@@ -53,18 +53,18 @@
     <string name="chat_audio_play">Play</string>
     <string name="chat_audio_pause">Pause</string>
     <string name="chat_cant_open">Couldn\'t open %1$s.</string>
-    <string name="chat_too_long">Message too long (max %1$d characters).</string>
+    <string name="chat_too_long">Message too long.</string>
     <string name="chat_refused_delete">You can only delete your messages and your agents\' messages.</string>
     <string name="chat_refused_edit">You can only edit your own messages.</string>
-    <string name="chat_refused_thread">Other people already wrote in this thread: it can\'t be deleted.</string>
+    <string name="chat_refused_thread">Others already wrote in this thread.</string>
     <string name="chat_refused_gone">This message no longer exists.</string>
     <string name="chat_copied">Copied</string>
-    <string name="chat_too_many_files">Attach at most 10 files per message.</string>
-    <string name="chat_too_big">%1$s: File over the limit: 10MB, or 50MB for audio.</string>
+    <string name="chat_too_many_files">Up to 10 files per message.</string>
+    <string name="chat_too_big">%1$s is too big.</string>
     <!-- composer.limits (web composer/model.ts composerError, LONG_MESSAGE_FILE) -->
-    <string name="chat_file_empty">%1$s: Empty file.</string>
-    <string name="chat_attachments_pending">Wait for the attachments to finish or remove them.</string>
-    <string name="chat_reply_missing">That message is no longer available. Cancel the reply to continue.</string>
+    <string name="chat_file_empty">%1$s is empty.</string>
+    <string name="chat_attachments_pending">Wait for the attachments to load.</string>
+    <string name="chat_reply_missing">The replied message is gone.</string>
     <string name="chat_long_message_file">message.md</string>
     <string name="chat_forwarded">Forwarded to %1$s</string>
     <string name="chat_not_sent">Not sent</string>
@@ -142,8 +142,8 @@
     <string name="chat_orphan_copy">Copy</string>
     <string name="chat_orphan_discard">Discard draft</string>
     <string name="chat_orphan_close">Close</string>
-    <string name="chat_mic_blocked">The microphone is blocked for the app. The draft stayed.</string>
-    <string name="chat_dictation_stopped">Dictation stopped. The draft stayed.</string>
+    <string name="chat_mic_blocked">Microphone blocked.</string>
+    <string name="chat_dictation_stopped">Dictation stopped.</string>
     <string name="chat_dictate_stop">Stop dictating</string>
     <string name="chat_dictate_discard">Discard dictation</string>
     <string name="chat_dictate_listening">Listening… tap stop when you are done.</string>

@@ -13,7 +13,7 @@
     <string name="settings_saved">Saved</string>
     <string name="settings_waiting">Waiting for confirmation…</string>
     <string name="photo_change">Change photo</string>
-    <string name="photo_unreadable">Couldn\'t read that image. Use PNG, JPEG or WebP.</string>
+    <string name="photo_unreadable">Use a PNG, JPEG or WebP image.</string>
     <string name="name_label">Name</string>
     <string name="name_placeholder">Your name</string>
     <string name="name_too_long">Use up to 60 characters.</string>
@@ -23,7 +23,7 @@
     <string name="profile_public">Public profile</string>
     <string name="profile_see_mine">View my profile</string>
     <string name="logins_title">How you sign in</string>
-    <string name="logins_failed">Could not load sign-in history.</string>
+    <string name="logins_failed">Couldn\'t load the history.</string>
     <string name="logins_used">%1$s · %2$d×</string>
     <string name="logins_always">always works</string>
     <string name="logins_never">not used yet</string>
@@ -46,7 +46,7 @@
     <string name="language_label">Language</string>
     <string name="language_system">System</string>
     <string name="lock_label">Require unlock to open</string>
-    <string name="lock_unavailable">Not available: this device has no biometrics or screen lock.</string>
+    <string name="lock_unavailable">This device has no screen lock.</string>
     <string name="lock_footer">With the lock, opening the app or coming back after 5 minutes asks for the device\'s biometrics or PIN.</string>
     <string name="lock_enable_prompt">Turn on the deco.chat lock</string>
     <string name="lock_prompt">Unlock deco.chat</string>
@@ -153,7 +153,7 @@
     <string name="bots_url_hint">https, port 443. It receives the signed events. Use {bot_id} in the path or the query to put the bot\'s id in the URL (for example https://example.com/events/{bot_id}).</string>
     <string name="bots_no_name">Give the bot a name.</string>
     <string name="bots_bad_url">Use an https URL (port 443), like https://example.com/deco.</string>
-    <string name="bots_add_failed">Couldn\'t add the bot. Try again.</string>
+    <string name="bots_add_failed">Couldn\'t add the bot.</string>
     <string name="bots_handle_reserved">@%1$s is reserved by deco.chat.</string>
     <string name="bots_handle_taken">@%1$s is already taken.</string>
     <string name="bots_handle_taken_suggest">@%1$s is already taken. How about @%2$s?</string>
@@ -167,7 +167,7 @@
     <string name="bots_remove_title">Remove bot</string>
     <string name="bots_remove_body">Remove the bot %1$s from this room? It stops receiving messages from here, and its old messages stay in the room. If this is the bot\'s last room, the bot is deleted and its token stops working.</string>
     <string name="bots_remove">Remove</string>
-    <string name="bots_remove_failed">Couldn\'t remove the bot. Try again.</string>
+    <string name="bots_remove_failed">Couldn\'t remove the bot.</string>
     <string name="bots_load_failed">Couldn\'t load the bots.</string>
     <string name="profile_bot_manage">Manage</string>
 </resources>

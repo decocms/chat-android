@@ -19,15 +19,15 @@
     <string name="files_position">%1$d de %2$d</string>
     <string name="files_version">Versão do arquivo</string>
     <string name="files_load_failed">Não deu para abrir o arquivo.</string>
-    <string name="files_no_app">Nenhum app neste aparelho abre esse arquivo.</string>
+    <string name="files_no_app">Nenhum app abre esse arquivo.</string>
     <string name="files_pdf_page">Página %1$d de %2$d</string>
     <string name="files_play">Tocar</string>
     <string name="files_pause">Pausar</string>
     <string name="files_pin">Fixar na lateral</string>
     <string name="files_pinned">Fixado.</string>
-    <string name="files_type_refused">%1$s: a sala não guarda esse tipo de arquivo.</string>
-    <string name="files_too_big">%1$s passa de %2$d MB.</string>
-    <string name="files_unconfirmed">O envio não foi confirmado. Confira a lista antes de tentar de novo.</string>
+    <string name="files_type_refused">A sala não aceita esse tipo de arquivo.</string>
+    <string name="files_too_big">%1$s é grande demais.</string>
+    <string name="files_unconfirmed">Envio sem confirmação. Confira a lista.</string>
     <string name="files_tab_all">Tudo</string>
     <string name="files_tab_img">Imagens</string>
     <string name="files_tab_md">Markdown</string>
@@ -44,8 +44,8 @@
     <string name="pins_pin">Fixar</string>
     <string name="pins_unpin">Desafixar</string>
     <!-- system.unconfirmed (web pins/PinnedItems.svelte issueTitle) -->
-    <string name="pins_offline">Sem conexão. Seu rascunho foi mantido.</string>
-    <string name="pins_unconfirmed">Ainda não recebi confirmação. Confira os fixados antes de tentar de novo.</string>
+    <string name="pins_offline">Sem conexão. Rascunho mantido.</string>
+    <string name="pins_unconfirmed">Sem confirmação. Confira os fixados.</string>
     <string name="pins_open_browser">Abrir no navegador</string>
     <string name="pins_copy_link">Copiar link</string>
     <string name="pins_live">Ao vivo · %1$s</string>

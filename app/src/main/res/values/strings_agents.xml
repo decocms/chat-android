@@ -38,7 +38,7 @@
     <string name="agents_name_taken">Você já tem um agent com esse nome.</string>
     <string name="agents_name_bad">Use letras minúsculas, números e -.</string>
     <string name="agents_read_failed">Não deu para carregar os agents.</string>
-    <string name="agents_retry">Tentar novamente</string>
+    <string name="agents_retry">Tentar de novo</string>
     <string name="agents_save">Salvar</string>
     <string name="agents_cancel">Cancelar</string>
     <!-- agents.context -->
@@ -54,8 +54,8 @@
     <string name="agents_queue_doing">fazendo</string>
     <string name="agents_queue_queued">na fila</string>
     <string name="agents_queue_dismiss">Tirar da fila (já resolvido)</string>
-    <string name="agents_queue_failed">Não foi possível concluir. Tente novamente.</string>
-    <string name="agents_queue_unconfirmed">Ainda sem confirmação. Confira o estado atual antes de tentar novamente.</string>
+    <string name="agents_queue_failed">Não deu para concluir.</string>
+    <string name="agents_queue_unconfirmed">Sem confirmação. Confira a fila.</string>
     <string name="agents_queue_reviewed">Conferi o estado atual</string>
     <string name="agents_queue_dismissed">Tirado da fila</string>
     <!-- agents.where -->
@@ -86,7 +86,7 @@
     <string name="sandboxes_pausing">pausando</string>
     <string name="sandboxes_deleted">apagado no Freestyle</string>
     <string name="sandboxes_creating">criando</string>
-    <string name="sandboxes_error">erro</string>
+    <string name="sandboxes_error">falhou</string>
     <string name="sandboxes_unknown">estado desconhecido</string>
     <string name="sandboxes_cost_unknown">Estimativa indisponível</string>
     <string name="sandboxes_cost_help">Rodando, cerca de US$0,13/hora na sua conta; pausado, só o disco.</string>
@@ -114,7 +114,7 @@
     <string name="sandboxes_studio_project">Projeto</string>
     <string name="sandboxes_studio_org_agent">Agent da organização</string>
     <string name="sandboxes_studio_loading">Carregando os projetos…</string>
-    <string name="sandboxes_studio_failed">Não deu para listar os projetos desta organização.</string>
+    <string name="sandboxes_studio_failed">Não deu para listar os projetos.</string>
     <string name="sandboxes_studio_create">Criar agent do Studio</string>
     <string name="sandboxes_studio_agent">agent do Studio</string>
     <string name="sandboxes_studio_ready">pronto: chame com @%1$s</string>
@@ -122,9 +122,9 @@
     <!-- sandboxes.terminal -->
     <string name="sandboxes_terminal_connecting">Conectando…</string>
     <string name="sandboxes_terminal_connected">conectado</string>
-    <string name="sandboxes_terminal_closed">Conexão encerrada. Feche e abra o terminal para conectar novamente.</string>
+    <string name="sandboxes_terminal_closed">Conexão encerrada. Abra o terminal de novo.</string>
     <string name="sandboxes_terminal_exited">O comando terminou.</string>
-    <string name="sandboxes_terminal_failed">Não foi possível abrir o terminal. Confira a máquina antes de tentar novamente.</string>
+    <string name="sandboxes_terminal_failed">Não deu para abrir o terminal.</string>
     <string name="sandboxes_terminal_input">Digite no terminal</string>
     <string name="sandboxes_terminal_send">Enter ↵</string>
     <!-- agents.add-wizard (web AgentAddWizard / roomCopy.ts) -->

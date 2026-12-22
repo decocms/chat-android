@@ -23,7 +23,7 @@
     <string name="room_loading">Loading the room</string>
     <string name="room_lost_removed">You were removed from this room.</string>
     <string name="room_lost_no_access">No access to this room. Ask someone inside to invite you.</string>
-    <string name="room_lost_retry">Check access again</string>
+    <string name="room_lost_retry">Check again</string>
     <string name="room_lost_home">Your rooms</string>
     <string name="room_mark_done">Mark done</string>
     <string name="room_tasks">Tasks</string>
@@ -74,8 +74,8 @@
     <string name="people_invite_head">I invited you to the room \"%1$s\" on deco.chat: %2$s</string>
     <string name="people_invite_step1">1. Sign in with %1$s (the invite went to that email).</string>
     <string name="people_invite_step2">2. Send this to your Claude Code:</string>
-    <string name="people_invalid_email">Invalid email</string>
-    <string name="people_already_in">%1$s is already in the room</string>
+    <string name="people_invalid_email">Invalid email.</string>
+    <string name="people_already_in">%1$s is already in the room.</string>
     <string name="people_org_open">Open to @%1$s</string>
     <string name="people_requests">Asking to join — %1$d</string>
     <string name="people_allow">Let in</string>

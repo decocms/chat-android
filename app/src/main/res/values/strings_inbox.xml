@@ -27,7 +27,7 @@
     <string name="inbox_agents_ligar">Ligar como @%1$s</string>
     <string name="inbox_agents_ligar_footer">Ele entra com o nome que já tem nesta máquina.</string>
     <string name="inbox_agents_ligar_none">Nenhum computador seu com o app do deco.chat aberto. Abra o app no computador para ligar um agent.</string>
-    <string name="inbox_agents_ligar_failed">Não ligou. Tente de novo.</string>
+    <string name="inbox_agents_ligar_failed">Não deu para ligar o agent.</string>
     <string name="inbox_usage_title">Uso da semana</string>
     <string name="inbox_usage_none">Nenhum agent seu com leitura de plano ainda.</string>
     <string name="inbox_usage_week">%1$d%% da semana</string>

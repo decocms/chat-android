@@ -49,7 +49,7 @@
     <string name="call_you">Você</string>
     <string name="call_notice_alone">Só você está na call: ninguém veria a tela.</string>
     <string name="call_notice_idle">A tela ficou 10 minutos parada e deixou de ser compartilhada.</string>
-    <string name="call_limit_title">O limite de tela compartilhada do mês acabou</string>
+    <string name="call_limit_title">Limite de tela do mês acabou</string>
     <string name="call_limit_body">Compartilhe a tela no Google Meet; a voz continua aqui.</string>
     <string name="call_meet_open">Abrir Google Meet</string>
     <string name="call_meet_paste">Link da reunião</string>

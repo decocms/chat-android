@@ -52,19 +52,19 @@
     <string name="chat_chip_private">Sala privada</string>
     <string name="chat_audio_play">Tocar</string>
     <string name="chat_audio_pause">Pausar</string>
-    <string name="chat_cant_open">Não deu pra abrir %1$s.</string>
-    <string name="chat_too_long">Mensagem longa demais (máx. %1$d caracteres).</string>
+    <string name="chat_cant_open">Não deu para abrir %1$s.</string>
+    <string name="chat_too_long">Mensagem longa demais.</string>
     <string name="chat_refused_delete">Você só pode apagar suas mensagens e as dos seus agents.</string>
     <string name="chat_refused_edit">Você só pode editar suas próprias mensagens.</string>
-    <string name="chat_refused_thread">Outras pessoas já escreveram nessa thread: ela não pode ser apagada.</string>
+    <string name="chat_refused_thread">Outras pessoas já escreveram nessa thread.</string>
     <string name="chat_refused_gone">Essa mensagem não existe mais.</string>
     <string name="chat_copied">Copiado</string>
-    <string name="chat_too_many_files">Anexe no máximo 10 arquivos por mensagem.</string>
-    <string name="chat_too_big">%1$s: Arquivo maior que o limite: 10MB, ou 50MB para áudio.</string>
+    <string name="chat_too_many_files">Até 10 arquivos por mensagem.</string>
+    <string name="chat_too_big">%1$s é grande demais.</string>
     <!-- composer.limits (web composer/model.ts composerError, LONG_MESSAGE_FILE) -->
-    <string name="chat_file_empty">%1$s: Arquivo vazio.</string>
-    <string name="chat_attachments_pending">Espere os anexos terminarem ou remova-os.</string>
-    <string name="chat_reply_missing">A mensagem não está mais disponível. Cancele a resposta para continuar.</string>
+    <string name="chat_file_empty">%1$s está vazio.</string>
+    <string name="chat_attachments_pending">Espere os anexos carregarem.</string>
+    <string name="chat_reply_missing">A mensagem respondida sumiu.</string>
     <string name="chat_long_message_file">mensagem.md</string>
     <string name="chat_forwarded">Encaminhado pra %1$s</string>
     <string name="chat_not_sent">Não enviada</string>
@@ -104,7 +104,7 @@
     <string name="chat_poll_closed">Votação encerrada</string>
     <string name="chat_poll_close">Encerrar votação</string>
     <string name="chat_card_loading">Carregando %1$s…</string>
-    <string name="chat_card_failed">Não consegui ler %1$s</string>
+    <string name="chat_card_failed">Não deu para ler %1$s</string>
     <string name="chat_card_not_object">não é um objeto JSON</string>
     <string name="chat_card_updated">Atualizado %1$s · %2$s</string>
     <string name="chat_close">Fechar</string>
@@ -142,8 +142,8 @@
     <string name="chat_orphan_copy">Copiar</string>
     <string name="chat_orphan_discard">Descartar rascunho</string>
     <string name="chat_orphan_close">Fechar</string>
-    <string name="chat_mic_blocked">O microfone está bloqueado para o app. O rascunho ficou.</string>
-    <string name="chat_dictation_stopped">O ditado parou. O rascunho ficou.</string>
+    <string name="chat_mic_blocked">Microfone bloqueado.</string>
+    <string name="chat_dictation_stopped">O ditado parou.</string>
     <string name="chat_dictate_stop">Parar de ditar</string>
     <string name="chat_dictate_discard">Descartar ditado</string>
     <string name="chat_dictate_listening">Ouvindo… toque em parar quando terminar.</string>

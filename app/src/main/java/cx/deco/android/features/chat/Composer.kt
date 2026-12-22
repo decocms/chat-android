@@ -76,7 +76,7 @@ import cx.deco.android.core.chat.stripMarkdownForPreview
 /** The words for a [ChatNotice]. */
 @Composable
 fun noticeText(notice: ChatNotice): String = when (notice) {
-    ChatNotice.TooLong -> stringResource(R.string.chat_too_long, ChatModel.MAX_CHARS)
+    ChatNotice.TooLong -> stringResource(R.string.chat_too_long)
     ChatNotice.Copied -> stringResource(R.string.chat_copied)
     ChatNotice.TooManyFiles -> stringResource(R.string.chat_too_many_files)
     is ChatNotice.TooBig -> stringResource(R.string.chat_too_big, notice.name)
@@ -168,9 +168,6 @@ fun Composer(
         if (epic != null && epic.isDone) {
             // chat.thread-end: writing here reopens it.
             Text("✓ " + stringResource(R.string.chat_thread_end), Modifier.testTag(A11y.Chat.THREAD_END), style = small, color = muted)
-        }
-        ui.sendError?.let {
-            Text(noticeText(it), Modifier.testTag(A11y.Chat.SEND_ERROR), style = small, color = MaterialTheme.colorScheme.error)
         }
         Box(Modifier.fillMaxWidth()) {
         Column(
