@@ -225,6 +225,39 @@ object Rail {
         return Signals(waits, unread, rooms.any { it.callNames.isNotEmpty() })
     }
 
+    // navigation.rail-active (web railActivity.ts, decocms/chat#1592, Gui: the rail is the rooms where your agent is on).
+
+    /**
+     * Active (web `isActiveRoom`): your agent is on there, you starred it, something new waits there (bold, a red number
+     * or news on its edge), or it is open. An older server sends no `agent_on`: only the other reasons count.
+     */
+    fun isActiveRoom(me: Me?, book: Book, selected: String?): Boolean =
+        book.agentOn || book.isFavorite || roomUnread(me, book) || book.id == selected
+
+    /** One folder's rooms as drawn (web `foldQuiet`): the active ones in their order (all when [expanded]) and the count of the others. */
+    data class Fold(val shown: List<Book>, val quiet: Int)
+
+    fun foldQuiet(rooms: List<Book>, active: (Book) -> Boolean, expanded: Boolean): Fold {
+        val shown = rooms.filter(active)
+        return Fold(if (expanded) rooms else shown, rooms.size - shown.size)
+    }
+
+    /**
+     * The rail as drawn (web AppNavigation `drawn`): every folder and the active rooms outside folders; and those quiet
+     * ones' ids in rail order (web `looseQuiet`): "Outras salas (N)" opens the search with only them.
+     */
+    fun drawn(entries: List<Entry>, active: (Book) -> Boolean): Pair<List<Entry>, List<String>> {
+        val quiet = entries.filterIsInstance<Entry.Room>().filter { !active(it.book) }.map { it.id }
+        return entries.filter { it !is Entry.Room || active(it.book) } to quiet
+    }
+
+    /** Your rooms among [only] whose name has the query, in [only]'s order, all of them (web search.ts `onlyRooms`). */
+    fun onlyRooms(me: Me?, query: String, only: List<String>): List<Book> {
+        val byId = me?.books.orEmpty().associateBy { it.id }
+        val q = fold(query.trim())
+        return only.mapNotNull { byId[it] }.filter { fold(it.title).contains(q) }
+    }
+
     // navigation.rail: the phone's rail (web AppNavigation, RailRoom, RailPill, RailDm, RailCube).
 
     /** The mark on the rail's left edge beside a tile (web RailPill): the open room's bar, else a dot for news. */

@@ -11,4 +11,13 @@
     <string name="rail_folder_closed">fechada</string>
     <string name="rail_show">Mostrar as salas</string>
     <string name="rail_hide">Ocultar as salas</string>
+    <!-- navigation.rail-active (web RailQuiet / SearchPalette, decocms/chat#1592) -->
+    <plurals name="rail_quiet">
+        <item quantity="one">%1$d sala sem atividade</item>
+        <item quantity="other">%1$d salas sem atividade</item>
+    </plurals>
+    <string name="rail_quiet_hide">Recolher salas sem atividade</string>
+    <string name="rail_others">Outras salas (%1$d)</string>
+    <string name="rail_agent_on">Ligar agent</string>
+    <string name="rail_agent_is_on">Ligado</string>
 </resources>

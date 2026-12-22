@@ -377,7 +377,8 @@ class HomeModel(
         _query.value = text
         searchJob?.cancel()
         val q = text.trim()
-        if (q.length < 2) {
+        // "Outras salas (N)" searches those rooms' names only, never the server (web search.ts `!current.only`).
+        if (q.length < 2 || _only.value != null) {
             _search.value = null
             return
         }
@@ -416,6 +417,34 @@ class HomeModel(
     fun favorite(book: Book, on: Boolean) = change({
         it.replacing(book.id) { b -> b.copy(favoriteAt = if (on) System.currentTimeMillis().toDouble() else null) }
     }) { api.setFavorite(book.id, on) }
+
+    // navigation.rail-active (web railActivity.ts, decocms/chat#1592): quiet rooms fold on the rail.
+
+    private val _quietOpen = MutableStateFlow<Set<String>>(emptySet())
+    /** The folders whose "+N" is open: their quiet rooms in their places (web AppNavigation `quietOpen`, this run only). */
+    val quietOpen: StateFlow<Set<String>> = _quietOpen.asStateFlow()
+
+    fun toggleQuiet(folder: String) {
+        _quietOpen.value = _quietOpen.value.let { if (folder in it) it - folder else it + folder }
+    }
+
+    private val _only = MutableStateFlow<List<String>?>(null)
+    /** The search with only these rooms (the rail's "Outras salas (N)", web search.ts `only`); null = the whole search. */
+    val only: StateFlow<List<String>?> = _only.asStateFlow()
+
+    /** "Outras salas (N)": the search opens with only these rooms, in rail order, each with "Ligar agent". */
+    fun searchOnly(ids: List<String>) {
+        _only.value = ids
+        setQuery("")
+    }
+
+    /** The search closed: the next one is the whole search again. */
+    fun clearOnly() {
+        _only.value = null
+    }
+
+    /** "Ligar agent" (web rooms `agentOn`): your agent on there, so the room joins the rail. */
+    fun agentOn(book: Book) = change({ it.replacing(book.id) { b -> b.copy(agentOn = true) } }) { api.agentOn(book.id) }
 
     private val _pinsOpen = MutableStateFlow(prefs.pinsOpen)
     /** navigation.favorites: the star's folder on the rail is open (web localStorage `vb:pins-open:<email>`; open when never set). */

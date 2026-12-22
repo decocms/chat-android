@@ -810,6 +810,12 @@ object A11y {
         fun room(id: String) = "rail.room.$id"
         fun dm(id: String) = "rail.dm.$id"
         fun folder(id: String) = "rail.folder.$id"
+        /** navigation.rail-active: a folder's "+N", and the rooms outside folders' "Outras salas (N)". */
+        fun quiet(folder: String) = "rail.quiet.$folder"
+        const val OTHERS = "rail.others"
+        /** The search with only those rooms, and a row's "Ligar agent". */
+        const val OTHERS_LIST = "rail.others.list"
+        fun agentOn(id: String) = "rail.agentOn.$id"
         fun pill(id: String) = "rail.pill.$id"
     }
 }

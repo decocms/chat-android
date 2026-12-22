@@ -202,6 +202,11 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/books", bookId, "favorite"), json { put("favorite", favorite) })
     }
 
+    /** navigation.rail-active: "Ligar agent" from "Outras salas (N)" (web homeApi `agentOn`), the room header's switch: `POST /api/books/:id/claude`. */
+    suspend fun agentOn(bookId: String) {
+        send("POST", url("api/books", bookId, "claude"), json { put("on", true) })
+    }
+
     suspend fun markRead(bookId: String, thread: String? = null, upTo: Long? = null) {
         send("POST", url("api/books", bookId, "read"), json {
             if (thread != null) put("thread", thread)
