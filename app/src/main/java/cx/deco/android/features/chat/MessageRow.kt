@@ -142,6 +142,8 @@ class RowActions(
     val shaking: (Long, String) -> Boolean = { _, _ -> false },
     /** profile.agent-card: an agent's face or name opens its own card (web CardPopover `agent`); null: its person's. */
     val onAgent: ((Message) -> Unit)? = null,
+    /** "Pedir de novo" / "Ligar <agent>" under your request an agent stopped on; null: the line without a button. */
+    val resume: ResumeActions? = null,
 )
 
 /** A tap on an author (face or name): a channel bot's card, an agent's card, else the person's (web CardPopover). */
@@ -312,7 +314,7 @@ private fun FullRow(
                 }
                 if (footer != null && footer.statuses.isNotEmpty()) {
                     Column(Modifier.testTag(A11y.Interactive.footer(message.id)), verticalArrangement = Arrangement.spacedBy(RoomLayout.parts)) {
-                        AckLines(state, footer, now)
+                        AckLines(state, message, footer, now, actions.resume)
                     }
                 }
                 if (reacted) {

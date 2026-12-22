@@ -176,6 +176,8 @@ data class ChatUi(
      * which wait. By the message answered.
      */
     val answerSending: Set<Long> = emptySet(),
+    /** "Pedir de novo" on its way, by the request it answers: its button waits (web MessageFooter `asking`). */
+    val resuming: Set<Long> = emptySet(),
     /** One that did not go: "Não enviada · Tentar de novo" under its buttons, until it goes or is answered another way. */
     val answerFailed: Map<Long, InlineFailure> = emptyMap(),
     /** composer.agent-ask: an answer, a close or a rule of the card that did not go, under the card's options. */
@@ -724,6 +726,36 @@ class ChatModel(
                 _ui.update { it.copy(answerFailed = it.answerFailed + (to.id to failed)) }
             } finally {
                 _ui.update { it.copy(answerSending = it.answerSending - to.id) }
+            }
+        }
+    }
+
+    /** One client id per "Pedir de novo" until the room takes it: a retry after an unclear failure is the same send. */
+    private val resumeClientIds = HashMap<Long, String>()
+
+    /**
+     * "Pedir de novo" (web Message.svelte `askAgain`, deco.chat thread 3a2c316c): a reply to your [request] that mentions
+     * the agent that stopped on it ([text] = "@<its full form> retoma isto?"). A reply to your own agent wakes it
+     * (decocms/chat#969); the room's copy is a try, so the footer reads "está fazendo isso" ([Footers.resumed]). One at a
+     * time per request; a failure is the room's snackbar with Tentar de novo (the same client id).
+     */
+    fun askAgain(request: Message, text: String) {
+        if (request.id in _ui.value.resuming) return
+        _ui.update { it.copy(resuming = it.resuming + request.id) }
+        val clientId = resumeClientIds.getOrPut(request.id) { UUID.randomUUID().toString() }
+        scope.launch {
+            try {
+                val sent = command("msg", params {
+                    put("thread", request.thread)
+                    put("text", text)
+                    put("files", kotlinx.serialization.json.JsonArray(emptyList()))
+                    put("reply_to", request.id)
+                    put("client_id", clientId)
+                    put("sent_via", SentVia.ANDROID)
+                }, retry = { askAgain(request, text) })
+                if (sent) resumeClientIds.remove(request.id)
+            } finally {
+                _ui.update { it.copy(resuming = it.resuming - request.id) }
             }
         }
     }

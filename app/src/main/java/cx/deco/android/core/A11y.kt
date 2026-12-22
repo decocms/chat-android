@@ -579,6 +579,9 @@ object A11y {
         /** inbox.agent-off-composer: the bar in the composer's place, and its "Ligar". */
         const val AGENT_OFF = "chat.agentOff"
         const val AGENT_OFF_ON = "chat.agentOff.on"
+        /** "Pedir de novo" / "Ligar <agent>" under your request an agent stopped on (web `data-resume="ask"|"turn-on"`). */
+        fun resumeAsk(id: Long) = "chat.resume.ask.$id"
+        fun resumeTurnOn(id: Long) = "chat.resume.turnOn.$id"
         /** A broadcast's thread (core/chat/Broadcast.kt): its card on top, its Feito/Ciente button, done, the end line. */
         const val BROADCAST_CARD = "room.broadcast.card"
         const val BROADCAST_DONE = "room.broadcast.done"
