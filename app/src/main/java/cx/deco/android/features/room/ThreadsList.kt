@@ -106,13 +106,12 @@ fun ThreadsList(
     // onboarding.tour: the room's topics are the tour's "topics" stop.
     @Suppress("NAME_SHADOWING") val modifier = modifier.tourTarget("topics")
     val roomId = model.roomId
-    // room-sidebar.tabs (web InboxList `picked`, `landed`): the room opens on the pill you last picked, or on Todas when
-    // Pra você has nothing, decided once per room when its read is in; a later change does not move you.
-    var landed by rememberSaveable(roomId) { mutableStateOf<RoomPill?>(null) }
-    val chip = landed ?: RoomForYou.picked
+    // room-sidebar.tabs (RoomForYou.landing): the room opens on the pill you last picked, Pra você by default, also when
+    // Pra você is empty (its empty state points to Todas); a pill you pick here follows you to the next room.
+    var chip by rememberSaveable(roomId) { mutableStateOf(RoomForYou.landing()) }
     fun pick(pill: RoomPill) {
         RoomForYou.picked = pill
-        landed = pill
+        chip = pill
     }
     val search = rememberRoomSearch(pane)
     val searchState by search.state.collectAsStateWithLifecycle()
@@ -144,9 +143,7 @@ fun ThreadsList(
     }
     val mine = tab.rows
     val all = remember(state, me, sending) { PhoneThreads.all(state, me, roomId, sending) }
-    val waitLanding = RoomForYou.landingWaits(scope, mine.size)
-    LaunchedEffect(roomId, waitLanding) { if (!waitLanding && landed == null) landed = RoomForYou.landing(RoomForYou.picked, mine.size) }
-    val active = RoomPills.active(landed ?: chip, pins = true)
+    val active = RoomPills.active(chip, pins = true)
     val forYou = active == RoomPill.You
     // The pill's filter over its rows, newest first (web list-pills arrangeList); the open thread is never left out.
     val arranged = remember(mine, all, active, thread) { RoomPills.rows(active, mine, all, thread) }

@@ -157,20 +157,24 @@ class RoomForYouTest {
         assertEquals(listOf("theirs", "asks"), ids(reader.state.value))
     }
 
-    // room-sidebar.tabs: web inbox.ts inboxLanding and InboxList's `wait`.
-    @Test fun aRoomLandsOnThePickedChipOrOnTodasWhenPraVoceIsEmpty() {
-        assertEquals(RoomPill.You, RoomForYou.landing(picked = RoomPill.You, you = 2))
-        assertEquals(RoomPill.All, RoomForYou.landing(picked = RoomPill.You, you = 0))
-        assertEquals(RoomPill.All, RoomForYou.landing(picked = RoomPill.All, you = 2))
-        assertEquals(RoomPill.Unread, RoomForYou.landing(picked = RoomPill.Unread, you = 0))
-    }
-
-    @Test fun theLandingWaitsForPraVocesRead() {
-        val loading = RoomForYou.Scope(phase = RoomForYou.Phase.Loading)
-        assertEquals(true, RoomForYou.landingWaits(loading, you = 0))
-        // The room's copy already has threads for you: no need to wait.
-        assertEquals(false, RoomForYou.landingWaits(loading, you = 1))
-        assertEquals(false, RoomForYou.landingWaits(RoomForYou.Scope(phase = RoomForYou.Phase.Ready), you = 0))
-        assertEquals(true, RoomForYou.landingWaits(RoomForYou.Scope(phase = RoomForYou.Phase.Error), you = 3))
+    // room-sidebar.tabs (Pamela, deco.chat c0078524): a room opens on Pra você, also when it has nothing for you; its
+    // empty state counts the open threads that lead to Todas. A pill you pick follows you to the next room.
+    @Test fun aRoomOpensOnPraVoceEvenWhenNothingIsForYou_andOnThePillYouPicked() {
+        val before = RoomForYou.picked
+        try {
+            RoomForYou.picked = RoomPill.You
+            val nobody = Me(email = "zoe@x")
+            val read = RoomForYou.Scope(complete = true, phase = RoomForYou.Phase.Ready)
+            val empty = RoomForYou.tab(state, nobody, "r", read, RoomForYou.PAGE).rows
+            assertTrue(empty.isEmpty())
+            assertEquals(4, RoomForYou.openCount(PhoneThreads.all(state, nobody, "r")))
+            assertEquals(RoomPill.You, RoomForYou.landing())
+            RoomForYou.picked = RoomPill.All
+            assertEquals(RoomPill.All, RoomForYou.landing())
+            RoomForYou.picked = RoomPill.Unread
+            assertEquals(RoomPill.Unread, RoomForYou.landing())
+        } finally {
+            RoomForYou.picked = before
+        }
     }
 }
