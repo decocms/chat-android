@@ -51,7 +51,6 @@
     <string name="broadcast_send_one">Enviar para 1 pessoa</string>
     <string name="broadcast_send_n">Enviar para %1$d pessoas</string>
     <string name="broadcast_ok">OK</string>
-    <string name="broadcast_failed">Não deu certo. Tente de novo.</string>
     <string name="broadcast_via_manual">escolhido por você</string>
     <string name="broadcast_via_room">uma sala</string>
     <string name="broadcast_excluded">Excluídos (%1$d)</string>

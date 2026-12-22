@@ -74,9 +74,9 @@ fun RoomComposer(
                 } catch (e: RoomUploads.Rejected.Type) {
                     model.notify(ChatNotice.Said(resources.getString(R.string.files_type_refused, e.name)))
                 } catch (e: java.io.IOException) {
-                    // The file could not be read here: the catalogue's words, the reason in the log.
+                    // The file could not be read here: "Não deu para anexar o arquivo.", the reason in the log.
                     Warnings.log("read ${if (photos) "photo" else "file"} ${i + 1}", e)
-                    model.notify(ChatNotice.Warn(Warnings.action(e)))
+                    model.notify(ChatNotice.failed(e, R.string.fail_attach))
                 }
             }
         }

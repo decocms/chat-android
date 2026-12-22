@@ -233,7 +233,7 @@ fun HomeScreen(
                 }
                 when {
                     me == null && state.error != null ->
-                        ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
+                        ErrorState(stringResource(R.string.home_rooms_failed), onRetry = model::refresh, tag = A11y.Home.ERROR)
                     me == null -> LoadingState(tag = A11y.Home.LOADING)
                     only != null -> RailOthers(me, query, only.orEmpty(), onOpenRoom = { onOpenRoom(it, null) }, onAgentOn = model::agentOn)
                     filter == HomeFilter.Waiting -> InboxList(model) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }

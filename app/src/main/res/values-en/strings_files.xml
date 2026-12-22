@@ -46,7 +46,6 @@
     <!-- system.unconfirmed (web pins/PinnedItems.svelte issueTitle) -->
     <string name="pins_offline">No connection. Your draft was kept.</string>
     <string name="pins_unconfirmed">No confirmation yet. Check the pins before trying again.</string>
-    <string name="pins_rejected">Couldn\'t update the pins. Try again.</string>
     <string name="pins_open_browser">Open in the browser</string>
     <string name="pins_copy_link">Copy link</string>
     <string name="pins_live">Live · %1$s</string>

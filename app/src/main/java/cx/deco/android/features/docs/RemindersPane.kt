@@ -132,8 +132,9 @@ internal fun ReminderRow(r: Reminder, state: RoomState, onToggle: (Boolean) -> U
             r.nextAt?.takeIf { r.enabled && r.error == null }?.let {
                 Text(stringResource(R.string.reminder_next, RelativeTime.relative(it)), style = MaterialTheme.typography.bodySmall, color = muted)
             }
-            r.error?.let {
-                // The server's reason with the alert mark, as the web (RemindersPanel.svelte).
+            if (r.error != null) {
+                // The alert mark, as the web (RemindersPanel.svelte); the server's reason stays in the log (its raw words,
+                // often English, never on screen: warnings pass 2).
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs), modifier = Modifier.testTag(A11y.Pane.reminderError(r.id))) {
                     Icon(
                         painterResource(R.drawable.ic_room_alert_circle),
@@ -141,7 +142,7 @@ internal fun ReminderRow(r: Reminder, state: RoomState, onToggle: (Boolean) -> U
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 1.dp).size(IconSize.sm),
                     )
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.reminder_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
             if (expanded && r.name != null) Text(r.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Spacing.xs))
@@ -194,7 +195,7 @@ private fun ReminderEditor(d: DocsModel.ReminderDraft, onChange: (String, String
                     modifier = Modifier.fillMaxWidth().testTag(A11y.Pane.REMINDER_TEXT),
                 )
                 Text(stringResource(R.string.reminder_footer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                d.error?.let { Text(it.ifEmpty { stringResource(R.string.reminder_need) }, color = MaterialTheme.colorScheme.error) }
+                d.error?.let { Text(stringResource(if (it.isEmpty()) R.string.reminder_need else R.string.reminder_save_failed), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {

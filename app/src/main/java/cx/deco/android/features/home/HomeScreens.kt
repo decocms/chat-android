@@ -87,8 +87,14 @@ fun ArchivedScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) -> Uni
     var error by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    // "Não deu para <ação>." on screen; the raw reason only in the log (warnings pass 2).
+    fun failed(e: Throwable, action: Int) {
+        cx.deco.android.features.chat.Warnings.log("archived", e)
+        error = resources.getString(action)
+    }
     LaunchedEffect(api) {
-        catching { api.archived() }.onSuccess { view = it }.onFailure { error = it.message ?: it.toString() }
+        catching { api.archived() }.onSuccess { view = it }.onFailure { failed(it, R.string.home_archived_failed) }
     }
     fun ago(at: Double?) = at?.let { DateUtils.getRelativeTimeSpanString(it.toLong()).toString() }.orEmpty()
 
@@ -124,7 +130,7 @@ fun ArchivedScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) -> Uni
                     )
                     catching { container.me.load() }
                 }
-                .onFailure { error = it.message ?: it.toString() }
+                .onFailure { failed(it, R.string.archived_restore_failed) }
             pending = null
         }
     }
@@ -207,8 +213,14 @@ fun CompanyRoomsScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) ->
     var result by remember { mutableStateOf<CompanyRooms?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    // "Não deu para <ação>." on screen; the raw reason only in the log (warnings pass 2).
+    fun failed(e: Throwable, action: Int) {
+        cx.deco.android.features.chat.Warnings.log("company", e)
+        error = resources.getString(action)
+    }
     LaunchedEffect(api) {
-        catching { api.companyRooms() }.onSuccess { result = it }.onFailure { error = it.message ?: it.toString() }
+        catching { api.companyRooms() }.onSuccess { result = it }.onFailure { failed(it, R.string.home_company_failed) }
     }
     val title = result?.domain?.let { "@$it" } ?: stringResource(R.string.home_company)
     Scaffold(topBar = { DecoTopBar(title, onBack = onBack) }) { padding ->
@@ -248,7 +260,7 @@ fun CompanyRoomsScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) ->
                             onClick = {
                                 scope.launch {
                                     // A company room lets you in at once; otherwise this asks for access.
-                                    catching { api.join(room.id) }.onSuccess { onOpenRoom(room.id) }.onFailure { error = it.message ?: it.toString() }
+                                    catching { api.join(room.id) }.onSuccess { onOpenRoom(room.id) }.onFailure { failed(it, R.string.home_join_failed) }
                                 }
                             },
                             contentPadding = SMALL,

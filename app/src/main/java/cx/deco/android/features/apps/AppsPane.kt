@@ -231,12 +231,15 @@ class AppsPaneModel(
 
     fun clearMessage() = _ui.update { it.copy(message = null) }
 
+    /** The raw reason of a failure, for the log only: the screen says "Não deu para <ação>." (warnings pass 2). */
+    private fun fail(what: String, error: Throwable) = cx.deco.android.features.chat.Warnings.log(what, error)
+
     fun fetchFiles() = viewModelScope.launch { runCatching { session.command("files.get", params()) } }
 
     fun load() = viewModelScope.launch {
         runCatching { api.connections(roomId) }
             .onSuccess { list -> _ui.update { it.copy(connections = list, loading = false, error = null) } }
-            .onFailure { e -> _ui.update { it.copy(loading = false, error = e.message) } }
+            .onFailure { e -> fail("apps", e); _ui.update { it.copy(loading = false, error = app.getString(R.string.apps_load_failed)) } }
     }
 
     fun open(source: AppSource?) = _ui.update { it.copy(open = source) }
@@ -251,7 +254,7 @@ class AppsPaneModel(
                 load()
                 if (needsSignIn && connection != null) signIn(connection)
             }
-            .onFailure { e -> _ui.update { it.copy(busy = false, connectError = e.message) } }
+            .onFailure { e -> fail("connect", e); _ui.update { it.copy(busy = false, connectError = app.getString(R.string.apps_connect_failed)) } }
     }
 
     fun confirmRemove(connection: Connection?) = _ui.update { it.copy(removing = connection) }
@@ -260,12 +263,12 @@ class AppsPaneModel(
         _ui.update { it.copy(removing = null) }
         runCatching { api.removeConnection(roomId, connection.id) }
             .onSuccess { _ui.update { u -> u.copy(connections = u.connections.filter { it.id != connection.id }) } }
-            .onFailure { e -> _ui.update { it.copy(message = e.message) } }
+            .onFailure { e -> fail("remove", e); _ui.update { it.copy(message = app.getString(R.string.apps_remove_failed)) } }
     }
 
     /** "Sair": only your account leaves that server. */
     fun signOut(connection: Connection) = viewModelScope.launch {
-        runCatching { api.signOutConnection(roomId, connection.id) }.onFailure { e -> _ui.update { it.copy(message = e.message) } }
+        runCatching { api.signOutConnection(roomId, connection.id) }.onFailure { e -> fail("sign out", e); _ui.update { it.copy(message = app.getString(R.string.apps_signout_failed)) } }
         load()
     }
 
@@ -273,7 +276,7 @@ class AppsPaneModel(
     fun signIn(connection: Connection) = viewModelScope.launch {
         runCatching { api.connectionSignin(roomId, connection.id) }
             .onSuccess { url -> _ui.update { it.copy(signin = Signin(connection, url, api.origin.toString())) } }
-            .onFailure { e -> _ui.update { it.copy(message = e.message) } }
+            .onFailure { e -> fail("sign in", e); _ui.update { it.copy(message = app.getString(R.string.apps_signin_failed)) } }
     }
 
     /** The server came back to our callback: finish it as you, then read the list again. */

@@ -1,6 +1,6 @@
 package cx.deco.android.features.room
 
-import cx.deco.android.features.chat.Refusals
+import cx.deco.android.features.chat.Warning
 import cx.deco.android.features.chat.Warnings
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -91,8 +91,10 @@ class RoomModel(
     val notice: StateFlow<Notice?> = _notice.asStateFlow()
 
     /**
-     * A short message: a string resource with an argument, or the server's own words. [action] = a button on it
-     * ("Desfazer"): shown until the model clears the notice, not for the usual snackbar time.
+     * A short message: a string resource with an argument, or words already in the person's language. [action] = a
+     * button on it ("Desfazer"): shown until the model clears the notice, not for the usual snackbar time. [warning] =
+     * a failure: the room's warnings snackbar ([cx.deco.android.features.chat.WarningHost]: 8 s, [retry] as its
+     * "Tentar de novo"), never the server's words.
      */
     data class Notice(
         @param:StringRes val res: Int? = null,
@@ -100,6 +102,8 @@ class RoomModel(
         val text: String? = null,
         val id: Long = System.nanoTime(),
         val action: Action? = null,
+        val warning: Warning? = null,
+        val retry: (() -> Unit)? = null,
     ) {
         data class Action(@param:StringRes val label: Int, val run: () -> Unit)
     }
@@ -191,6 +195,15 @@ class RoomModel(
         _notice.value = Notice(res = res, arg = arg)
     }
 
+    /**
+     * [action] failed with no place on screen (the menu that asked is gone): the room's snackbar says "Não deu para
+     * <ação>." (or "too many", or a known refusal's sentence: [Warnings.text]) with [retry]; the reason goes to the log.
+     */
+    fun failed(error: Throwable?, @StringRes action: Int, retry: (() -> Unit)? = null) {
+        error?.let { Warnings.log("room", it) }
+        _notice.value = Notice(res = Warnings.text(error, action), warning = Warnings.kind(error), retry = retry)
+    }
+
     fun clearNotice(notice: Notice) {
         if (_notice.value?.id == notice.id) _notice.value = null
     }
@@ -198,8 +211,8 @@ class RoomModel(
     /**
      * room-sidebar.status / thread-menu: todo, doing, review or done. system.unconfirmed (web room-sidebar/session.ts
      * `edit` + EpicStatusChoices.svelte): the new state shows at once; refused, the room's copy comes back with
-     * "Não deu pra enviar agora. Tente de novo." and the error; lost, it stays drawn until the room's copy shows it
-     * ([CONFIRM_MS] at most).
+     * "Não deu para mudar o estado da thread." and Tentar de novo (the reason only in the log); lost, it stays drawn
+     * until the room's copy shows it ([CONFIRM_MS] at most).
      */
     fun setStatus(epic: String, status: String) {
         if (shown().epic(epic) == null) return
@@ -219,7 +232,7 @@ class RoomModel(
                 }
                 withTimeoutOrNull(CONFIRM_MS) { session.state.first { ThreadActions.showsStatus(it.epic(epic), status) } }
             } else {
-                notify(R.string.room_mutation_failed, refused)
+                failed(refused, R.string.fail_thread_status) { setStatus(epic, status) }
             }
             _drawn.update { d -> if (d.statuses[epic] == status) d.copy(statuses = d.statuses - epic) else d }
         }
@@ -228,7 +241,8 @@ class RoomModel(
     /**
      * room-sidebar.kill-thread: "Deletar thread", no confirmation. The row leaves at once, the open thread goes back
      * to main, `epic.kill` goes with [via] ("menu" = the row's menu, "header" = the open thread's ⋮), and the notice
-     * offers "Desfazer" for [killUndoMs]. Refused (or never sent): the row comes back with the error instead.
+     * offers "Desfazer" for [killUndoMs]. Refused (or never sent): the row comes back, and "Não deu para apagar a
+     * thread." with Tentar de novo.
      */
     fun kill(epic: String, via: String) {
         val state = shown()
@@ -252,7 +266,7 @@ class RoomModel(
                 // The room's copy drops it with its answer; until then (or a lost answer) it stays hidden.
                 withTimeoutOrNull(CONFIRM_MS) { session.state.first { it.epic(epic) == null } }
             } else if (_drawn.value.killed.contains(epic)) {
-                notify(R.string.room_mutation_failed, refused)
+                failed(refused, R.string.fail_delete_thread) { kill(epic, via) }
             }
             _drawn.update { it.copy(killed = it.killed - epic) }
         }
@@ -281,9 +295,13 @@ class RoomModel(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: SocketException.Refused) {
-                if (e.reason == "thread changed") R.string.threads_inbox_dismiss_changed else R.string.threads_inbox_dismiss_failed
-            } catch (_: Exception) {
-                R.string.threads_inbox_dismiss_failed
+                if (e.reason == "thread changed") R.string.threads_inbox_dismiss_changed else {
+                    forYou.dismissed(epic, false)
+                    return@launch failed(e, R.string.threads_inbox_dismiss_failed) { dismiss(epic, seenId) }
+                }
+            } catch (e: Exception) {
+                forYou.dismissed(epic, false)
+                return@launch failed(e, R.string.threads_inbox_dismiss_failed) { dismiss(epic, seenId) }
             }
             forYou.dismissed(epic, ok)
             notify(res)
@@ -295,15 +313,15 @@ class RoomModel(
         _notice.value?.takeIf { it.action != null && it.res == R.string.thread_killed }?.let(::clearNotice)
         _drawn.update { it.copy(killed = it.killed - epic) }
         viewModelScope.launch {
-            val sent = attempt { session.command("epic.restore", params { put("id", epic) }) }
-            notify(if (sent) R.string.thread_restored else R.string.thread_restore_failed)
+            val refused = refusal { session.command("epic.restore", params { put("id", epic) }) }
+            if (refused == null) notify(R.string.thread_restored) else failed(refused, R.string.thread_restore_failed) { undoKill(epic) }
         }
     }
 
     /**
      * room-shell.rename-thread: `epic.rename` with the title trimmed ([ThreadActions.renamedTitle]); nothing is sent
      * when there is nothing to save. [from] = the title the dialog opened with (default: the one drawn now). The new
-     * title shows at once; refused, the old one comes back with the error.
+     * title shows at once; refused, the old one comes back with "Não deu para renomear a thread." and Tentar de novo.
      */
     fun rename(epic: String, draft: String, from: String? = null) {
         val state = shown()
@@ -316,22 +334,19 @@ class RoomModel(
             if (refused == null) {
                 withTimeoutOrNull(CONFIRM_MS) { session.state.first { s -> s.epic(epic).let { it == null || it.title == title } } }
             } else {
-                notify(R.string.room_mutation_failed, refused)
+                failed(refused, R.string.fail_rename_thread) { rename(epic, draft, from) }
             }
             _drawn.update { d -> if (d.titles[epic] == title) d.copy(titles = d.titles - epic) else d }
         }
     }
 
-    /** The web's optimistic outcome (web/features/optimistic classify): false = surely not done; an unanswered one may have landed. */
-    private suspend fun attempt(block: suspend () -> Unit): Boolean = refusal(block) == null
-
     /**
-     * system.unconfirmed (web room-sidebar/session.ts + MutationStatus.svelte): the refusal's error when the room
-     * surely did not take it ([Optimistic.classify] Refused: the drawn change rolls back and the notice says
-     * "Não deu pra enviar agora. Tente de novo." with it); null when done or maybe done (lost: it stays drawn until
-     * the room's copy shows it, [CONFIRM_MS] at most).
+     * system.unconfirmed (web room-sidebar/session.ts + MutationStatus.svelte): the failure when the room surely did
+     * not take it ([Optimistic.classify] Refused: the drawn change rolls back and the snackbar says "Não deu para
+     * <ação>.", [failed]); null when done or maybe done (lost: it stays drawn until the room's copy shows it,
+     * [CONFIRM_MS] at most). The web's optimistic outcome (web/features/optimistic classify).
      */
-    private suspend fun refusal(block: suspend () -> Unit): String? {
+    private suspend fun refusal(block: suspend () -> Unit): Throwable? {
         val error = try {
             block()
             null
@@ -340,11 +355,11 @@ class RoomModel(
         } catch (e: Exception) {
             e
         }
-        return if (Optimistic.classify(error) == Optimistic.Outcome.Refused) error?.message.orEmpty() else null
+        return if (Optimistic.classify(error) == Optimistic.Outcome.Refused) error ?: IllegalStateException("refused") else null
     }
 
     /** room-sidebar.suggestions: accept (your agent is asked to make it) or dismiss, by index with what we saw. */
-    fun answer(index: Int, suggestion: Suggestion, accept: Boolean) = run(ok = if (accept) R.string.suggestion_asked else null) {
+    fun answer(index: Int, suggestion: Suggestion, accept: Boolean): Unit = run(R.string.fail_suggestion, ok = if (accept) R.string.suggestion_asked else null) {
         session.command("suggestion", params {
             put("i", index)
             putJsonObject("expected") {
@@ -365,16 +380,15 @@ class RoomModel(
         session.start(foreground)
     }
 
-    private fun run(@StringRes ok: Int? = null, block: suspend () -> Unit) {
+    private fun run(@StringRes action: Int, @StringRes ok: Int? = null, block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 block()
                 if (ok != null) notify(ok)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                // The catalogue's words (Warnings), never the raw reason: that goes to the log.
-                Warnings.log("room", e)
-                notify(Refusals.text(e))
+                // "Não deu para <ação>." (Warnings), never the raw reason: that goes to the log.
+                failed(e, action) { run(action, ok, block) }
             }
         }
     }

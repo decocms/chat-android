@@ -206,7 +206,6 @@ fun ThreadInboxList(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(stringResource(R.string.threads_inbox_failed), style = MaterialTheme.typography.titleSmall)
-                        Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                         TextButton(onClick = { scope.launch { model.loadThreads() } }) { Text(stringResource(R.string.retry)) }
                     }
                 }

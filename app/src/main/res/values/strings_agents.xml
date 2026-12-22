@@ -37,8 +37,7 @@
     <string name="agents_name_help">Letras minúsculas, números e -. Vira o @ dele em todas as salas.</string>
     <string name="agents_name_taken">Você já tem um agent com esse nome.</string>
     <string name="agents_name_bad">Use letras minúsculas, números e -.</string>
-    <string name="agents_failed">Não deu certo. Tente de novo.</string>
-    <string name="agents_read_failed">Não deu para carregar os agents desta sala.</string>
+    <string name="agents_read_failed">Não deu para carregar os agents.</string>
     <string name="agents_retry">Tentar novamente</string>
     <string name="agents_save">Salvar</string>
     <string name="agents_cancel">Cancelar</string>

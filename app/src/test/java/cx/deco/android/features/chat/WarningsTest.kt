@@ -21,36 +21,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The warnings catalogue (decocms/chat-ux guia-texto-de-erro): a failure's reason → the catalogue's words, never the
- * raw text; the snackbar's times and buttons; one at a time, the connection's standing until the room is back.
+ * The warnings catalogue (decocms/chat-ux guia-texto-de-erro, ds-aviso): a failure's reason → "Não deu para <ação>.",
+ * never the raw text; the snackbar's times and buttons; one at a time, the connection's standing until the room is back.
  */
 class WarningsTest {
     // reason → copy
 
     @Test fun tooManyCallsIsTheRateWarning() {
-        assertEquals(Warning.RateLimited, Warnings.action(ApiException(429, "Too Many Requests")))
-        assertEquals(Warning.RateLimited, Warnings.action(SocketException.Refused("rate limited")))
-        assertEquals(Warning.RateLimited, Warnings.action(SocketException.Refused("rate limited: too many searches in the last minute. Wait a bit.")))
-        assertEquals(Warning.RateLimited, Warnings.action(Exception("HTTP 429")))
-        assertEquals(Warning.RateLimited, Warnings.answer(SocketException.Refused("muitas chamadas: espere uns segundos")))
-        assertEquals(R.string.warning_rate_limited, Warnings.action(ApiException(429, "x")).text)
+        assertEquals(Warning.RateLimited, Warnings.kind(ApiException(429, "Too Many Requests")))
+        assertEquals(Warning.RateLimited, Warnings.kind(SocketException.Refused("rate limited")))
+        assertEquals(Warning.RateLimited, Warnings.kind(SocketException.Refused("rate limited: too many searches in the last minute. Wait a bit.")))
+        assertEquals(Warning.RateLimited, Warnings.kind(Exception("HTTP 429")))
+        assertEquals(Warning.RateLimited, Warnings.kind(SocketException.Refused("muitas chamadas: espere uns segundos")))
+        assertEquals(R.string.warning_rate_limited, Warnings.text(ApiException(429, "x"), R.string.fail_send))
     }
 
-    @Test fun anythingElseIsThatDidntWorkNeverTheRawText() {
-        assertEquals(Warning.Failed, Warnings.action(SocketException.Refused("internal error")))
-        assertEquals(Warning.Failed, Warnings.action(SocketException.Offline()))
-        assertEquals(Warning.Failed, Warnings.action(ApiException(500, "internal error")))
-        assertEquals(Warning.Failed, Warnings.action(null))
+    @Test fun anythingElseNamesTheActionNeverTheRawText() {
+        assertEquals(Warning.Failed, Warnings.kind(SocketException.Refused("internal error")))
+        assertEquals(Warning.Failed, Warnings.kind(SocketException.Offline()))
+        assertEquals(Warning.Failed, Warnings.kind(ApiException(500, "internal error")))
+        assertEquals(Warning.Failed, Warnings.kind(null))
         // "429" only as a number of its own, not inside another one; and not "too many" of another kind.
-        assertEquals(Warning.Failed, Warnings.action(Exception("message 14290 is gone")))
-        assertEquals(Warning.Failed, Warnings.action(SocketException.Refused("too many different reactions on this message")))
-        assertEquals(R.string.warning_failed, Warnings.action(null).text)
-    }
-
-    @Test fun anAnswerThatDidNotGoSaysSo() {
-        assertEquals(Warning.AnswerNotSent, Warnings.answer(SocketException.Offline()))
-        assertEquals(Warning.AnswerNotSent, Warnings.answer(SocketException.Refused("internal error")))
-        assertEquals(R.string.warning_answer_not_sent, Warnings.answer(null).text)
+        assertEquals(Warning.Failed, Warnings.kind(Exception("message 14290 is gone")))
+        assertEquals(Warning.Refused, Warnings.kind(SocketException.Refused("too many different reactions on this message")))
+        assertEquals(R.string.fail_vote, Warnings.text(null, R.string.fail_vote))
+        assertEquals(R.string.fail_vote, Warnings.text(ApiException(500, "internal error"), R.string.fail_vote))
+        assertEquals(R.string.fail_vote, Warnings.actionOf("vote"))
+        assertEquals(R.string.fail_send, Warnings.actionOf("something.new"))
     }
 
     @Test fun eachWarningHasItsTimeAndButton() {
@@ -58,8 +55,6 @@ class WarningsTest {
         assertTrue(Warning.Connection.canRetry)
         assertEquals(2_000L, Warning.Connected.ms)
         assertFalse(Warning.Connected.canRetry)
-        assertEquals(8_000L, Warning.AnswerNotSent.ms)
-        assertTrue(Warning.AnswerNotSent.canRetry)
         assertEquals(4_000L, Warning.RateLimited.ms)
         assertFalse(Warning.RateLimited.canRetry)
         assertEquals(8_000L, Warning.Failed.ms)
@@ -71,9 +66,9 @@ class WarningsTest {
 
     @Test fun theNewestTakesThePlaceAndOnlyARetryableOneHasTheButton() {
         val host = WarningHost()
-        host.show(Warning.Failed) {}
+        host.show(Warning.Failed, R.string.fail_vote, retry = {})
         assertNotNull(host.shown.value!!.retry)
-        host.show(Warning.RateLimited) {}
+        host.show(Warning.RateLimited, retry = {})
         assertEquals(Warning.RateLimited, host.shown.value!!.warning)
         assertNull(host.shown.value!!.retry)
         host.ended(host.shown.value!!)
@@ -94,9 +89,9 @@ class WarningsTest {
         assertEquals(1, reconnects)
 
         // Another one takes its place; once it goes, the connection's is back, waiting its turn.
-        host.show(Warning.AnswerNotSent) {}
+        host.show(Warning.Failed, R.string.fail_vote, retry = {})
         val answer = host.shown.value!!
-        assertEquals(Warning.AnswerNotSent, answer.warning)
+        assertEquals(Warning.Failed, answer.warning)
         host.ended(down) // an old one ending changes nothing
         assertEquals(answer, host.shown.value)
         host.ended(answer)
@@ -143,24 +138,28 @@ class WarningsTest {
 
     private fun model(error: Exception) = ChatModel(FailingRoom(error), CoroutineScope(Dispatchers.Unconfined))
 
-    @Test fun aCardAnswerThatDidNotGoIsAnswerNotSentWithTryAgain() {
+    @Test fun aCardAnswerThatDidNotGoIsNotSentUnderItsButtonsWithTryAgain() {
         val model = model(SocketException.Refused("internal error"))
         model.answerNow("Sim", Message(id = 7, author = "me@deco.cx", text = "Posso?"))
-        val notice = model.ui.value.notice as ChatNotice.Warn
-        assertEquals(Warning.AnswerNotSent, notice.warning)
-        assertNotNull(notice.retry)
+        val failed = model.ui.value.answerFailed[7]!!
+        assertEquals(R.string.chat_not_sent, failed.text)
+        assertNotNull(failed.retry)
+        assertNull(model.ui.value.notice)
+        assertFalse(7L in model.ui.value.answerSending)
     }
 
     @Test fun aRateLimitedAnswerSaysWait() {
         val model = model(SocketException.Refused("rate limited"))
         model.answerNow("Sim", Message(id = 7, author = "me@deco.cx", text = "Posso?"))
-        assertEquals(Warning.RateLimited, (model.ui.value.notice as ChatNotice.Warn).warning)
+        assertEquals(R.string.warning_rate_limited, model.ui.value.answerFailed[7]!!.text)
     }
 
-    @Test fun aFailedCommandIsThatDidntWork() {
+    @Test fun aFailedCommandNamesItsAction() {
         val model = model(SocketException.Offline())
         model.vote("p1", 0)
-        assertEquals(Warning.Failed, (model.ui.value.notice as ChatNotice.Warn).warning)
+        val notice = model.ui.value.notice as ChatNotice.Warn
+        assertEquals(Warning.Failed, notice.warning)
+        assertEquals(R.string.fail_vote, notice.text)
     }
 
     @Test fun aRefusedSendStaysOnItsRowAndTheComposerIsFree() {

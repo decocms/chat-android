@@ -143,15 +143,16 @@ class PeopleModel(private val api: ChatApi, private val roomId: String) : ViewMo
         }
     }
 
-    fun invite(email: String, done: () -> Unit) = act(email) { api.invite(roomId, email); done() }
-    fun remove(email: String) = act(email) { api.removeMember(roomId, email) }
-    fun answer(email: String, ok: Boolean) = act(email) { api.answerAccess(roomId, email, ok) }
-    fun setOrgOpen(open: Boolean) = act("org") { api.setOrgOpen(roomId, open).let { o -> _state.update { it.copy(org = o) } } }
+    fun invite(email: String, done: () -> Unit) = act(email, R.string.people_invite_failed) { api.invite(roomId, email); done() }
+    fun remove(email: String) = act(email, R.string.people_remove_failed) { api.removeMember(roomId, email) }
+    fun answer(email: String, ok: Boolean) = act(email, R.string.people_answer_failed) { api.answerAccess(roomId, email, ok) }
+    fun setOrgOpen(open: Boolean) = act("org", R.string.people_org_failed) { api.setOrgOpen(roomId, open).let { o -> _state.update { it.copy(org = o) } } }
 
     /** people.dm-from-member: the DM's room id, or null when it became a message request. */
-    fun openDm(email: String, opened: (String?) -> Unit) = act(email) { opened(api.connect(email)) }
+    fun openDm(email: String, opened: (String?) -> Unit) = act(email, R.string.people_dm_failed) { opened(api.connect(email)) }
 
-    private fun act(key: String, block: suspend () -> Unit) {
+    /** [block] for [key]; a failure says "Não deu para <ação>." ([action]) under the field, the reason in the log. */
+    private fun act(key: String, @androidx.annotation.StringRes action: Int, block: suspend () -> Unit) {
         if (key in _state.value.busy) return
         _state.update { it.copy(busy = it.busy + key, error = null) }
         viewModelScope.launch {
@@ -159,7 +160,7 @@ class PeopleModel(private val api: ChatApi, private val roomId: String) : ViewMo
                 block()
             } catch (e: Exception) {
                 cx.deco.android.features.chat.Warnings.log("people", e)
-                _state.update { it.copy(error = cx.deco.android.features.chat.Refusals.text(e)) }
+                _state.update { it.copy(error = cx.deco.android.features.chat.Warnings.text(e, action)) }
             } finally {
                 _state.update { it.copy(busy = it.busy - key) }
             }

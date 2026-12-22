@@ -115,7 +115,7 @@ private fun Notice(state: SettingsModel.State, model: SettingsModel, modifier: M
         notice == SettingsModel.Notice.InvalidHandle -> stringResource(R.string.handle_invalid)
         notice == SettingsModel.Notice.NameTooLong -> stringResource(R.string.name_too_long)
         notice == SettingsModel.Notice.BadImage -> stringResource(R.string.photo_unreadable)
-        notice is SettingsModel.Notice.Failed -> notice.message
+        notice is SettingsModel.Notice.Failed -> stringResource(notice.text)
         else -> return
     }
     val failed = notice != null && notice != SettingsModel.Notice.Saved && !state.saving

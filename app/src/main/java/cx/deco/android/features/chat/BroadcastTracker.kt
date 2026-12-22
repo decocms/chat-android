@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.LocalAppContainer
-import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.BroadcastDetail
 import cx.deco.android.core.chat.BroadcastNudge
@@ -73,7 +72,6 @@ fun BroadcastTrackerCard(track: BroadcastTrack, messageId: Long) {
     val navigator = LocalChatNavigator.current
     val scope = rememberCoroutineScope()
     val english = !isPortuguese()
-    val failedText = stringResource(R.string.broadcast_failed)
     val c = track.counts
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var nudgeBusy by remember(track.id) { mutableStateOf(false) }
@@ -90,7 +88,9 @@ fun BroadcastTrackerCard(track: BroadcastTrack, messageId: Long) {
         delay((at - System.currentTimeMillis()).coerceIn(1_000, 60_000))
         now = System.currentTimeMillis()
     }
-    val failure = { e: Throwable -> (e as? ApiException)?.error?.takeIf { it.isNotBlank() } ?: failedText }
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    // "Não deu para <ação>." on screen, never the server's words: those go to the log (warnings pass 2).
+    val failure = { e: Throwable, action: Int -> Warnings.log("broadcast", e); resources.getString(action) }
     val nudge: (Int) -> Unit = nudge@{ pending ->
         if (nudgeBusy || track.closed || nextAt != null || pending == 0) return@nudge
         nudgeBusy = true
@@ -104,7 +104,7 @@ fun BroadcastTrackerCard(track: BroadcastTrack, messageId: Long) {
                     }
                     now = System.currentTimeMillis()
                 }
-                .onFailure { error = failure(it) }
+                .onFailure { error = failure(it, R.string.bt_nudge_failed) }
             nudgeBusy = false
         }
     }
@@ -183,7 +183,7 @@ fun BroadcastTrackerCard(track: BroadcastTrack, messageId: Long) {
                     scope.launch {
                         runCatching { api.broadcastClose(track.id) }
                             .onSuccess { closing = false }
-                            .onFailure { closeError = failure(it) }
+                            .onFailure { closeError = failure(it, R.string.bt_close_failed) }
                         closeBusy = false
                     }
                 }, modifier = Modifier.testTag("broadcast.close.confirm")) { Text(stringResource(R.string.bt_close), color = DecoColors.destructive) }
@@ -269,7 +269,9 @@ private fun BroadcastPanel(
 ) {
     val api = LocalAppContainer.current.api
     val scope = rememberCoroutineScope()
-    val failedText = stringResource(R.string.broadcast_failed)
+    val failedLoad = stringResource(R.string.bt_load_failed)
+    val failedDismiss = stringResource(R.string.bt_dismiss_failed)
+    val failedUndo = stringResource(R.string.home_undo_failed)
     var detail by remember(track.id) { mutableStateOf<BroadcastDetail?>(null) }
     var loadError by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf(false) }
@@ -282,7 +284,7 @@ private fun BroadcastPanel(
         opened = true
         runCatching { api.broadcastDetail(track.id, panel = first) }
             .onSuccess { detail = it; loadError = "" }
-            .onFailure { e -> if (detail == null) loadError = (e as? ApiException)?.error ?: failedText }
+            .onFailure { e -> Warnings.log("broadcast", e); if (detail == null) loadError = failedLoad }
     }
     val rows = detail?.takeIf { it.broadcast.id == track.id }?.recipients.orEmpty()
     val counts = BroadcastRecipient.counts(rows)
@@ -301,7 +303,7 @@ private fun BroadcastPanel(
                     }
                     undo = if (back) null else email to name
                 }
-                .onFailure { e -> rowError = (e as? ApiException)?.error ?: failedText }
+                .onFailure { e -> Warnings.log("broadcast", e); rowError = if (back) failedUndo else failedDismiss }
             busy = null
         }
     }

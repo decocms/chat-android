@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cx.deco.android.R
+import cx.deco.android.core.ui.FailureLine
 import cx.deco.android.core.chat.ComposerAsks
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Me
@@ -229,6 +230,10 @@ fun ComposerAskCard(model: ChatModel, ui: ChatUi, asks: List<Message>) {
             }
         }
         if (busy && !reviewing) Text(stringResource(R.string.composer_ask_sending), style = MaterialTheme.typography.labelSmall, color = muted)
+        // ds-aviso, linha inline: an answer, a close or a rule that did not go says so here, under the options, not on
+        // the room's snackbar ("Não enviada · Tentar de novo").
+        val failed = ui.askFailed
+        if (!busy && failed != null) FailureLine(stringResource(failed.text), failed.retry, Modifier.testTag("$TAG.failed"))
     }
 }
 

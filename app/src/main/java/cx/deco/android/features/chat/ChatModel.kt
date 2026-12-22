@@ -1,6 +1,7 @@
 package cx.deco.android.features.chat
 
 import androidx.annotation.StringRes
+import cx.deco.android.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.Attachment
@@ -69,15 +70,12 @@ class SessionRoom(private val session: RoomSession, private val api: cx.deco.and
 sealed interface ChatNotice {
     companion object {
         /**
-         * A background action that failed (web snackbar/model.ts failureText): a known refusal of the room says its own
-         * sentence ([Refusals], no "Tentar de novo": trying again is refused again), anything else the catalogue's line
-         * ([answer]: a card's or a permission's answer) with [retry].
+         * [action] failed with no place on screen to say so (web snackbar/model.ts failureText): "too many", a known
+         * refusal of the room's own sentence ([Refusals], no "Tentar de novo": trying again is refused again), else
+         * "Não deu para <ação>." ([action]) with [retry] ([Warnings.text]).
          */
-        fun failed(error: Throwable?, answer: Boolean = false, retry: (() -> Unit)? = null): Warn {
-            val warning = if (answer) Warnings.answer(error) else Warnings.action(error)
-            val known = if (warning == Warning.RateLimited) null else Refusals.of(error)
-            return if (known != null) Warn(Warning.Failed, known) else Warn(warning, retry = retry)
-        }
+        fun failed(error: Throwable?, @StringRes action: Int, retry: (() -> Unit)? = null): Warn =
+            Warnings.kind(error).let { kind -> Warn(kind, Warnings.text(error, action), retry?.takeIf { kind.canRetry }) }
     }
 
     data object TooLong : ChatNotice
@@ -98,7 +96,7 @@ sealed interface ChatNotice {
     /** Words already in the person's language (a file type the room does not take). */
     data class Said(val text: String) : ChatNotice
     /**
-     * A general failure: the room's snackbar, in the catalogue's words ([Warning]); never the raw reason. [retry] =
+     * A failure: the room's snackbar, in the translator's words ([Warnings.text]); never the raw reason. [retry] =
      * "Tentar de novo", when the warning has one.
      */
     data class Warn(val warning: Warning, @param:StringRes val text: Int = warning.text, val retry: (() -> Unit)? = null) : ChatNotice
@@ -132,6 +130,18 @@ enum class MessageRefusal {
     }
 }
 
+/**
+ * A failure said beside where it came from (ds-aviso "linha inline", warnings pass 2 rule 2): [text] ("Não enviada",
+ * "Não deu para <ação>." or a known refusal's sentence) and, when trying again can help, [retry] ("Tentar de novo").
+ */
+data class InlineFailure(@param:StringRes val text: Int, val retry: (() -> Unit)? = null) {
+    companion object {
+        /** [error] of [action]: the translator's words ([Warnings.text]); no button for a known refusal or "too many". */
+        fun of(error: Throwable?, @StringRes action: Int, retry: () -> Unit): InlineFailure =
+            InlineFailure(Warnings.text(error, action), retry.takeIf { Warnings.kind(error) == Warning.Failed })
+    }
+}
+
 /** The composer and everything the person is in the middle of, for one open room. iOS: the UI half of `RoomModel`. */
 data class ChatUi(
     /** One draft per thread (composer.drafts), so switching threads keeps it. */
@@ -159,8 +169,17 @@ data class ChatUi(
     val outbox: List<Outbox.Item> = emptyList(),
     /** What keeps the composer from sending (composer.limits); a send that failed is on its own row instead. */
     val sendError: ChatNotice? = null,
-    /** A toast. */
+    /** Said on the room's snackbar ([Warnings], one at a time). */
     val notice: ChatNotice? = null,
+    /**
+     * A card's button or a permission's answer on its way (ds-aviso, "linha inline"): "Enviando…" under its buttons,
+     * which wait. By the message answered.
+     */
+    val answerSending: Set<Long> = emptySet(),
+    /** One that did not go: "Não enviada · Tentar de novo" under its buttons, until it goes or is answered another way. */
+    val answerFailed: Map<Long, InlineFailure> = emptyMap(),
+    /** composer.agent-ask: an answer, a close or a rule of the card that did not go, under the card's options. */
+    val askFailed: InlineFailure? = null,
     /** A message's earlier versions, once asked for (chat.history). */
     val history: Pair<Long, List<MessageVersion>>? = null,
     /** chat.typing-indicator: who types in this room now, by email (web root-room/typers.ts). */
@@ -472,7 +491,7 @@ class ChatModel(
 
     /**
      * Any room command; the change itself comes back as events. Returns true when accepted. A refusal of yours to
-     * make shows why ([MessageRefusal]); anything else is the room's snackbar ([Warnings.action]), with [retry] as
+     * make shows why ([MessageRefusal]); anything else is the room's snackbar ([Warnings.actionOf] the method), with [retry] as
      * its "Tentar de novo" (null: no button).
      */
     suspend fun command(method: String, params: JsonObject, retry: (() -> Unit)? = { launchCommand(method, params) }): Boolean = try {
@@ -482,7 +501,7 @@ class ChatModel(
         if (e is CancellationException) throw e
         Warnings.log(method, e)
         val refused = (e as? SocketException.Refused)?.let { MessageRefusal.of(method, it.code, it.reason) }
-        _ui.update { it.copy(notice = if (refused != null) ChatNotice.Refused(refused) else ChatNotice.failed(e, retry = retry)) }
+        _ui.update { it.copy(notice = if (refused != null) ChatNotice.Refused(refused) else ChatNotice.failed(e, Warnings.actionOf(method), retry)) }
         false
     }
 
@@ -553,7 +572,7 @@ class ChatModel(
                     pendingReactions = settled,
                     reactedNow = if (wasReacted) ui.reactedNow + key.id else ui.reactedNow - key.id,
                     shaking = ui.shaking + key,
-                    notice = ChatNotice.failed(error) { react(key.id, key.emoji) },
+                    notice = ChatNotice.failed(error, R.string.fail_react) { react(key.id, key.emoji) },
                 )
             }
             if (again) return@launch toggle(key, line, wasReacted)
@@ -651,7 +670,8 @@ class ChatModel(
     /** Only the agent's own human answers its question, and only once. */
     fun canAnswer(message: Message): Boolean {
         val options = Choices.of(message)
-        return message.isAgent && message.author == room.state.value.me && answer(message) == null && options?.closed == null
+        return message.isAgent && message.author == room.state.value.me && answer(message) == null && options?.closed == null &&
+            message.id !in _ui.value.answerSending
     }
 
     /** The person's reply to an ask: the first non-agent message by the agent's human replying to it. */
@@ -679,10 +699,13 @@ class ChatModel(
     }
 
     /**
-     * A permission answer or a card button: sent at once, as a reply. One that did not go: "Resposta não enviada." on
-     * the room's snackbar, whose Tentar de novo sends it again with the same client id (the room keeps one).
+     * A permission answer or a card button: sent at once, as a reply. "Enviando…" under its buttons while it goes; one
+     * that did not go says "Não enviada · Tentar de novo" there (ds-aviso, linha inline), whose Tentar de novo sends it
+     * again with the same client id (the room keeps one).
      */
     fun answerNow(text: String, to: Message, clientId: String = UUID.randomUUID().toString()) {
+        if (to.id in _ui.value.answerSending) return
+        _ui.update { it.copy(answerSending = it.answerSending + to.id, answerFailed = it.answerFailed - to.id) }
         scope.launch {
             try {
                 room.command("msg", params {
@@ -696,7 +719,10 @@ class ChatModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Warnings.log("answer", e)
-                _ui.update { it.copy(notice = ChatNotice.failed(e, answer = true) { answerNow(text, to, clientId) }) }
+                val failed = InlineFailure.of(e, R.string.chat_not_sent) { answerNow(text, to, clientId) }
+                _ui.update { it.copy(answerFailed = it.answerFailed + (to.id to failed)) }
+            } finally {
+                _ui.update { it.copy(answerSending = it.answerSending - to.id) }
             }
         }
     }
@@ -712,12 +738,12 @@ class ChatModel(
     /**
      * "Enviar tudo" of several questions (web ComposerAsk.svelte `send`): each answer as a reply to its question, in
      * the order given (the thread's), one after the other; the first failure stops the rest, which stay in the card,
-     * and the room's snackbar says "Resposta não enviada." (its Tentar de novo sends the ones left).
+     * and the card says "Não enviada · Tentar de novo" under its options (its Tentar de novo sends the ones left).
      */
     fun answerAsks(list: List<Pair<Message, String>>) {
         val answers = list.filter { it.second.isNotBlank() }
         if (_ui.value.askBusy || answers.isEmpty()) return
-        askRun(Warnings::answer, retry = { done -> answerAsks(answers.filter { it.first.id !in done }) }) {
+        askRun(R.string.chat_not_sent, retry = { done -> answerAsks(answers.filter { it.first.id !in done }) }) {
             val done = mutableListOf<Long>()
             for ((ask, text) in answers) {
                 try {
@@ -741,12 +767,12 @@ class ChatModel(
 
     /**
      * "Aprovar sempre para <host>" (web ComposerAsk.svelte `always`): the room keeps the rule (yours, for your agents in
-     * this room, `approveRule.add`), then [approved] answers the question as Aprovar. A failure: "Não deu certo." on
-     * the room's snackbar, with Tentar de novo.
+     * this room, `approveRule.add`), then [approved] answers the question as Aprovar. A failure: "Não deu para criar a
+     * regra." under the card's options, with Tentar de novo.
      */
     fun approveAlways(rule: ComposerAsks.Rule, approved: () -> Unit) {
         if (_ui.value.askBusy) return
-        _ui.update { it.copy(askBusy = true) }
+        _ui.update { it.copy(askBusy = true, askFailed = null) }
         scope.launch {
             val error = try {
                 room.command("approveRule.add", params {
@@ -762,7 +788,7 @@ class ChatModel(
             _ui.update {
                 it.copy(
                     askBusy = false,
-                    notice = if (error == null) it.notice else ChatNotice.failed(error) { approveAlways(rule, approved) },
+                    askFailed = error?.let { e -> InlineFailure.of(e, R.string.fail_rule_add) { approveAlways(rule, approved) } },
                 )
             }
             if (error == null) approved()
@@ -775,7 +801,7 @@ class ChatModel(
      */
     fun dismissAsks(ids: List<Long>) {
         if (_ui.value.askBusy || ids.isEmpty()) return
-        askRun(Warnings::action, retry = { done -> dismissAsks(ids - done.toSet()) }) {
+        askRun(R.string.fail_close_asks, retry = { done -> dismissAsks(ids - done.toSet()) }) {
             var error: Throwable? = null
             val done = ids.filter { id ->
                 try {
@@ -793,10 +819,11 @@ class ChatModel(
 
     /**
      * Runs an answer or a close of the card's questions; [run] says which ones went and the first failure. A failure is
-     * the room's snackbar ([warning] of it), whose Tentar de novo is [retry] of what went.
+     * said under the card's options ([failed]: "Não enviada", or the close's action), whose Tentar de novo is [retry]
+     * of what went.
      */
-    private fun askRun(warning: (Throwable?) -> Warning, retry: (done: List<Long>) -> Unit, run: suspend () -> Pair<List<Long>, Throwable?>) {
-        _ui.update { it.copy(askBusy = true) }
+    private fun askRun(@StringRes failed: Int, retry: (done: List<Long>) -> Unit, run: suspend () -> Pair<List<Long>, Throwable?>) {
+        _ui.update { it.copy(askBusy = true, askFailed = null) }
         scope.launch {
             val (done, error) = try {
                 run()
@@ -812,7 +839,7 @@ class ChatModel(
                     askSent = it.askSent + done,
                     askAnswers = it.askAnswers - done.toSet(),
                     askAt = if (done.isEmpty()) it.askAt else null,
-                    notice = if (error == null) it.notice else ChatNotice.Warn(warning(error), retry = { retry(done) }),
+                    askFailed = error?.let { e -> InlineFailure.of(e, failed) { retry(done) } },
                 )
             }
         }
@@ -871,7 +898,7 @@ class ChatModel(
                 _ui.update {
                     it.copy(
                         uploading = it.uploading - 1,
-                        notice = if (e is CancellationException) it.notice else ChatNotice.failed(e) { attach(bytes, name, type) },
+                        notice = if (e is CancellationException) it.notice else ChatNotice.failed(e, R.string.fail_attach) { attach(bytes, name, type) },
                     )
                 }
                 if (e is CancellationException) throw e

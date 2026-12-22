@@ -29,17 +29,17 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.auth.AuthModel
 import cx.deco.android.core.chat.AuthException
+import androidx.compose.runtime.LaunchedEffect
 import cx.deco.android.designsystem.DecoColors
 
-/** The iOS `AuthError` wording. */
+/**
+ * Under "Não deu para entrar.": only what the person can act on ("Sem conexão."). Never the technical reason (HTTP
+ * codes, OAuth's words, the system's network text): that goes to the log (warnings pass 2, C03).
+ */
 @Composable
-private fun failureText(error: Throwable): String = when (error) {
-    is AuthException.StateMismatch -> stringResource(R.string.auth_state_mismatch)
-    is AuthException.MissingCode -> stringResource(R.string.auth_missing_code)
-    is AuthException.Server -> error.description ?: error.error
-    is AuthException.Http -> stringResource(R.string.auth_http, error.step, error.status)
-    is java.io.IOException -> stringResource(R.string.auth_offline)
-    else -> error.message ?: error.toString()
+private fun failureDetail(error: Throwable): String? {
+    LaunchedEffect(error) { cx.deco.android.features.chat.Warnings.log("login", error) }
+    return if (error is java.io.IOException && error !is AuthException) stringResource(R.string.auth_offline) else null
 }
 
 /**
@@ -88,7 +88,7 @@ fun LoginScreen(
                     modifier = Modifier.testTag(A11y.Auth.ERROR).padding(bottom = 14.dp),
                 ) {
                     Text(stringResource(R.string.login_failed), color = DecoColors.destructive, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
-                    Text(failureText(failed.error), color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                    failureDetail(failed.error)?.let { Text(it, color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
                 }
             }
             Button(

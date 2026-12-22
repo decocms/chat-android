@@ -18,7 +18,7 @@
     <string name="files_previous">Anterior</string>
     <string name="files_position">%1$d de %2$d</string>
     <string name="files_version">Versão do arquivo</string>
-    <string name="files_load_failed">Não deu pra abrir o arquivo.</string>
+    <string name="files_load_failed">Não deu para abrir o arquivo.</string>
     <string name="files_no_app">Nenhum app neste aparelho abre esse arquivo.</string>
     <string name="files_pdf_page">Página %1$d de %2$d</string>
     <string name="files_play">Tocar</string>
@@ -46,7 +46,6 @@
     <!-- system.unconfirmed (web pins/PinnedItems.svelte issueTitle) -->
     <string name="pins_offline">Sem conexão. Seu rascunho foi mantido.</string>
     <string name="pins_unconfirmed">Ainda não recebi confirmação. Confira os fixados antes de tentar de novo.</string>
-    <string name="pins_rejected">Não deu pra atualizar os fixados. Tente de novo.</string>
     <string name="pins_open_browser">Abrir no navegador</string>
     <string name="pins_copy_link">Copiar link</string>
     <string name="pins_live">Ao vivo · %1$s</string>
@@ -69,13 +68,13 @@
     <string name="apps_signin">Entrar em %1$s</string>
     <string name="apps_signed_in">Você entrou em %1$s com a sua conta.</string>
     <string name="apps_signout">Sair</string>
-    <string name="apps_signin_failed">Não deu pra entrar nessa conexão.</string>
-    <string name="apps_signin_first">Entre na conexão pra usar este app.</string>
+    <string name="apps_signin_failed">Não deu para entrar nessa conexão.</string>
+    <string name="apps_signin_first">Entre na conexão para usar este app.</string>
     <string name="apps_remove">Remover conexão</string>
     <string name="apps_remove_title">Remover conexão?</string>
     <string name="apps_remove_text">Remover a conexão %1$s? Os apps dela saem da sala.</string>
     <string name="apps_back">Voltar para os apps</string>
-    <string name="apps_failed">Não deu pra abrir o app.</string>
+    <string name="apps_failed">Não deu para abrir o app.</string>
     <string name="apps_exit_fullscreen">Sair da tela cheia</string>
     <string name="apps_consent">Este app quer %1$s, como você:</string>
     <string name="apps_allow">Permitir</string>

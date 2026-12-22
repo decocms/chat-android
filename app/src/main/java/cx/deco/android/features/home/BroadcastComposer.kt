@@ -55,7 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
-import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.Broadcast
 import cx.deco.android.core.chat.BroadcastAudience
 import cx.deco.android.core.chat.BroadcastDraft
@@ -134,8 +133,9 @@ fun BroadcastComposerSheet(
     var sending by remember { mutableStateOf(false) }
     var sendError by remember { mutableStateOf<String?>(null) }
 
-    val failed = stringResource(R.string.broadcast_failed)
-    val failure: (Throwable) -> String = { (it as? ApiException)?.error ?: failed }
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    // "Não deu para <ação>." on screen, never the server's words: those go to the log (warnings pass 2).
+    val failure: (Throwable, Int) -> String = { e, action -> cx.deco.android.features.chat.Warnings.log("broadcast", e); resources.getString(action) }
     val typed = query.trim()
     val allRooms = BroadcastDraft.rooms(me)
     val count = preview?.count ?: 0
@@ -174,7 +174,7 @@ fun BroadcastComposerSheet(
         delay(300)
         runCatching { api.broadcastPreview(audience) }
             .onSuccess { preview = it; previewError = null }
-            .onFailure { preview = null; previewError = failure(it) }
+            .onFailure { preview = null; previewError = failure(it, R.string.broadcast_preview_failed) }
         previewBusy = false
     }
 
@@ -192,7 +192,7 @@ fun BroadcastComposerSheet(
             close { tracker?.let { opened(it.bookId, it.thread) } }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            sendError = failure(e)
+            sendError = failure(e, R.string.broadcast_send_failed)
         } finally {
             sending = false
         }

@@ -43,7 +43,8 @@ import java.util.Date
 class ArchivedRestore(private val roomId: String) {
     var restoring by mutableStateOf(false)
         private set
-    var issue by mutableStateOf<String?>(null)
+    /** The restore failed: "Não deu para restaurar a sala." beside the button (its reason only in the log). */
+    var issue by mutableStateOf<Int?>(null)
         private set
 
     suspend fun restore(container: cx.deco.android.core.AppContainer) {
@@ -56,7 +57,8 @@ class ArchivedRestore(private val roomId: String) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            issue = e.message ?: e.toString()
+            Warnings.log("restore", e)
+            issue = Warnings.text(e, R.string.archived_restore_failed)
         } finally {
             restoring = false
         }
@@ -95,7 +97,7 @@ internal fun ArchivedBanner(archived: RoomArchived, me: String?, names: Map<Stri
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            restore.issue?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = DecoColors.destructive) }
+            restore.issue?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall, color = DecoColors.destructive) }
         }
         Button(
             onClick = { scope.launch { restore.restore(container) } },

@@ -89,7 +89,9 @@ data class AppLabels(
     val moveTask: String = "mover uma tarefa",
     val mainRoom: String = "sala principal",
     val useTool: (tool: String, connection: String) -> String = { t, c -> "usar $t em $c" },
-    val signInFirst: String = "Entre na conexão pra usar este app.",
+    val signInFirst: String = "Entre na conexão para usar este app.",
+    /** The app did not open (the raw reason goes to the log, never on screen). */
+    val failed: String = "Não deu para abrir o app.",
 )
 
 /**
@@ -163,9 +165,11 @@ class AppHost(
                 }
             }
         } catch (e: ApiException) {
-            _error.value = if (e.status == 401) labels.signInFirst else e.message
+            cx.deco.android.features.chat.Warnings.log("app", e)
+            _error.value = if (e.status == 401) labels.signInFirst else labels.failed
         } catch (e: Exception) {
-            _error.value = e.message ?: e.toString()
+            cx.deco.android.features.chat.Warnings.log("app", e)
+            _error.value = labels.failed
         }
     }
 

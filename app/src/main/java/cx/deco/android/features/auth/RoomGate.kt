@@ -53,7 +53,8 @@ class RoomGateModel(
     private val onChanged: suspend () -> Unit,
     private val pollMs: Long = 15_000,
 ) : ViewModel() {
-    data class State(val access: RoomAccess? = null, val error: String? = null, val busy: Boolean = false) {
+    /** [error] = "Não deu para <ação>." (a string resource); the raw reason only in the log. */
+    data class State(val access: RoomAccess? = null, @param:androidx.annotation.StringRes val error: Int? = null, val busy: Boolean = false) {
         val member: Boolean get() = access?.state == MEMBER
     }
 
@@ -73,24 +74,25 @@ class RoomGateModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: e.toString()) }
+                cx.deco.android.features.chat.Warnings.log("gate", e)
+                _state.update { it.copy(error = R.string.gate_load_failed) }
             }
         }
     }
 
-    fun requestAccess() = act {
+    fun requestAccess() = act(R.string.gate_request_failed) {
         api.requestAccess(roomId)
         _state.update { it.copy(access = RoomAccess(ASKED, it.access?.title)) }
         waitForAccess()
     }
 
-    fun accept() = act {
+    fun accept() = act(R.string.home_accept_invite_failed) {
         api.answerInvite(roomId, yes = true)
         onChanged()
         _state.update { it.copy(access = RoomAccess(MEMBER, it.access?.title)) }
     }
 
-    fun decline() = act {
+    fun decline() = act(R.string.home_decline_invite_failed) {
         api.answerInvite(roomId, yes = false)
         _state.update { it.copy(access = RoomAccess(DECLINED, it.access?.title)) }
         onChanged()
@@ -110,7 +112,7 @@ class RoomGateModel(
         }
     }
 
-    private fun act(block: suspend () -> Unit) {
+    private fun act(@androidx.annotation.StringRes action: Int, block: suspend () -> Unit) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
@@ -119,7 +121,8 @@ class RoomGateModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: e.toString()) }
+                cx.deco.android.features.chat.Warnings.log("gate", e)
+                _state.update { it.copy(error = cx.deco.android.features.chat.Warnings.text(e, action)) }
             } finally {
                 _state.update { it.copy(busy = false) }
             }
@@ -152,7 +155,7 @@ fun RoomGate(model: RoomGateModel, onBack: () -> Unit, onOpenHome: () -> Unit, r
                 Gate(state, model, onOpenHome)
                 val error = state.error
                 if (error != null && state.access != null) {
-                    Text(error, style = MaterialTheme.typography.bodySmall, color = DecoColors.destructive, textAlign = TextAlign.Center)
+                    Text(stringResource(error), style = MaterialTheme.typography.bodySmall, color = DecoColors.destructive, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -165,7 +168,7 @@ private fun Gate(state: RoomGateModel.State, model: RoomGateModel, onOpenHome: (
     val title = access?.title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.room_title)
     when (access?.state) {
         null -> if (state.error != null) {
-            Text(state.error, color = DecoColors.destructive, textAlign = TextAlign.Center)
+            Text(stringResource(state.error), color = DecoColors.destructive, textAlign = TextAlign.Center)
             TextButton(onClick = model::load) { Text(stringResource(R.string.retry)) }
         } else {
             CircularProgressIndicator()

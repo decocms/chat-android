@@ -301,8 +301,34 @@ fun RoomScreen(
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalResources.current
 
+    // The warnings catalogue (features/chat/Warnings.kt) on the same snackbar: one at a time, the newest in place of
+    // the one on screen, each for its own time (Material's are 4 s / 10 s / until dismissed: Indefinite, cut short here).
+    val warnings = remember(roomId) { WarningHost() }
+    LaunchedEffect(warnings) {
+        warnings.shown.collectLatest { shown ->
+            shown ?: return@collectLatest
+            if (!shown.again) snackbar.currentSnackbarData?.dismiss()
+            val show: suspend () -> SnackbarResult = {
+                snackbar.showSnackbar(
+                    shown.words ?: resources.getString(shown.text),
+                    actionLabel = shown.retry?.let { resources.getString(R.string.chat_try_again) },
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            val ms = shown.warning.ms
+            val result = if (ms == null) show() else withTimeoutOrNull(ms) { show() }
+            if (result == SnackbarResult.ActionPerformed) shown.retry?.invoke()
+            warnings.ended(shown)
+        }
+    }
     LaunchedEffect(notice) {
         val n = notice ?: return@LaunchedEffect
+        // A failure: the warnings' snackbar (8 s, Tentar de novo), one at a time with the rest.
+        n.warning?.let { warning ->
+            warnings.show(warning, n.res ?: warning.text, n.retry, words = n.text)
+            model.clearNotice(n)
+            return@LaunchedEffect
+        }
         val text = n.text ?: resources.getString(n.res ?: return@LaunchedEffect, n.arg)
         val action = n.action
         // The newest takes the place of the one on screen (a warning standing until the room is back, too).
@@ -314,26 +340,6 @@ fun RoomScreen(
             // "Thread deletada · Desfazer": up until the model clears it (ThreadActions.KILL_UNDO_MS), which cancels this.
             val result = snackbar.showSnackbar(text, actionLabel = resources.getString(action.label), duration = SnackbarDuration.Indefinite)
             if (result == SnackbarResult.ActionPerformed) action.run()
-        }
-    }
-    // The warnings catalogue (features/chat/Warnings.kt) on the same snackbar: one at a time, the newest in place of
-    // the one on screen, each for its own time (Material's are 4 s / 10 s / until dismissed: Indefinite, cut short here).
-    val warnings = remember(roomId) { WarningHost() }
-    LaunchedEffect(warnings) {
-        warnings.shown.collectLatest { shown ->
-            shown ?: return@collectLatest
-            if (!shown.again) snackbar.currentSnackbarData?.dismiss()
-            val show: suspend () -> SnackbarResult = {
-                snackbar.showSnackbar(
-                    resources.getString(shown.text),
-                    actionLabel = shown.retry?.let { resources.getString(R.string.chat_try_again) },
-                    duration = SnackbarDuration.Indefinite,
-                )
-            }
-            val ms = shown.warning.ms
-            val result = if (ms == null) show() else withTimeoutOrNull(ms) { show() }
-            if (result == SnackbarResult.ActionPerformed) shown.retry?.invoke()
-            warnings.ended(shown)
         }
     }
     // system.offline-reconnect in the room: down for 2 s, "Sem conexão. Reconectando…" until it is back (its Tentar de
@@ -377,6 +383,7 @@ fun RoomScreen(
                 override fun closePane() = model.closePane()
                 override fun notify(text: String) = model.notify(text)
                 override fun notify(res: Int) = model.notify(res)
+                override fun failed(error: Throwable?, action: Int, retry: (() -> Unit)?) = model.failed(error, action, retry)
                 override fun copyThreadLink(thread: String) {
                     copyText(context, RoomShell.threadLink(container.api.origin.toString(), roomId, thread))
                     model.notify(R.string.link_copied)

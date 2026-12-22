@@ -217,7 +217,8 @@ fun NewMessageSheet(model: HomeModel, onDismiss: () -> Unit, onNewThread: (() ->
                     onCreate = group,
                 )
             }
-            if (groupFailed) ErrorLine(stringResource(R.string.home_group_failed))
+            // "Não deu para criar o grupo." comes on [error] too (HomeModel.group): said once.
+            if (groupFailed && error == null) ErrorLine(stringResource(R.string.home_group_failed))
             ErrorLine(error)
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 // web NewMessage `onthread` (decocms/chat#1572): "Nova thread" first, a thread in a room you pick.

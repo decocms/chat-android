@@ -101,7 +101,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
                         target = target,
                         name = { state.displayName(it) },
                         onOpen = { open(pin) },
-                        onUnpin = { scope.launch { runCatching { room.session.command("pin.del", params { put("id", pin.id) }) }.onFailure { room.notify(pinIssue(resources, it)) } } },
+                        onUnpin = { scope.launch { runCatching { room.session.command("pin.del", params { put("id", pin.id) }) }.onFailure { pinIssue(room, resources, it, R.string.fail_unpin) } } },
                     )
                 }
             }
@@ -125,7 +125,7 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
                             put("ref", url)
                             if (title.isNotBlank()) put("title", title.trim().take(80))
                         })
-                    }.onFailure { room.notify(pinIssue(resources, it)) }
+                    }.onFailure { pinIssue(room, resources, it, R.string.fail_pin) }
                 }
             }
         }
@@ -134,15 +134,17 @@ object PinsPane : RoomPane("pins", R.string.pane_pins, R.drawable.ic_room_pin) {
 
 /**
  * system.unconfirmed for pins (web features/pins/session.ts + PinnedItems.svelte `issueTitle`): not sent (offline) keeps
- * what you typed, no answer (it may have landed) asks to check the pins before trying again, a refusal says so.
+ * what you typed, no answer (it may have landed) asks to check the pins before trying again, a refusal says "Não deu
+ * para <ação>." ([action]: fixar, desafixar) or the room's known reason ([RoomPaneScope.failed]).
  */
-internal fun pinIssue(resources: android.content.res.Resources, error: Throwable): String = resources.getString(
+internal fun pinIssue(room: RoomPaneScope, resources: android.content.res.Resources, error: Throwable, @androidx.annotation.StringRes action: Int) {
+    cx.deco.android.features.chat.Warnings.log("pin", error)
     when {
-        error is SocketException.Offline -> R.string.pins_offline
-        Optimistic.classify(error) == Optimistic.Outcome.Lost -> R.string.pins_unconfirmed
-        else -> R.string.pins_rejected
-    },
-)
+        error is SocketException.Offline -> room.notify(resources.getString(R.string.pins_offline))
+        Optimistic.classify(error) == Optimistic.Outcome.Lost -> room.notify(resources.getString(R.string.pins_unconfirmed))
+        else -> room.failed(error, action)
+    }
+}
 
 /**
  * pins.list: what a tap on a pin does, for Fixados and the threads sidebar. A

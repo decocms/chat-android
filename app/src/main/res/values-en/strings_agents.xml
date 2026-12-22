@@ -32,8 +32,7 @@
     <string name="agents_name_help">Lowercase letters, digits and -. It becomes its @ in every room.</string>
     <string name="agents_name_taken">You already have an agent with this name.</string>
     <string name="agents_name_bad">Use lowercase letters, digits and -.</string>
-    <string name="agents_failed">That did not work. Try again.</string>
-    <string name="agents_read_failed">Could not load this room\'s agents.</string>
+    <string name="agents_read_failed">Couldn\'t load the agents.</string>
     <string name="agents_retry">Try again</string>
     <string name="agents_save">Save</string>
     <string name="agents_cancel">Cancel</string>
@@ -67,7 +66,7 @@
     <string name="sandboxes_not_connected">Connect your freestyle.sh account in Settings → Cloud agents.</string>
     <string name="sandboxes_description">Your Claude running in the cloud, with a machine for each room.</string>
     <string name="sandboxes_empty">No sandboxes in this room.</string>
-    <string name="sandboxes_read_failed">Could not load your sandboxes.</string>
+    <string name="sandboxes_read_failed">Couldn\'t load your sandboxes.</string>
     <string name="sandboxes_unnamed">Unnamed</string>
     <string name="sandboxes_preparing">Preparing the machine. This can take a few minutes.</string>
     <string name="sandboxes_running">running</string>
