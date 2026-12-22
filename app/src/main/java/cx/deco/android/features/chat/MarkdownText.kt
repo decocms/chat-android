@@ -65,6 +65,23 @@ import cx.deco.android.designsystem.RoomColors
 import cx.deco.android.designsystem.decoDark
 import androidx.compose.runtime.ReadOnlyComposable
 import cx.deco.android.designsystem.DecoColors
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import cx.deco.android.core.A11y
+import cx.deco.android.designsystem.Card as DecoCard
 
 /** The room's names for chips and mentions, and where a tapped link goes. */
 data class RichEnv(val roomId: String = "", val context: RichContext = RichContext(), val hosts: Set<String> = setOf("chat.decocms.com"), val onLink: (String) -> Unit = {})
@@ -265,9 +282,12 @@ internal fun FoldInlineText(text: String, modifier: Modifier = Modifier, style: 
 
 private fun Double.em() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
 
-/** Message Markdown drawn as blocks. iOS: `MarkdownText`. */
+/**
+ * Message Markdown drawn as blocks. iOS: `MarkdownText`. [doc]: the doc in read mode (features/docs `DocMarkdownText`),
+ * where a table can read as cards ([DocTable]); a message, a question and a file keep the table as it is.
+ */
 @Composable
-fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
+fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface, doc: Boolean = false) {
     val jumbo = MarkdownBlock.jumboCount(text)
     if (jumbo > 0) {
         // room-shell.phone-layout: one emoji 31, two or three 24 (web text-3xl / text-2xl on a phone).
@@ -299,7 +319,7 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier, color: Color = Mat
                     FoldInlineText(block.text, Modifier.padding(start = 10.dp), style = body.copy(color = muted))
                 }
                 is MarkdownBlock.Code -> CodeBlock(block.text, color)
-                is MarkdownBlock.Table -> MarkdownTable(block, body)
+                is MarkdownBlock.Table -> if (doc) DocTable(block, body) else MarkdownTable(block, body)
             }
         }
     }
@@ -347,12 +367,15 @@ private fun CodeBlock(code: String, color: Color) {
 /** web CodeBlock.svelte: the check stays 2 s. */
 private const val COPIED_MS = 2_000L
 
+/** Each column as wide as its longest cell, within reason; rows wrap together. */
+private fun tableWidths(all: List<List<String>>, columns: Int): List<Dp> =
+    (0 until columns).map { c -> (all.maxOf { it.getOrElse(c) { "" }.length } * 8 + 8).coerceIn(48, 240).dp }
+
 @Composable
 private fun MarkdownTable(table: MarkdownBlock.Table, body: TextStyle) {
     val all = listOf(table.header) + table.rows
     val columns = all.maxOf { it.size }
-    // Each column as wide as its longest cell, within reason; rows wrap together.
-    val widths = (0 until columns).map { c -> (all.maxOf { it.getOrElse(c) { "" }.length } * 8 + 8).coerceIn(48, 240).dp }
+    val widths = tableWidths(all, columns)
     Box(
         Modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), RoundedCornerShape(Radius.md))
             .horizontalScroll(rememberScrollState()),
@@ -371,6 +394,163 @@ private fun MarkdownTable(table: MarkdownBlock.Table, body: TextStyle) {
                 }
                 if (r == 0) HorizontalDivider()
             }
+        }
+    }
+}
+
+/** documents.table-cards: below this width the doc's pane reads a wide table as cards. */
+private val DOC_TABLE_CARDS_BELOW = 600.dp
+
+/**
+ * documents.table-cards (deco.chat unified f1559c1d): in the doc, on a pane under 600 dp, a GFM table (the `|---|`
+ * line) with 3+ columns and 1+ body row reads as cards: a card per row, its 1st cell the title, the other columns
+ * label and value. "Tabela" goes back to the grid, which scrolls sideways with the 1st column fixed. Any other table
+ * is drawn as in a message. Only the drawing changes: the doc's Markdown (and "Copiar doc") stays as it is.
+ */
+@Composable
+private fun DocTable(table: MarkdownBlock.Table, body: TextStyle) {
+    val columns = (listOf(table.header) + table.rows).maxOf { it.size }
+    if (!table.ruled || columns < 3 || table.rows.isEmpty()) {
+        MarkdownTable(table, body)
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= DOC_TABLE_CARDS_BELOW) {
+            MarkdownTable(table, body)
+        } else {
+            // Per table, kept while the doc stays open (and across a rotation).
+            var cards by rememberSaveable(table) { mutableStateOf(true) }
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TableViewToggle(cards) { cards = it }
+                }
+                if (cards) TableCards(table, columns, body) else StickyTable(table, columns, body)
+            }
+        }
+    }
+}
+
+/**
+ * ds.toggle-group, segmented `sm`: a `muted` track (padding 2), the chosen item on a pill (`background`; on dark
+ * `accent`), 14 medium. Its own tap: the doc's "tap opens the editor" never sees it.
+ */
+@Composable
+private fun TableViewToggle(cards: Boolean, onChange: (Boolean) -> Unit) {
+    val dark = decoDark()
+    val pill = if (dark) DecoColors.Dark.accent else DecoColors.Light.background
+    val label = stringResource(R.string.doc_table_view)
+    DisableSelection {
+        Row(
+            Modifier.testTag(A11y.Doc.TABLE_TOGGLE)
+                .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
+                .padding(Spacing.xxs)
+                .semantics { contentDescription = label }
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+        ) {
+            for ((value, text) in listOf(true to R.string.doc_table_cards, false to R.string.doc_table_grid)) {
+                val on = cards == value
+                Box(
+                    Modifier.height(28.dp)
+                        .clip(CircleShape)
+                        .background(if (on) pill else Color.Transparent, CircleShape)
+                        .selectable(selected = on, role = Role.Tab) { onChange(value) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(text),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A card per body row (ds.card, `rounded-xl` 14 as a card in a message): the 1st cell as the title (15 medium; empty:
+ * "Linha N"), then each other column as label (12, muted) and value (14). The labels repeat on every card, so they are out of the selection: a copied card
+ * reads as its cells. A plain Column, as the rest of the doc (it scrolls in the pane's own scroll): 100 rows are 100
+ * light cards, no nested lazy list.
+ */
+@Composable
+private fun TableCards(table: MarkdownBlock.Table, columns: Int, body: TextStyle) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val title = MaterialTheme.typography.titleSmall.copy(color = body.color, fontWeight = FontWeight.Medium)
+    val label = MaterialTheme.typography.labelMedium.copy(color = muted, fontWeight = FontWeight.Normal, lineHeight = 20.sp)
+    val value = MaterialTheme.typography.labelLarge.copy(color = body.color, fontWeight = FontWeight.Normal)
+    Column(Modifier.fillMaxWidth().testTag(A11y.Doc.TABLE_CARDS), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        table.rows.forEachIndexed { r, row ->
+            DecoCard(Modifier.fillMaxWidth(), shape = Radius.cardShape) {
+                Column(Modifier.padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    val head = row.getOrElse(0) { "" }
+                    if (head.isBlank()) {
+                        Text(stringResource(R.string.doc_table_untitled, r + 1), style = title.copy(color = muted))
+                    } else {
+                        FoldInlineText(head, style = title)
+                    }
+                    for (c in 1 until columns) {
+                        val cell = row.getOrElse(c) { "" }
+                        // An empty cell adds no line: the card shows what the row has.
+                        if (cell.isBlank()) continue
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                            val name = table.header.getOrElse(c) { "" }
+                            DisableSelection {
+                                if (name.isBlank()) {
+                                    Text(stringResource(R.string.doc_table_column, c + 1), Modifier.width(84.dp), style = label)
+                                } else {
+                                    FoldInlineText(name, Modifier.width(84.dp), style = label)
+                                }
+                            }
+                            FoldInlineText(cell, Modifier.weight(1f), style = value)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The grid with the 1st column fixed: each row is the 1st cell, then the other cells in a sideways scroll that every
+ * row shares (one [rememberScrollState]), so the columns move together; a fade at the right edge while more is there.
+ */
+@Composable
+private fun StickyTable(table: MarkdownBlock.Table, columns: Int, body: TextStyle) {
+    val all = listOf(table.header) + table.rows
+    val widths = tableWidths(all, columns)
+    val first = widths[0].coerceAtMost(140.dp)
+    val scroll = rememberScrollState()
+    val fill = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f).compositeOver(MaterialTheme.colorScheme.background)
+    val line = MaterialTheme.colorScheme.outline
+    // The 1st column's edge: a 1 px line drawn on each row, so it is as tall as the row.
+    val edge = 10.dp + first + 10.dp
+    Column(
+        Modifier.fillMaxWidth().testTag(A11y.Doc.TABLE_GRID)
+            .background(fill, RoundedCornerShape(Radius.md))
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        all.forEachIndexed { r, row ->
+            val style = MaterialTheme.typography.labelLarge.copy(color = body.color, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal)
+            Row(Modifier.fillMaxWidth().drawBehind { drawLine(line, Offset(edge.toPx(), 0f), Offset(edge.toPx(), size.height), 1.dp.toPx()) }) {
+                FoldInlineText(row.getOrElse(0) { "" }, Modifier.padding(horizontal = 10.dp).width(first), style = style)
+                Box(Modifier.weight(1f)) {
+                    Row(Modifier.horizontalScroll(scroll).padding(start = 10.dp, end = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        for (c in 1 until columns) {
+                            FoldInlineText(row.getOrElse(c) { "" }, Modifier.width(widths[c]), style = style)
+                        }
+                    }
+                    if (scroll.canScrollForward) {
+                        Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                            Box(Modifier.fillMaxHeight().width(24.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, fill))))
+                        }
+                    }
+                }
+            }
+            if (r == 0) HorizontalDivider()
         }
     }
 }
