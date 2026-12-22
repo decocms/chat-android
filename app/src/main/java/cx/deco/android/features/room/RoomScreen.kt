@@ -84,11 +84,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import cx.deco.android.features.chat.LocalWarnings
 import cx.deco.android.features.chat.WarningHost
+import cx.deco.android.features.chat.ConnectionChip
+import cx.deco.android.features.chat.LocalComposerTop
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import cx.deco.android.features.chat.Warnings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.repeatOnLifecycle
@@ -303,11 +310,18 @@ fun RoomScreen(
 
     // The warnings catalogue (features/chat/Warnings.kt) on the same snackbar: one at a time, the newest in place of
     // the one on screen, each for its own time (Material's are 4 s / 10 s / until dismissed: Indefinite, cut short here).
+    // Drawn as the DS's snackbar (designsystem/Aviso.kt, RoomAvisos), not Material's.
     val warnings = remember(roomId) { WarningHost() }
+    val composerTop = remember { mutableStateOf<Float?>(null) }
+    var barInset by remember { mutableStateOf(0.dp) }
+    DisposableEffect(Unit) {
+        cx.deco.android.core.Connectivity.roomsOnScreen.value += 1
+        onDispose { cx.deco.android.core.Connectivity.roomsOnScreen.value -= 1 }
+    }
     LaunchedEffect(warnings) {
         warnings.shown.collectLatest { shown ->
             shown ?: return@collectLatest
-            if (!shown.again) snackbar.currentSnackbarData?.dismiss()
+            snackbar.currentSnackbarData?.dismiss()
             val show: suspend () -> SnackbarResult = {
                 snackbar.showSnackbar(
                     shown.words ?: resources.getString(shown.text),
@@ -342,9 +356,10 @@ fun RoomScreen(
             if (result == SnackbarResult.ActionPerformed) action.run()
         }
     }
-    // system.offline-reconnect in the room: down for 2 s, "Sem conexão. Reconectando…" until it is back (its Tentar de
-    // novo reconnects now), then "Conectado." for 2 s. A room you lost access to says so itself (no warning). Only on
-    // screen: the socket stops by itself while the app is in the background.
+    // system.offline-reconnect in the room (ds-aviso, the connection chip): down for 2 s, "Reconectando…"; at 15 s, or
+    // at once when the device is offline, "Sem conexão · Tentar de novo" (reconnects now); back after that, "Conectado"
+    // for 2 s (after only "Reconectando…" the chip just goes). A room you lost access to says so itself (no chip). Only
+    // on screen: the socket stops by itself while the app is in the background.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, warnings, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -356,7 +371,10 @@ fun RoomScreen(
                         true -> warnings.connectionBack()
                         false -> {
                             delay(Warnings.CONNECTION_AFTER_MS)
-                            warnings.connectionLost { model.reconnect() }
+                            val online = cx.deco.android.core.Connectivity.online
+                            warnings.connectionLost(offline = !online.value) { model.reconnect() }
+                            withTimeoutOrNull(Warnings.OFFLINE_AFTER_MS - Warnings.CONNECTION_AFTER_MS) { online.first { !it } }
+                            warnings.connectionOffline()
                         }
                     }
                 }
@@ -450,7 +468,7 @@ fun RoomScreen(
         } else null
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
-        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions, LocalWarnings provides warnings) {
+        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions, LocalWarnings provides warnings, LocalComposerTop provides composerTop) {
             Scaffold(
                 topBar = {
                     RoomBar(
@@ -565,8 +583,8 @@ fun RoomScreen(
                         },
                     )
                 },
-                snackbarHost = { SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
             ) { padding ->
+                SideEffect { barInset = padding.calculateBottomPadding() }
                 val lost = state.lost
                 if (lost != null) {
                     AccessLost(removed = lost, onRetry = model::retryAccess, onHome = onBack, modifier = Modifier.padding(padding))
@@ -668,6 +686,8 @@ fun RoomScreen(
                     }
                 }
             }
+
+            RoomAvisos(warnings, snackbar, composerTop.value, barInset)
 
             val account = me?.email
             var welcome by remember(account) { mutableStateOf(false) }
@@ -1487,6 +1507,78 @@ private fun StatusBar(epic: Epic, onStatus: (String) -> Unit, onTasks: () -> Uni
             TextButton(onClick = { onStatus("done") }, modifier = Modifier.widthIn(max = 160.dp)) {
                 Text(stringResource(R.string.room_mark_done), style = MaterialTheme.typography.labelMedium)
             }
+        }
+    }
+}
+
+/**
+ * The room's avisos (ds-aviso), over the conversation at the bottom centre: the snackbar 16 above the composer (above
+ * the ThreadBar when a pane covers the chat), and the connection chip 8 above it while no snackbar is on screen. One
+ * at a time: a snackbar takes the chip's place and the chip comes back in its state when it goes.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.RoomAvisos(
+    warnings: WarningHost,
+    snackbar: SnackbarHostState,
+    composerTop: Float?,
+    barInset: androidx.compose.ui.unit.Dp,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var bottom by remember { mutableStateOf<Float?>(null) }
+    val lift = with(density) {
+        val b = bottom
+        if (composerTop != null && b != null) (b - composerTop).coerceAtLeast(0f).toDp() else barInset
+    }
+    val chip by warnings.chip.collectAsStateWithLifecycle()
+    LaunchedEffect(chip) {
+        if (chip == ConnectionChip.Connected) {
+            delay(Warnings.CONNECTED_MS)
+            warnings.connectedEnded()
+        }
+    }
+    Box(
+        Modifier.matchParentSize().onGloballyPositioned { bottom = it.positionInWindow().y + it.size.height },
+    ) {
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter)
+                .padding(start = Spacing.lg, end = Spacing.lg, bottom = lift + cx.deco.android.designsystem.Aviso.SNACKBAR_LIFT)
+                .testTag(A11y.Room.NOTICE),
+        ) { data ->
+            cx.deco.android.designsystem.DecoSnackbar(
+                text = data.visuals.message,
+                action = data.visuals.actionLabel,
+                onAction = data::performAction,
+                onClose = data::dismiss,
+            )
+        }
+        val reduced = cx.deco.android.designsystem.rememberReducedMotion()
+        var last by remember { mutableStateOf(chip) }
+        if (chip != null) last = chip
+        val ms = if (reduced) cx.deco.android.designsystem.Motion.REDUCED else cx.deco.android.designsystem.Aviso.CHIP_MS
+        androidx.compose.animation.AnimatedVisibility(
+            visible = chip != null && snackbar.currentSnackbarData == null,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = lift + cx.deco.android.designsystem.Aviso.CHIP_LIFT),
+            enter = if (reduced) {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms))
+            } else {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms)) +
+                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(ms), initialScale = 0.95f) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(ms)) { with(density) { 8.dp.roundToPx() } }
+            },
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ms)),
+        ) {
+            val shown = last ?: return@AnimatedVisibility
+            cx.deco.android.designsystem.StatusChip(
+                cx.deco.android.designsystem.StatusChipLook(
+                    text = stringResource(shown.text),
+                    offline = shown != ConnectionChip.Connected,
+                    pulse = shown == ConnectionChip.Reconnecting,
+                ),
+                modifier = Modifier.testTag(A11y.Room.CONNECTION),
+                onRetry = warnings.reconnect?.takeIf { shown == ConnectionChip.Offline },
+                reducedMotion = reduced,
+            )
         }
     }
 }

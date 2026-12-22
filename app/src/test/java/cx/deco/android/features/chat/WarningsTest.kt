@@ -51,15 +51,13 @@ class WarningsTest {
     }
 
     @Test fun eachWarningHasItsTimeAndButton() {
-        assertEquals(null, Warning.Connection.ms)
-        assertTrue(Warning.Connection.canRetry)
-        assertEquals(2_000L, Warning.Connected.ms)
-        assertFalse(Warning.Connected.canRetry)
         assertEquals(4_000L, Warning.RateLimited.ms)
         assertFalse(Warning.RateLimited.canRetry)
         assertEquals(8_000L, Warning.Failed.ms)
         assertTrue(Warning.Failed.canRetry)
         assertEquals(2_000L, Warnings.CONNECTION_AFTER_MS)
+        assertEquals(15_000L, Warnings.OFFLINE_AFTER_MS)
+        assertEquals(2_000L, Warnings.CONNECTED_MS)
     }
 
     // the snackbar: one at a time
@@ -75,42 +73,53 @@ class WarningsTest {
         assertNull(host.shown.value)
     }
 
-    @Test fun theConnectionStandsUntilTheRoomIsBackThenConnected() {
+    @Test fun theConnectionIsAChipThatASnackbarDoesNotReplace() {
         val host = WarningHost()
         // Up from the start: nothing to say.
         host.connectionBack()
-        assertNull(host.shown.value)
+        assertNull(host.chip.value)
 
         var reconnects = 0
-        host.connectionLost { reconnects++ }
-        val down = host.shown.value!!
-        assertEquals(Warning.Connection, down.warning)
-        down.retry!!()
+        host.connectionLost(offline = false) { reconnects++ }
+        assertEquals(ConnectionChip.Reconnecting, host.chip.value)
+        assertNull(host.shown.value)
+
+        // A snackbar comes and goes; the chip keeps its state (the screen hides it meanwhile).
+        host.show(Warning.Failed, R.string.fail_vote, retry = {})
+        host.ended(host.shown.value!!)
+        assertEquals(ConnectionChip.Reconnecting, host.chip.value)
+
+        host.connectionOffline()
+        assertEquals(ConnectionChip.Offline, host.chip.value)
+        host.reconnect!!()
         assertEquals(1, reconnects)
 
-        // Another one takes its place; once it goes, the connection's is back, waiting its turn.
-        host.show(Warning.Failed, R.string.fail_vote, retry = {})
-        val answer = host.shown.value!!
-        assertEquals(Warning.Failed, answer.warning)
-        host.ended(down) // an old one ending changes nothing
-        assertEquals(answer, host.shown.value)
-        host.ended(answer)
-        assertEquals(Warning.Connection, host.shown.value!!.warning)
-        assertTrue(host.shown.value!!.again)
-
         host.connectionBack()
-        assertEquals(Warning.Connected, host.shown.value!!.warning)
-        host.ended(host.shown.value!!)
-        assertNull(host.shown.value)
+        assertEquals(ConnectionChip.Connected, host.chip.value)
+        assertNull(host.reconnect)
+        host.connectedEnded()
+        assertNull(host.chip.value)
+    }
+
+    @Test fun backAfterOnlyReconnectingSaysNothingAndAnOfflineDeviceSaysSoAtOnce() {
+        val host = WarningHost()
+        host.connectionLost(offline = false) {}
+        host.connectionBack()
+        assertNull(host.chip.value)
+
+        host.connectionLost(offline = true) {}
+        assertEquals(ConnectionChip.Offline, host.chip.value)
     }
 
     @Test fun aRoomYouLostSaysNothingAboutTheConnection() {
         val host = WarningHost()
-        host.connectionLost {}
+        host.connectionLost(offline = false) {}
         host.connectionGone()
-        assertNull(host.shown.value)
+        assertNull(host.chip.value)
+        host.connectionOffline()
+        assertNull(host.chip.value)
         host.connectionBack()
-        assertNull(host.shown.value)
+        assertNull(host.chip.value)
     }
 
     // the chat: no raw text, sends stay on their row

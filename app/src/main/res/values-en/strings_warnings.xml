@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The warnings catalogue (decocms/chat-ux guia-texto-de-erro): the room's snackbar (features/chat/Warnings.kt). -->
 <resources>
-    <string name="warning_connection">No connection. Reconnecting…</string>
-    <string name="warning_connected">Connected.</string>
     <string name="warning_rate_limited">Too many tries. Wait a moment.</string>
     <!-- The room's known refusals (features/chat/Refusals.kt, web snackbar/refusals.ts). -->
     <string name="refusal_archived">This room is archived.</string>
@@ -111,4 +109,7 @@
     <string name="bt_close_failed">Couldn\'t close the announcement.</string>
     <string name="bt_dismiss_failed">Couldn\'t dismiss.</string>
     <string name="pins_gone">This item is no longer available.</string>
+    <string name="chip_reconnecting">Reconnecting…</string>
+    <string name="chip_offline">No connection</string>
+    <string name="chip_connected">Connected</string>
 </resources>

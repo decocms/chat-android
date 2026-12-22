@@ -71,11 +71,12 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
             }
             val online by Connectivity.online.collectAsStateWithLifecycle()
+            val rooms by Connectivity.roomsOnScreen.collectAsStateWithLifecycle()
             val locked by deco.lock.locked.collectAsStateWithLifecycle()
             val auth by deco.auth.state.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalAppContainer provides deco, LocalChatOrigin provides deco.origin) {
                 DecoTheme(dark = dark) {
-                    OfflineFrame(online) {
+                    OfflineFrame(online, roomOpen = rooms > 0) {
                         DecoNavHost(
                             container = deco,
                             onSignIn = { deco.auth.signIn(browser) },

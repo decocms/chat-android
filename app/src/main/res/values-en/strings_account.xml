@@ -90,7 +90,6 @@
     <string name="ask_reply">Reply</string>
     <string name="ask_failed">The room didn\'t confirm. Open the message and answer there.</string>
 
-    <string name="offline_banner">No connection. Trying to reconnect…</string>
 
     <string name="gate_not_in">You are not in this room yet.</string>
     <string name="gate_ask">Ask for access</string>

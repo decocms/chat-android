@@ -59,6 +59,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.ui.platform.LocalDensity
@@ -545,7 +547,13 @@ fun ChatPane(
         ) {
             // A room archived for everyone (web RoomScene `archived`): who and when on top, with Restaurar.
             state.archived?.let { ArchivedBanner(it, state.me, state.names, archivedRestore) }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            // ds-aviso: the room's snackbar and chip sit above the composer, which starts where the messages end.
+            val composerTop = LocalComposerTop.current
+            DisposableEffect(composerTop) { onDispose { composerTop?.value = null } }
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (composerTop != null) Modifier.onGloballyPositioned { composerTop.value = it.positionInWindow().y + it.size.height } else Modifier),
+            ) {
                 if (cover != null) {
                     // Over the messages, which stay as they are underneath (the list keeps its place for the way back).
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).zIndex(1f)) { cover() }
@@ -1085,12 +1093,12 @@ private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard:
                 // ds-aviso: the alert icon, not a "⚠" glyph; Apagar quiet (muted), Tentar de novo the one to press.
                 Icon(
                     painterResource(R.drawable.ic_room_alert_circle), null,
-                    Modifier.padding(end = Spacing.xs).size(IconSize.xs), tint = MaterialTheme.colorScheme.error,
+                    Modifier.padding(end = Spacing.xs).size(IconSize.xs), tint = cx.deco.android.designsystem.DecoColors.destructiveText,
                 )
                 Text(
                     stringResource(R.string.chat_not_sent),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = cx.deco.android.designsystem.DecoColors.destructiveText,
                 )
                 TextButton(onClick = { onRetry(item.clientId) }, modifier = Modifier.testTag(A11y.Chat.RESEND)) {
                     Text(stringResource(R.string.chat_try_again), style = MaterialTheme.typography.labelSmall)
