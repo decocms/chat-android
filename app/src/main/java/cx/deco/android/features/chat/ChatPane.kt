@@ -492,7 +492,7 @@ fun ChatPane(
     ui.notice?.let { notice ->
         val text = noticeText(notice)
         LaunchedEffect(notice) {
-            if (notice is ChatNotice.Warn && warnings != null) warnings.show(notice.warning, notice.retry)
+            if (notice is ChatNotice.Warn && warnings != null) warnings.show(notice.warning, notice.text, notice.retry)
             else Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
             model.dismissNotice()
         }

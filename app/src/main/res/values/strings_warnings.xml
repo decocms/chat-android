@@ -7,4 +7,25 @@
     <string name="warning_answer_not_sent">Resposta não enviada.</string>
     <string name="warning_rate_limited">Muitas tentativas. Aguarde um pouco.</string>
     <string name="warning_failed">Não deu certo.</string>
+    <!-- The room's known refusals (features/chat/Refusals.kt, web snackbar/refusals.ts). -->
+    <string name="refusal_archived">Esta sala está arquivada.</string>
+    <string name="refusal_receive_only">Esta conversa só recebe mensagens.</string>
+    <string name="refusal_no_access">Você não tem acesso a esta sala.</string>
+    <string name="refusal_thread_gone">Esta thread não existe mais.</string>
+    <string name="refusal_empty_remove">Para tirar o texto, apague a mensagem.</string>
+    <string name="refusal_empty">A mensagem está vazia.</string>
+    <string name="refusal_secret">Segredos não entram na sala.</string>
+    <string name="refusal_thread_first">Apague antes a thread desta mensagem.</string>
+    <string name="refusal_has_thread">Esta mensagem já tem uma thread.</string>
+    <string name="refusal_thread_others">Só dá para apagar uma thread só com mensagens suas.</string>
+    <string name="refusal_kill">Só quem abriu a thread pode matá-la.</string>
+    <string name="refusal_revive">Só quem abriu a thread pode trazê-la de volta.</string>
+    <string name="refusal_dm_name">Uma DM não muda de nome.</string>
+    <string name="refusal_dm_threads">Uma DM não tem threads.</string>
+    <string name="refusal_reactions">Esta mensagem já tem reações demais.</string>
+    <string name="refusal_pins">Já são 20 fixados, o máximo.</string>
+    <string name="refusal_url">Use um link http ou https válido.</string>
+    <string name="refusal_question_closed">Essa pergunta já foi fechada.</string>
+    <string name="refusal_history">Só o dono da sala vê o histórico.</string>
+    <string name="refusal_suggestion">A sugestão mudou.</string>
 </resources>

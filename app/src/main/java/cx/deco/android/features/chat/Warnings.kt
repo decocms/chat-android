@@ -67,7 +67,14 @@ object Warnings {
  */
 class WarningHost {
     /** [again] = the connection's, back after another one went: it waits its turn instead of taking the place. */
-    data class Shown(val warning: Warning, val retry: (() -> Unit)?, val id: Long, val again: Boolean = false)
+    data class Shown(
+        val warning: Warning,
+        val retry: (() -> Unit)?,
+        val id: Long,
+        val again: Boolean = false,
+        /** Its words: the warning's, or a known refusal's own sentence ([Refusals]). */
+        @param:StringRes val text: Int = warning.text,
+    )
 
     private val _shown = MutableStateFlow<Shown?>(null)
     val shown: StateFlow<Shown?> = _shown.asStateFlow()
@@ -77,14 +84,14 @@ class WarningHost {
     private var seq = 0L
 
     /** [retry] = the "Tentar de novo" button, when the warning has one ([Warning.canRetry]). */
-    fun show(warning: Warning, retry: (() -> Unit)? = null) {
-        _shown.value = Shown(warning, retry?.takeIf { warning.canRetry }, ++seq)
+    fun show(warning: Warning, @StringRes text: Int = warning.text, retry: (() -> Unit)? = null) {
+        _shown.value = Shown(warning, retry?.takeIf { warning.canRetry }, ++seq, text = text)
     }
 
     /** The room has been down for [Warnings.CONNECTION_AFTER_MS]; [reconnect] is its "Tentar de novo". */
     fun connectionLost(reconnect: () -> Unit) {
         down = reconnect
-        show(Warning.Connection, reconnect)
+        show(Warning.Connection, retry = reconnect)
     }
 
     /** The room is up: "Conectado." when it had said it was down, else nothing. */

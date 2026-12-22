@@ -1,5 +1,7 @@
 package cx.deco.android.features.docs
 
+import cx.deco.android.features.chat.Refusals
+import cx.deco.android.features.chat.Warnings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
@@ -176,7 +178,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
 
     fun key(thread: String): String = DocRules.docKey(thread, _ui.value.roomDoc)
 
-    fun fetch(key: String, onError: (String) -> Unit) = send(listOf(DocCommands.fetch(key), DocCommands.files()), onError)
+    fun fetch(key: String, onError: (Int) -> Unit) = send(listOf(DocCommands.fetch(key), DocCommands.files()), onError)
 
     fun edit(current: String) = _ui.update {
         it.copy(editing = true, draft = current, live = true, liveStatus = LiveStatus.Connecting, synced = false, typed = false)
@@ -197,7 +199,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
     fun finishLive() = _ui.update { DocRules.finishLive(it) }
 
     /** "Usar": saves the kept text as the doc. */
-    fun useUnsaved(key: String, onError: (String) -> Unit) {
+    fun useUnsaved(key: String, onError: (Int) -> Unit) {
         val text = _ui.value.unsaved ?: return
         _ui.update { it.copy(unsaved = null) }
         send(listOf(DocCommands.save(key, text), DocCommands.fetch(key)), onError)
@@ -210,7 +212,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
     fun cancelEdit() = _ui.update { it.copy(editing = false, draft = "") }
 
     /** "Pronto": saves the whole text, reads it back, back to reading. */
-    fun done(key: String, onError: (String) -> Unit) {
+    fun done(key: String, onError: (Int) -> Unit) {
         val text = _ui.value.draft
         _ui.update { it.copy(saving = true) }
         viewModelScope.launch {
@@ -220,7 +222,8 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
                 _ui.update { it.copy(editing = false, draft = "", saving = false) }
             } catch (e: Exception) {
                 _ui.update { it.copy(saving = false) }
-                onError(e.message ?: e.javaClass.simpleName)
+                Warnings.log("doc", e)
+                onError(Refusals.text(e))
             }
         }
     }
@@ -229,17 +232,17 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
 
     fun toggleRoomDoc() = _ui.update { it.copy(roomDoc = !it.roomDoc, opened = null) }
 
-    fun showVersions(key: String, onError: (String) -> Unit) {
+    fun showVersions(key: String, onError: (Int) -> Unit) {
         _ui.update { it.copy(versions = true) }
         send(listOf(DocCommands.versions(key)), onError)
     }
 
     /** The list only, for the header's pill (the sheet stays closed). */
-    fun fetchVersions(key: String, onError: (String) -> Unit) = send(listOf(DocCommands.versions(key)), onError)
+    fun fetchVersions(key: String, onError: (Int) -> Unit) = send(listOf(DocCommands.versions(key)), onError)
 
     fun hideVersions() = _ui.update { it.copy(versions = false) }
 
-    fun open(version: Long, key: String, onError: (String) -> Unit) {
+    fun open(version: Long, key: String, onError: (Int) -> Unit) {
         _ui.update { it.copy(opened = version, openedKey = key, versions = false) }
         send(listOf(DocCommands.version(version)), onError)
     }
@@ -250,7 +253,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
     fun showing(key: String) = _ui.update { if (it.openedKey == null || it.openedKey == key) it else it.copy(opened = null, openedKey = null) }
 
     /** "Restaurar": the old text becomes the doc again (a new version). */
-    fun restore(key: String, text: String, onError: (String) -> Unit) {
+    fun restore(key: String, text: String, onError: (Int) -> Unit) {
         _ui.update { it.copy(opened = null) }
         send(listOf(DocCommands.save(key, text), DocCommands.fetch(key)), onError)
     }
@@ -321,13 +324,14 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
 
     /** A room app's page (documents.embedded-apps). */
 
-    fun send(commands: List<Command>, onError: (String) -> Unit) {
+    fun send(commands: List<Command>, onError: (Int) -> Unit) {
         if (commands.isEmpty()) return
         viewModelScope.launch {
             try {
                 commands.forEach { run(it) }
             } catch (e: Exception) {
-                onError(e.message ?: e.javaClass.simpleName)
+                Warnings.log("doc", e)
+                onError(Refusals.text(e))
             }
         }
     }

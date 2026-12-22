@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.Attachment
@@ -66,6 +67,19 @@ class SessionRoom(private val session: RoomSession, private val api: cx.deco.and
 
 /** Something the chat says for a moment (a toast) or under the composer; the UI picks the words. */
 sealed interface ChatNotice {
+    companion object {
+        /**
+         * A background action that failed (web snackbar/model.ts failureText): a known refusal of the room says its own
+         * sentence ([Refusals], no "Tentar de novo": trying again is refused again), anything else the catalogue's line
+         * ([answer]: a card's or a permission's answer) with [retry].
+         */
+        fun failed(error: Throwable?, answer: Boolean = false, retry: (() -> Unit)? = null): Warn {
+            val warning = if (answer) Warnings.answer(error) else Warnings.action(error)
+            val known = if (warning == Warning.RateLimited) null else Refusals.of(error)
+            return if (known != null) Warn(Warning.Failed, known) else Warn(warning, retry = retry)
+        }
+    }
+
     data object TooLong : ChatNotice
     data object Copied : ChatNotice
     /** composer.limits (web model.ts composerError): "attachments-limit", "file-size:", "file-empty:",
@@ -87,7 +101,7 @@ sealed interface ChatNotice {
      * A general failure: the room's snackbar, in the catalogue's words ([Warning]); never the raw reason. [retry] =
      * "Tentar de novo", when the warning has one.
      */
-    data class Warn(val warning: Warning, val retry: (() -> Unit)? = null) : ChatNotice
+    data class Warn(val warning: Warning, @param:StringRes val text: Int = warning.text, val retry: (() -> Unit)? = null) : ChatNotice
     /** A message delete or edit, or a thread delete, the room refused (chat#1446). */
     data class Refused(val why: MessageRefusal) : ChatNotice
 }
@@ -468,7 +482,7 @@ class ChatModel(
         if (e is CancellationException) throw e
         Warnings.log(method, e)
         val refused = (e as? SocketException.Refused)?.let { MessageRefusal.of(method, it.code, it.reason) }
-        _ui.update { it.copy(notice = if (refused != null) ChatNotice.Refused(refused) else ChatNotice.Warn(Warnings.action(e), retry)) }
+        _ui.update { it.copy(notice = if (refused != null) ChatNotice.Refused(refused) else ChatNotice.failed(e, retry = retry)) }
         false
     }
 
@@ -539,7 +553,7 @@ class ChatModel(
                     pendingReactions = settled,
                     reactedNow = if (wasReacted) ui.reactedNow + key.id else ui.reactedNow - key.id,
                     shaking = ui.shaking + key,
-                    notice = ChatNotice.Warn(Warnings.action(error)) { react(key.id, key.emoji) },
+                    notice = ChatNotice.failed(error) { react(key.id, key.emoji) },
                 )
             }
             if (again) return@launch toggle(key, line, wasReacted)
@@ -682,7 +696,7 @@ class ChatModel(
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Warnings.log("answer", e)
-                _ui.update { it.copy(notice = ChatNotice.Warn(Warnings.answer(e)) { answerNow(text, to, clientId) }) }
+                _ui.update { it.copy(notice = ChatNotice.failed(e, answer = true) { answerNow(text, to, clientId) }) }
             }
         }
     }
@@ -748,7 +762,7 @@ class ChatModel(
             _ui.update {
                 it.copy(
                     askBusy = false,
-                    notice = if (error == null) it.notice else ChatNotice.Warn(Warnings.action(error)) { approveAlways(rule, approved) },
+                    notice = if (error == null) it.notice else ChatNotice.failed(error) { approveAlways(rule, approved) },
                 )
             }
             if (error == null) approved()
@@ -798,7 +812,7 @@ class ChatModel(
                     askSent = it.askSent + done,
                     askAnswers = it.askAnswers - done.toSet(),
                     askAt = if (done.isEmpty()) it.askAt else null,
-                    notice = if (error == null) it.notice else ChatNotice.Warn(warning(error)) { retry(done) },
+                    notice = if (error == null) it.notice else ChatNotice.Warn(warning(error), retry = { retry(done) }),
                 )
             }
         }
@@ -857,7 +871,7 @@ class ChatModel(
                 _ui.update {
                     it.copy(
                         uploading = it.uploading - 1,
-                        notice = if (e is CancellationException) it.notice else ChatNotice.Warn(Warnings.action(e)) { attach(bytes, name, type) },
+                        notice = if (e is CancellationException) it.notice else ChatNotice.failed(e) { attach(bytes, name, type) },
                     )
                 }
                 if (e is CancellationException) throw e

@@ -90,9 +90,10 @@ fun InboxScreen(
     onOpenItem: ((InboxItem) -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
+    val resources = androidx.compose.ui.platform.LocalResources.current
     LaunchedEffect(model) {
         model.loadInbox()
-        model.errors.collect { snackbar.showSnackbar(it) }
+        model.errors.collect { snackbar.showSnackbar(resources.getString(it)) }
     }
     Scaffold(
         topBar = { DecoTopBar(stringResource(R.string.inbox_title), onBack = onBack) },

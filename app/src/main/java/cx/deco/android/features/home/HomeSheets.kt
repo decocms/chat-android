@@ -98,7 +98,8 @@ private fun SheetBar(title: String, onCancel: () -> Unit, action: (@Composable (
 @Composable
 private fun sheetError(model: HomeModel): String? {
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(model) { model.errors.collect { error = it } }
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    LaunchedEffect(model) { model.errors.collect { error = resources.getString(it) } }
     return error
 }
 

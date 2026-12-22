@@ -1,5 +1,7 @@
 package cx.deco.android.features.files
 
+import cx.deco.android.features.chat.Refusals
+import cx.deco.android.features.chat.Warnings
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
@@ -196,12 +198,12 @@ class FilesPaneModel(
         runCatching {
             session.command("pin.add", params { put("kind", "file"); put("ref", file.id); put("title", FilesModel.baseName(file.name).take(80)) })
         }.onSuccess { _message.value = app.getString(R.string.files_pinned) }
-            .onFailure { _message.value = it.message }
+            .onFailure { Warnings.log("pin", it); _message.value = app.getString(Refusals.text(it)) }
     }
 
     /** "Desafixar": the file leaves Fixados. */
     fun unpin(pin: Pin) = viewModelScope.launch {
-        runCatching { session.command("pin.del", params { put("id", pin.id) }) }.onFailure { _message.value = it.message }
+        runCatching { session.command("pin.del", params { put("id", pin.id) }) }.onFailure { Warnings.log("pin", it); _message.value = app.getString(Refusals.text(it)) }
     }
 
     fun upload(uris: List<Uri>) {
@@ -217,7 +219,8 @@ class FilesPaneModel(
                 } catch (e: RoomUploads.Rejected.Size) {
                     _message.value = app.getString(R.string.files_too_big, e.name, e.limit / (1024 * 1024))
                 } catch (e: ApiException) {
-                    _message.value = e.message
+                    Warnings.log("upload", e)
+                    _message.value = app.getString(Refusals.text(e))
                 } catch (e: java.io.IOException) {
                     // The answer never came: it may be there. Look before sending again.
                     _message.value = app.getString(R.string.files_unconfirmed)

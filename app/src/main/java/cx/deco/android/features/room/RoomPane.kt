@@ -121,6 +121,9 @@ class RoomPaneScope(
 
     /** The room's short toast ("Convite copiado", a refused command). */
     fun notify(text: String) = actions.notify(text)
+
+    /** The same, in the catalogue's words (a string resource: a failure's [cx.deco.android.features.chat.Refusals.text]). */
+    fun notify(@androidx.annotation.StringRes res: Int) = actions.notify(res)
 }
 
 /**
@@ -137,6 +140,7 @@ interface RoomActions {
     fun openPane(id: String)
     fun closePane()
     fun notify(text: String)
+    fun notify(@androidx.annotation.StringRes res: Int) {}
 
     // The thread card's menu in the chat (web ThreadCards → ThreadMenu `actions.threadMenu`): copy, dismiss, kill.
     fun copyThreadLink(thread: String) {}

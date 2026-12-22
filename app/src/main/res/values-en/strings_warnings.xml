@@ -6,4 +6,25 @@
     <string name="warning_answer_not_sent">Answer not sent.</string>
     <string name="warning_rate_limited">Too many tries. Wait a moment.</string>
     <string name="warning_failed">That didn\'t work.</string>
+    <!-- The room's known refusals (features/chat/Refusals.kt, web snackbar/refusals.ts). -->
+    <string name="refusal_archived">This room is archived.</string>
+    <string name="refusal_receive_only">This conversation only receives messages.</string>
+    <string name="refusal_no_access">You do not have access to this room.</string>
+    <string name="refusal_thread_gone">This thread no longer exists.</string>
+    <string name="refusal_empty_remove">To remove the text, delete the message.</string>
+    <string name="refusal_empty">The message is empty.</string>
+    <string name="refusal_secret">Secrets can\'t go in the room.</string>
+    <string name="refusal_thread_first">Delete this message\'s thread first.</string>
+    <string name="refusal_has_thread">This message already has a thread.</string>
+    <string name="refusal_thread_others">You can only delete a thread with only your messages.</string>
+    <string name="refusal_kill">Only the person who started the thread can kill it.</string>
+    <string name="refusal_revive">Only the person who started the thread can bring it back.</string>
+    <string name="refusal_dm_name">A DM keeps its name.</string>
+    <string name="refusal_dm_threads">A DM has no threads.</string>
+    <string name="refusal_reactions">This message has too many reactions.</string>
+    <string name="refusal_pins">There are already 20 pins, the maximum.</string>
+    <string name="refusal_url">Enter a valid http or https link.</string>
+    <string name="refusal_question_closed">This question is already closed.</string>
+    <string name="refusal_history">Only the room owner sees the history.</string>
+    <string name="refusal_suggestion">The suggestion changed.</string>
 </resources>

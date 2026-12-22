@@ -182,7 +182,7 @@ fun HomeScreen(
 
     // Back from a room: unread counts moved.
     LaunchedEffect(model) { model.reappeared() }
-    LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(context.getString(it)) } }
     LaunchedEffect(model) { model.deleted.collect { onRoomDeleted(it) } }
     FolderDeletedNotice(model, snackbar)
 

@@ -129,7 +129,8 @@ class PeopleModel(private val api: ChatApi, private val roomId: String) : ViewMo
         val org: RoomOrg? = null,
         /** Emails with an action on the way (their buttons wait). */
         val busy: Set<String> = emptySet(),
-        val error: String? = null,
+        /** The catalogue's words for a failed action (a string resource; never the raw reason). */
+        val error: Int? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -157,7 +158,8 @@ class PeopleModel(private val api: ChatApi, private val roomId: String) : ViewMo
             try {
                 block()
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
+                cx.deco.android.features.chat.Warnings.log("people", e)
+                _state.update { it.copy(error = cx.deco.android.features.chat.Refusals.text(e)) }
             } finally {
                 _state.update { it.copy(busy = it.busy - key) }
             }
@@ -269,7 +271,7 @@ object PeoplePane : RoomPane("people", R.string.pane_people, R.drawable.ic_room_
                         ) { Text(stringResource(R.string.people_invite)) }
                     }
                     refusal?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    people.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    people.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     People.orgDomain(people.org)?.let { domain ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.people_org_open, domain), modifier = Modifier.weight(1f))
