@@ -504,7 +504,22 @@ fun ChatPane(
         }
     }
 
-    val rowActions = remember(model, navigator, receiveOnly, roomActions) {
+    // "Pedir de novo" (Footers.resumed): your agents' switches are read only while a "parou" line of one of them shows.
+    val ownStopped = remember(footers, state.me) {
+        footers.values.any { f -> f.statuses.any { it.resume != null && it.ack.email == state.me } }
+    }
+    val switches = rememberOwnAgentSwitches(container.api, roomId, state.me, container.me.agentsChanged, ownStopped)
+    val resumeActions = remember(model, switches, warnings) {
+        ResumeActions(
+            asking = { it in ui.resuming },
+            ask = { request, text -> model.askAgain(request, text) },
+            offRow = { ack -> switches.row(ack, state.me)?.takeIf { !it.on && it.switch != null } },
+            turnOn = { row -> switches.turnOn(row, state.me) { e, retry -> warnings?.failed(e, R.string.agents_turn_on_failed, retry) } },
+            turningOn = { it.key in switches.busy },
+        )
+    }
+
+    val rowActions = remember(model, navigator, receiveOnly, roomActions, resumeActions) {
         RowActions(
             onReply = if (receiveOnly) null else ({ model.reply(it.id); runCatching { composerFocus.requestFocus() } }),
             onQuote = { scrollTo(it) },
@@ -518,6 +533,7 @@ fun ChatPane(
             threadMenu = roomActions,
             shaking = { id, emoji -> PendingReactions.Key(id, emoji) in ui.shaking },
             onAgent = { agentCard = it },
+            resume = if (receiveOnly) null else resumeActions,
         )
     }
     // An unsent row has no room id yet: nothing to reply to, react to, pick or open a menu on (web: no actions).

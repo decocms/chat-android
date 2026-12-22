@@ -308,7 +308,15 @@ data class Message(
     @SerialName("sent_via") val sentVia: String? = null,
     @SerialName("agent_kind") val agentKind: String? = null,
     @SerialName("agent_id") val agentId: String? = null,
+    /** Who it mentions as ids (shared/room.ts MessageRefsSchema); only the agents are read here. Absent on older rows. */
+    val refs: Refs? = null,
 ) {
+    @Serializable
+    data class Refs(val agents: List<RefAgent> = emptyList())
+
+    @Serializable
+    data class RefAgent(@SerialName("agent_id") val agentId: String = "")
+
     @Serializable
     data class File(val id: String, val name: String = "", val type: String = "", val embed: Boolean? = null, val size: Double? = null)
 
@@ -563,6 +571,8 @@ data class Ack(
     val ts: Double = 0.0,
     val note: String? = null,
     val name: String? = null,
+    /** The agent's `a_` id (shared/room.ts AckSchema); absent on older acks. */
+    @SerialName("agent_id") val agentId: String? = null,
 )
 
 /** How far someone has read (chat.receipts); `person` = a person's, not an agent's. */

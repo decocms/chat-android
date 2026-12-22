@@ -60,10 +60,11 @@ import cx.deco.android.designsystem.DecoColors
 
 /**
  * chat.acks: the lines under a message while an agent is on it (blocked, doing, waiting). Agents that finished
- * or stopped are faces in [SeenFaces], "terminou"/"parou" in Visto por (web `MessageFooter.svelte`).
+ * or stopped are faces in [SeenFaces], "terminou"/"parou" in Visto por (web `MessageFooter.svelte`); except under your
+ * own request an agent stopped on: "– X parou" with "Pedir de novo" ([ResumeLine], [Footers.resumed]).
  */
 @Composable
-fun AckLines(state: RoomState, footer: Footers.Footer, now: Long) {
+fun AckLines(state: RoomState, message: Message, footer: Footers.Footer, now: Long, resume: ResumeActions? = null) {
     if (footer.statuses.isEmpty()) return
     val of = stringResource(R.string.chat_agent_of)
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
@@ -86,7 +87,8 @@ fun AckLines(state: RoomState, footer: Footers.Footer, now: Long) {
                     stringResource(R.string.chat_ack_waiting, status.owners.joinToString(", ") { state.displayName(it) }),
                     style = style, color = muted,
                 )
-                Footers.Kind.Done, Footers.Kind.Idle -> Unit
+                Footers.Kind.Idle -> ResumeLine(message, status, who, now, resume)
+                Footers.Kind.Done -> Unit
             }
         }
     }

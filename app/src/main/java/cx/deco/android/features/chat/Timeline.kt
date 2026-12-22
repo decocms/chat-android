@@ -6,6 +6,7 @@ import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Receipt
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.features.account.AgentLive
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -149,8 +150,22 @@ object Footers {
     /** What an agent's latest ack on a message says. */
     enum class Kind { Blocked, Doing, Waiting, Done, Idle }
 
-    /** One agent on one message; [owners] = who the thread it opened waits on ("⏳ aguardando Ana"). */
-    data class Status(val ack: Ack, val kind: Kind, val owners: List<String> = emptyList())
+    /**
+     * One agent on one message; [owners] = who the thread it opened waits on ("⏳ aguardando Ana"). [resume]: your own
+     * request that this agent took ("doing") and then stopped on, with no answer ([resumed]): a "– X parou" line with
+     * "Pedir de novo" under it, not a face.
+     */
+    data class Status(val ack: Ack, val kind: Kind, val owners: List<String> = emptyList(), val resume: Resume? = null)
+
+    /** "Pedir de novo" (web model.ts `MessageStatus.resume`): [tag] = the agent's full @form for the reply, [tries] = how
+     *  many times you asked again since its last answer. */
+    data class Resume(val tag: String, val tries: Int)
+
+    /** How long a "Pedir de novo" reads as "está fazendo isso" while the agent has not acked it yet (web RESUME_WAIT). */
+    const val RESUME_WAIT_MS = 5 * 60 * 1000.0
+
+    /** After this many tries with no answer the line says "sem resposta"; the button stays (web RESUME_TRIES). */
+    const val RESUME_TRIES = 2
 
     /** Someone whose read point reached this message: [read] = read it, else only delivered ("recebeu"). */
     data class Reader(val receipt: Receipt, val read: Boolean)
@@ -201,16 +216,20 @@ object Footers {
         fun at(id: Long) = footers.getOrPut(id) { Building() }
         val seen = HashSet<String>()
         val latest = HashSet<String>()
+        val byMessage = LinkedHashMap<Long, MutableList<Status>>()
         for (ack in state.acks.sortedByDescending { it.ts }) {
             val key = "${ack.msgId}|${agentOf(ack.name, ack.who)}|${ack.email}"
             if (!latest.add(key)) continue
             if (ack.status == "dismissed") continue
             val owners = owners(state, ack.msgId)
-            val kind = kind(ack, owners, now)
-            seen += key
-            val status = Status(ack, kind, owners)
-            // An agent that looked and stopped, or finished, is a face beside the readers, not a line.
-            if (kind == Kind.Idle || kind == Kind.Done) at(ack.msgId).passed += status else at(ack.msgId).statuses += status
+            byMessage.getOrPut(ack.msgId) { mutableListOf() } += Status(ack, kind(ack, owners, now), owners)
+        }
+        for ((id, statuses) in resumed(state, now, byMessage)) for (status in statuses) {
+            seen += "$id|${agentOf(status.ack.name, status.ack.who)}|${status.ack.email}"
+            // An agent that looked and stopped, or finished, is a face beside the readers, not a line. Your own request
+            // it stopped on keeps its line, with "Pedir de novo" ([resumed]).
+            if ((status.kind == Kind.Idle && status.resume == null) || status.kind == Kind.Done) at(id).passed += status
+            else at(id).statuses += status
         }
         val list = state.messages(thread).filter { it.tag != "fire" && !Timeline.isHidden(it, state.me) }
         val merged = LinkedHashMap<String, Receipt>()
@@ -254,6 +273,63 @@ object Footers {
                 passed = b.passed.sortedBy { it.ack.ts },
             )
         }.filterValues { !it.isEmpty }
+    }
+
+    /**
+     * "Pedir de novo" (web model.ts `resumeStatuses`, deco.chat thread 3a2c316c). A request of yours that an agent took
+     * ("doing") and then went quiet on, with no message of that agent since, keeps a "– X parou" line with the button,
+     * only for you. Your replies to the request that mention that agent are its tries: the agent's acks on them count for
+     * the request (the try shows no line of its own), and a try it did not ack yet reads as "doing" for [RESUME_WAIT_MS].
+     * Other people see the agent's face, as before. Requests go before their tries (id order), so a try never resumes
+     * on its own what its request already took.
+     */
+    fun resumed(state: RoomState, now: Long, byMessage: Map<Long, List<Status>>): Map<Long, List<Status>> {
+        val me = state.me ?: return byMessage
+        val out = LinkedHashMap(byMessage)
+        fun mine(m: Message?) = m != null && m.author == me && m.kind != "agent" && !m.deleted
+        val all = state.byId.values.sortedBy { it.id }
+        val replies = all.filter { it.replyTo != null && mine(it) }.groupBy { it.replyTo!! }
+        for (id in byMessage.keys.sorted()) {
+            if (!mine(state.byId[id])) continue
+            val next = out[id].orEmpty().map { status ->
+                if (status.ack.status != "doing") return@map status
+                val agent = agentOf(status.ack.name, status.ack.who)
+                val email = status.ack.email
+                fun same(ack: Ack) = agentOf(ack.name, ack.who) == agent && ack.email == email
+                val tag = AgentLive.fullName(agent, AgentLive.ownerHandle(email, state.handles[email]))
+                val tries = replies[id].orEmpty().filter { m ->
+                    (status.ack.agentId != null && m.refs?.agents?.any { it.agentId == status.ack.agentId } == true) ||
+                        m.text.lowercase().contains("@$tag")
+                }
+                // The tries' acks are the request's: the try itself shows no line of its own.
+                val chain = mutableListOf(status)
+                for (m in tries) {
+                    val on = out[m.id] ?: continue
+                    chain += on.filter { same(it.ack) }
+                    out[m.id] = on.filterNot { same(it.ack) }
+                }
+                val last = chain.reduce { a, b -> if (b.ack.ts > a.ack.ts) b else a }
+                val asked = tries.lastOrNull()?.ts ?: 0.0
+                val since = maxOf(last.ack.ts, asked)
+                // It answered after its last sign: it did not stop, it just never said done.
+                val answered = all.any { m ->
+                    m.isAgent && m.author == email && m.ts > since &&
+                        if (status.ack.agentId != null && m.agentId != null) m.agentId == status.ack.agentId
+                        else (m.agentName?.takeIf { it.isNotEmpty() } ?: m.via) == agent
+                }
+                when {
+                    answered -> last
+                    asked > last.ack.ts ->
+                        if (now - asked < RESUME_WAIT_MS) last.copy(kind = Kind.Doing, ack = last.ack.copy(ts = asked))
+                        else last.copy(kind = Kind.Idle, ack = last.ack.copy(ts = asked), resume = Resume(tag, tries.size))
+                    // Quiet since its last ack (a "doing" over 20 minutes old, or the router passing on a try): it stopped.
+                    last.kind == Kind.Idle -> last.copy(resume = Resume(tag, tries.size))
+                    else -> last
+                }
+            }
+            out[id] = next
+        }
+        return out
     }
 
     /**

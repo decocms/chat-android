@@ -25,6 +25,12 @@
     <string name="chat_seen">seen by %1$d</string>
     <string name="chat_seen_of">seen by %1$d of %2$d</string>
     <string name="chat_ack_waiting">⏳ waiting for %1$s</string>
+    <!-- "Pedir de novo": your request an agent stopped on (Footers.resumed, AskAgain.kt). -->
+    <string name="chat_ack_stopped">– %1$s stopped</string>
+    <string name="chat_ack_no_answer">no answer</string>
+    <string name="chat_ask_again">Ask again</string>
+    <string name="chat_turn_on_agent">Turn on %1$s</string>
+    <string name="chat_ask_again_text">@%1$s can you pick this back up?</string>
     <string name="chat_seen_title">Seen by</string>
     <string name="chat_seen_names">Seen by %1$s</string>
     <string name="chat_seen_agents_looked">Agents that looked</string>
