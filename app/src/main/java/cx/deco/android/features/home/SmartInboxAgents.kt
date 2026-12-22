@@ -190,7 +190,8 @@ fun InboxAgentsView(model: InboxAgentsModel, modifier: Modifier = Modifier, star
         val data = state.data
         if (data == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (state.error != null) ErrorLine(stringResource(state.error)) else CircularProgressIndicator()
+                val error = state.error
+                if (error != null) ErrorLine(stringResource(error)) else CircularProgressIndicator()
             }
             return@Column
         }

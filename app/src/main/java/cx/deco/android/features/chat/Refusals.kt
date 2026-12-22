@@ -53,3 +53,4 @@ object Refusals {
     /** The same for a failure: only a refusal of the room ([SocketException.Refused]) has a reason to match. */
     @StringRes
     fun of(error: Throwable?): Int? = (error as? SocketException.Refused)?.takeIf { !it.lost }?.let { of(it.reason) }
+}
