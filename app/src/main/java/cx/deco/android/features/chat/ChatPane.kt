@@ -548,11 +548,16 @@ fun ChatPane(
             // A room archived for everyone (web RoomScene `archived`): who and when on top, with Restaurar.
             state.archived?.let { ArchivedBanner(it, state.me, state.names, archivedRestore) }
             // ds-aviso: the room's snackbar and chip sit above the composer, which starts where the messages end.
-            val composerTop = LocalComposerTop.current
-            DisposableEffect(composerTop) { onDispose { composerTop?.value = null } }
+            val composerAnchors = LocalComposerAnchors.current
+            val anchor = remember { Any() }
+            DisposableEffect(composerAnchors, anchor) { onDispose { composerAnchors?.remove(anchor) } }
             Box(
                 Modifier.weight(1f).fillMaxWidth()
-                    .then(if (composerTop != null) Modifier.onGloballyPositioned { composerTop.value = it.positionInWindow().y + it.size.height } else Modifier),
+                    .then(
+                        if (composerAnchors != null) Modifier.onGloballyPositioned {
+                            composerAnchors.place(anchor, it.positionInWindow().y + it.size.height)
+                        } else Modifier,
+                    ),
             ) {
                 if (cover != null) {
                     // Over the messages, which stay as they are underneath (the list keeps its place for the way back).

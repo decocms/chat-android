@@ -85,7 +85,8 @@ import androidx.compose.runtime.LaunchedEffect
 import cx.deco.android.features.chat.LocalWarnings
 import cx.deco.android.features.chat.WarningHost
 import cx.deco.android.features.chat.ConnectionChip
-import cx.deco.android.features.chat.LocalComposerTop
+import cx.deco.android.features.chat.ComposerAnchors
+import cx.deco.android.features.chat.LocalComposerAnchors
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -312,11 +313,14 @@ fun RoomScreen(
     // the one on screen, each for its own time (Material's are 4 s / 10 s / until dismissed: Indefinite, cut short here).
     // Drawn as the DS's snackbar (designsystem/Aviso.kt, RoomAvisos), not Material's.
     val warnings = remember(roomId) { WarningHost() }
-    val composerTop = remember { mutableStateOf<Float?>(null) }
+    val composerAnchors = remember(roomId) { ComposerAnchors() }
     var barInset by remember { mutableStateOf(0.dp) }
-    DisposableEffect(Unit) {
-        cx.deco.android.core.Connectivity.roomsOnScreen.value += 1
-        onDispose { cx.deco.android.core.Connectivity.roomsOnScreen.value -= 1 }
+    val tracksConnection = state.lost == null
+    if (tracksConnection) {
+        DisposableEffect(Unit) {
+            cx.deco.android.core.Connectivity.roomsTrackingConnection.value += 1
+            onDispose { cx.deco.android.core.Connectivity.roomsTrackingConnection.value -= 1 }
+        }
     }
     LaunchedEffect(warnings) {
         warnings.shown.collectLatest { shown ->
@@ -468,7 +472,7 @@ fun RoomScreen(
         } else null
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
-        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions, LocalWarnings provides warnings, LocalComposerTop provides composerTop) {
+        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions, LocalWarnings provides warnings, LocalComposerAnchors provides composerAnchors) {
             Scaffold(
                 topBar = {
                     RoomBar(
@@ -687,7 +691,7 @@ fun RoomScreen(
                 }
             }
 
-            RoomAvisos(warnings, snackbar, composerTop.value, barInset)
+            RoomAvisos(warnings, snackbar, composerAnchors.top, barInset, tracksConnection)
 
             val account = me?.email
             var welcome by remember(account) { mutableStateOf(false) }
@@ -1522,6 +1526,7 @@ private fun androidx.compose.foundation.layout.BoxScope.RoomAvisos(
     snackbar: SnackbarHostState,
     composerTop: Float?,
     barInset: androidx.compose.ui.unit.Dp,
+    tracksConnection: Boolean,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var bottom by remember { mutableStateOf<Float?>(null) }
@@ -1552,6 +1557,7 @@ private fun androidx.compose.foundation.layout.BoxScope.RoomAvisos(
                 onClose = data::dismiss,
             )
         }
+        if (!tracksConnection) return@Box
         val reduced = cx.deco.android.designsystem.rememberReducedMotion()
         var last by remember { mutableStateOf(chip) }
         if (chip != null) last = chip

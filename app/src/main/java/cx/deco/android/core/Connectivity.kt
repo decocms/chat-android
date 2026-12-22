@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Whether the device has a network with internet (system.offline-reconnect).
- * Drives the "Sem conexão" banner, and the sockets: they stop while offline
+ * Drives the "Sem conexão" chip, and the sockets: they stop while offline
  * and reconnect the moment a network is back, instead of waiting out the
  * backoff (up to 30 s).
  */
@@ -19,10 +19,10 @@ object Connectivity {
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
     /**
-     * How many room screens are open. A room says it is offline itself, with its connection chip (ds-aviso); outside a
-     * room the app's frame says it (designsystem/OfflineFrame), so the two never show together.
+     * How many room screens are tracking a connection. The app's frame owns the offline chip when no room tracks a
+     * connection, including when the open room displays lost access.
      */
-    val roomsOnScreen = MutableStateFlow(0)
+    val roomsTrackingConnection = MutableStateFlow(0)
 
     /** Call once from Application.onCreate. */
     fun install(context: Context) {

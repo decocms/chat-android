@@ -189,10 +189,3 @@ class WarningHost {
 
 /** The room's [WarningHost] (RoomScreen provides it); null outside a room. */
 val LocalWarnings = staticCompositionLocalOf<WarningHost?> { null }
-
-/**
- * Where the room's composer starts (its top, in window pixels), set by ChatPane while it is on screen: the snackbar
- * sits 16 above it and the chip 8 (ds-aviso, "Lugar"), not above the ThreadBar. Null: no composer (a pane covers the
- * chat), then they sit above the bar.
- */
-val LocalComposerTop = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Float?>?> { null }

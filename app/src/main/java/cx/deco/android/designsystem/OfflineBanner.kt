@@ -20,16 +20,16 @@ import cx.deco.android.core.A11y
  * system.offline-reconnect outside a room (ds-aviso): the device has no network. The screens keep their last copy
  * and the sockets reconnect (taking only what changed) as soon as it is back. Said with the status chip ("Sem
  * conexão", `cloud-off`), over the screen under the status bar, without pushing it down: the dark banner across the
- * top is gone. In a room ([roomOpen]) the room's own chip says it, above the composer, so the two never show together.
+ * top is gone. When [roomTracksConnection] is true, the room shows its own chip above the composer.
  */
 @Composable
-fun OfflineFrame(online: Boolean, roomOpen: Boolean, content: @Composable () -> Unit) {
+fun OfflineFrame(online: Boolean, roomTracksConnection: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         content()
         val reduced = rememberReducedMotion()
         val ms = if (reduced) Motion.REDUCED else Aviso.CHIP_MS
         AnimatedVisibility(
-            visible = !online && !roomOpen,
+            visible = !online && !roomTracksConnection,
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Aviso.CHIP_LIFT),
             enter = fadeIn(tween(ms)),
             exit = fadeOut(tween(ms)),
