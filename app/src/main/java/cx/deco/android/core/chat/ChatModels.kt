@@ -398,6 +398,8 @@ data class RoomSnapshot(
     val pins: List<Pin>? = null,
     val decisions: List<Decision>? = null,
     val reminders: List<Reminder>? = null,
+    /** Your "Aprovar sempre" rules in this room (shared/room.ts approveRules). */
+    val approveRules: List<ApproveRule>? = null,
     /** Real message count per thread. */
     val counts: Map<String, Int>? = null,
     val polls: Map<String, Poll>? = null,
@@ -503,6 +505,16 @@ data class DocVersionText(
     val ts: Double,
     /** The doc's thread's last message when it was saved ("Ver na conversa"); null from an older server. */
     val msgId: Long? = null,
+)
+
+/** One of your "Aprovar sempre" rules in this room (shared/approveRules.ts ApproveRule): only you get them. */
+@Serializable
+data class ApproveRule(
+    val tool: String,
+    val host: String? = null,
+    /** How many asks it approved, and when it last did (epoch ms). */
+    val hits: Int? = null,
+    @SerialName("last_at") val lastAt: Double? = null,
 )
 
 @Serializable

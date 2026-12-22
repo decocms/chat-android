@@ -46,6 +46,8 @@ sealed interface RoomEvent {
     data class Pins(val pins: List<Pin>) : RoomEvent
     data class Decisions(val decisions: List<Decision>) : RoomEvent
     data class Reminders(val reminders: List<Reminder>) : RoomEvent
+    /** Your "Aprovar sempre" rules in this room, whole, after a change or an ask they approved (shared/events.ts). */
+    data class ApproveRules(val rules: List<ApproveRule>) : RoomEvent
     data class Suggestions(val suggestions: List<Suggestion>) : RoomEvent
     /** The room's meta: a new title, or archived for everyone / restored ([archivedChanged]; [archived] null = restored). */
     data class Meta(val title: String?, val archived: RoomArchived? = null, val archivedChanged: Boolean = false) : RoomEvent
@@ -158,6 +160,7 @@ sealed interface RoomEvent {
                 "pins" -> Pins(decode(p["pins"] ?: return null))
                 "decisions" -> Decisions(decode(p["decisions"] ?: return null))
                 "reminders" -> Reminders(decode(p["reminders"] ?: return null))
+                "approveRules" -> ApproveRules(decodeOr(p["rules"], emptyList()))
                 "suggestions" -> Suggestions(decodeOr(p["suggestions"], emptyList()))
                 "meta" -> Meta(str("title"), decodeOr(p["archived"], null as RoomArchived?), p.containsKey("archived"))
                 "conns" -> Connections

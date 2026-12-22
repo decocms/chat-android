@@ -300,6 +300,9 @@ private fun AgentsList(
             }
         }
 
+        // chat-interactive.permission-rules: your "Aprovar sempre" rules here, after the queue (web AgentQueue.svelte).
+        approveRulesSection(state.approveRules, room.session)
+
         item(key = "add") {
             OutlinedButton(
                 onClick = onAdd,
