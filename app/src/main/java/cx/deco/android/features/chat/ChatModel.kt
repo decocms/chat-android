@@ -75,7 +75,7 @@ sealed interface ChatNotice {
          * "Não deu para <ação>." ([action]) with [retry] ([Warnings.text]).
          */
         fun failed(error: Throwable?, @StringRes action: Int, retry: (() -> Unit)? = null): Warn =
-            Warn(Warnings.kind(error), Warnings.text(error, action), retry)
+            Warnings.kind(error).let { kind -> Warn(kind, Warnings.text(error, action), retry?.takeIf { kind.canRetry }) }
     }
 
     data object TooLong : ChatNotice
