@@ -66,9 +66,9 @@ class WarningsTest {
 
     @Test fun theNewestTakesThePlaceAndOnlyARetryableOneHasTheButton() {
         val host = WarningHost()
-        host.show(Warning.Failed, R.string.fail_vote) {}
+        host.show(Warning.Failed, R.string.fail_vote, retry = {})
         assertNotNull(host.shown.value!!.retry)
-        host.show(Warning.RateLimited) {}
+        host.show(Warning.RateLimited, retry = {})
         assertEquals(Warning.RateLimited, host.shown.value!!.warning)
         assertNull(host.shown.value!!.retry)
         host.ended(host.shown.value!!)
@@ -89,7 +89,7 @@ class WarningsTest {
         assertEquals(1, reconnects)
 
         // Another one takes its place; once it goes, the connection's is back, waiting its turn.
-        host.show(Warning.Failed, R.string.fail_vote) {}
+        host.show(Warning.Failed, R.string.fail_vote, retry = {})
         val answer = host.shown.value!!
         assertEquals(Warning.Failed, answer.warning)
         host.ended(down) // an old one ending changes nothing
