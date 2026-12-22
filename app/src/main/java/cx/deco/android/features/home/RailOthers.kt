@@ -53,6 +53,7 @@ internal fun RailOthers(me: Me?, query: String, only: List<String>, onOpenRoom: 
                 Text(
                     book.title.ifBlank { stringResource(R.string.home_untitled) },
                     style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
