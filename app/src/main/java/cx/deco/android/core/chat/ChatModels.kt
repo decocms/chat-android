@@ -192,6 +192,11 @@ data class Book(
     @SerialName("favorite_at") val favoriteAt: Double? = null,
     /** When you last opened it (ms; null = never): "Nova thread"'s picker puts it first (web newThread.ts threadRooms). */
     @SerialName("opened_at") val openedAt: Double? = null,
+    /**
+     * navigation.rail-active (decocms/chat#1592): one of your agents is switched on here (room_agents.on_); the rail keeps
+     * the room among the active ones. Absent from an older server: no.
+     */
+    @SerialName("agent_on") @Serializable(with = FlexBool::class) val agentOn: Boolean = false,
 ) {
     val isDM: Boolean get() = dm
 

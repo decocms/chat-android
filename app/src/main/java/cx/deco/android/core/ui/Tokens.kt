@@ -236,6 +236,10 @@ object RailLayout {
     val pillWidth = 4.dp
     val pillSelected = 36.dp
     val pillDot = 8.dp
+    /** navigation.rail-active: the "+N" chip (web RailQuiet `h-7 w-9 rounded-[0.6875rem]`), 10 above it (`mt-2.5`). */
+    val quietWidth = 36.dp
+    val quietHeight = 28.dp
+    val quietRadius = 11.dp
     /** The strip by a full-screen thread's left edge that pulls the rail over it. */
     val edge = 24.dp
     /** How far the finger travels before the rail comes. */

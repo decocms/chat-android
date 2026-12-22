@@ -168,6 +168,10 @@ fun HomeScreen(
     val onboardingDone by model.onboardingDone.collectAsStateWithLifecycle()
     val order by model.order.collectAsStateWithLifecycle()
     val query by model.query.collectAsStateWithLifecycle()
+    // navigation.rail-active: opened by the rail's "Outras salas (N)", the search lists only those rooms; leaving it
+    // ends that (the next search is the whole one).
+    val only by model.only.collectAsStateWithLifecycle()
+    DisposableEffect(model) { onDispose { model.clearOnly() } }
     val snackbar = remember { SnackbarHostState() }
     var sheet by remember { mutableStateOf<HomeSheet?>(null) }
     // navigation.search-recent (web SearchPalette): while the search is on and nothing is typed, the places you had on
@@ -224,13 +228,14 @@ fun HomeScreen(
                     // Search with nothing typed opens the first recent place (web: Enter opens the first row).
                     onSearch = { recent.firstOrNull()?.let(openPlace) },
                 )
-                if (searching && query.isEmpty() && me != null && recent.isNotEmpty()) {
+                if (only == null && searching && query.isEmpty() && me != null && recent.isNotEmpty()) {
                     RecentSection(recent, me, openPlace)
                 }
                 when {
                     me == null && state.error != null ->
                         ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
                     me == null -> LoadingState(tag = A11y.Home.LOADING)
+                    only != null -> RailOthers(me, query, only.orEmpty(), onOpenRoom = { onOpenRoom(it, null) }, onAgentOn = model::agentOn)
                     filter == HomeFilter.Waiting -> InboxList(model) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }
                     // No rooms yet: the plain list, which says so ("Nada espera você.") and offers the first room.
                     filter == HomeFilter.All && order == HomeOrder.Mine && query.isBlank() && homeRooms(me).isNotEmpty() ->

@@ -10,4 +10,13 @@
     <string name="rail_folder_closed">closed</string>
     <string name="rail_show">Show rooms</string>
     <string name="rail_hide">Hide rooms</string>
+    <!-- navigation.rail-active (web RailQuiet / SearchPalette, decocms/chat#1592) -->
+    <plurals name="rail_quiet">
+        <item quantity="one">%1$d quiet room</item>
+        <item quantity="other">%1$d quiet rooms</item>
+    </plurals>
+    <string name="rail_quiet_hide">Hide quiet rooms</string>
+    <string name="rail_others">Other rooms (%1$d)</string>
+    <string name="rail_agent_on">Turn on agent</string>
+    <string name="rail_agent_is_on">On</string>
 </resources>

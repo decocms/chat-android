@@ -53,6 +53,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -118,6 +120,7 @@ fun RailColumn(
     val onGuide = { model.openGuide { id -> onOpenRoom(id) } }
     val state by model.me.collectAsStateWithLifecycle()
     val openFolders by model.openFolders.collectAsStateWithLifecycle()
+    val quietOpen by model.quietOpen.collectAsStateWithLifecycle()
     val me = state.me
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // The cube's turn and each ✻ end on their own when busy_until passes: wake up then.
@@ -131,7 +134,13 @@ fun RailColumn(
     }
     val entries = Rail.entries(me)
     val shape = Rail.shape(entries)
-    val tiles = Rail.tiles(entries)
+    // navigation.rail-active (web railActivity.ts, decocms/chat#1592): the rooms with no activity for you fold, behind a
+    // "+N" at the end of each folder (opens them in place) and one "Outras salas (N)" at the end of the rooms outside
+    // folders (opens the search with only them, each with "Ligar agent"). Order, folders and moves still work on every
+    // room ([shape]); only the drawing leaves the quiet ones out.
+    val active = { book: Book -> Rail.isActiveRoom(me, book, selected) }
+    val (drawn, looseQuiet) = Rail.drawn(entries, active)
+    val tiles = Rail.tiles(drawn)
     val dms = Rail.freshDms(me, selected)
     var menuFor by remember { mutableStateOf<String?>(null) }
     var moveFor by remember { mutableStateOf<String?>(null) }
@@ -209,9 +218,13 @@ fun RailColumn(
                     is Rail.Entry.Room -> Run(tile) { Room(entry.book) }
                     is Rail.Entry.Folder -> {
                         val open = entry.id in openFolders
+                        val expanded = entry.id in quietOpen
                         Box {
                             FolderTile(
                                 entry, me, open, selected,
+                                fold = Rail.foldQuiet(entry.rooms, active, expanded),
+                                quietOpen = expanded,
+                                onQuiet = { model.toggleQuiet(entry.id) },
                                 onToggle = { model.toggleFolder(entry.id) },
                                 onLongClick = { folderMenu = entry.id },
                             ) { book -> Room(book) }
@@ -228,6 +241,12 @@ fun RailColumn(
                             ReorderMenu(reorderFor == entry.id, entry.id, shape, onDismiss = { reorderFor = null }, onShape = model::saveRail)
                         }
                     }
+                }
+            }
+            if (looseQuiet.isNotEmpty()) item(key = "quiet-loose") {
+                RailQuiet(looseQuiet.size, open = false, others = true, tag = A11y.Rail.OTHERS) {
+                    model.searchOnly(looseQuiet)
+                    onSearch()
                 }
             }
         }
@@ -519,6 +538,10 @@ private fun FolderTile(
     me: Me?,
     open: Boolean,
     selected: String?,
+    /** navigation.rail-active: its rooms as drawn, and how many wait behind its "+N". */
+    fold: Rail.Fold,
+    quietOpen: Boolean,
+    onQuiet: () -> Unit,
     onToggle: () -> Unit,
     onLongClick: () -> Unit,
     room: @Composable (Book) -> Unit,
@@ -577,7 +600,63 @@ private fun FolderTile(
                 ) { Icon(painterResource(R.drawable.ic_nav_folder), contentDescription = null, tint = tint) }
                 if (!open) TileMarks(waits = signals.waits, call = signals.call, busy = false)
             }
-            if (open) entry.rooms.forEach { room(it) }
+            if (open) {
+                fold.shown.forEach { room(it) }
+                if (fold.quiet > 0) RailQuiet(fold.quiet, quietOpen, others = false, tag = A11y.Rail.quiet(folder.id), onClick = onQuiet)
+            }
+        }
+    }
+}
+
+/**
+ * navigation.rail-active (web RailQuiet.svelte): the "+N" at the end of a folder, or of the rooms outside folders
+ * ([others]: "Outras salas (N)", opens the search with only them). Folded: a dashed outline with "+N"; a folder's open
+ * one is a solid chip with a chevron up that folds them again.
+ */
+@Composable
+private fun RailQuiet(count: Int, open: Boolean, others: Boolean, tag: String, onClick: () -> Unit) {
+    val label = when {
+        open -> stringResource(R.string.rail_quiet_hide)
+        others -> stringResource(R.string.rail_others, count)
+        else -> pluralStringResource(R.plurals.rail_quiet, count, count)
+    }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val shape = RoundedCornerShape(RailLayout.quietRadius)
+    Box(
+        Modifier.width(RailLayout.width).padding(top = 10.dp, bottom = RailLayout.gap / 2),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(RailLayout.quietWidth, RailLayout.quietHeight)
+                .clip(shape)
+                .then(
+                    if (open) Modifier.background(MaterialTheme.colorScheme.surfaceVariant).border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                    else Modifier.drawBehind {
+                        val r = RailLayout.quietRadius.toPx()
+                        drawRoundRect(
+                            muted.copy(alpha = 0.5f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                width = 1.dp.toPx(),
+                                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())),
+                            ),
+                        )
+                    },
+                )
+                .combinedClickable(onClick = onClick)
+                .semantics {
+                    contentDescription = label
+                    role = Role.Button
+                }
+                .testTag(tag),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (open) {
+                Icon(painterResource(R.drawable.ic_room_chevron_down), contentDescription = null, tint = muted, modifier = Modifier.size(16.dp).rotate(180f))
+            } else {
+                Text("+$count", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = muted)
+            }
         }
     }
 }
