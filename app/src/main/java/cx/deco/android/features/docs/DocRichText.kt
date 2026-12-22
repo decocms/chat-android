@@ -45,11 +45,14 @@ fun DocRich(state: RoomState, room: RoomPaneScope, content: @Composable () -> Un
     CompositionLocalProvider(LocalRichEnv provides env, content = content)
 }
 
-/** A Markdown part of the doc; checklists outside "## Tarefas" read as ☐ / ☑. */
+/**
+ * A Markdown part of the doc, read mode only (the editors show the raw Markdown); checklists outside "## Tarefas" read
+ * as ☐ / ☑. `doc = true`: on a narrow pane a table of 3+ columns reads as cards (MarkdownText `DocTable`).
+ */
 @Composable
 fun DocMarkdownText(text: String, modifier: Modifier = Modifier) {
     val shown = remember(text) { DocParts.checklists(text) }
-    MarkdownText(shown, modifier)
+    MarkdownText(shown, modifier, doc = true)
 }
 
 /**

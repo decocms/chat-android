@@ -15,7 +15,8 @@ sealed interface MarkdownBlock {
     data class Heading(val text: String, val level: Int) : MarkdownBlock
     data class Quote(val text: String) : MarkdownBlock
     data class Code(val text: String) : MarkdownBlock
-    data class Table(val header: List<String>, val rows: List<List<String>>) : MarkdownBlock
+    /** [ruled]: the second line is the `|---|` line, so this is a real GFM table (the doc's cards need it). */
+    data class Table(val header: List<String>, val rows: List<List<String>>, val ruled: Boolean = false) : MarkdownBlock
 
     companion object {
         private val listMarker = Regex("""^([-*+]|\d+[.)])\s+""")
@@ -32,9 +33,10 @@ sealed interface MarkdownBlock {
             }
             fun flushTable() {
                 if (table.isEmpty()) return
+                val ruled = table.size >= 2 && tableRule.matches(table[1])
                 val rows = table.filterNot { tableRule.matches(it) }.map(::cells)
                 table.clear()
-                if (rows.isNotEmpty()) blocks += Table(rows.first(), rows.drop(1))
+                if (rows.isNotEmpty()) blocks += Table(rows.first(), rows.drop(1), ruled)
             }
             for (raw in text.split("\n")) {
                 val line = raw.trim()

@@ -74,4 +74,10 @@
     <string name="doc_restore_confirm">Restaurar esta versão? O doc atual vira uma versão também, nada se perde.</string>
     <string name="doc_by_live">editor ao vivo</string>
     <string name="doc_by_tasks">tarefas</string>
+    <!-- documents.table-cards: a doc table on a narrow pane, as cards or as the table. -->
+    <string name="doc_table_cards">Cartões</string>
+    <string name="doc_table_grid">Tabela</string>
+    <string name="doc_table_untitled">Linha %1$d</string>
+    <string name="doc_table_column">Coluna %1$d</string>
+    <string name="doc_table_view">Ver a tabela como</string>
 </resources>
