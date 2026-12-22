@@ -96,7 +96,8 @@ object InboxAgentsPane : RoomPane("inboxAgents", R.string.inbox_agents_title, R.
 class InboxAgentsModel(private val api: ChatApi, private val roomId: String, changes: Flow<String>? = null) : ViewModel() {
     data class State(
         val data: InboxAgents? = null,
-        val error: String? = null,
+        /** "Não deu para <ação>." (a string resource); never the raw reason, which goes to the log. */
+        @param:androidx.annotation.StringRes val error: Int? = null,
         /** The agent being switched or the "Ligar" option being added. */
         val busy: String? = null,
         val ligarFailed: Boolean = false,
@@ -121,7 +122,8 @@ class InboxAgentsModel(private val api: ChatApi, private val roomId: String, cha
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(error = "") } // blank: ErrorLine says agents_failed; never the raw reason
+            cx.deco.android.features.chat.Warnings.log("inbox agents", e)
+            _state.update { it.copy(error = R.string.agents_read_failed) }
         }
     }
 
@@ -137,7 +139,8 @@ class InboxAgentsModel(private val api: ChatApi, private val roomId: String, cha
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = "") } // blank: ErrorLine says agents_failed; never the raw reason
+                cx.deco.android.features.chat.Warnings.log("inbox agents", e)
+                _state.update { it.copy(error = if (on) R.string.agents_turn_on_failed else R.string.agents_turn_off_failed) }
             } finally {
                 refresh()
                 _state.update { it.copy(busy = null) }
@@ -187,7 +190,7 @@ fun InboxAgentsView(model: InboxAgentsModel, modifier: Modifier = Modifier, star
         val data = state.data
         if (data == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (state.error != null) ErrorLine(state.error.orEmpty()) else CircularProgressIndicator()
+                if (state.error != null) ErrorLine(stringResource(state.error)) else CircularProgressIndicator()
             }
             return@Column
         }
@@ -196,7 +199,7 @@ fun InboxAgentsView(model: InboxAgentsModel, modifier: Modifier = Modifier, star
                 InboxAgentsTab.Agents -> agents(data, state, model)
                 InboxAgentsTab.Usage -> usage(data)
             }
-            state.error?.let { item(key = "error") { ErrorLine(it) } }
+            state.error?.let { item(key = "error") { ErrorLine(stringResource(it)) } }
         }
     }
 }
@@ -204,7 +207,7 @@ fun InboxAgentsView(model: InboxAgentsModel, modifier: Modifier = Modifier, star
 @Composable
 private fun ErrorLine(text: String) {
     Text(
-        text.ifBlank { stringResource(R.string.agents_failed) },
+        text,
         style = MaterialTheme.typography.bodySmall,
         color = DecoColors.destructive,
         modifier = Modifier.padding(horizontal = Spacing.screen, vertical = Spacing.md),

@@ -11,6 +11,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.res.pluralStringResource
 
 import cx.deco.android.core.ui.Radius
+import cx.deco.android.core.ui.FailureLine
+import cx.deco.android.core.ui.SendingLine
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.core.ui.IconSize
 import android.annotation.SuppressLint
 import android.webkit.WebView
@@ -91,17 +94,39 @@ val LocalChatModel = staticCompositionLocalOf<ChatModel?> { null }
 /** The chart's series colours: the avatar palette (link, purple, success, warning, destructive, teal, pink). */
 private val chartPalette = DecoColors.avatarPalette
 
-/** Above a message's text: its poll and its card. */
+/** Above a message's text: its poll and its card (and how the answer to its buttons goes). */
 @Composable
 fun InteractiveTop(message: Message, state: RoomState) {
     message.poll?.let { id -> state.polls[id]?.let { PollView(it, state) } }
-    if (message.card != null) CardView(message, state)
+    if (message.card != null) {
+        CardView(message, state)
+        if (Choices.of(message) == null) AnswerStatus(message)
+    }
 }
 
-/** Below a message's text: the agent's options. */
+/** Below a message's text: the agent's options (and how the answer goes). */
 @Composable
 fun InteractiveBottom(message: Message, state: RoomState) {
-    Choices.of(message)?.let { ChoicesView(message, it, state) }
+    Choices.of(message)?.let {
+        ChoicesView(message, it, state)
+        AnswerStatus(message)
+    }
+}
+
+/**
+ * Under a card's or a permission's buttons (ds-aviso, linha inline): "Enviando…" while the answer goes, and one that
+ * did not go "Não enviada · Tentar de novo" (not the room's snackbar), until it goes or is answered another way.
+ */
+@Composable
+private fun AnswerStatus(message: Message) {
+    val model = LocalChatModel.current ?: return
+    val ui by model.ui.collectAsStateWithLifecycle()
+    val failed = ui.answerFailed[message.id]
+    when {
+        message.id in ui.answerSending -> SendingLine(Modifier.padding(top = 4.dp).testTag(A11y.Interactive.sending(message.id)))
+        failed != null && model.answer(message) == null ->
+            FailureLine(stringResource(failed.text), failed.retry, Modifier.padding(top = 4.dp).testTag(A11y.Interactive.notSent(message.id)))
+    }
 }
 
 /**

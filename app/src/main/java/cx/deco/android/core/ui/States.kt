@@ -25,6 +25,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cx.deco.android.R
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import cx.deco.android.designsystem.TextButton
 
 /** A spinner filling its space (iOS `ProgressView().frame(maxHeight: .infinity)`). */
 @Composable
@@ -68,20 +72,51 @@ fun EmptyState(
     }
 }
 
-/** Couldn't load (iOS `ContentUnavailableView` + "Tentar de novo"): what failed, why, and a retry. */
+/**
+ * Couldn't load (iOS `ContentUnavailableView` + "Tentar de novo"): what failed ("Não deu para carregar …") and a
+ * retry. Never why: the raw reason goes to the log (warnings pass 2, rule 3).
+ */
 @Composable
-fun ErrorState(title: String, message: String?, onRetry: (() -> Unit)?, modifier: Modifier = Modifier, tag: String? = null) {
+fun ErrorState(title: String, onRetry: (() -> Unit)?, modifier: Modifier = Modifier, tag: String? = null) {
     Column(
         modifier.fillMaxSize().padding(24.dp).tagged(tag),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        if (!message.isNullOrBlank()) {
-            Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-        }
         if (onRetry != null) OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
     }
+}
+
+/**
+ * A failure beside where it came from (ds-aviso "linha inline": the style of a message's "Não enviada · Tentar de novo
+ * · Apagar"): the alert icon, [text] in the destructive colour, and "Tentar de novo" when [onRetry] is given.
+ */
+@Composable
+fun FailureLine(text: String, onRetry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Icon(painterResource(R.drawable.ic_room_alert_circle), null, Modifier.size(IconSize.xs), tint = MaterialTheme.colorScheme.error)
+        Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        if (onRetry != null) {
+            TextButton(onClick = onRetry, modifier = Modifier.testTag(FAILURE_RETRY)) {
+                Text(stringResource(R.string.retry), style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+/** The inline line's "Tentar de novo" (UiAutomator, adb). */
+const val FAILURE_RETRY = "failure.retry"
+
+/** "Enviando…" where an answer goes out (ds-aviso "linha inline, tentando de novo"). */
+@Composable
+fun SendingLine(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.composer_ask_sending),
+        modifier,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 private fun Modifier.tagged(tag: String?) = if (tag != null) testTag(tag) else this

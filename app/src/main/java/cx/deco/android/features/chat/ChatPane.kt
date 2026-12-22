@@ -18,7 +18,6 @@ import cx.deco.android.core.ui.Radius
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -487,13 +486,20 @@ fun ChatPane(
         session.focus.value = null
         scrollTo(id)
     }
-    // A general failure goes to the room's snackbar (Warnings: one at a time, its own time and button); the rest is a toast.
+    // Everything the chat says goes to the room's snackbar (Warnings: one at a time, its own time and button), not a
+    // system Toast (ds-aviso): a failure 8 s with Tentar de novo, a limit 4 s, "Copiado" 2.5 s.
     val warnings = LocalWarnings.current
     ui.notice?.let { notice ->
         val text = noticeText(notice)
         LaunchedEffect(notice) {
-            if (notice is ChatNotice.Warn && warnings != null) warnings.show(notice.warning, notice.text, notice.retry)
-            else Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            when {
+                warnings == null -> Unit
+                notice is ChatNotice.Warn -> warnings.show(notice.warning, notice.text, notice.retry)
+                // Android 13+ shows its own "copied" confirmation.
+                notice is ChatNotice.Copied -> if (android.os.Build.VERSION.SDK_INT < 33) warnings.show(Warning.Done, words = text)
+                notice is ChatNotice.Forwarded -> warnings.show(Warning.Done, words = text)
+                else -> warnings.show(Warning.Notice, words = text)
+            }
             model.dismissNotice()
         }
     }
@@ -1076,8 +1082,13 @@ private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
             ) {
+                // ds-aviso: the alert icon, not a "⚠" glyph; Apagar quiet (muted), Tentar de novo the one to press.
+                Icon(
+                    painterResource(R.drawable.ic_room_alert_circle), null,
+                    Modifier.padding(end = Spacing.xs).size(IconSize.xs), tint = MaterialTheme.colorScheme.error,
+                )
                 Text(
-                    "⚠ " + stringResource(R.string.chat_not_sent),
+                    stringResource(R.string.chat_not_sent),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -1085,7 +1096,7 @@ private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard:
                     Text(stringResource(R.string.chat_try_again), style = MaterialTheme.typography.labelSmall)
                 }
                 TextButton(onClick = { onDiscard(item.clientId) }, modifier = Modifier.testTag(A11y.Chat.DISCARD_UNSENT)) {
-                    Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.chat_delete), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -30,20 +30,19 @@ class RefusalsTest {
         assertNull(Refusals.of(IllegalStateException("this room is archived")))
     }
 
-    @Test fun textIsRateThenRefusalThenTheCatalogue() {
-        assertEquals(R.string.warning_rate_limited, Refusals.text(SocketException.Refused("rate limited")))
-        assertEquals(R.string.refusal_url, Refusals.text(SocketException.Refused("not a valid url")))
-        assertEquals(R.string.warning_failed, Refusals.text(SocketException.Refused("boom")))
-        assertEquals(R.string.warning_failed, Refusals.text(null))
+    @Test fun textIsRateThenRefusalThenTheAction() {
+        assertEquals(R.string.warning_rate_limited, Warnings.text(SocketException.Refused("rate limited"), R.string.fail_vote))
+        assertEquals(R.string.refusal_url, Warnings.text(SocketException.Refused("not a valid url"), R.string.fail_pin))
+        assertEquals(R.string.fail_vote, Warnings.text(SocketException.Refused("boom"), R.string.fail_vote))
+        assertEquals(R.string.fail_vote, Warnings.text(null, R.string.fail_vote))
     }
 
     @Test fun aRefusedActionHasItsSentenceAndNoRetry() {
-        val notice = ChatNotice.failed(SocketException.Refused("too many different reactions")) {}
+        val notice = ChatNotice.failed(SocketException.Refused("too many different reactions"), R.string.fail_react) {}
         assertEquals(R.string.refusal_reactions, notice.text)
         assertNull(notice.retry)
-        val other = ChatNotice.failed(SocketException.Refused("boom")) {}
-        assertEquals(R.string.warning_failed, other.text)
+        val other = ChatNotice.failed(SocketException.Refused("boom"), R.string.fail_react) {}
+        assertEquals(R.string.fail_react, other.text)
         assertEquals(true, other.retry != null)
-        assertEquals(Warning.AnswerNotSent, ChatNotice.failed(null, answer = true).warning)
     }
 }

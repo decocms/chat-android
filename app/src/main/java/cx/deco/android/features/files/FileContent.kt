@@ -162,7 +162,7 @@ private fun FileText(room: String, file: Attachment, modifier: Modifier, content
         val loaded = text
         when {
             loaded == null -> LoadingState()
-            loaded.isFailure -> ErrorState(stringResource(R.string.files_load_failed), loaded.exceptionOrNull()?.message, onRetry = { attempt++ })
+            loaded.isFailure -> ErrorState(stringResource(R.string.files_load_failed), onRetry = { attempt++ })
             else -> content(loaded.getOrThrow())
         }
     }
@@ -181,7 +181,7 @@ private fun LocalFile(room: String, file: Attachment, modifier: Modifier, conten
         val loaded = local
         when {
             loaded == null -> LoadingState()
-            loaded.isFailure -> ErrorState(stringResource(R.string.files_load_failed), loaded.exceptionOrNull()?.message, onRetry = { attempt++ })
+            loaded.isFailure -> ErrorState(stringResource(R.string.files_load_failed), onRetry = { attempt++ })
             else -> content(loaded.getOrThrow())
         }
     }
@@ -257,7 +257,7 @@ private fun PdfPages(file: File, modifier: Modifier) {
     DisposableEffect(renderer) { onDispose { renderer.getOrNull()?.let { r -> runCatching { r.close() } } } }
     val pdf = renderer.getOrNull()
     if (pdf == null) {
-        ErrorState(stringResource(R.string.files_load_failed), renderer.exceptionOrNull()?.message, onRetry = null)
+        ErrorState(stringResource(R.string.files_load_failed), onRetry = null)
         return
     }
     BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {

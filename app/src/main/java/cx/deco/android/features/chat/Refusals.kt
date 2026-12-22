@@ -8,7 +8,7 @@ import cx.deco.android.core.chat.SocketException
  * The room's known refusals, each in the person's words (web features/snackbar/refusals.ts, chat-ux
  * guia-texto-de-erro "Recusas do servidor"; desktop src/snackbar.rs REFUSALS): one short sentence, pt and en. The
  * server's own text is never shown: it is matched here (a lower-case prefix: the server may add detail after it) and
- * goes to the log. A reason not in this list is the catalogue's line ([Warnings]).
+ * goes to the log. A reason not in this list is the action's "Não deu para <ação>." ([Warnings.text]).
  */
 object Refusals {
     val LIST: List<Pair<String, Int>> = listOf(
@@ -53,10 +53,3 @@ object Refusals {
     /** The same for a failure: only a refusal of the room ([SocketException.Refused]) has a reason to match. */
     @StringRes
     fun of(error: Throwable?): Int? = (error as? SocketException.Refused)?.takeIf { !it.lost }?.let { of(it.reason) }
-
-    /** What a failed background action says (web snackbar/model.ts failureText): "too many", a known refusal's own
-     *  sentence, else [Warnings.action]'s line. */
-    @StringRes
-    fun text(error: Throwable?): Int =
-        if (Warnings.rateLimited(error)) Warning.RateLimited.text else of(error) ?: Warnings.action(error).text
-}

@@ -89,7 +89,8 @@ fun AppFrame(
         HorizontalDivider()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                error != null -> ErrorState(stringResource(R.string.apps_failed), error, onRetry = onReload)
+                // Its words (AppLabels: "Não deu para abrir o app.", or sign in first), never the raw reason.
+                error != null -> ErrorState(error.orEmpty(), onRetry = onReload)
                 html == null -> LoadingState()
                 !fullscreen -> WebHost(web, Modifier.fillMaxSize())
             }

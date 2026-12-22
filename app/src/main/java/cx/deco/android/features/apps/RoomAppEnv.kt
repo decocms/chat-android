@@ -57,6 +57,7 @@ class RoomAppEnv(
             mainRoom = context.getString(R.string.apps_main_room),
             useTool = { t, c -> context.getString(R.string.apps_ask_use_tool, t, c) },
             signInFirst = context.getString(R.string.apps_signin_first),
+            failed = context.getString(R.string.apps_failed),
         )
     }
 }

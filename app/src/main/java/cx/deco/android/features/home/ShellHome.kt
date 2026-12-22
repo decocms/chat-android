@@ -300,7 +300,7 @@ fun ShellHome(
             when {
                 // Not loaded yet, or /api/me failed with nothing to show: say so (with a retry), not "nothing here".
                 me == null && state.error != null ->
-                    ErrorState(stringResource(R.string.home_rooms_failed), state.error, onRetry = model::refresh, tag = A11y.Home.ERROR)
+                    ErrorState(stringResource(R.string.home_rooms_failed), onRetry = model::refresh, tag = A11y.Home.ERROR)
                 me == null || (tab == PhoneTab.Threads && !threads.ready) -> LoadingState(tag = A11y.Home.LOADING)
                 tab == PhoneTab.Rooms -> RoomList(model, "", onEdit, { notices() }, dms = false, onOpen = onOpenRoom)
                 tab == PhoneTab.Dms -> RoomList(model, "", onEdit, { pinned(); notices() }, dms = true, onOpen = onOpenRoom)

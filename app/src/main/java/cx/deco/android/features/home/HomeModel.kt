@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import androidx.annotation.StringRes
+import cx.deco.android.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
@@ -122,7 +124,7 @@ class HomeModel(
     val errors: SharedFlow<Int> = _errors.asSharedFlow()
 
     private val resolver = UndoableResolve(viewModelScope, undoWindowMs, outlive) { item ->
-        if (attempt { api.resolveWait(item.bookId, item.ref) } != null) {
+        if (attempt(R.string.home_resolve_failed) { api.resolveWait(item.bookId, item.ref) } != null) {
             _inbox.update { it?.without(item) }
             repo.update { it.withoutWait(item) }
         }
@@ -204,7 +206,9 @@ class HomeModel(
             if (read != threadsRead) return
             // A failed read ends the hold (web inbox.ts `phase` "error"); the last good list stays.
             _threads.value = if (_threads.value.threads.isEmpty()) {
-                Threads(ready = true, error = e.message ?: e.toString(), revision = revision)
+                // The screen says "Não deu para carregar suas threads." (ThreadInboxList); the reason only in the log.
+                cx.deco.android.features.chat.Warnings.log("threads", e)
+                Threads(ready = true, error = e.javaClass.simpleName, revision = revision)
             } else {
                 _threads.value.copy(revision = revision)
             }
@@ -349,7 +353,7 @@ class HomeModel(
 
     /** "Entrar" on a company card: a company room lets you in at once; true = you are in (open it). */
     suspend fun joinCompany(roomId: String): Boolean {
-        val member = attempt { api.join(roomId) }?.value ?: return false
+        val member = attempt(R.string.home_join_failed) { api.join(roomId) }?.value ?: return false
         _company.update { rooms -> rooms.filter { it.id != roomId } }
         repo.load()
         return member
@@ -358,10 +362,10 @@ class HomeModel(
     /** A room invite's card: "Entrar" (true: open the room) or ✕ Recusar, gone from the list at once. */
     suspend fun answerInvite(roomId: String, yes: Boolean): Boolean {
         if (!yes) {
-            change({ me -> me.copy(invites = me.invites.filter { it.bookId != roomId }) }) { api.answerInvite(roomId, false) }
+            change(R.string.home_decline_invite_failed, { me -> me.copy(invites = me.invites.filter { it.bookId != roomId }) }) { api.answerInvite(roomId, false) }
             return false
         }
-        val done = attempt { api.answerInvite(roomId, true) } != null
+        val done = attempt(R.string.home_accept_invite_failed) { api.answerInvite(roomId, true) } != null
         repo.load()
         return done
     }
@@ -396,7 +400,7 @@ class HomeModel(
 
     /** Answers in the item's own thread, and resolves it with the answer when asked. */
     suspend fun reply(item: InboxItem, text: String, alsoResolve: Boolean): Boolean {
-        attempt { api.post(item.bookId, text.trim(), item.thread) } ?: return false
+        attempt(R.string.home_reply_failed) { api.post(item.bookId, text.trim(), item.thread) } ?: return false
         if (alsoResolve) resolve(item)
         return true
     }
@@ -404,17 +408,17 @@ class HomeModel(
     /** Aprovar ("done") / Reprovar ("todo") a task in review; then it leaves the inbox. */
     fun review(task: Inbox.Task, status: String) {
         viewModelScope.launch {
-            val sent = attempt { commands.send(task.bookId, "task.status", params { put("id", task.taskId); put("status", status) }) }
+            val sent = attempt(R.string.home_review_failed) { commands.send(task.bookId, "task.status", params { put("id", task.taskId); put("status", status) }) }
             if (sent != null) resolve(InboxItem.Task(task))
         }
     }
 
     // Room menu (navigation.room-menu, inbox.mark-read, navigation.leave-archive)
 
-    fun markRead(book: Book) = change({ it.replacing(book.id) { b -> b.withRead() } }) { api.markRead(book.id) }
+    fun markRead(book: Book) = change(R.string.home_mark_read_failed, { it.replacing(book.id) { b -> b.withRead() } }) { api.markRead(book.id) }
 
     /** navigation.favorites: "Favoritar sala" / "Tirar dos favoritos" (web controller `favorite`); drawn at once. */
-    fun favorite(book: Book, on: Boolean) = change({
+    fun favorite(book: Book, on: Boolean) = change(if (on) R.string.home_favorite_failed else R.string.home_unfavorite_failed, {
         it.replacing(book.id) { b -> b.copy(favoriteAt = if (on) System.currentTimeMillis().toDouble() else null) }
     }) { api.setFavorite(book.id, on) }
 
@@ -444,7 +448,7 @@ class HomeModel(
     }
 
     /** "Ligar agent" (web rooms `agentOn`): your agent on there, so the room joins the rail. */
-    fun agentOn(book: Book) = change({ it.replacing(book.id) { b -> b.copy(agentOn = true) } }) { api.agentOn(book.id) }
+    fun agentOn(book: Book) = change(R.string.home_agent_on_failed, { it.replacing(book.id) { b -> b.copy(agentOn = true) } }) { api.agentOn(book.id) }
 
     private val _pinsOpen = MutableStateFlow(prefs.pinsOpen)
     /** navigation.favorites: the star's folder on the rail is open (web localStorage `vb:pins-open:<email>`; open when never set). */
@@ -488,7 +492,7 @@ class HomeModel(
     /** A new order or folders: drawn at once, saved whole (POST /api/rail), the server's copy after. */
     fun saveRail(shape: List<Rail.Item>) {
         if (shape == railShape()) return
-        railChange({ Rail.applied(it, shape) }) { api.saveRail(shape.wire()) }
+        railChange(R.string.home_move_room_failed, { Rail.applied(it, shape) }) { api.saveRail(shape.wire()) }
     }
 
     /** A folder just made by "Nova pasta…": its name field is open, and "cancel" puts the rail back as [before]. */
@@ -512,7 +516,7 @@ class HomeModel(
         val tint = Rail.nextTint(me?.folders.orEmpty())
         val shape = Rail.newFolder(before, room, id)
         if (id !in _openFolders.value) toggleFolder(id)
-        railChange({ Rail.applied(it, shape).withFolder(Me.Folder(id, roomName, tint)) }) {
+        railChange(R.string.home_new_folder_failed, { Rail.applied(it, shape).withFolder(Me.Folder(id, roomName, tint)) }) {
             api.saveRail(shape.wire())
             api.setRailFolder(id, roomName, tint)
         }
@@ -532,7 +536,7 @@ class HomeModel(
     fun cancelNewFolder() {
         val made = _naming.value ?: return
         _naming.value = null
-        railChange({ Rail.applied(it, made.before) }) { api.saveRail(made.before.wire()) }
+        railChange(R.string.home_move_room_failed, { Rail.applied(it, made.before) }) { api.saveRail(made.before.wire()) }
     }
 
     /** "Marcar pasta como lida": every room in it with something to read ([roomUnread]). */
@@ -541,7 +545,7 @@ class HomeModel(
         val unread = rooms.filter { roomUnread(me, it) }
         if (unread.isEmpty()) return
         val ids = unread.map { it.id }.toSet()
-        change({ me -> me.copy(books = me.books.map { if (it.id in ids) it.withRead() else it }) }) { unread.forEach { api.markRead(it.id) } }
+        change(R.string.home_mark_read_failed, { me -> me.copy(books = me.books.map { if (it.id in ids) it.withRead() else it }) }) { unread.forEach { api.markRead(it.id) } }
     }
 
     private fun folder(id: String): Me.Folder? = repo.state.value.me?.folders?.firstOrNull { it.id == id }
@@ -564,7 +568,7 @@ class HomeModel(
     /** Its name (blank = none) and colour, both (POST /api/rail/folders/:id sets the two). */
     fun saveFolder(id: String, name: String, tint: String?) {
         val clean = Rail.folderName(name)
-        railChange({ me -> me.copy(folders = me.folders.map { if (it.id == id) it.copy(name = clean, tint = tint) else it }) }) {
+        railChange(R.string.home_save_folder_failed, { me -> me.copy(folders = me.folders.map { if (it.id == id) it.copy(name = clean, tint = tint) else it }) }) {
             api.setRailFolder(id, clean, tint)
         }
     }
@@ -585,7 +589,7 @@ class HomeModel(
         val before = railShape()
         val rooms = before.firstOrNull { it.folder == id }?.rooms ?: return
         val shape = Rail.dissolve(before, id)
-        railChange({ Rail.applied(it, shape) }) { api.saveRail(shape.wire()) }
+        railChange(R.string.home_delete_folder_failed, { Rail.applied(it, shape) }) { api.saveRail(shape.wire()) }
         if (id in _openFolders.value) toggleFolder(id)
         _folderDeleted.tryEmit(DeletedFolder(folder, rooms))
     }
@@ -595,7 +599,7 @@ class HomeModel(
         val id = deleted.folder.id
         val shape = Rail.regroup(railShape(), id, deleted.rooms)
         if (shape.none { it.folder == id }) return
-        railChange({ Rail.applied(it, shape).withFolder(deleted.folder) }) {
+        railChange(R.string.home_undo_failed, { Rail.applied(it, shape).withFolder(deleted.folder) }) {
             api.saveRail(shape.wire())
             api.setRailFolder(id, deleted.folder.name, deleted.folder.tint)
         }
@@ -612,22 +616,22 @@ class HomeModel(
      */
     private val railWrites = Mutex()
 
-    private fun railChange(local: (Me) -> Me, write: suspend () -> Unit) {
+    private fun railChange(@StringRes action: Int, local: (Me) -> Me, write: suspend () -> Unit) {
         repo.update(local)
         viewModelScope.launch {
             railWrites.withLock {
-                attempt { write() }
+                attempt(action) { write() }
                 quiet { repo.load() }
             }
         }
     }
 
     /** "Arquivar": a room for everyone (scope "room"), a DM or a group only for you (web rooms/session.ts archive). */
-    fun archive(book: Book) = change({ it.removing(book.id) }) {
+    fun archive(book: Book) = change(R.string.home_archive_failed, { it.removing(book.id) }) {
         api.setArchived(book.id, true, RoomArchive.scopeOf(book))
     }
 
-    fun leave(book: Book) = change({ it.removing(book.id) }) { api.leave(book.id) }
+    fun leave(book: Book) = change(R.string.home_leave_failed, { it.removing(book.id) }) { api.leave(book.id) }
 
     private val _deleting = MutableStateFlow<RoomDelete.Pending?>(null)
     /** "Apagar sala"'s confirm: waiting on the server, or why it said no. Null = nothing asked. */
@@ -674,17 +678,17 @@ class HomeModel(
     }
 
     /** Shown at once; the server's copy replaces it (or puts it back on failure). */
-    private fun change(local: (Me) -> Me, write: suspend () -> Unit) {
+    private fun change(@StringRes action: Int, local: (Me) -> Me, write: suspend () -> Unit) {
         repo.update(local)
         viewModelScope.launch {
-            attempt { write() }
+            attempt(action) { write() }
             repo.load()
         }
     }
 
     /** "Editar sala…": name over the room's socket, colour and icon over HTTP. */
     suspend fun saveRoom(book: Book, title: String, tint: String?, png: ByteArray?): Boolean {
-        val done = attempt {
+        val done = attempt(R.string.home_save_room_failed) {
             val name = title.trim()
             if (name.isNotEmpty() && name != book.title) commands.send(book.id, "title", params { put("title", name) })
             if (tint != book.tint) api.setTint(book.id, tint)
@@ -694,27 +698,27 @@ class HomeModel(
         return done
     }
 
-    suspend fun openSmartInbox(): String? = attempt { api.smartInbox() }?.value
+    suspend fun openSmartInbox(): String? = attempt(R.string.home_open_inbox_failed) { api.smartInbox() }?.value
 
     // DMs (dms.requests, dms.new-message)
 
     /** "Aceitar": the DM opens; returns its id. */
-    suspend fun accept(email: String): String? = attempt { api.connect(email) }?.value?.also { repo.load() }
+    suspend fun accept(email: String): String? = attempt(R.string.home_accept_request_failed) { api.connect(email) }?.value?.also { repo.load() }
 
-    fun decline(email: String) = change({ me -> me.copy(requests = me.requests.filter { it.email != email }) }) { api.dismissRequest(email) }
+    fun decline(email: String) = change(R.string.home_decline_request_failed, { me -> me.copy(requests = me.requests.filter { it.email != email }) }) { api.dismissRequest(email) }
 
     /**
      * Write to someone: [Written.Open] with the DM's id, or [Written.Requested]
      * when it went as a request (someone outside your rooms). Null = failed.
      */
     suspend fun write(email: String, text: String?): Written? {
-        val id = attempt { api.connect(email, text?.trim()?.takeIf { it.isNotEmpty() }) } ?: return null
+        val id = attempt(R.string.fail_send_message) { api.connect(email, text?.trim()?.takeIf { it.isNotEmpty() }) } ?: return null
         repo.load()
         return id.value?.let(Written::Open) ?: Written.Requested
     }
 
     /** dms.group: opens a private group with these people (web NewMessage `group`): its room, or null (said why). */
-    suspend fun group(emails: List<String>): String? = attempt { api.openGroup(emails) }?.value?.also { repo.load() }
+    suspend fun group(emails: List<String>): String? = attempt(R.string.home_group_failed) { api.openGroup(emails) }?.value?.also { repo.load() }
 
     sealed interface Written {
         data class Open(val roomId: String) : Written
@@ -723,11 +727,11 @@ class HomeModel(
 
     // New room (home.new-room)
 
-    suspend fun startRoom(text: String): String? = attempt { api.startRoom(text.trim()).id }?.value?.also { repo.load() }
+    suspend fun startRoom(text: String): String? = attempt(R.string.home_start_room_failed) { api.startRoom(text.trim()).id }?.value?.also { repo.load() }
 
     // Onboarding (onboarding.steps, onboarding.agent-wait)
 
-    suspend fun setName(name: String): Boolean = attempt { api.setName(name.trim()) } != null
+    suspend fun setName(name: String): Boolean = attempt(R.string.home_set_name_failed) { api.setName(name.trim()) } != null
 
     /** Polls every [everyMs], at most [times] (as the web), until a Claude shows up. */
     suspend fun waitForAgent(everyMs: Long = 4_000, times: Int = 150) {
@@ -753,7 +757,7 @@ class HomeModel(
         _openingGuide.value = true
         viewModelScope.launch {
             try {
-                attempt { api.guideRoom() }?.let { onOpen(it.value) }
+                attempt(R.string.home_open_guide_failed) { api.guideRoom() }?.let { onOpen(it.value) }
             } finally {
                 _openingGuide.value = false
             }
@@ -773,15 +777,15 @@ class HomeModel(
         resolver.flush()
     }
 
-    /** Runs [block]; a failure is said once on [errors] and gives null. */
-    private suspend fun <T> attempt(block: suspend () -> T): Box<T>? = try {
+    /** Runs [block]; a failure of [action] is said once on [errors] ("Não deu para <ação>.") and gives null. */
+    private suspend fun <T> attempt(@StringRes action: Int, block: suspend () -> T): Box<T>? = try {
         Box(block())
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        // The catalogue's words or a known refusal's sentence (warnings standard); the raw reason goes to the log.
+        // "Não deu para <ação>." or a known refusal's sentence (Warnings.text); the raw reason goes to the log.
         cx.deco.android.features.chat.Warnings.log("home", e)
-        _errors.tryEmit(cx.deco.android.features.chat.Refusals.text(e))
+        _errors.tryEmit(cx.deco.android.features.chat.Warnings.text(e, action))
         null
     }
 

@@ -65,12 +65,11 @@ fun ProfileScreen(model: ProfileModel, onBack: () -> Unit) {
                     Text(stringResource(R.string.profile_missing), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.profile_missing_body), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                is ProfileModel.State.Failed -> Column(
+                ProfileModel.State.Failed -> Column(
                     Modifier.align(Alignment.Center).padding(32.dp).testTag(A11y.Profile.ERROR),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(stringResource(R.string.profile_failed), color = DecoColors.destructive, fontWeight = FontWeight.SemiBold)
-                    Text(s.message, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
                     TextButton(onClick = model::load) { Text(stringResource(R.string.retry)) }
                 }
                 is ProfileModel.State.Loaded -> ProfileBody(s.profile, s.who)

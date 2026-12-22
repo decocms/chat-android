@@ -99,7 +99,6 @@ object SandboxesPane : RoomPane("sandboxes", R.string.pane_sandboxes, R.drawable
             list == null && ui.loading -> LoadingState(modifier)
             list == null -> ErrorState(
                 stringResource(R.string.sandboxes_read_failed),
-                ui.loadError?.message,
                 onRetry = { model.load() },
                 modifier = modifier,
             )
@@ -222,7 +221,8 @@ private fun SandboxCardView(card: SandboxCard, busy: Boolean, model: SandboxesMo
                     modifier = Modifier.testTag(A11y.Sandboxes.cost(card.id)),
                 )
             }
-            card.error?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = DecoColors.destructive) }
+            // The machine's own error is for the log (Ver log), never on the card (warnings pass 2).
+            if (!card.error.isNullOrBlank()) Text(stringResource(R.string.sandboxes_machine_failed), style = MaterialTheme.typography.bodySmall, color = DecoColors.destructive)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 if (!card.isStudio) {
                     TextButton(onClick = { model.power(card) }, enabled = !busy, modifier = Modifier.testTag(A11y.Sandboxes.power(card.id))) {

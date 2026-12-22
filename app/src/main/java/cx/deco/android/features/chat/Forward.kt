@@ -166,7 +166,7 @@ fun ForwardSheet(
                                     close { onSent(name) }
                                 } catch (e: Exception) {
                                     Warnings.log("forward", e)
-                                    error = Refusals.text(e)
+                                    error = Warnings.text(e, R.string.fail_forward)
                                 } finally {
                                     sending = false
                                 }

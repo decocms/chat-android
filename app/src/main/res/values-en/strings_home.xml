@@ -15,7 +15,7 @@
     <string name="home_chip_all">All</string>
     <string name="home_chip_unread">Unread</string>
     <string name="home_chip_waiting">Waiting on you</string>
-    <string name="home_rooms_failed">Couldn\'t load your rooms</string>
+    <string name="home_rooms_failed">Couldn\'t load your rooms.</string>
     <string name="home_all_read">All caught up.</string>
     <string name="home_nothing_waits">Nothing waits on you.</string>
     <string name="home_first_room">Create your first room</string>
@@ -153,12 +153,12 @@
     </plurals>
     <!-- The phone home's Threads tab (web ThreadInbox). -->
     <string name="threads_inbox_empty">Nothing for you right now.</string>
-    <string name="threads_inbox_failed">Could not load your threads</string>
+    <string name="threads_inbox_failed">Couldn\'t load your threads.</string>
     <string name="threads_inbox_dismiss">Not interested</string>
     <string name="threads_inbox_dismiss_changed">There are new messages. Open the thread and try again.</string>
     <!-- A room's thread menu: "Não tenho interesse" went through (web threadActions.ts). -->
     <string name="thread_dismissed">Notifications dismissed</string>
-    <string name="threads_inbox_dismiss_failed">Couldn\'t dismiss notifications. Try again.</string>
+    <string name="threads_inbox_dismiss_failed">Couldn\'t dismiss the notifications.</string>
     <!-- inbox.priority: why a row waits on you and what you do next (web ThreadInbox askView). -->
     <string name="ask_blocked">Your agent is stopped in the terminal</string>
     <string name="ask_blocked_next">Answer your agent in the terminal</string>
@@ -183,7 +183,7 @@
     <string name="home_group_remove">Remove %1$s</string>
     <string name="home_group_start">Start group</string>
     <string name="home_group_create">Start group with %1$d people</string>
-    <string name="home_group_failed">Couldn\'t start the group. Try again.</string>
+    <string name="home_group_failed">Couldn\'t create the group.</string>
     <string name="tour_open_guide">Open the guide</string>
     <string name="tour_show">Show the tour</string>
 </resources>

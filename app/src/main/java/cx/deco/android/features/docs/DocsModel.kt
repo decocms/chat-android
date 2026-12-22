@@ -1,6 +1,6 @@
 package cx.deco.android.features.docs
 
-import cx.deco.android.features.chat.Refusals
+import cx.deco.android.R
 import cx.deco.android.features.chat.Warnings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -223,7 +223,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
             } catch (e: Exception) {
                 _ui.update { it.copy(saving = false) }
                 Warnings.log("doc", e)
-                onError(Refusals.text(e))
+                onError(Warnings.text(e, R.string.fail_save_doc))
             }
         }
     }
@@ -264,6 +264,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
         val text: String = "",
         /** Editing an existing reminder: the name is its file's, fixed. */
         val fixed: Boolean = false,
+        /** Why it was not saved: "" = no name or no text; anything else = the save failed (its reason is in the log). */
         val error: String? = null,
         val saving: Boolean = false,
         /** documents.edit: the shared (Yjs) editor; false = it was refused, the plain text editor instead. */
@@ -296,7 +297,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
 
     /**
      * Saves `reminders/<name>.md`; the server reads when it runs from the text.
-     * The form stays open with the server's complaint until the text says when.
+     * Refused, the form stays open with "Não deu para salvar o lembrete.".
      */
     fun saveReminder(onSaved: () -> Unit) {
         val draft = _reminder.value ?: return
@@ -311,7 +312,9 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
                 api.uploadReminder(roomId, name, draft.text.trim())
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                e.message ?: e.javaClass.simpleName
+                // "Não deu para salvar o lembrete." on screen; the server's reason only in the log.
+                Warnings.log("reminder", e)
+                "failed"
             }
             if (error == null) {
                 _reminder.value = null
@@ -331,7 +334,7 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
                 commands.forEach { run(it) }
             } catch (e: Exception) {
                 Warnings.log("doc", e)
-                onError(Refusals.text(e))
+                onError(Warnings.text(e, R.string.fail_send))
             }
         }
     }

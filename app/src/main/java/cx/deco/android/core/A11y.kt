@@ -691,6 +691,9 @@ object A11y {
         fun card(id: Long) = "interactive.card.$id"
         fun chart(id: Long) = "interactive.chart.$id"
         fun button(id: Long, label: String) = "interactive.button.$id.$label"
+        /** The answer to a card's or a permission's buttons: on its way / not sent (ds-aviso, linha inline). */
+        fun sending(id: Long) = "interactive.sending.$id"
+        fun notSent(id: Long) = "interactive.notSent.$id"
         fun footer(id: Long) = "interactive.footer.$id"
         fun embed(id: String) = "interactive.embed.$id"
         fun embedFull(id: String) = "interactive.embedFull.$id"

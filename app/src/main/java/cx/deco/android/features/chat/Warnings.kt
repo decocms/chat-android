@@ -9,28 +9,36 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * The warnings catalogue (decocms/chat-ux guia-texto-de-erro, "Catálogo"): what a general failure says, on the room's
- * snackbar, and for how long. The same words on web, desktop, iOS and Android. A send that fails is not here: it stays
- * on its own row ("Não enviada · Tentar de novo · Apagar", [Outbox]).
+ * The warnings catalogue (decocms/chat-ux guia-texto-de-erro, "Catálogo"; ds-aviso): what the room's snackbar says,
+ * and for how long. The same words on web, desktop, iOS and Android. A failure whose origin is still on screen is not
+ * here: it shows beside it (a send's "Não enviada · Tentar de novo · Apagar", [Outbox]; a card's or a permission's
+ * answer, [ChatUi.answerFailed]).
  *
- * [ms] = how long it stays (null: until the model takes it away); [canRetry] = it has the "Tentar de novo" button.
+ * [text] = its own words (0: the caller gives them, [WarningHost.show]); [ms] = how long it stays (null: until the
+ * model takes it away); [canRetry] = it can have the "Tentar de novo" button.
  */
 enum class Warning(@param:StringRes val text: Int, val ms: Long?, val canRetry: Boolean) {
     /** The room's socket is down (no network, or the server does not answer): until it is back. */
     Connection(R.string.warning_connection, null, true),
     /** It is back, after [Connection] was shown. */
     Connected(R.string.warning_connected, 2_000, false),
-    /** A card's button or a permission's answer did not go. */
-    AnswerNotSent(R.string.warning_answer_not_sent, 8_000, true),
     /** Too many calls in a row (429, "rate limited"). */
     RateLimited(R.string.warning_rate_limited, 4_000, false),
-    /** Anything else that failed in the background. */
-    Failed(R.string.warning_failed, 8_000, true),
+    /** An action that failed with no place on screen to say so: "Não deu para <ação>." ([Warnings.text]). */
+    Failed(0, 8_000, true),
+    /** A known refusal of the room ([Refusals]): its own sentence, no button (trying again is refused again). */
+    Refused(0, 8_000, false),
+    /** A limit or a notice (a file too big, dictation stopped): 4 s, no button. */
+    Notice(0, 4_000, false),
+    /** A routine confirmation ("Copiado"): 2.5 s, no button. */
+    Done(0, 2_500, false),
 }
 
 /**
- * A failure's reason → the catalogue's words. Never the raw text of the server or of the exception (`e.message`,
- * "429", "internal error"): that goes to the log only ([log]).
+ * The one error translator (warnings pass 2, rule 3): a failure → the words to show. Never the raw text of the server
+ * or of the exception (`e.message`, "429", "internal error", "forbidden"): that goes to the log only ([log]). What
+ * the person sees is, in order: "too many" ([Warning.RateLimited]), a known refusal's own sentence ([Refusals]), else
+ * "Não deu para <ação>." with the action the call site knows.
  */
 object Warnings {
     /** Offline for this long before the room says so (a blip never shows). */
@@ -47,11 +55,45 @@ object Warnings {
         return RATE_WORDS.any { it in text } || HTTP_429.containsMatchIn(text)
     }
 
-    /** A background action (a command, an upload, a reaction) that failed. */
-    fun action(error: Throwable?): Warning = if (rateLimited(error)) Warning.RateLimited else Warning.Failed
+    /** The words for [error] of [action] ("Não deu para <ação>.", a string resource): see the class. */
+    @StringRes
+    fun text(error: Throwable?, @StringRes action: Int): Int =
+        if (rateLimited(error)) Warning.RateLimited.text else Refusals.of(error) ?: action
 
-    /** A card's or a permission's answer that did not go. */
-    fun answer(error: Throwable?): Warning = if (rateLimited(error)) Warning.RateLimited else Warning.AnswerNotSent
+    /** Which snackbar [error] is: too many, a known refusal (no button), or a failure that can be tried again. */
+    fun kind(error: Throwable?): Warning = when {
+        rateLimited(error) -> Warning.RateLimited
+        Refusals.of(error) != null -> Warning.Refused
+        else -> Warning.Failed
+    }
+
+    /** A room command's action, for its "Não deu para <ação>." (the command's name: web room/commands.ts). */
+    @StringRes
+    fun actionOf(method: String): Int = when (method) {
+        "msg" -> R.string.fail_send_message
+        "msg.edit" -> R.string.fail_edit_message
+        "msg.delete" -> R.string.fail_delete_message
+        "msg.history" -> R.string.fail_history
+        "epic" -> R.string.fail_create_thread
+        "epic.del", "epic.kill" -> R.string.fail_delete_thread
+        "epic.status" -> R.string.fail_thread_status
+        "epic.rename" -> R.string.fail_rename_thread
+        "epic.restore" -> R.string.thread_restore_failed
+        "react" -> R.string.fail_react
+        "vote" -> R.string.fail_vote
+        "poll.create" -> R.string.fail_poll_create
+        "poll.close" -> R.string.fail_poll_close
+        "pin.add" -> R.string.fail_pin
+        "pin.del" -> R.string.fail_unpin
+        "task.add" -> R.string.fail_task_add
+        "task.status" -> R.string.fail_task_status
+        "ask.dismiss" -> R.string.fail_close_asks
+        "approveRule.add" -> R.string.fail_rule_add
+        "approveRule.del" -> R.string.fail_rule_del
+        "doc" -> R.string.fail_save_doc
+        "suggestion" -> R.string.fail_suggestion
+        else -> R.string.fail_send
+    }
 
     /** The raw reason, for whoever reads the log; never for the person. */
     fun log(what: String, error: Throwable) {
@@ -72,8 +114,10 @@ class WarningHost {
         val retry: (() -> Unit)?,
         val id: Long,
         val again: Boolean = false,
-        /** Its words: the warning's, or a known refusal's own sentence ([Refusals]). */
+        /** Its words: the warning's, the action's ("Não deu para <ação>."), or a known refusal's own sentence. */
         @param:StringRes val text: Int = warning.text,
+        /** Words already in the person's language (a file's name in them), in place of [text]. */
+        val words: String? = null,
     )
 
     private val _shown = MutableStateFlow<Shown?>(null)
@@ -84,9 +128,13 @@ class WarningHost {
     private var seq = 0L
 
     /** [retry] = the "Tentar de novo" button, when the warning has one ([Warning.canRetry]). */
-    fun show(warning: Warning, @StringRes text: Int = warning.text, retry: (() -> Unit)? = null) {
-        _shown.value = Shown(warning, retry?.takeIf { warning.canRetry }, ++seq, text = text)
+    fun show(warning: Warning, @StringRes text: Int = warning.text, retry: (() -> Unit)? = null, words: String? = null) {
+        _shown.value = Shown(warning, retry?.takeIf { warning.canRetry }, ++seq, text = text, words = words)
     }
+
+    /** A failure of [action] with no place on screen ([Warnings.text]: too many, a known refusal, or the action's). */
+    fun failed(error: Throwable?, @StringRes action: Int, retry: (() -> Unit)? = null) =
+        show(Warnings.kind(error), Warnings.text(error, action), retry)
 
     /** The room has been down for [Warnings.CONNECTION_AFTER_MS]; [reconnect] is its "Tentar de novo". */
     fun connectionLost(reconnect: () -> Unit) {

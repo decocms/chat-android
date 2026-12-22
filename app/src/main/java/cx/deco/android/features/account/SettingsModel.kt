@@ -1,6 +1,7 @@
 package cx.deco.android.features.account
 
 import androidx.lifecycle.ViewModel
+import cx.deco.android.R
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.ChatApi
@@ -26,7 +27,8 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
         data object InvalidHandle : Notice
         data object NameTooLong : Notice
         data object BadImage : Notice
-        data class Failed(val message: String) : Notice
+        /** "Não deu para <ação>." ([text]); the raw reason only in the log. */
+        data class Failed(@param:androidx.annotation.StringRes val text: Int) : Notice
     }
 
     data class State(
@@ -190,7 +192,8 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
                     _state.update { it.copy(saving = false) }
                     signOutHere()
                 } else {
-                    _state.update { it.copy(saving = false, notice = Notice.Failed(e.message ?: e.toString())) }
+                    cx.deco.android.features.chat.Warnings.log("logout all", e)
+                    _state.update { it.copy(saving = false, notice = Notice.Failed(R.string.settings_signout_all_failed)) }
                 }
             }
         }
@@ -209,7 +212,8 @@ class SettingsModel(private val api: ChatApi, private val me: MeRepository) : Vi
                 throw e
             } catch (e: Exception) {
                 onError()
-                _state.update { it.copy(saving = false, notice = Notice.Failed(e.message ?: e.toString())) }
+                cx.deco.android.features.chat.Warnings.log("settings", e)
+                _state.update { it.copy(saving = false, notice = Notice.Failed(cx.deco.android.features.chat.Warnings.text(e, R.string.settings_save_failed))) }
             }
         }
     }

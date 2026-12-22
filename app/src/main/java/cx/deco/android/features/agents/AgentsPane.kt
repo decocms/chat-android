@@ -136,7 +136,6 @@ object AgentsPane : RoomPane("agents", R.string.pane_agents, R.drawable.ic_room_
             agents == null && ui.loading -> LoadingState(modifier)
             agents == null -> ErrorState(
                 stringResource(R.string.agents_read_failed),
-                ui.loadError?.message,
                 onRetry = { model.load() },
                 modifier = modifier.testTag(A11y.Agents.ERROR),
             )
@@ -349,11 +348,11 @@ private fun statusText(summary: Agents.Summary): String {
     return if (summary.queued > 0) base + " · " + pluralStringResource(R.plurals.agents_queued_count, summary.queued, summary.queued) else base
 }
 
+/** "Não deu para <ação>." (or a known refusal's sentence); a taken name says so. Never the server's words. */
 @Composable
-internal fun failureText(failure: Failure): String = when {
-    failure.status == 409 -> stringResource(R.string.agents_name_taken)
-    failure.message.isNotBlank() -> failure.message
-    else -> stringResource(R.string.agents_failed)
+internal fun failureText(failure: Failure): String = when (failure.status) {
+    409 -> stringResource(R.string.agents_name_taken)
+    else -> stringResource(failure.action)
 }
 
 private fun LazyListScope.header(text: Int) {

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cx.deco.android.R
+import cx.deco.android.core.ui.FailureLine
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.Attachment
@@ -90,6 +91,8 @@ fun FileViewer(
         val isImage = FilesModel.view(file.type, file.name) == FilesModel.View.Image
         val images = remember(files, file) { FilesModel.images(files).let { if (isImage && file !in it) listOf(file) + it else it } }
         var current by remember(file) { mutableStateOf(file) }
+        var issue by remember(file) { mutableStateOf<Int?>(null) }
+        LaunchedEffect(issue) { if (issue != null) { kotlinx.coroutines.delay(8_000); issue = null } }
         Surface(Modifier.fillMaxSize().testTag(A11y.Files.VIEWER), color = if (isImage) androidx.compose.ui.graphics.Color.Black else MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 val pager = rememberPagerState(initialPage = images.indexOf(file).coerceAtLeast(0)) { if (isImage) images.size else 1 }
@@ -123,10 +126,13 @@ fun FileViewer(
                         }
                         if (!isImage) VersionPicker(FilesModel.versions(files, current.name), current) { current = it }
                         if (AppsModel.shareableRoomApp(current)) AppShareButton(room, current.id)
-                        FileMenu(room, current, onPin)
+                        FileMenu(room, current, onPin, onIssue = { issue = it })
                     }
                 }
                 HorizontalDivider()
+                // A ⋮ action that failed (Baixar, Compartilhar, Abrir em outro app): said here, under the bar, until
+                // the next one (ds-aviso, linha inline: the viewer covers the room's snackbar).
+                issue?.let { FailureLine(stringResource(it), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) }
                 if (isImage) {
                     var zoomed by remember { mutableStateOf(false) }
                     HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !zoomed, key = { images[it].id }) { page ->
@@ -166,29 +172,42 @@ fun VersionPicker(versions: List<Attachment>, current: Attachment, onPick: (Atta
     }
 }
 
-/** ⋮ of a file: Baixar, Compartilhar, Abrir em outro app, Fixar na lateral. */
+/**
+ * ⋮ of a file: Baixar, Compartilhar, Abrir em outro app, Fixar na lateral. A failure says the action ("Não deu para
+ * baixar o arquivo.") through [onIssue] (the viewer, full screen, shows it under its bar), else on the room's snackbar
+ * (the menu is gone); never a system Toast (ds-aviso).
+ */
 @Composable
-fun FileMenu(room: String, file: Attachment, onPin: ((Attachment) -> Unit)? = null, onExpand: (() -> Unit)? = null) {
+fun FileMenu(
+    room: String,
+    file: Attachment,
+    onPin: ((Attachment) -> Unit)? = null,
+    onExpand: (() -> Unit)? = null,
+    onIssue: ((Int) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val api = LocalAppContainer.current.api
     val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
-    fun problem(text: String) = android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
-    val noApp = stringResource(R.string.files_no_app)
-    val failed = stringResource(R.string.files_load_failed)
+    val warnings = cx.deco.android.features.chat.LocalWarnings.current
+    fun problem(text: Int, error: Throwable? = null) {
+        error?.let { cx.deco.android.features.chat.Warnings.log("file", it) }
+        if (onIssue != null) onIssue(text)
+        else warnings?.show(if (error == null) cx.deco.android.features.chat.Warning.Notice else cx.deco.android.features.chat.Warning.Failed, text)
+    }
     val shareTitle = stringResource(R.string.files_share)
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(file.type.ifBlank { "application/octet-stream" })) { target ->
         if (target != null) {
             scope.launch {
                 runCatching { FileCache.save(context, FileCache.local(context, api, room, file.id, file.name), target) }
-                    .onFailure { problem(failed) }
+                    .onFailure { problem(R.string.files_download_failed, it) }
             }
         }
     }
-    fun withLocal(action: (java.io.File) -> Boolean) = scope.launch {
+    fun withLocal(@androidx.annotation.StringRes failed: Int, action: (java.io.File) -> Boolean) = scope.launch {
         runCatching { FileCache.local(context, api, room, file.id, file.name) }
-            .onSuccess { if (!action(it)) problem(noApp) }
-            .onFailure { problem(failed) }
+            .onSuccess { if (!action(it)) problem(R.string.files_no_app) }
+            .onFailure { problem(failed, it) }
     }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag(A11y.Files.VIEWER_MENU)) {
@@ -210,12 +229,12 @@ fun FileMenu(room: String, file: Attachment, onPin: ((Attachment) -> Unit)? = nu
             DropdownMenuItem(
                 text = { Text(shareTitle) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_files_share), contentDescription = null) },
-                onClick = { open = false; withLocal { FileCache.share(context, it, file.type, shareTitle) } },
+                onClick = { open = false; withLocal(R.string.files_share_failed) { FileCache.share(context, it, file.type, shareTitle) } },
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.files_open_with)) },
                 leadingIcon = { Icon(painterResource(R.drawable.ic_files_open), contentDescription = null) },
-                onClick = { open = false; withLocal { FileCache.view(context, it, file.type) } },
+                onClick = { open = false; withLocal(R.string.files_load_failed) { FileCache.view(context, it, file.type) } },
             )
             if (onPin != null) {
                 DropdownMenuItem(

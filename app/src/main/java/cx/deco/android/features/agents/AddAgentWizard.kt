@@ -443,7 +443,7 @@ private fun NameStep(
                 when (error) {
                     Agents.AddError.Taken -> R.string.agents_name_taken
                     Agents.AddError.BadName -> R.string.agents_name_bad
-                    Agents.AddError.Failed -> R.string.agents_failed
+                    Agents.AddError.Failed -> R.string.agents_add_failed
                 },
             ),
             color = DecoColors.destructive,

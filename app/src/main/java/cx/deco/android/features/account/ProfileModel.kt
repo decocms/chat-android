@@ -22,7 +22,8 @@ class ProfileModel(private val api: ChatApi, private val who: String?, private v
         data class Loaded(val profile: Profile, val who: String) : State
         /** 404: no such profile, or not public and you share no room. */
         data object Missing : State
-        data class Failed(val message: String) : State
+        /** Did not load: "Não deu para carregar o perfil." (the reason only in the log). */
+        data object Failed : State
     }
 
     private val _state = MutableStateFlow<State>(State.Loading)
@@ -41,9 +42,11 @@ class ProfileModel(private val api: ChatApi, private val who: String?, private v
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                if (e.status == 404) State.Missing else State.Failed(e.message ?: e.toString())
+                // "Não deu para carregar o perfil." on screen; the reason only in the log.
+                if (e.status == 404) State.Missing else State.Failed.also { cx.deco.android.features.chat.Warnings.log("profile", e) }
             } catch (e: Exception) {
-                State.Failed(e.message ?: e.toString())
+                cx.deco.android.features.chat.Warnings.log("profile", e)
+                State.Failed
             }
         }
     }

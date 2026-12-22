@@ -16,7 +16,7 @@
     <string name="home_chip_all">Todas</string>
     <string name="home_chip_unread">Não lidas</string>
     <string name="home_chip_waiting">Esperando você</string>
-    <string name="home_rooms_failed">Não deu pra carregar suas salas</string>
+    <string name="home_rooms_failed">Não deu para carregar suas salas.</string>
     <string name="home_all_read">Tudo lido.</string>
     <string name="home_nothing_waits">Nada espera você.</string>
     <string name="home_first_room">Criar sua primeira sala</string>
@@ -155,12 +155,12 @@
     </plurals>
     <!-- The phone home's Threads tab (web ThreadInbox). -->
     <string name="threads_inbox_empty">Nada pra você agora.</string>
-    <string name="threads_inbox_failed">Não deu pra carregar suas threads</string>
+    <string name="threads_inbox_failed">Não deu para carregar suas threads.</string>
     <string name="threads_inbox_dismiss">Não tenho interesse</string>
     <string name="threads_inbox_dismiss_changed">A thread tem mensagens novas. Abra a thread e tente de novo.</string>
     <!-- A room's thread menu: "Não tenho interesse" went through (web threadActions.ts). -->
     <string name="thread_dismissed">Notificações dispensadas</string>
-    <string name="threads_inbox_dismiss_failed">Não deu pra dispensar as notificações. Tente de novo.</string>
+    <string name="threads_inbox_dismiss_failed">Não deu para dispensar as notificações.</string>
     <!-- inbox.priority: why a row waits on you and what you do next (web ThreadInbox askView). -->
     <string name="ask_blocked">Seu agent está parado no terminal</string>
     <string name="ask_blocked_next">Responder ao agent no terminal</string>
@@ -185,7 +185,7 @@
     <string name="home_group_remove">Tirar %1$s</string>
     <string name="home_group_start">Criar grupo</string>
     <string name="home_group_create">Criar grupo com %1$d pessoas</string>
-    <string name="home_group_failed">Não deu para criar o grupo. Tente de novo.</string>
+    <string name="home_group_failed">Não deu para criar o grupo.</string>
     <string name="tour_open_guide">Abrir o guia</string>
     <string name="tour_show">Ver o tour</string>
 </resources>

@@ -1,5 +1,6 @@
 package cx.deco.android.features.agents
 
+import cx.deco.android.R
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.AgentsRoom
@@ -18,9 +19,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** A refused action: the HTTP status (0 = no answer) and the server's words. */
-data class Failure(val status: Int, val message: String)
+/** A failure of [action] ("Não deu para <ação>."), with the server's [status] (409: the name is taken). */
+data class Failure(val status: Int, @param:androidx.annotation.StringRes val action: Int)
 
-private fun Throwable.failure() = Failure((this as? ApiException)?.status ?: 0, message ?: javaClass.simpleName)
+/** The raw reason goes to the log only (warnings pass 2): the screen says [action]'s words ([failureText]). */
+private fun Throwable.failure(@androidx.annotation.StringRes action: Int): Failure {
+    cx.deco.android.features.chat.Warnings.log("agents", this)
+    return Failure((this as? ApiException)?.status ?: 0, cx.deco.android.features.chat.Warnings.text(this, action))
+}
 
 /**
  * The ✻ pane's REST side (agents.*): `GET /api/books/:id/agents`, refetched
@@ -69,12 +75,12 @@ class AgentsModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(loading = false, loadError = e.failure()) }
+            _state.update { it.copy(loading = false, loadError = e.failure(R.string.agents_read_failed)) }
         }
     }
 
     /** "Ligar / Desligar agent" (agents.toggle). */
-    fun setClaude(on: Boolean) = act(TOGGLE) {
+    fun setClaude(on: Boolean) = act(TOGGLE, if (on) R.string.agents_turn_on_failed else R.string.agents_turn_off_failed) {
         val now = api.setClaude(roomId, on)
         _state.update { s -> s.copy(room = s.room?.copy(claudeOn = now)) }
     }
@@ -82,13 +88,13 @@ class AgentsModel(
     /** One agent's delivery here (agents.personas). */
     fun setDelivery(row: Agents.Mine, on: Boolean) {
         val switch = row.switch ?: return
-        act(row.key) { api.setDelivery(roomId, on, persona = switch.persona, machine = switch.machine, agent = switch.agent) }
+        act(row.key, if (on) R.string.agents_turn_on_failed else R.string.agents_turn_off_failed) { api.setDelivery(roomId, on, persona = switch.persona, machine = switch.machine, agent = switch.agent) }
     }
 
     /** Renames one of your agents: a room agent (decocms/chat#717) or, on an older server, a persona. */
     fun rename(row: Agents.Mine, name: String, done: () -> Unit) {
         val id = row.persona ?: return
-        act(row.key) {
+        act(row.key, R.string.agents_rename_failed) {
             if (row.roomAgent) api.renameRoomAgent(roomId, id, name.trim()) else api.renamePersona(id, name.trim())
             done()
         }
@@ -96,7 +102,7 @@ class AgentsModel(
 
     fun remove(row: Agents.Mine) {
         val id = row.persona ?: return
-        act(row.key) { if (row.roomAgent) api.removeRoomAgent(roomId, id) else api.deletePersona(id) }
+        act(row.key, R.string.agents_remove_failed) { if (row.roomAgent) api.removeRoomAgent(roomId, id) else api.deletePersona(id) }
     }
 
     /**
@@ -104,14 +110,14 @@ class AgentsModel(
      * (`POST /api/books/:id/room-agents`). A refusal stays in [State.error] with its status.
      */
     fun addOnComputer(machine: String, kind: String, name: String, done: () -> Unit) =
-        act(ADD) { api.addRoomAgent(roomId, machine, kind, name.trim().removePrefix("@").ifBlank { null }); done() }
+        act(ADD, R.string.agents_add_failed) { api.addRoomAgent(roomId, machine, kind, name.trim().removePrefix("@").ifBlank { null }); done() }
 
     /** Adicionar agent › Nuvem: a sandbox for this room. */
-    fun addInCloud(name: String, done: () -> Unit) = act(ADD) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }
+    fun addInCloud(name: String, done: () -> Unit) = act(ADD, R.string.agents_add_failed) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }
 
     fun clearError() = _state.update { it.copy(error = null) }
 
-    private fun act(key: String, block: suspend () -> Unit) {
+    private fun act(key: String, @androidx.annotation.StringRes action: Int, block: suspend () -> Unit) {
         if (key in _state.value.busy) return
         _state.update { it.copy(busy = it.busy + key, error = null) }
         viewModelScope.launch {
@@ -120,7 +126,7 @@ class AgentsModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.failure()) }
+                _state.update { it.copy(error = e.failure(action)) }
             } finally {
                 _state.update { it.copy(busy = it.busy - key) }
             }
@@ -177,26 +183,26 @@ class SandboxesModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(loading = false, loadError = e.failure()) }
+            _state.update { it.copy(loading = false, loadError = e.failure(R.string.sandboxes_read_failed)) }
         }
     }
 
     /** Pausar / Ligar (sandboxes.power). */
-    fun power(card: SandboxCard) = act(card.id) { api.sandboxPower(card.id, if (card.running) "pause" else "start") }
+    fun power(card: SandboxCard) = act(card.id, if (card.running) R.string.sandboxes_pause_failed else R.string.sandboxes_start_failed) { api.sandboxPower(card.id, if (card.running) "pause" else "start") }
 
     /** Rodar setup: its log comes back and shows. */
-    fun setup(card: SandboxCard) = act(card.id) {
+    fun setup(card: SandboxCard) = act(card.id, R.string.sandboxes_setup_failed) {
         val r = api.sandboxSetup(card.id)
         _state.update { it.copy(log = listOfNotNull(r.log.takeIf { l -> l.isNotBlank() }, r.error).joinToString("\n")) }
     }
 
-    fun remove(card: SandboxCard) = act(card.id) { api.deleteSandbox(card.id) }
+    fun remove(card: SandboxCard) = act(card.id, R.string.sandboxes_remove_failed) { api.deleteSandbox(card.id) }
 
     /** Criar sandbox (sandboxes.create). */
-    fun create(name: String, done: () -> Unit = {}) = act(CREATE) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }
+    fun create(name: String, done: () -> Unit = {}) = act(CREATE, R.string.sandboxes_create_failed) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }
 
     /** Criar agent do Studio: [project] null = the organization's agent (sandboxes.studio-agent). */
-    fun createStudio(org: String, project: String?) = act(STUDIO) { api.createSandbox(roomId, studioOrg = org, studioProject = project) }
+    fun createStudio(org: String, project: String?) = act(STUDIO, R.string.sandboxes_create_failed) { api.createSandbox(roomId, studioOrg = org, studioProject = project) }
 
     fun loadProjects(org: String) {
         if (org in _state.value.projects) return
@@ -216,7 +222,7 @@ class SandboxesModel(
 
     fun clearError() = _state.update { it.copy(error = null) }
 
-    private fun act(key: String, block: suspend () -> Unit) {
+    private fun act(key: String, @androidx.annotation.StringRes action: Int, block: suspend () -> Unit) {
         if (key in _state.value.busy) return
         _state.update { it.copy(busy = it.busy + key, error = null) }
         viewModelScope.launch {
@@ -225,7 +231,7 @@ class SandboxesModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.failure()) }
+                _state.update { it.copy(error = e.failure(action)) }
             } finally {
                 _state.update { it.copy(busy = it.busy - key) }
             }

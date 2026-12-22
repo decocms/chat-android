@@ -125,12 +125,11 @@
     <string name="thread_killed">Thread deleted</string>
     <string name="thread_undo">Undo</string>
     <string name="thread_restored">Thread restored</string>
-    <string name="thread_restore_failed">Couldn\'t undo. Try again.</string>
+    <string name="thread_restore_failed">Couldn\'t undo.</string>
     <string name="thread_rename">Rename thread</string>
     <string name="thread_rename_field">Thread name</string>
     <string name="thread_rename_cancel">Cancel</string>
     <string name="thread_rename_save">Save</string>
-    <string name="room_mutation_failed">Couldn\'t send it now. Try again. %1$s</string>
     <!-- room-shell.thread-bar (decocms/chat #1452): the thread's bar at the foot of a phone. -->
     <string name="thread_bar">Thread bar</string>
     <string name="thread_bar_apps">Apps</string>

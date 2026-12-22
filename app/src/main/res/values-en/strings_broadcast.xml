@@ -51,7 +51,6 @@
     <string name="broadcast_send_one">Send to 1 person</string>
     <string name="broadcast_send_n">Send to %1$d people</string>
     <string name="broadcast_ok">OK</string>
-    <string name="broadcast_failed">That did not work. Try again.</string>
     <string name="broadcast_via_manual">picked by you</string>
     <string name="broadcast_via_room">a room</string>
     <string name="broadcast_excluded">Left out (%1$d)</string>

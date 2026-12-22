@@ -60,8 +60,8 @@ import cx.deco.android.core.chat.RoomState
 import cx.deco.android.features.chat.ChatModel
 import cx.deco.android.features.chat.RoomComposer
 import cx.deco.android.features.chat.noticeText
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
+import cx.deco.android.core.ui.FailureLine
+import cx.deco.android.features.chat.ChatNotice
 import cx.deco.android.features.chat.SessionRoom
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -226,13 +226,16 @@ private fun LauncherComposer(
     LaunchedEffect(chat) { chat.room.sent.first { it }; onMade(thread) }
     // Not sent (offline, no answer): the text comes back to the field, as a refused send does (ChatModel.post).
     LaunchedEffect(failed) { if (failed && ui.draft(thread).isEmpty() && text.isNotEmpty()) model.setDraft(text, thread) }
-    // The room's notices (a file too big, dictation stopped): a toast, as the room's chat says them off its snackbar.
-    val context = LocalContext.current
+    // The composer's notices (a file too big, dictation stopped, an attach that failed): said above the field, where
+    // they came from (ds-aviso, linha inline; no system Toast), for their snackbar time.
+    var said by remember { mutableStateOf<String?>(null) }
     ui.notice?.let { notice ->
         val words = noticeText(notice)
         LaunchedEffect(notice) {
-            Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
+            said = words
             model.dismissNotice()
+            kotlinx.coroutines.delay(if (notice is ChatNotice.Warn) 8_000 else 4_000)
+            if (said == words) said = null
         }
     }
     val focus = remember { FocusRequester() }
@@ -241,14 +244,8 @@ private fun LauncherComposer(
         placeholder = stringResource(R.string.listpills_new_thread_field),
         poll = false,
         above = {
-            if (failed) {
-                Text(
-                    stringResource(R.string.listpills_new_thread_failed),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = Spacing.md),
-                )
-            }
+            if (failed) FailureLine(stringResource(R.string.listpills_new_thread_failed), modifier = Modifier.padding(horizontal = Spacing.md))
+            else said?.let { FailureLine(it, modifier = Modifier.padding(horizontal = Spacing.md)) }
         },
     )
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }

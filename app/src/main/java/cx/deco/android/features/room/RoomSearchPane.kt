@@ -137,7 +137,7 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 cx.deco.android.features.chat.Warnings.log("search", e)
-                _state.update { it.copy(loading = false, error = cx.deco.android.features.chat.Refusals.text(e)) }
+                _state.update { it.copy(loading = false, error = cx.deco.android.features.chat.Warnings.text(e, R.string.fail_search)) }
             }
         }
     }

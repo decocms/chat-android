@@ -87,8 +87,8 @@ fun PersonCardSheet(who: String, onOpenProfile: (String) -> Unit, onDismiss: () 
             when (val s = state) {
                 ProfileModel.State.Loading -> CircularProgressIndicator(Modifier.padding(48.dp))
                 ProfileModel.State.Missing -> Text(stringResource(R.string.profile_missing_body), modifier = Modifier.padding(32.dp))
-                is ProfileModel.State.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-                    Text(s.message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ProfileModel.State.Failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
+                    Text(stringResource(R.string.profile_failed), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     TextButton(onClick = model::load) { Text(stringResource(R.string.retry)) }
                 }
                 is ProfileModel.State.Loaded -> HoloCard(s.profile, s.who, onOpenProfile = { close { onOpenProfile(s.profile.handle) } })
