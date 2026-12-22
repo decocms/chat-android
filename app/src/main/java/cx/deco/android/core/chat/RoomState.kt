@@ -16,6 +16,8 @@ data class RoomState(
     val members: List<String> = emptyList(),
     val online: List<String> = emptyList(),
     val epics: List<Epic> = emptyList(),
+    /** The main room's own tasks (snapshot and epics events `roomTasks`; absent keeps the last). */
+    val roomTasks: List<Epic.Task> = emptyList(),
     /** Threads with a line you haven't seen. */
     val unreadThreads: Set<String> = emptySet(),
     /** Threads you said "Não tenho interesse" to (snapshot `dismissedThreads`, web Room.dismissedThreads). */
@@ -153,6 +155,7 @@ data class RoomState(
                 members = s.members ?: members,
                 online = s.online ?: online,
                 epics = if (s.epicsSame == true) epics else s.epics ?: epics,
+                roomTasks = s.roomTasks ?: roomTasks,
                 unreadThreads = s.unread.orEmpty().toSet() - openThread,
                 dismissedThreads = s.dismissedThreads?.toSet() ?: dismissedThreads,
                 // Paged to the start stays so; a reconnect only adds threads sent whole.
@@ -207,11 +210,11 @@ data class RoomState(
         }
         is RoomEvent.Reactions -> change(event.id) { it.copy(reactions = event.reactions) }
         is RoomEvent.Moved -> change(event.id) { it.copy(thread = event.thread) }
-        is RoomEvent.Epics -> copy(epics = event.epics)
+        is RoomEvent.Epics -> copy(epics = event.epics, roomTasks = event.roomTasks ?: roomTasks)
         is RoomEvent.EpicsPatch -> {
             // web roomStore mergeEpics: the changed ones replace theirs, the list follows the order.
             val have = epics.associateBy { it.id } + event.changed.associateBy { it.id }
-            copy(epics = event.order.mapNotNull { have[it] })
+            copy(epics = event.order.mapNotNull { have[it] }, roomTasks = event.roomTasks ?: roomTasks)
         }
         is RoomEvent.DocVersions -> copy(docVersions = docVersions + (event.epic to event.versions.sortedByDescending { it.ts }))
         is RoomEvent.DocVersionOpened -> copy(docVersion = event.version)

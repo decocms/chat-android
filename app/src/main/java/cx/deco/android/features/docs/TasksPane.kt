@@ -2,6 +2,23 @@ package cx.deco.android.features.docs
 
 import cx.deco.android.core.ui.Spacing
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import cx.deco.android.core.ui.Radius
+import cx.deco.android.designsystem.AgentColors
+import cx.deco.android.designsystem.AgentKind
+import cx.deco.android.features.chat.Spinner
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -95,8 +112,17 @@ fun TaskList(epic: Epic, state: RoomState, send: (List<Command>) -> Unit, modifi
             drawStopIndicator = {},
             modifier = Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
         )
+        // "há N min" moves on its own while a task is in doing (web TaskList.svelte: every 30 s).
+        val anyDoing = epic.tasks.any { it.isDoing }
+        val now by produceState(System.currentTimeMillis(), anyDoing) {
+            value = System.currentTimeMillis()
+            while (anyDoing) {
+                delay(30_000)
+                value = System.currentTimeMillis()
+            }
+        }
         for (task in epic.tasks) {
-            TaskRow(task, state, onToggle = { send(listOf(DocCommands.toggle(task))) }, onEdit = { editing = task })
+            TaskRow(task, state, now, onToggle = { send(listOf(DocCommands.toggle(task))) }, onEdit = { editing = task })
         }
     }
     // The live copy: someone may have changed (or deleted) it while the editor is open.
@@ -113,14 +139,32 @@ fun TaskList(epic: Epic, state: RoomState, send: (List<Command>) -> Unit, modifi
 }
 
 @Composable
-private fun TaskRow(task: Epic.Task, state: RoomState, onToggle: () -> Unit, onEdit: () -> Unit) {
+private fun TaskRow(task: Epic.Task, state: RoomState, now: Long, onToggle: () -> Unit, onEdit: () -> Unit) {
     val doneLabel = stringResource(if (task.done) R.string.task_done else R.string.task_mark_done)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(
-            checked = task.done,
-            onCheckedChange = { onToggle() },
-            modifier = Modifier.semantics { contentDescription = doneLabel }.testTag(A11y.Tasks.toggle(task.id)),
-        )
+    // "Fazendo agora" (thread 99c40a62): the agent's mark turns where the box was, on a light wash of its colour.
+    val doing = task.isDoing
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val kind = AgentKind.of(task.doing?.kind)
+    Row(
+        Modifier.then(if (doing) Modifier.background(AgentColors.tile(kind, dark).copy(alpha = 0.10f), Radius.controlShape) else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (doing) {
+            // A tap still marks it done, like the box.
+            Box(
+                Modifier.minimumInteractiveComponentSize()
+                    .toggleable(value = false, role = Role.Checkbox, onValueChange = { onToggle() })
+                    .semantics { contentDescription = doneLabel }
+                    .testTag(A11y.Tasks.toggle(task.id)),
+                contentAlignment = Alignment.Center,
+            ) { Spinner(AgentColors.name(kind, dark), size = 15) }
+        } else {
+            Checkbox(
+                checked = task.done,
+                onCheckedChange = { onToggle() },
+                modifier = Modifier.semantics { contentDescription = doneLabel }.testTag(A11y.Tasks.toggle(task.id)),
+            )
+        }
         Column(
             Modifier.weight(1f).clickable(onClick = onEdit).padding(vertical = Spacing.sm).testTag(A11y.Tasks.row(task.id)),
             verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
@@ -130,11 +174,46 @@ private fun TaskRow(task: Epic.Task, state: RoomState, onToggle: () -> Unit, onE
                 textDecoration = if (task.done) TextDecoration.LineThrough else null,
                 color = if (task.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
-            val owner = task.owner?.let { "👤 " + state.displayName(it) } ?: stringResource(R.string.task_no_owner)
-            val line = listOfNotNull(owner, task.due?.let { "📅 $it" }).joinToString("   ")
-            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val due = task.due?.let { "📅 $it" }
+            if (doing) {
+                // Who is on it and since when, in place of the owner (the agent works for its human, who owns the task).
+                val who = doingWho(task, state)
+                val since = TaskDoing.since(task, now)?.let { sinceText(it) }
+                val accent = AgentColors.name(kind, dark)
+                val line = buildAnnotatedString {
+                    withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Medium)) { append(who) }
+                    if (since != null) append(" · $since")
+                    if (due != null) append("   $due")
+                }
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val owner = task.owner?.let { "👤 " + state.displayName(it) } ?: stringResource(R.string.task_no_owner)
+                val line = listOfNotNull(owner, due).joinToString("   ")
+                Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
+}
+
+/** "Claude de Ana fazendo agora", "Ana fazendo agora", else "Fazendo agora". */
+@Composable
+private fun doingWho(task: Epic.Task, state: RoomState): String {
+    val name = task.doing?.name?.takeIf { it.isNotBlank() }
+    val by = task.doing?.by?.takeIf { it.isNotBlank() }
+    return when {
+        name != null && by != null ->
+            stringResource(R.string.task_doing_who, stringResource(R.string.chat_agent_of, name, state.displayName(by)))
+        by != null -> stringResource(R.string.task_doing_who, state.displayName(by))
+        else -> stringResource(R.string.task_doing_anon)
+    }
+}
+
+@Composable
+private fun sinceText(since: TaskDoing.Since): String = when (since) {
+    TaskDoing.Since.Now -> stringResource(R.string.task_doing_now)
+    is TaskDoing.Since.Minutes -> stringResource(R.string.task_doing_min, since.n)
+    is TaskDoing.Since.Hours -> stringResource(R.string.task_doing_hours, since.n)
+    is TaskDoing.Since.Days -> pluralStringResource(R.plurals.task_doing_days, since.n, since.n)
 }
 
 /** tasks.edit: Título, Responsável (a member or no one), Prazo; Apagar task. */

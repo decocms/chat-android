@@ -22,9 +22,9 @@ sealed interface RoomEvent {
     data class Edited(val id: Long, val text: String, val deleted: Boolean) : RoomEvent
     data class Reactions(val id: Long, val reactions: Map<String, List<String>>) : RoomEvent
     data class Moved(val id: Long, val thread: String) : RoomEvent
-    data class Epics(val epics: List<Epic>) : RoomEvent
+    data class Epics(val epics: List<Epic>, val roomTasks: List<Epic.Task>? = null) : RoomEvent
     /** Only the threads that changed, plus the whole order (the server's usual epics push). */
-    data class EpicsPatch(val changed: List<Epic>, val order: List<String>) : RoomEvent
+    data class EpicsPatch(val changed: List<Epic>, val order: List<String>, val roomTasks: List<Epic.Task>? = null) : RoomEvent
     data class Online(val online: List<String>) : RoomEvent
     data class Members(
         val members: List<String>,
@@ -131,8 +131,8 @@ sealed interface RoomEvent {
                 "msgEdit" -> Edited(long("id") ?: return null, str("text").orEmpty(), present("deleted"))
                 "reactions" -> Reactions(long("id") ?: return null, decodeOr(p["reactions"], emptyMap()))
                 "moved" -> Moved(long("id") ?: return null, str("thread") ?: return null)
-                "epics" -> Epics(decode(p["epics"] ?: return null))
-                "epicsPatch" -> EpicsPatch(decodeOr(p["changed"], emptyList()), decode(p["order"] ?: return null))
+                "epics" -> Epics(decode(p["epics"] ?: return null), decodeOr<List<Epic.Task>?>(p["roomTasks"], null))
+                "epicsPatch" -> EpicsPatch(decodeOr(p["changed"], emptyList()), decode(p["order"] ?: return null), decodeOr<List<Epic.Task>?>(p["roomTasks"], null))
                 "docVersions" -> DocVersions(str("epic").orEmpty(), decodeOr(p["versions"], emptyList()))
                 "docVersion" -> DocVersionOpened(
                     DocVersionText(

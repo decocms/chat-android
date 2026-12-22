@@ -1,5 +1,6 @@
 package cx.deco.android.features.chat
 
+import cx.deco.android.features.docs.TaskDoing
 import cx.deco.android.core.chat.AppLinkNames
 import cx.deco.android.core.chat.LinkResolution
 import cx.deco.android.core.chat.isChatChannelId
@@ -212,6 +213,10 @@ fun ChatPane(
     val of = stringResource(R.string.chat_agent_of)
     val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
     val working = remember(state, thread, now) { Footers.working(state, thread, now) }
+    // The task the agent is on (thread 99c40a62): the working card names it and its place. Main: the room's own tasks.
+    val doingNow = remember(state.epics, state.roomTasks, thread) {
+        TaskDoing.current(state.epic(thread)?.tasks ?: if (thread == MAIN_THREAD) state.roomTasks else emptyList())
+    }
     // chat.messages motion (web #754): only a message that arrives while the room is on screen grows in; nothing
     // animates when the room opens or older pages load. [arrivedAfter]: the newest id when this thread drew.
     var arrivedAfter by remember(thread) { mutableStateOf<Long?>(null) }
@@ -575,7 +580,7 @@ fun ChatPane(
                         ),
                     ) {
                         if (working.isNotEmpty()) {
-                            item(key = "working") { WorkingCard(working, workers) }
+                            item(key = "working") { WorkingCard(working, workers, doingNow) }
                         }
                         state.epic(thread)?.prod?.let { prod ->
                             item(key = "prod") { ProductionBanner(prod, state.epic(thread)!!, messages, state.me) }
