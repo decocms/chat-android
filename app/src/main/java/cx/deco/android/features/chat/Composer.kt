@@ -89,7 +89,7 @@ fun noticeText(notice: ChatNotice): String = when (notice) {
     ChatNotice.MicBlocked -> stringResource(R.string.chat_mic_blocked)
     ChatNotice.DictationStopped -> stringResource(R.string.chat_dictation_stopped)
     is ChatNotice.Said -> notice.text
-    is ChatNotice.Warn -> stringResource(notice.warning.text)
+    is ChatNotice.Warn -> stringResource(notice.text)
     is ChatNotice.Refused -> stringResource(
         when (notice.why) {
             MessageRefusal.DeleteNotYours -> R.string.chat_refused_delete

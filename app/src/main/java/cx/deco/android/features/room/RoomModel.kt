@@ -1,5 +1,6 @@
 package cx.deco.android.features.room
 
+import cx.deco.android.features.chat.Refusals
 import cx.deco.android.features.chat.Warnings
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -373,7 +374,7 @@ class RoomModel(
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 // The catalogue's words (Warnings), never the raw reason: that goes to the log.
                 Warnings.log("room", e)
-                notify(Warnings.action(e).text)
+                notify(Refusals.text(e))
             }
         }
     }

@@ -121,7 +121,7 @@ class InboxAgentsModel(private val api: ChatApi, private val roomId: String, cha
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update { it.copy(error = e.message.orEmpty()) }
+            _state.update { it.copy(error = "") } // blank: ErrorLine says agents_failed; never the raw reason
         }
     }
 
@@ -137,7 +137,7 @@ class InboxAgentsModel(private val api: ChatApi, private val roomId: String, cha
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message.orEmpty()) }
+                _state.update { it.copy(error = "") } // blank: ErrorLine says agents_failed; never the raw reason
             } finally {
                 refresh()
                 _state.update { it.copy(busy = null) }

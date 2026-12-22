@@ -117,9 +117,9 @@ class HomeModel(
     private val _openFolders = MutableStateFlow(prefs.openFolders)
     val openFolders: StateFlow<Set<String>> = _openFolders.asStateFlow()
 
-    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    /** A failed action, said once (a snackbar). */
-    val errors: SharedFlow<String> = _errors.asSharedFlow()
+    private val _errors = MutableSharedFlow<Int>(extraBufferCapacity = 4)
+    /** A failed action, said once (a snackbar), in the catalogue's words (a string resource; never the raw reason). */
+    val errors: SharedFlow<Int> = _errors.asSharedFlow()
 
     private val resolver = UndoableResolve(viewModelScope, undoWindowMs, outlive) { item ->
         if (attempt { api.resolveWait(item.bookId, item.ref) } != null) {
@@ -750,7 +750,9 @@ class HomeModel(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        _errors.tryEmit(e.message ?: e.toString())
+        // The catalogue's words or a known refusal's sentence (warnings standard); the raw reason goes to the log.
+        cx.deco.android.features.chat.Warnings.log("home", e)
+        _errors.tryEmit(cx.deco.android.features.chat.Refusals.text(e))
         null
     }
 

@@ -144,7 +144,6 @@ fun ShellHome(
         model.loadInbox()
     }
     LaunchedEffect(model) { model.loadCompany() }
-    LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(it) } }
     val dismissChanged = stringResource(R.string.threads_inbox_dismiss_changed)
     val dismissFailed = stringResource(R.string.threads_inbox_dismiss_failed)
     LaunchedEffect(model) {
@@ -153,6 +152,7 @@ fun ShellHome(
         }
     }
     val resources = LocalResources.current
+    LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(resources.getString(it)) } }
     LaunchedEffect(model) { model.said.collect { snackbar.showSnackbar(resources.getString(it)) } }
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }

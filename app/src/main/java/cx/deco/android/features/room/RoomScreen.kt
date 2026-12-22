@@ -325,7 +325,7 @@ fun RoomScreen(
             if (!shown.again) snackbar.currentSnackbarData?.dismiss()
             val show: suspend () -> SnackbarResult = {
                 snackbar.showSnackbar(
-                    resources.getString(shown.warning.text),
+                    resources.getString(shown.text),
                     actionLabel = shown.retry?.let { resources.getString(R.string.chat_try_again) },
                     duration = SnackbarDuration.Indefinite,
                 )
@@ -376,6 +376,7 @@ fun RoomScreen(
                 override fun openPane(id: String) = model.openPane(id)
                 override fun closePane() = model.closePane()
                 override fun notify(text: String) = model.notify(text)
+                override fun notify(res: Int) = model.notify(res)
                 override fun copyThreadLink(thread: String) {
                     copyText(context, RoomShell.threadLink(container.api.origin.toString(), roomId, thread))
                     model.notify(R.string.link_copied)

@@ -113,7 +113,7 @@ fun ForwardSheet(
     var target by remember { mutableStateOf<Book?>(null) }
     var text by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
     val words = Forwarding.Words(
         stringResource(R.string.chat_forwarded_from),
         stringResource(R.string.chat_forward_attachment),
@@ -151,7 +151,7 @@ fun ForwardSheet(
                 OutlinedTextField(
                     text, { text = it }, Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 360.dp).testTag(A11y.Forward.TEXT),
                 )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium) }
+                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { target = null }) { Text(stringResource(R.string.back)) }
                     Button(
@@ -165,7 +165,8 @@ fun ForwardSheet(
                                     val name = roomName(to)
                                     close { onSent(name) }
                                 } catch (e: Exception) {
-                                    error = e.message
+                                    Warnings.log("forward", e)
+                                    error = Refusals.text(e)
                                 } finally {
                                     sending = false
                                 }

@@ -81,7 +81,8 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
         /** A search came back (so "Nada encontrado" can show). */
         val searched: Boolean = false,
         val loading: Boolean = false,
-        val error: String? = null,
+        /** The catalogue's words for a failed search (a string resource; never the raw reason). */
+        val error: Int? = null,
         /**
          * The [searchTerm] of the search that came back: "Nada encontrado para “…”" says it until the
          * next answer. Empty = a person-only search.
@@ -135,7 +136,8 @@ class RoomSearchModel(private val api: ChatApi, private val roomId: String, priv
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                _state.update { it.copy(loading = false, error = e.message ?: e.javaClass.simpleName) }
+                cx.deco.android.features.chat.Warnings.log("search", e)
+                _state.update { it.copy(loading = false, error = cx.deco.android.features.chat.Refusals.text(e)) }
             }
         }
     }
@@ -222,7 +224,7 @@ fun LazyListScope.roomSearchResults(
         }
     }
     search.error?.let { error ->
-        item(key = "error") { Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) }
+        item(key = "error") { Text(stringResource(error), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(Spacing.xl)) }
     }
     if (search.searched && search.hits.isEmpty() && !search.loading) {
         item(key = "empty") {
