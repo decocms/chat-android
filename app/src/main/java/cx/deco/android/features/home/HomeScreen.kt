@@ -182,7 +182,8 @@ fun HomeScreen(
 
     // Back from a room: unread counts moved.
     LaunchedEffect(model) { model.reappeared() }
-    LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(context.getString(it)) } }
+    val resources = androidx.compose.ui.platform.LocalResources.current
+    LaunchedEffect(model) { model.errors.collect { snackbar.showSnackbar(resources.getString(it)) } }
     LaunchedEffect(model) { model.deleted.collect { onRoomDeleted(it) } }
     FolderDeletedNotice(model, snackbar)
 
