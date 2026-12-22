@@ -51,22 +51,15 @@ object RoomForYou {
      */
     fun failed(scope: Scope): Boolean = scope.phase == Phase.Error
 
-    /** web InboxList `picked`: the pill you last picked, for every room, while the app runs. */
+    /** web InboxList `picked`: the pill you last picked, for every room, while the app runs (Pra você at launch). */
     @Volatile var picked: RoomPill = RoomPill.You
 
     /**
-     * web InboxList `landing` (`inboxLanding`): a room opens on the pill you last picked, but on Todas when Pra você has
-     * nothing; Não lidas and Fixados stay picked from room to room.
+     * room-sidebar.tabs (Pamela, deco.chat c0078524): a room opens on the pill you last picked, Pra você by default, also
+     * when Pra você has nothing for you: its empty state ("Nada esperando você", "N threads abertas") points to Todas.
+     * A pill you click follows you from room to room while the app runs; a new launch opens on Pra você.
      */
-    fun landing(picked: RoomPill, you: Int): RoomPill =
-        if (picked == RoomPill.You && you == 0) RoomPill.All else picked
-
-    /**
-     * web InboxList `wait`: the room's chip is decided once, when Pra você's read is in (not loading with nothing yet,
-     * not failed); until then the list shows the picked chip.
-     */
-    fun landingWaits(scope: Scope, you: Int): Boolean =
-        ((scope.phase == Phase.Idle || scope.phase == Phase.Loading) && you == 0) || failed(scope)
+    fun landing(): RoomPill = picked
 
     /** "Pra você" empty: the room's open threads (web `openThreads` count), which "N threads abertas" shows in Todas. */
     fun openCount(all: List<PhoneThreads.Row>): Int = all.count { !it.epic.isDone }
