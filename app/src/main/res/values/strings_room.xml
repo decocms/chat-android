@@ -23,7 +23,7 @@
     <string name="room_loading">Carregando a sala</string>
     <string name="room_lost_removed">Você foi removido desta sala.</string>
     <string name="room_lost_no_access">Sem acesso a esta sala. Peça para alguém de dentro te convidar.</string>
-    <string name="room_lost_retry">Verificar acesso novamente</string>
+    <string name="room_lost_retry">Verificar de novo</string>
     <string name="room_lost_home">Suas salas</string>
     <string name="room_mark_done">Marcar feito</string>
     <string name="room_tasks">Tarefas</string>
@@ -75,8 +75,8 @@
     <string name="people_invite_head">Te convidei pra sala \"%1$s\" no deco.chat: %2$s</string>
     <string name="people_invite_step1">1. Entra com %1$s (o convite chegou nesse email).</string>
     <string name="people_invite_step2">2. Manda isto pro seu Claude Code:</string>
-    <string name="people_invalid_email">Email inválido</string>
-    <string name="people_already_in">%1$s já está na sala</string>
+    <string name="people_invalid_email">Email inválido.</string>
+    <string name="people_already_in">%1$s já está na sala.</string>
     <string name="people_org_open">Aberta pra @%1$s</string>
     <string name="people_requests">Pedindo pra entrar — %1$d</string>
     <string name="people_allow">Liberar</string>

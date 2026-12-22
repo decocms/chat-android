@@ -49,7 +49,7 @@
     <string name="call_you">You</string>
     <string name="call_notice_alone">You are alone in the call: nobody would see the screen.</string>
     <string name="call_notice_idle">The screen stood still for 10 minutes and stopped being shared.</string>
-    <string name="call_limit_title">This month\'s screen sharing limit is spent</string>
+    <string name="call_limit_title">Screen sharing limit reached</string>
     <string name="call_limit_body">Share the screen on Google Meet; the voice stays here.</string>
     <string name="call_meet_open">Open Google Meet</string>
     <string name="call_meet_paste">Meeting link</string>

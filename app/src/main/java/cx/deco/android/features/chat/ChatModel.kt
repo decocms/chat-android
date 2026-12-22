@@ -167,7 +167,7 @@ data class ChatUi(
      * never stores it twice) and Apagar. Only on this device.
      */
     val outbox: List<Outbox.Item> = emptyList(),
-    /** What keeps the composer from sending (composer.limits); a send that failed is on its own row instead. */
+    /** Unused: what keeps the composer from sending (composer.limits) is said on the room's snackbar ([notice]). */
     val sendError: ChatNotice? = null,
     /** Said on the room's snackbar ([Warnings], one at a time). */
     val notice: ChatNotice? = null,
@@ -407,7 +407,8 @@ class ChatModel(
             files = before.attachments.size,
             text = text,
         )?.let { issue ->
-            _ui.update { it.copy(sendError = issue) }
+            // A limit: the room's snackbar, 4 s (rule 4: never red text under the composer).
+            _ui.update { it.copy(notice = issue) }
             return
         }
         this.longFileName = longFileName
@@ -626,7 +627,7 @@ class ChatModel(
         val text = _ui.value.draft(thread).trim()
         if (text.isEmpty()) return
         if (ComposerLimits.flatLength(text) > MAX_CHARS) {
-            _ui.update { it.copy(sendError = ChatNotice.TooLong) }
+            _ui.update { it.copy(notice = ChatNotice.TooLong) }
             return
         }
         scope.launch {

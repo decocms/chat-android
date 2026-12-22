@@ -70,8 +70,8 @@
     <string name="home_delete_not_owner">Só o dono da sala pode apagar a sala.</string>
     <string name="home_delete_conversation">Uma conversa não pode ser apagada, só arquivada.</string>
     <string name="home_delete_gone">Sala não encontrada.</string>
-    <string name="home_delete_unavailable">Este servidor ainda não apaga salas.</string>
-    <string name="home_delete_failed">Não deu pra apagar a sala. Tente de novo.</string>
+    <string name="home_delete_unavailable">Ainda não dá para apagar salas aqui.</string>
+    <string name="home_delete_failed">Não deu para apagar a sala.</string>
     <string name="home_agent_working">agent trabalhando</string>
     <string name="home_new_room_question">O que é e com quem?</string>
     <string name="home_new_room_hint">Ex.: lançar o app Android com a ana@empresa.com</string>
@@ -89,7 +89,7 @@
     <string name="home_color">Cor</string>
     <string name="home_no_color">Sem cor</string>
     <string name="home_save">Salvar</string>
-    <string name="home_icon_failed">Não deu pra preparar essa imagem.</string>
+    <string name="home_icon_failed">Não deu para preparar essa imagem.</string>
     <string name="home_tint_blue">Azul</string>
     <string name="home_tint_green">Verde</string>
     <string name="home_tint_yellow">Amarelo</string>
@@ -157,7 +157,7 @@
     <string name="threads_inbox_empty">Nada pra você agora.</string>
     <string name="threads_inbox_failed">Não deu para carregar suas threads.</string>
     <string name="threads_inbox_dismiss">Não tenho interesse</string>
-    <string name="threads_inbox_dismiss_changed">A thread tem mensagens novas. Abra a thread e tente de novo.</string>
+    <string name="threads_inbox_dismiss_changed">A thread tem mensagens novas.</string>
     <!-- A room's thread menu: "Não tenho interesse" went through (web threadActions.ts). -->
     <string name="thread_dismissed">Notificações dispensadas</string>
     <string name="threads_inbox_dismiss_failed">Não deu para dispensar as notificações.</string>
@@ -177,7 +177,7 @@
     <string name="ask_close">Pronta pra fechar</string>
     <string name="ask_next_label">Próxima ação</string>
     <string name="ask_more">e mais %1$d</string>
-    <string name="thread_done_failed">Não deu pra marcar como feita. Tente de novo.</string>
+    <string name="thread_done_failed">Não deu para marcar como feita.</string>
     <string name="thread_menu_label">Ações da thread</string>
     <string name="home_group_add_people">Adicionar mais pessoas</string>
     <string name="home_group_note">Adicione mais uma pessoa para criar o grupo privado.</string>

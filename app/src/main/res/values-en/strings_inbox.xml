@@ -26,7 +26,7 @@
     <string name="inbox_agents_ligar">Turn on as @%1$s</string>
     <string name="inbox_agents_ligar_footer">It joins with the name it already has on that machine.</string>
     <string name="inbox_agents_ligar_none">None of your computers has the deco.chat app open. Open the app on a computer to turn an agent on.</string>
-    <string name="inbox_agents_ligar_failed">Didn\'t turn on. Try again.</string>
+    <string name="inbox_agents_ligar_failed">Couldn\'t turn on the agent.</string>
     <string name="inbox_usage_title">This week\'s usage</string>
     <string name="inbox_usage_none">None of your agents has a plan reading yet.</string>
     <string name="inbox_usage_week">%1$d%% of the week</string>

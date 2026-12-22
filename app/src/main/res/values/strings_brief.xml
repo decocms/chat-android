@@ -73,7 +73,7 @@
     <string name="brief_undo_done_one">Concluída</string>
     <string name="brief_undo_snoozed">Adiada até amanhã</string>
     <string name="brief_undo">Desfazer</string>
-    <string name="brief_failed">Não deu certo. Tente de novo.</string>
+    <string name="brief_failed">Não deu para salvar a mudança.</string>
     <string name="brief_all_clear">Tudo em dia</string>
     <string name="brief_triage_end">Fim da triagem</string>
     <plurals name="brief_end_done">

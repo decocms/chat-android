@@ -5,11 +5,11 @@
     <string name="login_title">Converse com seu time e seus agents</string>
     <string name="login_button">Entrar com a deco</string>
     <string name="login_signing_in">Entrando…</string>
-    <string name="login_retry">Tentar novamente</string>
+    <string name="login_retry">Tentar de novo</string>
     <string name="login_session_ended">Sua sessão terminou. Entre de novo.</string>
     <string name="login_failed">Não deu para entrar.</string>
     <string name="login_hint">Usa sua conta deco (Studio).</string>
-    <string name="home_me_failed">Não deu pra carregar sua conta.</string>
+    <string name="home_me_failed">Não deu para carregar sua conta.</string>
     <string name="retry">Tentar de novo</string>
     <string name="auth_offline">Sem conexão.</string>
     <string name="home_title">Início</string>

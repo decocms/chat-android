@@ -83,6 +83,6 @@
     <string name="nav_pins">Pinned rooms</string>
     <string name="nav_pins_threads">Your threads in %1$s</string>
     <string name="nav_pins_empty">None of your threads in this room.</string>
-    <string name="nav_pins_failed">Could not load your threads.</string>
+    <string name="nav_pins_failed">Couldn\'t load your threads.</string>
     <string name="nav_pins_open_room">Open room</string>
 </resources>
