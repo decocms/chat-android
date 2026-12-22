@@ -29,6 +29,8 @@ data class RoomState(
     val pins: List<Pin> = emptyList(),
     val decisions: List<Decision> = emptyList(),
     val reminders: List<Reminder> = emptyList(),
+    /** Your "Aprovar sempre" rules in this room (chat-interactive.permission-rules). */
+    val approveRules: List<ApproveRule> = emptyList(),
     /** @vibe's thread suggestions, in the server's order (answered by index). */
     val suggestions: List<Suggestion> = emptyList(),
     val counts: Map<String, Int> = emptyMap(),
@@ -163,6 +165,7 @@ data class RoomState(
                 pins = s.pins ?: pins,
                 decisions = s.decisions ?: decisions,
                 reminders = s.reminders ?: reminders,
+                approveRules = s.approveRules ?: approveRules,
                 suggestions = s.suggestions ?: suggestions,
                 counts = s.counts ?: counts,
                 polls = s.polls ?: polls,
@@ -233,6 +236,7 @@ data class RoomState(
         is RoomEvent.Pins -> copy(pins = event.pins)
         is RoomEvent.Decisions -> copy(decisions = event.decisions)
         is RoomEvent.Reminders -> copy(reminders = event.reminders)
+        is RoomEvent.ApproveRules -> copy(approveRules = event.rules)
         is RoomEvent.Suggestions -> copy(suggestions = event.suggestions)
         is RoomEvent.Meta -> copy(
             title = event.title?.takeIf { it.isNotEmpty() } ?: title,

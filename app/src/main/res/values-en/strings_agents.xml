@@ -148,4 +148,12 @@
     <string name="agents_wiz_set_up">Set up</string>
     <string name="agents_stage_lang" translatable="false">en</string>
     <string name="agents_row_off_because">turned off: %1$s</string>
+    <!-- chat-interactive.permission-rules (web agents/AgentQueue.svelte, roomCopy.ts, composer/asks.ts ruleText) -->
+    <string name="agents_rules_title">Always approve</string>
+    <string name="agents_rules_help">Requests from your agents that the room approves on its own.</string>
+    <string name="agents_rule_remove">Remove rule</string>
+    <string name="agents_rule_hits">approved %1$d</string>
+    <string name="agents_rule_unused">not used yet</string>
+    <string name="agents_rule_on_host">%1$s on %2$s</string>
+    <string name="agents_rule_any">%1$s, any input</string>
 </resources>
