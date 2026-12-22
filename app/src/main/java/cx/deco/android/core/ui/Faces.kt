@@ -142,7 +142,8 @@ fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifi
  * An agent's face over its message (web Message.svelte, room-shell.phone-layout): a 40 square with corner 14 in the
  * colour of its model, ✻ on it, and the face of the person it speaks for ([email]) on the corner, 6 outside.
  * [via]: the agent's model ("claude-code", "codex"…), for the colour. A smaller [size] (a stacked message's 28) keeps
- * the same shape scaled down: corner, ✻, the person's face and how far it sits out.
+ * the same shape scaled down: corner, ✻, the person's face and how far it sits out. [picture]: the agent's own picture
+ * (agents.picture), in place of ✻ on the tile.
  */
 @Composable
 fun AgentFace(
@@ -152,6 +153,7 @@ fun AgentFace(
     modifier: Modifier = Modifier,
     photoVersion: Double? = null,
     size: Dp = AvatarSize.message,
+    picture: String? = null,
 ) {
     val kind = AgentKind.of(via)
     val dark = MaterialTheme.colorScheme.background.let { 0.2126f * it.red + 0.7152f * it.green + 0.0722f * it.blue } < 0.5f
@@ -163,6 +165,7 @@ fun AgentFace(
             contentAlignment = Alignment.Center,
         ) {
             Text("✻", color = AgentColors.onTile(kind, dark), fontWeight = FontWeight.Bold, style = glyph((20 * scale).sp))
+            if (picture != null) AsyncImage(model = picture, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
         }
         Avatar(
             email, name,
