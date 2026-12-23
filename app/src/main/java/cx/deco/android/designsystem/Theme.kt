@@ -120,6 +120,9 @@ object DecoColors {
     /** ds.color: the status tones of the current theme (web `--vb-destructive`, `--vb-success`, `--vb-warning`,
      *  `--vb-special`), light or dark as [DecoTheme] was given it. */
     val destructive: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.destructive else Light.destructive
+    /** ds-aviso: `destructive` as small text ("Não enviada", "Não deu para <ação>." inline). In dark, #ee3533 on a
+     *  card's footer is 4.30:1, under AA; the text tone #f2524f is 5.00:1. Light keeps `destructive`. */
+    val destructiveText: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Color(0xFFF2524F) else Light.destructive
     /** Done, verified, online, a call: the web's green. */
     val success: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.success else Light.success
     /** Needs a look (in review, unconfirmed, a warning line): the web's amber. */

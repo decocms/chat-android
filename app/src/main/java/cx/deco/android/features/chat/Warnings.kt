@@ -18,10 +18,6 @@ import kotlinx.coroutines.flow.asStateFlow
  * model takes it away); [canRetry] = it can have the "Tentar de novo" button.
  */
 enum class Warning(@param:StringRes val text: Int, val ms: Long?, val canRetry: Boolean) {
-    /** The room's socket is down (no network, or the server does not answer): until it is back. */
-    Connection(R.string.warning_connection, null, true),
-    /** It is back, after [Connection] was shown. */
-    Connected(R.string.warning_connected, 2_000, false),
     /** Too many calls in a row (429, "rate limited"). */
     RateLimited(R.string.warning_rate_limited, 4_000, false),
     /** An action that failed with no place on screen to say so: "Não deu para <ação>." ([Warnings.text]). */
@@ -41,8 +37,12 @@ enum class Warning(@param:StringRes val text: Int, val ms: Long?, val canRetry: 
  * "Não deu para <ação>." with the action the call site knows.
  */
 object Warnings {
-    /** Offline for this long before the room says so (a blip never shows). */
+    /** Offline for this long before the room says so (a blip never shows): the chip's "Reconectando…". */
     const val CONNECTION_AFTER_MS = 2_000L
+    /** Still down this long: "Sem conexão · Tentar de novo" (at once from [CONNECTION_AFTER_MS] if the device is offline). */
+    const val OFFLINE_AFTER_MS = 15_000L
+    /** "Conectado" stays this long. */
+    const val CONNECTED_MS = 2_000L
 
     private val RATE_WORDS = listOf("rate limited", "rate limit", "rate_limited", "too many requests", "muitas chamadas")
     private val HTTP_429 = Regex("""\b429\b""")
@@ -103,17 +103,29 @@ object Warnings {
 }
 
 /**
- * The room's snackbar of [Warning]s (features/room/RoomScreen draws it): one at a time, the newest takes the place of
- * the one on screen. While the room is down, [Warning.Connection] stands and comes back after any other one; once it is
- * up again, "Conectado." for 2 s. Pure state: the screen shows [shown] and calls [ended] when it goes.
+ * The room's connection chip (ds-aviso, "Chip de status"): a state of the app that resolves itself, not a failure. It
+ * is not the snackbar: a quiet pill 8 above the composer. Rótulos de estado, so no period.
+ */
+enum class ConnectionChip(@param:StringRes val text: Int) {
+    /** Down for [Warnings.CONNECTION_AFTER_MS]: the icon pulses. */
+    Reconnecting(R.string.chip_reconnecting),
+    /** Down for [Warnings.OFFLINE_AFTER_MS], or the device is offline: with "Tentar de novo". */
+    Offline(R.string.chip_offline),
+    /** Back, only after [Offline] was shown: [Warnings.CONNECTED_MS]. */
+    Connected(R.string.chip_connected),
+}
+
+/**
+ * The room's avisos (ds-aviso): the snackbar of [Warning]s and the connection's [chip]. One at a time: the newest
+ * snackbar takes the place of the one on screen, and any snackbar takes the chip's place (the chip comes back, in
+ * the state it is in, once the snackbar goes). Pure state: the screen shows [shown] / [chip] and calls [ended] when a
+ * snackbar goes.
  */
 class WarningHost {
-    /** [again] = the connection's, back after another one went: it waits its turn instead of taking the place. */
     data class Shown(
         val warning: Warning,
         val retry: (() -> Unit)?,
         val id: Long,
-        val again: Boolean = false,
         /** Its words: the warning's, the action's ("Não deu para <ação>."), or a known refusal's own sentence. */
         @param:StringRes val text: Int = warning.text,
         /** Words already in the person's language (a file's name in them), in place of [text]. */
@@ -123,8 +135,13 @@ class WarningHost {
     private val _shown = MutableStateFlow<Shown?>(null)
     val shown: StateFlow<Shown?> = _shown.asStateFlow()
 
-    /** The room's reconnect while it is down and the connection warning was said; null while it is up. */
-    private var down: (() -> Unit)? = null
+    private val _chip = MutableStateFlow<ConnectionChip?>(null)
+    /** The connection's chip; the screen draws it while no snackbar is on screen. */
+    val chip: StateFlow<ConnectionChip?> = _chip.asStateFlow()
+
+    /** The room's reconnect while it is down and the chip says so: the "Tentar de novo" of [ConnectionChip.Offline]. */
+    var reconnect: (() -> Unit)? = null
+        private set
     private var seq = 0L
 
     /** [retry] = the "Tentar de novo" button, when the warning has one ([Warning.canRetry]). */
@@ -136,31 +153,46 @@ class WarningHost {
     fun failed(error: Throwable?, @StringRes action: Int, retry: (() -> Unit)? = null) =
         show(Warnings.kind(error), Warnings.text(error, action), retry)
 
-    /** The room has been down for [Warnings.CONNECTION_AFTER_MS]; [reconnect] is its "Tentar de novo". */
-    fun connectionLost(reconnect: () -> Unit) {
-        down = reconnect
-        show(Warning.Connection, retry = reconnect)
+    /** Down for [Warnings.CONNECTION_AFTER_MS]: "Reconectando…", or "Sem conexão" at once when [offline] (the device). */
+    fun connectionLost(offline: Boolean, reconnect: () -> Unit) {
+        this.reconnect = reconnect
+        _chip.value = if (offline) ConnectionChip.Offline else ConnectionChip.Reconnecting
     }
 
-    /** The room is up: "Conectado." when it had said it was down, else nothing. */
+    /** Still down after [Warnings.OFFLINE_AFTER_MS], or the device went offline: "Sem conexão · Tentar de novo". */
+    fun connectionOffline() {
+        if (reconnect != null) _chip.value = ConnectionChip.Offline
+    }
+
+    /** The room is up: "Conectado" only if "Sem conexão" was said; after just "Reconectando…" the chip goes. */
     fun connectionBack() {
-        if (down == null) return
-        down = null
-        show(Warning.Connected)
+        reconnect = null
+        _chip.value = if (_chip.value == ConnectionChip.Offline) ConnectionChip.Connected else null
     }
 
-    /** The room will not come back by reconnecting (access lost: the room says so itself): no connection warning. */
+    /** "Conectado" had its time. */
+    fun connectedEnded() {
+        if (_chip.value == ConnectionChip.Connected) _chip.value = null
+    }
+
+    /** The room will not come back by reconnecting (access lost: the room says so itself): no chip. */
     fun connectionGone() {
-        down = null
-        if (_shown.value?.warning == Warning.Connection) _shown.value = null
+        reconnect = null
+        _chip.value = null
     }
 
-    /** [shown] went (its time is up, or its button was pressed): the connection's comes back while the room is down. */
+    /** [shown] went (its time is up, its button or its ✕ was pressed). */
     fun ended(shown: Shown) {
-        if (_shown.value?.id != shown.id) return
-        _shown.value = down?.let { Shown(Warning.Connection, it, ++seq, again = true) }
+        if (_shown.value?.id == shown.id) _shown.value = null
     }
 }
 
 /** The room's [WarningHost] (RoomScreen provides it); null outside a room. */
 val LocalWarnings = staticCompositionLocalOf<WarningHost?> { null }
+
+/**
+ * Where the room's composer starts (its top, in window pixels), set by ChatPane while it is on screen: the snackbar
+ * sits 16 above it and the chip 8 (ds-aviso, "Lugar"), not above the ThreadBar. Null: no composer (a pane covers the
+ * chat), then they sit above the bar.
+ */
+val LocalComposerTop = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Float?>?> { null }

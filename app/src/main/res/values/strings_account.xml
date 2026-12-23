@@ -96,7 +96,6 @@
     <string name="ask_failed">A sala não confirmou. Abra a mensagem e responda por lá.</string>
 
     <!-- Sistema -->
-    <string name="offline_banner">Sem conexão. Tentando reconectar…</string>
 
     <!-- Sala por link (RoomGate) -->
     <string name="gate_not_in">Você ainda não está nesta sala.</string>

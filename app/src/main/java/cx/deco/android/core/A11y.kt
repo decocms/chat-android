@@ -231,6 +231,9 @@ object A11y {
         const val TITLE = "room.title"
         const val PRESENCE = "room.presence"
         const val OFFLINE = "room.offline"
+        /** ds-aviso: the snackbar's button ("Tentar de novo", "Desfazer") and its ✕. */
+        const val AVISO_ACTION = "aviso.action"
+        const val AVISO_CLOSE = "aviso.close"
         const val THREADS = "room.threads"
         const val THREADS_PANEL = "room.threadsPanel"
         const val SIDEBAR = "room.sidebar"
@@ -241,6 +244,8 @@ object A11y {
         const val LOST_RETRY = "room.lostRetry"
         const val LOST_HOME = "room.lostHome"
         const val NOTICE = "room.notice"
+        /** ds-aviso: the connection chip above the composer. */
+        const val CONNECTION = "room.connection"
         const val REORDER = "room.reorder"
         const val SUGGESTION_ACCEPT = "room.suggestionAccept"
         const val SUGGESTION_DISMISS = "room.suggestionDismiss"

@@ -2,8 +2,6 @@
 <!-- The warnings catalogue (decocms/chat-ux guia-texto-de-erro): the room's snackbar (features/chat/Warnings.kt).
      The same words on web, desktop and iOS. A new one goes in the guide's table first, with pt and en. -->
 <resources>
-    <string name="warning_connection">Sem conexão. Reconectando…</string>
-    <string name="warning_connected">Conectado.</string>
     <string name="warning_rate_limited">Muitas tentativas. Aguarde um pouco.</string>
     <!-- The room's known refusals (features/chat/Refusals.kt, web snackbar/refusals.ts). -->
     <string name="refusal_archived">Esta sala está arquivada.</string>
@@ -112,4 +110,7 @@
     <string name="bt_close_failed">Não deu para encerrar o comunicado.</string>
     <string name="bt_dismiss_failed">Não deu para dispensar.</string>
     <string name="pins_gone">Este item não está mais disponível.</string>
+    <string name="chip_reconnecting">Reconectando…</string>
+    <string name="chip_offline">Sem conexão</string>
+    <string name="chip_connected">Conectado</string>
 </resources>
