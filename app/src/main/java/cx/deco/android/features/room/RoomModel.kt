@@ -124,7 +124,7 @@ class RoomModel(
                 session.state.filter { it.loaded && (!it.cached || it.lost != null) }.debounce(SAVE_AFTER_MS).collect { persist.invoke(it) }
             }
         }
-        // The socket always opens on main: say where we are once it's up.
+        // The socket opens on this thread (RoomSession: `?t=`); once up, open it too (its older page when it has few lines).
         if (thread != MAIN_THREAD) {
             viewModelScope.launch {
                 session.connected.first { it }

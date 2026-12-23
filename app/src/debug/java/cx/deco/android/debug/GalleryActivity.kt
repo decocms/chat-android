@@ -68,7 +68,8 @@ import kotlinx.serialization.json.JsonObject
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
- * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery]).
+ * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
+ * `--es seen on`: the faces and ✓/✓✓ under a thread's message, per thread, [SeenGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -84,6 +85,11 @@ class GalleryActivity : ComponentActivity() {
         // In-room links (deco.chat thread 84ea1892): `--es links on`, [LinksGallery].
         if (intent.hasExtra("links")) {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { LinksGallery(deco) } }
+            return
+        }
+        // chat.receipts per thread (deco.chat thread 91d2d2bb): `--es seen on`, [SeenGallery].
+        if (intent.hasExtra("seen")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { SeenGallery() } }
             return
         }
         // The new Inbox (decocms/chat #1238): the bar, Salas and "Seus agents", full screen (they scroll themselves).
