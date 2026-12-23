@@ -449,7 +449,7 @@ private fun snoozedText(until: Long?): String {
     val day = until?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
     val tomorrow = java.time.LocalDate.now(zone).plusDays(1)
     if (day == null || day == tomorrow) return stringResource(R.string.brief_did_snoozed)
-    val label = day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d", java.util.Locale.getDefault()))
+    val label = day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
     return stringResource(R.string.triage_did_snoozed_until, label)
 }
 
