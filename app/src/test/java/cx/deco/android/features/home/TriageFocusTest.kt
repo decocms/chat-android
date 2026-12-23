@@ -274,6 +274,30 @@ class TriageFocusTest {
     }
 
     @Test
+    fun aReplyOnItsWayHoldsItsItemAndMovesOnOnlyFromIt() = runBlocking {
+        val answer = CompletableDeferred<Boolean>()
+        val port = object : BriefPortStub() {
+            val sent = mutableListOf<String>()
+            override suspend fun remind(row: InboxBrief.Row, text: String) = answer.await()
+            override suspend fun done(rows: List<InboxBrief.Row>) = true.also { sent += "done" }
+        }
+        val m = InboxBriefModel(brief, port, this, windowMs = 40)
+        m.startTriage()
+        m.reply("Pode seguir.")
+        yield()
+        assertTrue(m.state.value.items[0].saving)
+        m.settle(Brief.Did.Done)
+        yield()
+        assertTrue("no action on the item while its reply is on its way", port.sent.isEmpty())
+        m.go(2)
+        answer.complete(true)
+        yield()
+        assertEquals("one receipt", 1, m.state.value.receipts.size)
+        assertEquals("you stay where you went", 2, m.state.value.at)
+        m.exit()
+    }
+
+    @Test
     fun peeksComeInOneRequestAndThreadsForTheItemOnScreenAndTheNext() = runBlocking {
         val port = Port()
         val m = model(this, port)

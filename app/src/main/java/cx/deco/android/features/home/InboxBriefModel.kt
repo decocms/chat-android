@@ -428,8 +428,10 @@ class InboxBriefModel(
         val s = _state.value
         val item = s.items.getOrNull(s.at) ?: return
         val body = text.trim()
-        if (item.did == Brief.Did.Replied || body.isEmpty() || s.sending) return
-        _state.update { it.copy(sending = true, focusFailed = false) }
+        if (item.did == Brief.Did.Replied || body.isEmpty() || s.sending || item.saving) return
+        val triage = s.triage
+        // One request an item at a time, as Concluir, Adiar and Manter aberta: the reply holds the item's other actions.
+        _state.update { it.copy(sending = true, focusFailed = false, saving = it.saving + item.key) }
         scope.launch {
             val ok = try {
                 port.remind(item.row, body)
@@ -440,17 +442,21 @@ class InboxBriefModel(
             }
             _state.update { st ->
                 if (!ok) {
-                    st.copy(sending = false, focusFailed = true)
+                    st.copy(sending = false, focusFailed = true, saving = st.saving - item.key)
                 } else {
                     st.copy(
                         sending = false,
+                        saving = st.saving - item.key,
+                        end = st.end || st.triage == null,
                         gone = if (item.key in st.gone) st.gone else st.gone + item.key,
                         receipts = st.receipts.filterNot { it.key == item.key } + Brief.Receipt(item.key, item.row.title, Brief.Did.Replied),
                         saveFailed = st.saveFailed - item.key,
                     )
                 }
             }
-            if (ok) advance()
+            // Moves on only from its own item: you may have swiped to another one while it was on its way.
+            val after = _state.value
+            if (ok && after.triage != null && after.triage.keys == triage?.keys && after.items.getOrNull(after.at)?.key == item.key) advance()
         }
     }
 
