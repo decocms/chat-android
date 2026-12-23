@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "link-external-01" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M21 9V3m0 0h-6m6 0 -8 8m-3 -6H7.8c-1.68 0 -2.52 0 -3.162 0.327a3 3 0 0 0 -1.311 1.311C3 7.28 3 8.12 3 9.8v6.4c0 1.68 0 2.52 0.327 3.162a3 3 0 0 0 1.311 1.311C5.28 21 6.12 21 7.8 21h6.4c1.68 0 2.52 0 3.162 -0.327a3 3 0 0 0 1.311 -1.311C19 18.72 19 17.88 19 16.2V14"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

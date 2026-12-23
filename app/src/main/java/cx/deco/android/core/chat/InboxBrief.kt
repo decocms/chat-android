@@ -107,7 +107,7 @@ data class InboxBrief(
  */
 object Brief {
     /** A row that left the summary: what you did, for its receipt and the end's counts. */
-    data class Receipt(val key: String, val title: String, val did: Did, val n: Int? = null, val who: String? = null)
+    data class Receipt(val key: String, val title: String, val did: Did, val n: Int? = null, val who: String? = null, val until: Long? = null)
 
     enum class Did { Done, Snoozed, Replied, Reminded, Kept }
 
@@ -178,13 +178,33 @@ object Brief {
     fun row(brief: InboxBrief, key: String): InboxBrief.Row? =
         brief.needs.firstOrNull { it.key == key } ?: brief.stuck.firstOrNull { it.key == key } ?: brief.done.firstOrNull { it.key == key }
 
-    data class Counts(val done: Int, val snoozed: Int, val replied: Int)
+    data class Counts(val done: Int, val snoozed: Int, val replied: Int, val kept: Int = 0)
 
-    /** The end's counts: done, snoozed, replied (a reminder is a reply; kept open counts in none). */
+    /** The end's counts: done, snoozed, replied (a reminder is a reply) and kept open. */
     fun counts(receipts: List<Receipt>): Counts {
         fun sum(vararg dids: Did) = receipts.filter { it.did in dids }.sumOf { it.n ?: 1 }
-        return Counts(sum(Did.Done), sum(Did.Snoozed), sum(Did.Replied, Did.Reminded))
+        return Counts(sum(Did.Done), sum(Did.Snoozed), sum(Did.Replied, Did.Reminded), sum(Did.Kept))
     }
+
+    /** In the triage, the item after [at] that is still [open] (wrapping around); -1: none left (web brief.ts nextOpen). */
+    fun nextOpen(keys: List<String>, at: Int, open: (String) -> Boolean): Int {
+        for (step in 1..keys.size) {
+            val i = (at + step) % keys.size
+            if (open(keys[i])) return i
+        }
+        return -1
+    }
+
+    /** "Segunda 9h": the next Monday (a Monday goes to the one after), 9:00 on this phone (web brief.ts nextMondayAt9). */
+    fun nextMondayAt9(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val ahead = (8 - today.dayOfWeek.value) % 7
+        return today.plusDays(if (ahead == 0) 7L else ahead.toLong()).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /** "Escolher…": the day picked (the picker's UTC midnight), at 9:00 on this phone. */
+    fun dayAt9(utcMidnightMs: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+        Instant.ofEpochMilli(utcMidnightMs).atZone(ZoneId.of("UTC")).toLocalDate().atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
 
     /** "Adiar" goes to tomorrow, 9:00 on this phone. */
     fun tomorrowAt9(nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Long =

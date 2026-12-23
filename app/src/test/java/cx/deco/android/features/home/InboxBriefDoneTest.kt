@@ -3,11 +3,9 @@ package cx.deco.android.features.home
 import cx.deco.android.core.chat.Brief
 import cx.deco.android.core.chat.InboxBrief
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** inbox.done-one-by-one (decocms/chat #1379): the web's triageRows, doneList and the triage's verbs. */
+/** inbox.done-one-by-one (decocms/chat #1379): the web's triageRows and doneList. */
 class InboxBriefDoneTest {
     private val need = InboxBrief.Need("b1/e1", "b1", "Produto", "e1", "Plano", verb = "decide")
     private val done1 = InboxBrief.Done("b2/e2", "b2", "Loja", "e2", "Review", proof = "delivered")
@@ -26,18 +24,6 @@ class InboxBriefDoneTest {
         val list = Brief.doneList(brief, listOf(done1.key, done2.key), done2.key to Brief.Did.Kept)
         assertEquals(listOf(Brief.DoneItem(done2, Brief.Did.Kept)), list)
         assertEquals(listOf(Brief.DoneItem(done1, null), Brief.DoneItem(done2, null)), Brief.doneList(brief, emptyList(), null))
-    }
-
-    @Test
-    fun aRowThatLooksDoneTakesConcludeKeepOpenAndNext() {
-        for (act in listOf(InboxBriefModel.Act.Conclude, InboxBriefModel.Act.Keep, InboxBriefModel.Act.Open, InboxBriefModel.Act.Next)) {
-            assertTrue(act.name, InboxBriefModel.allows(done1, act))
-        }
-        assertFalse(InboxBriefModel.allows(done1, InboxBriefModel.Act.Snooze))
-        assertFalse(InboxBriefModel.allows(done1, InboxBriefModel.Act.Reply))
-        assertFalse(InboxBriefModel.allows(need, InboxBriefModel.Act.Keep))
-        assertFalse(InboxBriefModel.allows(stuck, InboxBriefModel.Act.Keep))
-        assertTrue(InboxBriefModel.allows(need, InboxBriefModel.Act.Snooze))
     }
 
     @Test

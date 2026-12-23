@@ -705,6 +705,38 @@ object A11y {
         const val BACK = "brief.back"
         const val UNDO = "brief.undo"
         const val ERROR = "brief.error"
+        /** The triage's exit line, "Triagem: … · Desfazer". */
+        const val EXIT_LINE = "brief.exitLine"
+        const val EXIT_UNDO = "brief.exitUndo"
+    }
+
+    /** inbox.triage-focus: "Triar agora" as a focus mode (web data-triage-*, decocms/chat #1618/#1643/#1648). */
+    object Triage {
+        const val ROOT = "triage.focus"
+        fun item(key: String) = "triage.item.$key"
+        const val PROGRESS = "triage.progress"
+        const val POSITION = "triage.position"
+        fun dot(i: Int) = "triage.dot.$i"
+        const val PREV = "triage.prev"
+        const val NEXT = "triage.next"
+        const val EXIT = "triage.exit"
+        const val OPEN = "triage.open"
+        const val TITLE = "triage.title"
+        const val SUMMARY = "triage.summary"
+        const val FILES = "triage.files"
+        fun stamp(did: String) = "triage.stamp.$did"
+        const val THREAD = "triage.thread"
+        const val OLDER = "triage.older"
+        const val CONCLUDE = "triage.key.E"
+        const val SNOOZE = "triage.key.S"
+        const val REPLY = "triage.key.R"
+        const val KEEP = "triage.key.M"
+        const val NEXT_BUTTON = "triage.nextButton"
+        fun snoozeOption(i: Int) = "triage.snooze.$i"
+        const val REPLY_FIELD = "triage.replyField"
+        const val SEND = "triage.send"
+        const val SUGGESTION = "triage.suggestion"
+        const val ERROR = "triage.error"
     }
 
     object Interactive {
