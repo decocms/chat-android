@@ -181,6 +181,14 @@ class RoomSession(
         }
     }
 
+    /**
+     * "Marcar como lida" / "Marcar como não lida" on [thread], drawn in the room's copy at once ([RoomState.unreadThreads]:
+     * the bold of its row); the server's read state comes with the next `state` (and /api/me's `u` wait).
+     */
+    fun drawUnread(thread: String, unread: Boolean) {
+        _state.update { it.copy(unreadThreads = if (unread) it.unreadThreads + thread else it.unreadThreads - thread) }
+    }
+
     /** The page before the oldest message on screen (100 lines). */
     fun loadOlder() {
         val thread = _thread.value

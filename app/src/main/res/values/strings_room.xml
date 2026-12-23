@@ -134,6 +134,9 @@
     <string name="thread_restored">Thread de volta</string>
     <string name="thread_restore_failed">Não deu para desfazer.</string>
     <string name="thread_rename">Renomear thread</string>
+    <!-- A thread's menu (web ThreadMenu `onread`): one read item, never disabled. -->
+    <string name="thread_mark_read">Marcar como lida</string>
+    <string name="thread_mark_unread">Marcar como não lida</string>
     <string name="thread_rename_field">Nome da thread</string>
     <string name="thread_rename_cancel">Cancelar</string>
     <string name="thread_rename_save">Salvar</string>

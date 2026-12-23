@@ -129,7 +129,16 @@ data class ThreadCardInfo(
  * and "Matar thread" (after a divider, in red) when web shows them; null items are not there. No status or Webhooks
  * item: web's card passes neither.
  */
-class ThreadCardMenu(val onCopyLink: () -> Unit, val onDismiss: (() -> Unit)?, val onKill: (() -> Unit)?)
+class ThreadCardMenu(
+    val onCopyLink: () -> Unit,
+    val onDismiss: (() -> Unit)?,
+    val onKill: (() -> Unit)?,
+    /** "Renomear thread" (ThreadActions.canRename); null = not offered. */
+    val onRename: (() -> Unit)? = null,
+    /** The one read item ([ThreadMenuExtras]): [unread] read when the menu opens; null = none. */
+    val onRead: ((read: Boolean) -> Unit)? = null,
+    val unread: () -> Boolean = { false },
+)
 
 /**
  * The card under a message that became a thread: its title, "d/n tarefas",
@@ -297,6 +306,10 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable ()
                         text = { Text(stringResource(R.string.thread_copy_link)) },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
                         onClick = { menuOpen = false; menu.onCopyLink() },
+                    )
+                    ThreadMenuExtras(
+                        epic.id, menu.unread(), close = { menuOpen = false }, onRename = menu.onRename, onRead = menu.onRead,
+                        renameTag = A11y.Room.threadCardRename(epic.id), readTag = A11y.Room.threadCardRead(epic.id),
                     )
                     menu.onDismiss?.let { dismiss ->
                         DropdownMenuItem(

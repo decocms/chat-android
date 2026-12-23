@@ -153,6 +153,15 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/books", bookId, "threads", epic, "done"), json {})
     }
 
+    /**
+     * "Marcar como lida" ([read] true) / "Marcar como não lida" (false) on one conversation, for you only
+     * (`POST /api/books/:id/threads/:thread/read`; [MAIN_THREAD] = the room's own). Unread stays until you open it (a
+     * `u<thread>` wait: its red number and bold). 404 `{"error":"no thread"}` for a thread the room does not have.
+     */
+    suspend fun setThreadRead(bookId: String, thread: String, read: Boolean) {
+        send("POST", url("api/books", bookId, "threads", thread, "read"), json { put("read", read) })
+    }
+
     /** "Adiar" in chat's summary of the smart Inbox: the row is hidden until [untilMs] (`POST /api/smart-inbox/snooze`). */
     suspend fun snoozeBrief(bookId: String, thread: String, untilMs: Long) {
         send("POST", url("api/smart-inbox/snooze"), json { put("book_id", bookId); put("thread", thread); put("until", untilMs) })

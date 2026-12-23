@@ -100,6 +100,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -197,6 +198,14 @@ fun RoomScreen(
             persist = { rooms.save(account, roomId, it) },
             readForYou = { limit, cursor -> api.inboxThreads(limit, cursor, roomId) },
             followingProjected = container.me.followingProjected,
+            reads = object : RoomModel.ThreadReads {
+                override fun draw(thread: String, read: Boolean, upto: Long) =
+                    if (read) container.me.readNow(roomId, thread, upto) else container.me.unreadNow(roomId, thread)
+                override suspend fun send(thread: String, read: Boolean) = api.setThreadRead(roomId, thread, read)
+                override suspend fun settle() {
+                    container.me.load()
+                }
+            },
         ) { scope ->
             container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState()).also { session ->
                 // chat.unread-divider: what you had read here, before this open's socket reads the room: the one read
@@ -381,14 +390,21 @@ fun RoomScreen(
         }
     }
     // room-shell.rename-thread: the dialog closes without saving when the thread changes or renaming is no longer allowed.
-    var renaming by rememberSaveable(thread) { mutableStateOf(false) }
+    // [renameId]: the thread being renamed, the open one (⋮) or a row's or card's (their long press, decocms/chat
+    // thread 04b8d09e msg 6263).
     val renamable = !receiveOnly && ThreadActions.canRename(state, thread)
-    LaunchedEffect(renamable) { if (!renamable) renaming = false }
+    var renameId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
+    val canRenameAsked = renameId?.let { !receiveOnly && ThreadActions.canRename(state, it) } == true
+    LaunchedEffect(canRenameAsked, state.loaded) { if (state.loaded && !canRenameAsked) renameId = null }
+    // A Threads row of the home asked to rename this thread (RenameRequests): the dialog once the room can tell.
+    RenameRequests.Take(roomId) { renameId = it }
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag(A11y.Room.ROOT)) {
         val layout = RoomShell.layout(maxWidth.value.toInt(), paneOpen = pane != null)
         val widthDp = maxWidth.value.toInt()
         val compact by rememberUpdatedState(layout.compact)
+        // Read by [actions] when the open thread is marked unread: the room's list to go back to, on a phone.
+        val threadsListShown by rememberUpdatedState(!receiveOnly && !conversation && !isSmartInbox)
         val actions = remember(model) {
             object : RoomActions {
                 override fun openThread(thread: String, messageId: Long?) {
@@ -408,6 +424,18 @@ fun RoomScreen(
                 }
                 override fun dismissThread(thread: String, seenId: Long) = model.dismiss(thread, seenId)
                 override fun killThread(thread: String) = model.kill(thread, ThreadActions.VIA_CARD)
+                override fun canRenameThread(thread: String) = !receiveOnly && ThreadActions.canRename(model.shown(), thread)
+                override fun renameThread(thread: String) {
+                    renameId = thread
+                }
+                override fun canMarkRead() = model.canMarkRead
+                override fun threadUnread(thread: String) =
+                    PhoneThreads.unread(model.session.state.value, container.me.state.value.me, roomId, thread)
+                override fun setThreadRead(thread: String, read: Boolean) {
+                    // The open thread marked unread: back to the room's list (a phone) or main, as ← does.
+                    if (!read && thread == model.session.thread.value && compact) showThreads = threadsListShown
+                    model.setRead(thread, read)
+                }
             }
         }
         val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }
@@ -532,7 +560,9 @@ fun RoomScreen(
                                 onStatus = { status -> state.epic(thread)?.let { model.setStatus(it.id, status) } },
                                 renamable = renamable,
                                 killable = killable,
-                                onRename = { renaming = true },
+                                onRename = { renameId = thread },
+                                // The open thread's one read item: it is read, so "Marcar como não lida".
+                                onMarkUnread = if (model.canMarkRead && !receiveOnly) ({ actions.setThreadRead(thread, false) }) else null,
                                 onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
                                 onCallPlain = onCallPlain,
                             ) else BarButtons(
@@ -551,7 +581,9 @@ fun RoomScreen(
                                 renamable = renamable,
                                 killable = killable,
                                 onCopyLink = onCopyLink,
-                                onRename = { renaming = true },
+                                onRename = { renameId = thread },
+                                // The open thread's read item (a DM's or group's thread, a wide room): it is read.
+                                onMarkUnread = if (model.canMarkRead && !receiveOnly && onCopyLink != null) ({ actions.setThreadRead(thread, false) }) else null,
                                 onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
                                 onCallPlain = onCallPlain,
                                 fit = RoomShell.barIcons(
@@ -719,14 +751,17 @@ fun RoomScreen(
                 )
             }
 
-            val renamed = state.epic(thread)
-            if (renaming && renamable && renamed != null) {
-                val from = remember(thread) { renamed.title }
-                RenameThreadDialog(
-                    shown = from,
-                    onSave = { draft -> renaming = false; model.rename(thread, draft, from) },
-                    onDismiss = { renaming = false },
-                )
+            val renaming = renameId
+            val renamed = renaming?.let { state.epic(it) }
+            if (renaming != null && canRenameAsked && renamed != null) {
+                val from = remember(renaming) { renamed.title }
+                key(renaming) {
+                    RenameThreadDialog(
+                        shown = from,
+                        onSave = { draft -> renameId = null; model.rename(renaming, draft, from) },
+                        onDismiss = { renameId = null },
+                    )
+                }
             }
         }
     }
@@ -1041,6 +1076,8 @@ private fun BarButtons(
     onKill: () -> Unit = {},
     onCallPlain: (() -> Unit)? = null,
     fit: Int = Int.MAX_VALUE,
+    /** The open thread's read item, "Marcar como não lida" ([MoreItems]); null = none. */
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     // A phone starts a call from ⋮ (the web's "Iniciar chamada"); a call going on keeps its green button with its count.
     val call = panes.firstOrNull { it.id == CallPane.id }
@@ -1101,6 +1138,7 @@ private fun BarButtons(
                 onRename = onRename,
                 onKill = onKill,
                 onCallPlain = onCallPlain.takeIf { callInMenu },
+                onMarkUnread = onMarkUnread,
                 sections = sections,
                 epic = epic,
                 onStatus = onStatus,
@@ -1135,6 +1173,7 @@ private fun MoreItems(
     sections: Boolean = false,
     epic: Epic? = null,
     onStatus: (String) -> Unit = {},
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     @Composable
     fun PaneItem(pane: RoomPane, label: String, tint: Color? = null) {
@@ -1169,6 +1208,17 @@ private fun MoreItems(
                 onClick = { close(); onRename() },
                 modifier = Modifier.testTag(A11y.Room.RENAME_THREAD),
             )
+        }
+        // The open thread's one read item: open, it is read (deco.chat thread 04b8d09e msg 6266).
+        if (onMarkUnread != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_mark_unread)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_mail), contentDescription = null) },
+                onClick = { close(); onMarkUnread() },
+                modifier = Modifier.testTag(A11y.Room.THREAD_READ_MENU),
+            )
+        }
+        if (renamable) {
             if (killable) {
                 val danger = MaterialTheme.colorScheme.error
                 DropdownMenuItem(
@@ -1335,6 +1385,8 @@ private fun ThreadMenu(
     onRename: () -> Unit,
     onKill: () -> Unit,
     onCallPlain: (() -> Unit)? = null,
+    /** The open thread's read item (web ThreadMenu `onread`): open, it is read, so "Marcar como não lida"; null = none. */
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     val search = panes.firstOrNull { it.id == RoomSearchPane.id }
     if (search != null) {
@@ -1402,6 +1454,16 @@ private fun ThreadMenu(
                     onClick = { menu = false; onRename() },
                     modifier = row.testTag(A11y.Room.RENAME_THREAD),
                 )
+            }
+            if (onMarkUnread != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_mark_unread)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_mail), contentDescription = null) },
+                    onClick = { menu = false; onMarkUnread() },
+                    modifier = row.testTag(A11y.Room.THREAD_READ_MENU),
+                )
+            }
+            if (renamable) {
                 if (killable) {
                     val danger = MaterialTheme.colorScheme.error
                     DropdownMenuItem(

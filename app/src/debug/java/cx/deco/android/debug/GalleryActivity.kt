@@ -108,6 +108,11 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { FolderGallery(this) } }
             return
         }
+        // deco.chat thread 04b8d09e: a thread's and a room's menus (Renomear thread, the read item), [ReadMenuGallery].
+        intent.getStringExtra("readmenu")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ReadMenuGallery(this, mode) } }
+            return
+        }
         intent.getStringExtra("inbox")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { InboxGallery(this, mode) } }
             return
@@ -281,7 +286,7 @@ private fun DeleteRoom(mode: String) {
                 book = book,
                 me = me,
                 expanded = (mode == "menu" && book == yours) || (mode == "member" && book == theirs),
-                onDismiss = {}, onMarkRead = {}, onEdit = {}, onArchive = {}, onLeave = {},
+                onDismiss = {}, onMarkRead = {}, onMarkUnread = {}, onEdit = {}, onArchive = {}, onLeave = {},
                 you = me.email,
             )
         }

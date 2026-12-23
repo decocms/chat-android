@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "mail-01" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M 2 7 L 10.165 12.715 C 10.826 13.178 11.157 13.41 11.516 13.499 A 2 2 0 0 0 12.484 13.499 C 12.844 13.409 13.174 13.179 13.835 12.715 L 22 7 M 6.8 20 H 17.2 C 18.88 20 19.72 20 20.362 19.673 A 3 3 0 0 0 21.673 18.362 C 22 17.72 22 16.88 22 15.2 V 8.8 C 22 7.12 22 6.28 21.673 5.638 A 3 3 0 0 0 20.362 4.327 C 19.72 4 18.88 4 17.2 4 H 6.8 C 5.12 4 4.28 4 3.638 4.327 A 3 3 0 0 0 2.327 5.638 C 2 6.28 2 7.12 2 8.8 V 15.2 C 2 16.88 2 17.72 2.327 18.362 A 3 3 0 0 0 3.638 19.673 C 4.28 20 5.12 20 6.8 20 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>
