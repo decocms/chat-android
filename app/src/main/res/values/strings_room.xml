@@ -55,6 +55,12 @@
     <string name="thread_marked_done">Thread marcada como feita</string>
     <string name="thread_reopened">Thread reaberta</string>
     <string name="thread_tasks_progress">%1$d de %2$d tarefas</string>
+    <!-- room-sidebar.thread-card-news: a thread card's pill for a thread you follow (web "1 nova" / "{n} novas"). -->
+    <plurals name="thread_card_news">
+        <item quantity="one">%1$d nova</item>
+        <item quantity="many">%1$d novas</item>
+        <item quantity="other">%1$d novas</item>
+    </plurals>
     <plurals name="thread_card_replies">
         <item quantity="one">%1$d resposta</item>
         <item quantity="many">%1$d respostas</item>

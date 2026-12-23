@@ -311,11 +311,15 @@ data class Message(
     @SerialName("sent_via") val sentVia: String? = null,
     @SerialName("agent_kind") val agentKind: String? = null,
     @SerialName("agent_id") val agentId: String? = null,
-    /** Who it mentions as ids (shared/room.ts MessageRefsSchema); only the agents are read here. Absent on older rows. */
+    /** Who it mentions (shared/room.ts MessageRefsSchema); the agents and the people are read here. Absent on older rows. */
     val refs: Refs? = null,
 ) {
     @Serializable
-    data class Refs(val agents: List<RefAgent> = emptyList())
+    data class Refs(val agents: List<RefAgent> = emptyList(), val people: List<RefPerson> = emptyList())
+
+    /** A person the message mentions, as the server resolved it (web `mentionedIn`). */
+    @Serializable
+    data class RefPerson(val email: String = "")
 
     @Serializable
     data class RefAgent(@SerialName("agent_id") val agentId: String = "")

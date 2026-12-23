@@ -33,6 +33,8 @@ object DecoColors {
         val primary = Color(0xFF0A0A09)
         val primaryForeground = Color(0xFFFFFFFF)
         val brandGreenText = Color(0xFF07401A)
+        /** `--vb-brand-lime-text`: lime as text (a thread card's "N novas"), a dark green on light (6.19:1 on white). */
+        val brandLimeText = Color(0xFF4A6B00)
         val highlight = Color(0xFFE6EDFC)
         /** `--vb-popover`: menus. */
         val popover = Color(0xFFFFFFFD)
@@ -83,6 +85,8 @@ object DecoColors {
         val primary = Color(0xFFC4C4C4)
         val primaryForeground = Color(0xFF090909)
         val brandGreenText = Color(0xFFD0EC1A)
+        /** `--vb-brand-lime-text`: the brand lime itself on dark (11:1+ on `card`). */
+        val brandLimeText = Color(0xFFD0EC1A)
         val highlight = Color(0xFF263866)
         /** `--vb-popover` (oklch 22%): menus. */
         val popover = Color(0xFF1B1B1B)
@@ -131,6 +135,8 @@ object DecoColors {
     /** A third level of text. */
     val subtleForeground: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.subtleForeground else Light.subtleForeground
     val hairline: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.hairline else Light.hairline
+    /** `brand-lime-text` (ds.color): lime as text, as `brand-purple-text` is purple as text. */
+    val brandLimeText: Color @Composable @ReadOnlyComposable get() = if (LocalDecoDark.current) Dark.brandLimeText else Light.brandLimeText
     /** A link, "in progress", mark as read. Dark text uses [linkDark] (web dark link). */
     val link = Color(0xFF216BF2)
     val linkDark = Color(0xFF739EFF)

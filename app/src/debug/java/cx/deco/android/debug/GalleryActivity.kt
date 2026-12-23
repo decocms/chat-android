@@ -68,6 +68,7 @@ import kotlinx.serialization.json.JsonObject
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
+ * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery]).
  * Nothing here talks to a server.
  */
@@ -79,6 +80,11 @@ class GalleryActivity : ComponentActivity() {
         // The parity sweep's screens (doc versions, files, reminders, message menu, polls): ParityGallery.
         intent.getStringExtra("parity")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ParityGallery(mode) } }
+            return
+        }
+        // room-sidebar.thread-card-news (decocms/chat#1615): `--es threadNews on|read`, [ThreadNewsGallery].
+        intent.getStringExtra("threadNews")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ThreadNewsGallery(mode) } }
             return
         }
         // In-room links (deco.chat thread 84ea1892): `--es links on`, [LinksGallery].
