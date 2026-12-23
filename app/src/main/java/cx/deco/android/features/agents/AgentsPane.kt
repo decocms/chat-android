@@ -706,7 +706,8 @@ private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PromptBox(prompt: String) {
-    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
+    // Bounded by the card's width: the long prompt never widens it (one line, ellipsis).
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
         SelectionContainer {
             // One line, as the web's PromptLine: the whole prompt is long; Copiar copies all of it.
             Text(prompt, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp))
