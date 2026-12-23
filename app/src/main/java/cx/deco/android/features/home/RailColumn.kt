@@ -158,6 +158,7 @@ fun RailColumn(
             expanded = menuFor == book.id,
             onDismiss = { menuFor = null },
             onMarkRead = { model.markRead(book) },
+            onMarkUnread = { model.markUnread(book) },
             onEdit = { onEdit(book) },
             onArchive = { confirm = Confirm.Archive(book) },
             onLeave = { confirm = Confirm.Leave(book) },

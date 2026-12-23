@@ -581,6 +581,7 @@ private fun RoomList(
                             expanded = menuFor == book.id,
                             onDismiss = { menuFor = null },
                             onMarkRead = { model.markRead(book) },
+                            onMarkUnread = { model.markUnread(book) },
                             onEdit = { onEdit(book) },
                             onArchive = { confirm = Confirm.Archive(book) },
                             onLeave = { confirm = Confirm.Leave(book) },
@@ -773,11 +774,16 @@ internal fun DeleteRoomDialog(title: String, busy: Boolean, issue: RoomDelete.Is
 @Composable
 internal fun RoomMenu(
     book: Book,
-    /** "Marcar como lido" only when the room has something to read ([roomUnread], decocms/chat #1509). */
+    /**
+     * One read item, never hidden (deco.chat thread 04b8d09e msg 6266): "Marcar como lida" when the room has something
+     * to read ([roomUnread], decocms/chat #1509), else "Marcar como não lida" ([onMarkUnread]: its main unread again).
+     */
     me: Me?,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onMarkRead: () -> Unit,
+    /** "Marcar como não lida" on a read room (web RoomMenu `markUnread`); null = not offered. */
+    onMarkUnread: (() -> Unit)?,
     onEdit: () -> Unit,
     onArchive: () -> Unit,
     onLeave: () -> Unit,
@@ -800,8 +806,17 @@ internal fun RoomMenu(
     val context = LocalContext.current
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (roomUnread(me, book)) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.home_mark_read)) }, onClick = { onDismiss(); onMarkRead() },
-                modifier = Modifier.testTag(A11y.Home.MARK_READ))
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_mark_read)) },
+                onClick = { onDismiss(); onMarkRead() },
+                modifier = Modifier.testTag(A11y.Home.MARK_READ),
+            )
+        } else if (onMarkUnread != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_mark_unread)) },
+                onClick = { onDismiss(); onMarkUnread() },
+                modifier = Modifier.testTag(A11y.Home.MARK_UNREAD),
+            )
         }
         if (onFavorite != null && !book.isDM) {
             val on = book.isFavorite

@@ -53,6 +53,8 @@ object A11y {
         const val COMPANY = "home.company"
         const val COMPANY_LIST = "home.companyList"
         const val MARK_READ = "home.markRead"
+        /** A read room's "Marcar como não lida" (its main unread for you again). */
+        const val MARK_UNREAD = "home.markUnread"
         const val COPY_LINK = "home.copyLink"
         const val EDIT = "home.edit"
         const val EDIT_TITLE = "home.editTitle"
@@ -184,6 +186,9 @@ object A11y {
         /** A Threads row's menu: "Copiar link da thread" and "Marcar como feita" (web ThreadMenu). */
         const val COPY_LINK = "inbox.copyLink"
         const val DONE = "inbox.done"
+        /** A Threads row's menu: "Renomear thread" and its one read item ("Marcar como lida" / "Marcar como não lida"). */
+        const val RENAME = "inbox.rename"
+        const val READ = "inbox.read"
         fun unread(id: String) = "inbox.unread.$id"
     }
 
@@ -270,6 +275,15 @@ object A11y {
         fun threadCardMenu(epic: String) = "room.threadCardMenu.$epic"
         fun threadCardDismiss(epic: String) = "room.threadCardDismiss.$epic"
         fun threadCardKill(epic: String) = "room.threadCardKill.$epic"
+        /**
+         * A thread menu's "Renomear thread" and its one read item ("Marcar como lida" / "Marcar como não lida"): a row's
+         * long press, a card's, and the open thread's ⋮ ([THREAD_READ_MENU]).
+         */
+        fun threadRename(epic: String) = "room.threadRename.$epic"
+        fun threadRead(epic: String) = "room.threadRead.$epic"
+        fun threadCardRename(epic: String) = "room.threadCardRename.$epic"
+        fun threadCardRead(epic: String) = "room.threadCardRead.$epic"
+        const val THREAD_READ_MENU = "room.threadReadMenu"
         fun threadWaits(epic: String) = "room.threadWaits.$epic"
         fun threadDone(epic: String) = "room.threadDone.$epic"
         fun threadMenu(epic: String) = "room.threadMenu.$epic"

@@ -1,5 +1,7 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.features.room.RenameRequests
+import cx.deco.android.features.room.ThreadMenuExtras
 import cx.deco.android.designsystem.rowSlide
 import cx.deco.android.designsystem.rememberRowSlide
 import cx.deco.android.features.chat.DraftMark
@@ -237,6 +239,13 @@ fun ThreadInboxList(
                         model.say(R.string.link_copied)
                     },
                     onDismiss = { model.dismissThread(row) },
+                    // "Renomear thread" needs the room's copy (who may, ThreadActions.canRename): the thread opens and its
+                    // room opens the dialog (RenameRequests).
+                    onRename = {
+                        RenameRequests.ask(row.item.bookId, row.item.thread)
+                        onOpen(row.item.bookId, row.item.thread)
+                    },
+                    onRead = { read -> model.setThreadRead(row.item.bookId, row.item.thread, read, row.item.last?.id ?: 0L) },
                     onDone = {
                         scope.launch {
                             if (model.markDone(row) && row.key == selected) onCloseSelected()
@@ -274,6 +283,10 @@ internal fun ThreadInboxRow(
     onCopyLink: () -> Unit,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
+    /** "Renomear thread" (decocms/chat thread 04b8d09e msg 6263): opens the thread, then its dialog. */
+    onRename: () -> Unit = {},
+    /** The one read item: "Marcar como lida" when the row is bold ([ThreadInbox.Row.unread]), else "… não lida". */
+    onRead: (read: Boolean) -> Unit = {},
     onClick: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -338,6 +351,10 @@ internal fun ThreadInboxRow(
                     onCopyLink()
                 },
                 modifier = Modifier.testTag(A11y.Inbox.COPY_LINK),
+            )
+            ThreadMenuExtras(
+                item.thread, row.unread, close = { menu = false }, onRename = onRename, onRead = onRead,
+                renameTag = A11y.Inbox.RENAME, readTag = A11y.Inbox.READ, icons = false,
             )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.threads_inbox_dismiss)) },

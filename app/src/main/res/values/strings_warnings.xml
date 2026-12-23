@@ -64,6 +64,7 @@
     <string name="home_reply_failed">Não deu para responder.</string>
     <string name="home_review_failed">Não deu para revisar a tarefa.</string>
     <string name="home_mark_read_failed">Não deu para marcar como lida.</string>
+    <string name="fail_mark_unread">Não deu para marcar como não lida.</string>
     <string name="home_favorite_failed">Não deu para favoritar a sala.</string>
     <string name="home_unfavorite_failed">Não deu para tirar dos favoritos.</string>
     <string name="home_agent_on_failed">Não deu para ligar o agent.</string>

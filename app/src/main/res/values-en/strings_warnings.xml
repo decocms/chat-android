@@ -63,6 +63,7 @@
     <string name="home_reply_failed">Couldn\'t reply.</string>
     <string name="home_review_failed">Couldn\'t review the task.</string>
     <string name="home_mark_read_failed">Couldn\'t mark it as read.</string>
+    <string name="fail_mark_unread">Couldn\'t mark it as unread.</string>
     <string name="home_favorite_failed">Couldn\'t favorite the room.</string>
     <string name="home_unfavorite_failed">Couldn\'t remove it from favorites.</string>
     <string name="home_agent_on_failed">Couldn\'t turn on the agent.</string>

@@ -306,6 +306,9 @@ private fun FullRow(
                                 onKill = if (ThreadActions.canKill(info.epic, state.me)) {
                                     { room.killThread(id) }
                                 } else null,
+                                onRename = if (room.canRenameThread(id)) ({ room.renameThread(id) }) else null,
+                                onRead = if (room.canMarkRead()) ({ read -> room.setThreadRead(id, read) }) else null,
+                                unread = { room.threadUnread(id) },
                             )
                         },
                         onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) },

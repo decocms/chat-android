@@ -130,6 +130,12 @@ class RoomPaneScope(
      * refusal's sentence, [cx.deco.android.features.chat.Warnings.text]) with [retry] as "Tentar de novo".
      */
     fun failed(error: Throwable?, @androidx.annotation.StringRes action: Int, retry: (() -> Unit)? = null) = actions.failed(error, action, retry)
+
+    /** A thread menu's "Renomear thread" and read item ([RoomActions]). */
+    fun canRenameThread(thread: String) = actions.canRenameThread(thread)
+    fun renameThread(thread: String) = actions.renameThread(thread)
+    val canMarkRead: Boolean get() = actions.canMarkRead()
+    fun setThreadRead(thread: String, read: Boolean) = actions.setThreadRead(thread, read)
 }
 
 /**
@@ -153,6 +159,18 @@ interface RoomActions {
     fun copyThreadLink(thread: String) {}
     fun dismissThread(thread: String, seenId: Long) {}
     fun killThread(thread: String) {}
+
+    // A thread menu's "Renomear thread" and its one read item (deco.chat thread 04b8d09e msgs 6263, 6266; web ThreadMenu
+    // `onrename`, `onread`): a row's long press, a card's.
+    /** "Renomear thread" is offered for [thread] ([ThreadActions.canRename]). */
+    fun canRenameThread(thread: String): Boolean = false
+    /** Opens the room's "Renomear thread" dialog on [thread]. */
+    fun renameThread(thread: String) {}
+    /** The menus have a read item. */
+    fun canMarkRead(): Boolean = false
+    /** [thread] has something new for you (its row's bold): the read item says "Marcar como lida", else "… não lida". */
+    fun threadUnread(thread: String): Boolean = false
+    fun setThreadRead(thread: String, read: Boolean) {}
 }
 
 /**

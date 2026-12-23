@@ -275,7 +275,7 @@ private fun DeleteRoom(mode: String) {
                 book = book,
                 me = me,
                 expanded = (mode == "menu" && book == yours) || (mode == "member" && book == theirs),
-                onDismiss = {}, onMarkRead = {}, onEdit = {}, onArchive = {}, onLeave = {},
+                onDismiss = {}, onMarkRead = {}, onMarkUnread = {}, onEdit = {}, onArchive = {}, onLeave = {},
                 you = me.email,
             )
         }
