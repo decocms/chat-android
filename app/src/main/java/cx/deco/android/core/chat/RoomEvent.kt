@@ -57,7 +57,8 @@ sealed interface RoomEvent {
     data class AccessLost(val removed: Boolean) : RoomEvent
     data class PollChanged(val poll: Poll) : RoomEvent
     data class Acks(val acks: List<Ack>, val merge: Boolean) : RoomEvent
-    data class Receipts(val receipts: List<Receipt>) : RoomEvent
+    /** [seen]: per person and thread (decocms/chat#1627); null from an older server. */
+    data class Receipts(val receipts: List<Receipt>, val seen: List<Seen>? = null) : RoomEvent
     data class Typing(val id: Long, val mode: String?, val note: String?) : RoomEvent
     /** chat.typing-indicator: a person started ([start]) or stopped typing in a thread (typingStart / typingEnd). */
     data class Typer(val by: String, val thread: String, val start: Boolean) : RoomEvent
@@ -167,7 +168,7 @@ sealed interface RoomEvent {
                 "threadFollow" -> ThreadFollow(decodeOr(p["dismissed"], emptyList()), str("unread"))
                 "poll" -> PollChanged(decode(p["poll"] ?: return null))
                 "acks", "ackRows" -> Acks(decode(p["acks"] ?: return null), merge = method == "ackRows")
-                "receipts" -> Receipts(decode(p["receipts"] ?: return null))
+                "receipts" -> Receipts(decode(p["receipts"] ?: return null), decodeOr<List<Seen>?>(p["seen"], null))
                 "typing" -> Typing(long("id") ?: return null, str("mode"), str("note"))
                 "typingStart", "typingEnd" -> Typer(str("by") ?: return null, str("thread") ?: return null, method == "typingStart")
                 "delta" -> Delta(long("id") ?: return null, str("text").orEmpty())

@@ -39,6 +39,8 @@ data class RoomState(
     val polls: Map<String, Poll> = emptyMap(),
     val acks: List<Ack> = emptyList(),
     val receipts: List<Receipt> = emptyList(),
+    /** Per person and thread, what they saw ([Seen]); null = the server sends none (older): [receipts]' person rows. */
+    val seen: List<Seen>? = null,
     /** Agent placeholders still thinking: message id → note (null = "pensando…"). */
     val typing: Map<Long, String?> = emptyMap(),
     /** Docs by thread ("" = the room's own doc), as last fetched. */
@@ -124,9 +126,20 @@ data class RoomState(
             .map { (_, rows) -> rows.maxBy { it.ts } }
             .sortedBy { it.ts }
 
-    /** People (not you, not the author) who read up to this message (chat.receipts). */
+    /**
+     * The receipts under [thread]'s messages (web model.ts `footerReceipts`, decocms/chat#1627): every agent's, and each
+     * person's [seen] in this thread, so a person reads as "leu" only what they looked at here. A person's row for the
+     * room (`p:<email>`) moves when they look at any thread; it is used only when the server sends no [seen].
+     */
+    fun receiptsIn(thread: String): List<Receipt> {
+        val seen = seen ?: return receipts
+        return receipts.filter { it.person != true } +
+            seen.filter { it.thread == thread }.map { Receipt(it.email, read = it.read, delivered = it.read, person = true) }
+    }
+
+    /** People (not you, not the author) who read up to this message (chat.receipts), in its thread. */
     fun readers(message: Message): List<String> =
-        receipts.filter { it.person == true && it.read >= message.id && it.email != message.author && it.email != me }
+        receiptsIn(message.thread).filter { it.person == true && it.read >= message.id && it.email != message.author && it.email != me }
             .map { displayName(it.email) }
 
     /** Threads as the sidebar shows them: parents, each followed by its sub-threads, with their depth. */
@@ -182,6 +195,7 @@ data class RoomState(
                     else -> s.acks
                 },
                 receipts = s.receipts ?: receipts,
+                seen = s.seen ?: seen,
                 docs = docs + s.docs.orEmpty() + listOfNotNull(s.doc?.let { "" to it }),
                 // A reconnect's snapshot is the newest page: keep older pages already loaded.
                 byId = (if (replace) emptyMap() else byId) + incoming.associateBy { it.id },
@@ -254,7 +268,7 @@ data class RoomState(
         } else {
             copy(acks = event.acks)
         }
-        is RoomEvent.Receipts -> copy(receipts = event.receipts)
+        is RoomEvent.Receipts -> copy(receipts = event.receipts, seen = event.seen ?: seen)
         is RoomEvent.Typing -> copy(typing = typing + (event.id to (event.note ?: event.mode)))
         is RoomEvent.Delta -> change(event.id) { it.copy(text = event.text) }.copy(typing = typing - event.id)
         is RoomEvent.Closed -> change(event.id) { it.copy(choices = event.choices) }

@@ -429,6 +429,8 @@ data class RoomSnapshot(
     val polls: Map<String, Poll>? = null,
     val acks: List<Ack>? = null,
     val receipts: List<Receipt>? = null,
+    /** Per person and thread, what they saw (shared/room.ts `seen`, decocms/chat#1627); absent from an older server. */
+    val seen: List<Seen>? = null,
     val handles: Map<String, String>? = null,
     /** @vibe's thread suggestions (room-sidebar.suggestions). */
     val suggestions: List<Suggestion>? = null,
@@ -595,6 +597,19 @@ data class Receipt(
     val delivered: Long = 0,
     val person: Boolean? = null,
     val name: String? = null,
+)
+
+/**
+ * A person saw [thread] up to [read] (shared/room.ts `SeenSchema`, decocms/chat#1627): the newest message of that thread
+ * they looked at, with the app shown, or their own post there. The "Lido" under a thread's messages; an agent's read is
+ * never one.
+ */
+@Serializable
+data class Seen(
+    val email: String = "",
+    val thread: String = "",
+    val read: Long = 0,
+    val ts: Double? = null,
 )
 
 /** One earlier version of a message, for the room owner (chat.history). */
