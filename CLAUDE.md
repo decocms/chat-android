@@ -226,8 +226,8 @@ core/                      no UI; JVM-testable
                            size is a new token. Text = theme typography
     Badges.kt              DecoBadge (a count or "@": circle at 1 char, full pill above; trimmed text) + DecoDot —
                            never hand-roll a badge from Text + CircleShape (a Text's 24 sp line makes it oval)
-navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Archived, Company, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
-features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList/InboxScreen,
+navigation/DecoNavHost.kt  routes: Login, Home, Archived, Company, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
+features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList ("Esperando você" chip),
                            Archived/Company screens, onboarding; RoomCommands = one command on a closed room;
                            RoomDelete = "Apagar sala" (owner only, not DMs/groups; DELETE /api/books/:id, decocms/chat#1147)
                            ListPills (pure filter + the pills row, web list-pills) = version B top bar (decocms/chat#1564):

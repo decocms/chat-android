@@ -12,9 +12,7 @@
     <string name="home_me_failed">Não deu para carregar sua conta.</string>
     <string name="retry">Tentar de novo</string>
     <string name="auth_offline">Sem conexão.</string>
-    <string name="home_title">Início</string>
     <string name="home_empty">Suas salas aparecem aqui.</string>
-    <string name="inbox_title">Esperando você</string>
     <string name="room_title">Sala</string>
     <string name="room_empty">As mensagens desta sala aparecem aqui.</string>
     <string name="settings_title">Configurações</string>
