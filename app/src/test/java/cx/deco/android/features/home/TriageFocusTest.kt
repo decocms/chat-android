@@ -10,6 +10,7 @@ import cx.deco.android.core.chat.TriageThread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -67,6 +68,38 @@ class TriageFocusTest {
         delay(120)
         assertEquals(listOf("done:${need.key}", "snooze:${done.key}"), port.sent)
         assertNull(m.state.value.exit)
+    }
+
+    @Test
+    fun leavingTheScreenSendsWhatIsHeldAtOnce() = runBlocking {
+        // During the exit's 8 s (web onDestroy → flush): no waiting for the timer.
+        val port = Port()
+        val m = model(this, port, hold = 60_000)
+        m.startTriage()
+        m.settle(Brief.Did.Done)
+        m.exit()
+        m.leave()
+        yield()
+        assertEquals(listOf("done:${need.key}"), port.sent)
+        assertNull(m.state.value.exit)
+        assertTrue("the receipt stays", m.state.value.end)
+        m.undoTriage()
+        assertEquals("sent things are not brought back", listOf(need.key), m.state.value.gone)
+
+        // With the triage still open (backgrounded mid-triage): sent too, and the triage stays where it was.
+        val port2 = Port()
+        val m2 = model(this, port2, hold = 60_000)
+        m2.startTriage()
+        m2.settle(Brief.Did.Snoozed, 123L)
+        m2.leave()
+        yield()
+        assertEquals(listOf("snooze:${need.key}"), port2.sent)
+        assertEquals(1, m2.state.value.at)
+        m2.exit()
+        assertFalse("nothing left to undo", m2.state.value.exit!!.undoable)
+        m2.leave()
+        yield()
+        assertEquals("sent once", 1, port2.sent.size)
     }
 
     @Test

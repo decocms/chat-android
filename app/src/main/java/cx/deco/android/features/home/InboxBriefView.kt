@@ -83,6 +83,16 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
     }
     LaunchedEffect(model, brief) { model.update(brief) }
     val state by model.state.collectAsStateWithLifecycle()
+    // Leaving the summary, or the app going to the background, sends what waits at once (web onDestroy → flush).
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(model, lifecycle) {
+        val stop = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) model.leave() }
+        lifecycle.addObserver(stop)
+        onDispose {
+            lifecycle.removeObserver(stop)
+            model.leave()
+        }
+    }
     val meState by container.me.state.collectAsStateWithLifecycle()
     val books = meState.me?.books.orEmpty()
     // As every open: at what you last read, under the line, else the end; never at the need's message (decocms/chat#1502,
@@ -467,7 +477,12 @@ private fun ExitNotice(exit: InboxBriefModel.TriageExit, model: InboxBriefModel)
         if (c.kept > 0) pluralStringResource(R.plurals.triage_end_kept, c.kept, c.kept) else null,
     ).joinToString(", ")
     val text = stringResource(R.string.triage_exit_line, parts)
-    LaunchedEffect(exit.id) { warnings?.undo(text, if (exit.undoable) model::undoTriage else null) }
+    androidx.compose.runtime.DisposableEffect(exit.id) {
+        warnings?.undo(text, if (exit.undoable) model::undoTriage else null)
+        val mine = warnings?.shown?.value
+        // Sent already (its 8 s, or the screen left): no "Desfazer" with nothing to bring back.
+        onDispose { mine?.let { warnings?.ended(it) } }
+    }
 }
 
 @Composable

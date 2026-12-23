@@ -446,6 +446,18 @@ class InboxBriefModel(
         }
     }
 
+    /**
+     * The summary left the screen or the app went to the background (web SmartBrief onDestroy → flush): what waits
+     * now goes now, a "Concluir"'s 5 s and the triage's held E/S/M (open or in the exit's 8 s), so a closed screen or
+     * an ended process loses nothing. The triage itself stays as it was; its "Desfazer" has nothing left to bring back.
+     */
+    fun leave() {
+        flush()
+        if (held.isEmpty() && holdTimer == null) return
+        commitHeld()
+        _state.update { it.copy(exit = null) }
+    }
+
     /** The exit's line went away by itself (or "voltar ao resumo"). */
     fun back() = _state.update { it.copy(end = false) }
 
