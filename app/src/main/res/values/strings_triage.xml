@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Triar agora" em modo foco (decocms/chat #1618, #1643, #1648; chat-ux inbox.triage-focus). -->
+<resources>
+    <string name="triage_title">Triagem</string>
+    <string name="triage_exit">Sair</string>
+    <string name="triage_open">Abrir a thread</string>
+    <string name="triage_prev">Anterior</string>
+    <string name="triage_next">Próxima</string>
+    <string name="triage_summary">Resumo da thread</string>
+    <string name="triage_files">Arquivos</string>
+    <string name="triage_pr">Pull request</string>
+    <string name="triage_thread">Thread</string>
+    <string name="triage_older">Mensagens anteriores estão na thread</string>
+    <string name="triage_no_messages">Abra a thread para ver as mensagens.</string>
+    <string name="triage_you">Você</string>
+    <string name="triage_swipe_hint">deslize para o lado para passar de item</string>
+    <string name="triage_conclude">Concluir</string>
+    <string name="triage_snooze">Adiar</string>
+    <string name="triage_reply">Responder</string>
+    <string name="triage_keep">Manter aberta</string>
+    <string name="triage_snooze_tomorrow">Amanhã 9h</string>
+    <string name="triage_snooze_monday">Segunda 9h</string>
+    <string name="triage_snooze_pick">Escolher…</string>
+    <string name="triage_pick_ok">OK</string>
+    <string name="triage_cancel">Cancelar</string>
+    <string name="triage_reply_hint">Responder na thread…</string>
+    <string name="triage_send">Enviar</string>
+    <string name="triage_save_failed">Não deu para salvar.</string>
+    <string name="triage_reply_failed">Não deu para enviar.</string>
+    <string name="triage_stamp_done">concluída</string>
+    <string name="triage_stamp_snoozed">adiada</string>
+    <string name="triage_stamp_kept">mantida aberta</string>
+    <string name="triage_stamp_replied">respondida</string>
+    <string name="triage_s_go">Pode seguir.</string>
+    <string name="triage_s_look">Vou olhar e volto aqui.</string>
+    <string name="triage_s_explain">Me explica melhor?</string>
+    <string name="triage_s_close">Pode fechar.</string>
+    <string name="triage_s_missing">Falta algo?</string>
+    <string name="triage_s_still">Ainda precisa disso?</string>
+    <plurals name="triage_end_kept">
+        <item quantity="one">%1$d mantida aberta</item>
+        <item quantity="many">%1$d mantidas abertas</item>
+        <item quantity="other">%1$d mantidas abertas</item>
+    </plurals>
+    <string name="triage_did_snoozed_until">adiada até %1$s</string>
+</resources>

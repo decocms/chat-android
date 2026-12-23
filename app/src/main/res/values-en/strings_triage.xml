@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="triage_title">Triage</string>
+    <string name="triage_exit">Exit</string>
+    <string name="triage_open">Open the thread</string>
+    <string name="triage_prev">Previous</string>
+    <string name="triage_next">Next</string>
+    <string name="triage_summary">Thread summary</string>
+    <string name="triage_files">Files</string>
+    <string name="triage_pr">Pull request</string>
+    <string name="triage_thread">Thread</string>
+    <string name="triage_older">Earlier messages are in the thread</string>
+    <string name="triage_no_messages">Open the thread to see its messages.</string>
+    <string name="triage_you">You</string>
+    <string name="triage_swipe_hint">swipe sideways to move between items</string>
+    <string name="triage_conclude">Conclude</string>
+    <string name="triage_snooze">Snooze</string>
+    <string name="triage_reply">Reply</string>
+    <string name="triage_keep">Keep open</string>
+    <string name="triage_snooze_tomorrow">Tomorrow 9am</string>
+    <string name="triage_snooze_monday">Monday 9am</string>
+    <string name="triage_snooze_pick">Pick a day…</string>
+    <string name="triage_pick_ok">OK</string>
+    <string name="triage_cancel">Cancel</string>
+    <string name="triage_reply_hint">Reply in the thread…</string>
+    <string name="triage_send">Send</string>
+    <string name="triage_save_failed">Couldn\'t save.</string>
+    <string name="triage_reply_failed">Couldn\'t send.</string>
+    <string name="triage_stamp_done">concluded</string>
+    <string name="triage_stamp_snoozed">snoozed</string>
+    <string name="triage_stamp_kept">kept open</string>
+    <string name="triage_stamp_replied">replied</string>
+    <string name="triage_s_go">Go ahead.</string>
+    <string name="triage_s_look">I\'ll take a look and come back.</string>
+    <string name="triage_s_explain">Can you explain a bit more?</string>
+    <string name="triage_s_close">You can close it.</string>
+    <string name="triage_s_missing">Anything missing?</string>
+    <string name="triage_s_still">Do you still need this?</string>
+    <plurals name="triage_end_kept">
+        <item quantity="one">%1$d kept open</item>
+        <item quantity="other">%1$d kept open</item>
+    </plurals>
+    <string name="triage_did_snoozed_until">snoozed until %1$s</string>
+</resources>

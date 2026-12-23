@@ -20,7 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.Brief
 import cx.deco.android.core.chat.InboxBrief
+import cx.deco.android.core.chat.TriagePeek
+import cx.deco.android.core.chat.TriageThread
 import cx.deco.android.core.chat.Message
 import cx.deco.android.deco
 import cx.deco.android.features.home.BriefPort
@@ -30,7 +33,9 @@ import cx.deco.android.features.home.InboxBriefs
 
 /**
  * chat's summary of the day in the smart Inbox with made-up rows, no server
- * (`--es brief summary|remind|triage|end|shortcut`). Its actions go nowhere ([Nowhere]).
+ * (`--es brief summary|remind|triage|stamp|end|shortcut`). Its actions go nowhere ([Nowhere]). `triage`: the focus mode
+ * on its first item, with a made-up peek and thread (inbox.triage-focus); `stamp`: on an item already concluded;
+ * `end`: back from a triage that concluded one and snoozed one.
  */
 @Composable
 fun BriefGallery(activity: ComponentActivity, mode: String) {
@@ -41,17 +46,17 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
         val model = InboxBriefs.model(ROOM, message.id, brief) { Nowhere }
         when (mode) {
             "remind" -> model.ask(brief.stuck.first().key)
-            "triage" -> {
+            "triage" -> model.startTriage()
+            "stamp" -> {
                 model.startTriage()
-                model.act(InboxBriefModel.Act.Conclude)
-                model.act(InboxBriefModel.Act.Snooze)
+                model.settle(Brief.Did.Done)
+                model.go(0)
             }
             "end" -> {
                 model.startTriage()
-                model.act(InboxBriefModel.Act.Conclude)
-                model.act(InboxBriefModel.Act.Snooze)
-                repeat(4) { model.act(InboxBriefModel.Act.Next) }
-                model.flush()
+                model.settle(Brief.Did.Done)
+                model.settle(Brief.Did.Snoozed)
+                model.exit()
             }
         }
         true
@@ -79,6 +84,40 @@ private object Nowhere : BriefPort {
     override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = true
     override suspend fun remind(row: InboxBrief.Row, text: String) = true
     override suspend fun keep(row: InboxBrief.Row) = true
+
+    override suspend fun peek(rows: List<InboxBrief.Row>) = rows.take(1).map {
+        TriagePeek(
+            bookId = it.book, thread = it.thread,
+            summary = "A Bia comparou as duas propostas do Q1. A B custa menos e entrega em fevereiro; " +
+                "falta você decidir qual seguimos para ela abrir as tarefas.",
+            lastTs = System.currentTimeMillis().toDouble(),
+            prs = listOf(TriagePeek.Pr("https://github.com/decocms/chat/pull/1643", "chat", 1643)),
+            files = listOf(TriagePeek.File("f1", "propostas-q1.pdf", "application/pdf")),
+        )
+    }
+
+    override suspend fun thread(row: InboxBrief.Row): TriageThread {
+        val now = System.currentTimeMillis().toDouble()
+        val min = 60_000.0
+        val bia = "bia@deco.cx"
+        val me = "ana@deco.cx"
+        fun m(id: Long, who: String, ago: Double, text: String, kind: String? = null, agent: String? = null) =
+            Message(id = id, thread = row.thread, author = who, ts = now - ago, text = text, kind = kind, agentName = agent, via = agent?.let { "Claude Opus 5.5" })
+        return TriageThread(
+            messages = listOf(
+                m(1, bia, 1500 * min, "Subi as duas propostas do Q1 no doc da thread."),
+                m(2, me, 1490 * min, "Boa! Hoje olho com calma."),
+                m(3, bia, 1488 * min, "Combinado."),
+                m(4, bia, 40 * min, "Resumo rápido:\n\n- **A**: R$ 48 mil, entrega em março\n- **B**: R$ 39 mil, entrega em fevereiro"),
+                m(5, bia, 38 * min, "Eu iria de **B**, mas é você quem decide.", kind = null),
+                m(6, bia, 12 * min, "Comparei os riscos das duas: a B depende do time de dados livre em janeiro, que já está confirmado.", kind = "agent", agent = "claude"),
+                m(7, bia, 6 * min, "Qual das duas propostas seguimos?"),
+            ),
+            names = mapOf(bia to "Bia", me to "Ana"),
+            me = me,
+            more = true,
+        )
+    }
 }
 
 private fun sample(now: Long): InboxBrief {

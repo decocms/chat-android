@@ -65,7 +65,7 @@ import kotlinx.serialization.json.JsonObject
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
  * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true] [--ez mentions true] [--ez badges true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
- * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
+ * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|stamp|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
  * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];

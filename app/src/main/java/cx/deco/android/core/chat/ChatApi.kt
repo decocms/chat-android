@@ -176,6 +176,23 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     }
 
     /**
+     * The triage's look at its rows (`POST /api/smart-inbox/triage`, decocms/chat #1643): the **Agora:** summary, PRs
+     * and files of each `(book, thread)`, at most [TriagePeek.MAX]; rooms you are not in are left out.
+     */
+    suspend fun triagePeek(items: List<Pair<String, String>>): List<TriagePeek> =
+        decode<TriagePeekResult>(send("POST", url("api/smart-inbox/triage"), json {
+            putJsonArray("items") {
+                items.take(TriagePeek.MAX).forEach { (book, thread) ->
+                    add(buildJsonObject { put("book_id", book); put("thread", thread) })
+                }
+            }
+        })).items
+
+    /** The thread of the triage's row on screen (`POST /api/smart-inbox/triage/thread`, decocms/chat #1648). 403: not in the room. */
+    suspend fun triageThread(bookId: String, thread: String): TriageThread =
+        decode(send("POST", url("api/smart-inbox/triage/thread"), json { put("book_id", bookId); put("thread", thread) }))
+
+    /**
      * navigation.reorder / folders: your whole rail in order, each item a room
      * alone (`folder` null) or a folder with its rooms (POST /api/rail).
      */

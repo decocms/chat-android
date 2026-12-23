@@ -43,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -70,9 +71,8 @@ import java.time.ZoneId
  * state in place of the plain card: the greeting with the counts, "Precisa de você" (a tap opens the thread),
  * "Parecem concluídas" one by one (a tap opens, ✓ concludes, x keeps it open, each with 5 s of "Desfazer" in
  * the row's place; "Concluir todas (N)"), the stuck threads ("Lembrar" asks
- * first) and "Triar agora": one row at a time in this message (what needs you, what looks done, what is stuck), with
- * Concluir / Adiar / Responder / Próxima (on a "parece concluída": Concluir / Manter aberta / Abrir / Próxima), a
- * one-line receipt for each, and one muted line at the end. The keys of the web are buttons here.
+ * first) and "Triar agora", which opens the triage as a focus mode over the Inbox ([TriageFocus], inbox.triage-focus).
+ * Back from it, the summary shows what it did and one muted line at the end, and "Triagem: … · Desfazer" for 8 s.
  */
 @Composable
 fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
@@ -97,11 +97,13 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
 
     Column(Modifier.fillMaxWidth().testTag(A11y.Brief.root(message.id)), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Headline(message, state)
-        if (state.triage != null) {
-            Triage(model, state, icon) { open(it) }
+        if (state.end) {
+            End(model, state)
         } else {
             Groups(model, state, icon, open)
         }
+        // "Triar agora": the focus mode over the Inbox (inbox.triage-focus).
+        if (state.triage != null) TriageFocus(model, state, icon, open)
         state.pending?.takeUnless { it.inline }?.let { p ->
             Row(Modifier.testTag(A11y.Brief.UNDO), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.xs), tint = DecoColors.success)
@@ -140,7 +142,7 @@ private fun Headline(message: Message, state: InboxBriefModel.State) {
     }
     val and = stringResource(R.string.brief_and)
     val none = stringResource(R.string.brief_none)
-    val triaging = state.triage != null
+    val triaging = state.end
     val text = buildAnnotatedString {
         append(hello)
         state.brief.name?.let { append(", $it") }
@@ -174,7 +176,7 @@ private fun BriefBox(modifier: Modifier = Modifier, content: @Composable android
 private const val SHOWN = 5
 
 @Composable
-private fun verb(verb: String) = stringResource(
+internal fun verb(verb: String) = stringResource(
     when (verb) {
         "decide" -> R.string.brief_verb_decide
         "approve" -> R.string.brief_verb_approve
@@ -189,7 +191,7 @@ private fun verb(verb: String) = stringResource(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 /** Why a row looks done, in a few words (web SmartBrief proofText). */
 @Composable
-private fun proofText(d: InboxBrief.Done): String = when (Brief.proof(d)) {
+internal fun proofText(d: InboxBrief.Done): String = when (Brief.proof(d)) {
     Brief.Proof.Said -> "“${d.quote.orEmpty()}”"
     Brief.Proof.Tasks -> stringResource(R.string.brief_proof_tasks)
     Brief.Proof.Delivered -> stringResource(R.string.brief_proof_delivered_one)
@@ -398,23 +400,19 @@ private fun Badge(icon: Int, tint: Color) {
     }
 }
 
+/** Back from the triage: what it did, one line each (a reply is only counted), then the end line (web SmartBrief `end`). */
 @Composable
-private fun Triage(
-    model: InboxBriefModel,
-    state: InboxBriefModel.State,
-    icon: @Composable (InboxBrief.Row) -> Unit,
-    open: (InboxBrief.Row) -> Unit,
-) {
+private fun End(model: InboxBriefModel, state: InboxBriefModel.State) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    if (state.receipts.isNotEmpty()) {
+    val shown = state.receipts.filter { it.did != Brief.Did.Replied }
+    if (shown.isNotEmpty()) {
         Column(Modifier.testTag(A11y.Brief.RECEIPTS), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-            for (r in state.receipts) {
+            for (r in shown) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     Icon(
                         painterResource(
                             when (r.did) {
                                 Brief.Did.Snoozed -> R.drawable.ic_brief_clock
-                                Brief.Did.Replied -> R.drawable.ic_chat_reply
                                 Brief.Did.Kept -> R.drawable.ic_chat_close
                                 else -> R.drawable.ic_chat_check
                             },
@@ -430,7 +428,7 @@ private fun Triage(
                     Text(
                         when (r.did) {
                             Brief.Did.Done -> stringResource(if (r.n != null) R.string.brief_did_batch else R.string.brief_did_done)
-                            Brief.Did.Snoozed -> stringResource(R.string.brief_did_snoozed)
+                            Brief.Did.Snoozed -> snoozedText(r.until)
                             Brief.Did.Replied -> stringResource(R.string.brief_did_replied)
                             Brief.Did.Reminded -> stringResource(R.string.brief_did_reminded, r.who.orEmpty())
                             Brief.Did.Kept -> stringResource(R.string.brief_did_kept)
@@ -441,97 +439,18 @@ private fun Triage(
             }
         }
     }
-    val current = state.current
-    if (current != null) {
-        val (row, index) = current
-        val of = state.triage?.keys?.size ?: 0
-        BriefBox(Modifier.testTag(A11y.Brief.card(row.key))) {
-            Row(
-                Modifier.padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                icon(row)
-                Text(
-                    "${row.room} · " + when (row) {
-                        is InboxBrief.Need -> verb(row.verb)
-                        is InboxBrief.Done -> stringResource(R.string.brief_looks_done)
-                        is InboxBrief.Stuck -> stringResource(R.string.brief_stuck_since, RelativeTime.relative(row.since))
-                    },
-                    Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                LinearProgressIndicator(
-                    progress = { (index + 1f) / maxOf(1, of) },
-                    modifier = Modifier.width(56.dp),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    drawStopIndicator = {},
-                )
-                Text(stringResource(R.string.brief_of, index + 1, of), Modifier.testTag(A11y.Brief.PROGRESS), style = MaterialTheme.typography.labelSmall, color = muted)
-            }
-            Column(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(row.title, style = MaterialTheme.typography.titleMedium)
-                when (row) {
-                    is InboxBrief.Need -> row.line?.let { line ->
-                        Text(listOfNotNull(row.who, line).joinToString(": "), style = MaterialTheme.typography.bodyMedium, color = muted)
-                    }
-                    is InboxBrief.Stuck -> StuckLine(row)
-                    // Why it looks done, as a green pill (web data-brief-proof).
-                    is InboxBrief.Done -> Row(
-                        Modifier.clip(RoundedCornerShape(6.dp)).background(DecoColors.success.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-                    ) {
-                        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(12.dp), tint = DecoColors.success)
-                        Text(proofText(row), style = MaterialTheme.typography.labelSmall, color = DecoColors.success, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
-            HorizontalDivider()
-            // Four verbs as buttons (the web's E / S / R / J), two by two so each is a thumb's width.
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)).padding(Spacing.md)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    Button(
-                        onClick = { model.act(InboxBriefModel.Act.Conclude) },
-                        modifier = Modifier.weight(1f).testTag(A11y.Brief.ACT_CONCLUDE),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface),
-                    ) { Text(stringResource(R.string.brief_act_conclude)) }
-                    // A "parece concluída": Manter aberta and Abrir in place of Adiar and Responder (web SmartBrief).
-                    if (row is InboxBrief.Done) {
-                        OutlinedButton(onClick = { model.act(InboxBriefModel.Act.Keep) }, Modifier.weight(1f).testTag(A11y.Brief.ACT_KEEP)) {
-                            Text(stringResource(R.string.brief_act_keep), maxLines = 1)
-                        }
-                    } else {
-                        OutlinedButton(onClick = { model.act(InboxBriefModel.Act.Snooze) }, Modifier.weight(1f).testTag(A11y.Brief.ACT_SNOOZE)) {
-                            Text(stringResource(R.string.brief_act_snooze))
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    if (row is InboxBrief.Done) {
-                        OutlinedButton(
-                            onClick = { model.act(InboxBriefModel.Act.Open)?.let(open) },
-                            modifier = Modifier.weight(1f).testTag(A11y.Brief.ACT_OPEN),
-                        ) { Text(stringResource(R.string.brief_act_open)) }
-                    } else {
-                        OutlinedButton(
-                            onClick = { model.act(InboxBriefModel.Act.Reply)?.let(open) },
-                            modifier = Modifier.weight(1f).testTag(A11y.Brief.ACT_REPLY),
-                        ) { Text(stringResource(R.string.brief_act_reply)) }
-                    }
-                    OutlinedButton(onClick = { model.act(InboxBriefModel.Act.Next) }, Modifier.weight(1f).testTag(A11y.Brief.ACT_NEXT)) {
-                        Text(stringResource(R.string.brief_act_next))
-                    }
-                }
-                TextButton(onClick = model::stopTriage, modifier = Modifier.align(Alignment.End).testTag(A11y.Brief.ACT_STOP)) {
-                    Text(stringResource(R.string.brief_act_stop), color = muted)
-                }
-            }
-        }
-    } else {
-        // The end: one quiet line in the chat's flow, as a receipt (Pamela: no big card).
-        EndLine(state, onBack = model::stopTriage)
-    }
+    EndLine(state, onBack = model::back)
+}
+
+/** "adiada até amanhã", or until the day picked ("adiada até seg., 28"). */
+@Composable
+private fun snoozedText(until: Long?): String {
+    val zone = ZoneId.systemDefault()
+    val day = until?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+    val tomorrow = java.time.LocalDate.now(zone).plusDays(1)
+    if (day == null || day == tomorrow) return stringResource(R.string.brief_did_snoozed)
+    val label = day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
+    return stringResource(R.string.triage_did_snoozed_until, label)
 }
 
 @Composable
@@ -547,23 +466,24 @@ private fun EndLine(state: InboxBriefModel.State, onBack: () -> Unit) {
     ).joinToString(", ")
     val line = listOf(parts, stringResource(R.string.brief_end_next)).filter { it.isNotEmpty() }.joinToString(" · ")
     val title = stringResource(if (left > 0) R.string.brief_triage_end else R.string.brief_all_clear)
-    Row(Modifier.testTag(A11y.Brief.END), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.padding(top = 3.dp).size(IconSize.xs), tint = DecoColors.success)
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)) { append(title) }
-                    append(" · $line")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
-            Text(
-                stringResource(R.string.brief_back),
-                Modifier.clickable(onClick = onBack).testTag(A11y.Brief.BACK),
-                style = MaterialTheme.typography.bodyMedium.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                color = muted,
-            )
-        }
+    // One line, as the web's: ✓ **Fim da triagem** · what was done, what is left · próximo resumo amanhã · voltar ao resumo.
+    val back = stringResource(R.string.brief_back)
+    Row(Modifier.padding(top = Spacing.xs).testTag(A11y.Brief.END), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.padding(top = 5.dp).size(IconSize.xs), tint = DecoColors.success)
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)) { append(title) }
+                append(" · $line · ")
+                withLink(
+                    androidx.compose.ui.text.LinkAnnotation.Clickable(
+                        "back",
+                        androidx.compose.ui.text.TextLinkStyles(SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)),
+                    ) { onBack() },
+                ) { append(back) }
+            },
+            Modifier.testTag(A11y.Brief.BACK),
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+        )
     }
 }
