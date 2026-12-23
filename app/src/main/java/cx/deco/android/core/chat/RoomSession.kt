@@ -44,7 +44,7 @@ class ChatRealtime(
     /** The person's channel: `me`, `presence`, `alert`. */
     fun me(): RoomSocket = RoomSocket(http, origin, "/ws-me", token = token, backoff = backoff, unauthorized = unauthorized)
 
-    /** A room; the server opens it on main (`thread.open` moves it). */
+    /** A room; on main unless [RoomSocket.thread] says another (RoomSession: the thread on screen; `thread.open` moves it). */
     fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff, unauthorized = unauthorized)
 
     /**
@@ -140,8 +140,11 @@ class RoomSession(
         socket.onEvent = ::apply
         // navigation.room-cache: a socket that already has the room (a reconnect, a copy from the device) resumes from it.
         socket.resume = { _state.value.resumeQuery() }
+        // Every upgrade opens on the thread on screen: the server reads the `?t=` thread as you looking at it ("seen",
+        // decocms/chat#1627), so opening on main marked main as seen for a person on another thread at each reconnect.
+        socket.thread = { _thread.value }
         socket.onConnected = { up ->
-            // The server opens on main after every reconnect: tell it where we are.
+            // A thread opened while the upgrade was on its way: tell the server where we are now.
             if (up && everConnected && _thread.value != MAIN_THREAD) {
                 scope.launch { runCatching { socket.send("thread.open", params { put("thread", _thread.value) }) } }
             }
