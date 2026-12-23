@@ -77,6 +77,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,8 +129,9 @@ import kotlin.math.min
  * then the thread itself, its newest messages drawn by the room's own [MessageRow], read-only, opened at the newest and
  * scrolling, with a quiet "Mensagens anteriores estão na thread" on top when it has older ones. The item follows the
  * finger sideways and a swipe past 70 dp moves to the next or previous one (web swipeStyle). At the bottom Concluir,
- * Adiar (Amanhã 9h · Segunda 9h · Escolher…), Responder (suggestions while you write; sending moves on), Manter aberta
- * (a "parece concluída") and Próxima. The model ([InboxBriefModel]) keeps the state; Sair (or back) leaves it.
+ * Adiar (Amanhã 9h · Segunda 9h · Escolher…), Responder (suggestions while you write; sending moves on), Dispensar (until
+ * someone needs you; decocms/chat#1674) and Manter (a "parece concluída"; off elsewhere). The dots are one colour (mock
+ * v5). The model ([InboxBriefModel]) keeps the state; Sair (or back) leaves it.
  */
 @Composable
 fun TriageFocus(
@@ -181,12 +184,13 @@ fun TriageFocus(
                     ) {
                         Item(item, state.peeks[item.key], state.threads, item.key in state.threads, icon, openThread)
                     }
+                    // The footer line (mock v5): you can go back to an item and pick another action.
                     Text(
                         stringResource(R.string.triage_swipe_hint),
-                        Modifier.fillMaxWidth().padding(vertical = Spacing.sm),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.sm).testTag(A11y.Triage.HINT),
                     )
                     if (state.focusFailed) {
                         Text(
@@ -200,7 +204,7 @@ fun TriageFocus(
                     if (replying) {
                         Reply(item.row, state.sending, onSend = model::reply, onCancel = { replying = false })
                     } else {
-                        Actions(item, canNext = at < items.size - 1, model = model, onReply = { replying = true })
+                        Actions(item, model = model, onReply = { replying = true })
                     }
                 }
             }
@@ -224,20 +228,18 @@ private fun Header(items: List<InboxBriefModel.FocusItem>, at: Int, onExit: () -
             IconButton(onClick = { go(at - 1) }, Modifier.size(32.dp).testTag(A11y.Triage.PREV), enabled = at > 0) {
                 Icon(painterResource(R.drawable.ic_files_chevron_left), stringResource(R.string.triage_prev), Modifier.size(IconSize.sm), tint = muted)
             }
-            // The dots shrink to fit a long triage (web: 20 px each).
+            // One colour (mock v5): done and current filled, the current one wider; they shrink to fit a long triage
+            // (web phone: 10 px each, the current 20).
             Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                 items.forEachIndexed { i, it ->
                     Box(
-                        Modifier.weight(1f, fill = false).width(20.dp).height(12.dp).clickable { go(i) }.testTag(A11y.Triage.dot(i)),
+                        Modifier.weight(if (i == at) 2f else 1f, fill = false).width(if (i == at) 20.dp else 10.dp).height(12.dp)
+                            .clickable { go(i) }.testTag(A11y.Triage.dot(i)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(
-                                when {
-                                    i == at -> MaterialTheme.colorScheme.onSurface
-                                    it.did != null -> muted
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
-                                },
+                                if (i == at || it.did != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
                             ),
                         )
                     }
@@ -383,6 +385,8 @@ private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Comp
         )
         item.did?.let { Stamp(it) }
     }
+    // A dismissed thread that came back says why (web data-triage-back).
+    (row as? InboxBrief.Need)?.takeIf { item.did == null }?.let(Brief::back)?.let { BackPill(it, Modifier.testTag(A11y.Triage.BACK)) }
     if (item.failed) {
         Text(
             stringResource(R.string.triage_save_failed),
@@ -433,6 +437,7 @@ private fun Stamp(did: Brief.Did) {
         Brief.Did.Done -> R.drawable.ic_chat_check to R.string.triage_stamp_done
         Brief.Did.Snoozed -> R.drawable.ic_brief_clock to R.string.triage_stamp_snoozed
         Brief.Did.Kept -> R.drawable.ic_chat_close to R.string.triage_stamp_kept
+        Brief.Did.Dismissed -> R.drawable.ic_room_bell_off to R.string.triage_stamp_dismissed
         else -> R.drawable.ic_chat_reply to R.string.triage_stamp_replied
     }
     Row(
@@ -442,7 +447,7 @@ private fun Stamp(did: Brief.Did) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         Icon(painterResource(iconRes), null, Modifier.size(IconSize.xs), tint = if (did == Brief.Did.Done) DecoColors.success else MaterialTheme.colorScheme.onSurface)
-        Text(stringResource(text), style = MaterialTheme.typography.labelMedium)
+        Text(stringResource(text), style = MaterialTheme.typography.labelMedium, maxLines = 2)
     }
 }
 
@@ -584,38 +589,47 @@ private fun RealThread(row: InboxBrief.Row, got: TriageThread, onOpen: () -> Uni
     }
 }
 
-/** The bottom bar: the web's keys as buttons. */
+/**
+ * The bottom bar: the web's keys as buttons, five side by side (mock v5): Concluir, Adiar, Responder, Dispensar (D, only
+ * for you, until someone needs you) and Manter (M, always there; off, with why, unless the item looks done). Back on a
+ * handled item another action takes the place of the one done ([Brief.canSettle]: a dismissed one only takes Concluir);
+ * nothing while its last action is on its way; Responder only on an open item.
+ */
 @Composable
-private fun Actions(item: InboxBriefModel.FocusItem, canNext: Boolean, model: InboxBriefModel, onReply: () -> Unit) {
-    // Back on a handled item, another action takes the place of the one done (Adiar again: another day; a concluded
-    // thread opens again first). Nothing while its last action is on its way; Responder only on an open item.
+private fun Actions(item: InboxBriefModel.FocusItem, model: InboxBriefModel, onReply: () -> Unit) {
     val did = item.did
     val free = !item.saving
-    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm), horizontalArrangement = Arrangement.SpaceAround) {
-        ActionButton(R.drawable.ic_chat_check, R.string.triage_conclude, A11y.Triage.CONCLUDE, free && did != Brief.Did.Done) { model.settle(Brief.Did.Done) }
-        SnoozeButton(free) { model.settle(Brief.Did.Snoozed, it) }
+    fun can(d: Brief.Did) = free && Brief.canSettle(did, d)
+    val keepHint = stringResource(if (item.row is InboxBrief.Done) R.string.triage_keep else R.string.triage_keep_off)
+    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm, vertical = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        ActionButton(R.drawable.ic_chat_check, R.string.triage_conclude, A11y.Triage.CONCLUDE, can(Brief.Did.Done)) { model.settle(Brief.Did.Done) }
+        SnoozeButton(can(Brief.Did.Snoozed)) { model.settle(Brief.Did.Snoozed, it) }
         ActionButton(R.drawable.ic_chat_reply, R.string.triage_reply, A11y.Triage.REPLY, free && did == null, onReply)
-        if (item.row is InboxBrief.Done) {
-            ActionButton(R.drawable.ic_chat_close, R.string.triage_keep, A11y.Triage.KEEP, free && did != Brief.Did.Kept) { model.settle(Brief.Did.Kept) }
-        }
-        ActionButton(R.drawable.ic_files_chevron_right, R.string.triage_next, A11y.Triage.NEXT_BUTTON, canNext) { model.go(model.state.value.at + 1) }
+        ActionButton(R.drawable.ic_room_bell_off, R.string.triage_dismiss, A11y.Triage.DISMISS, can(Brief.Did.Dismissed)) { model.settle(Brief.Did.Dismissed) }
+        ActionButton(
+            R.drawable.ic_chat_close, R.string.triage_keep_short, A11y.Triage.KEEP,
+            item.row is InboxBrief.Done && can(Brief.Did.Kept), description = keepHint,
+        ) { model.settle(Brief.Did.Kept) }
     }
 }
 
 @Composable
-private fun RowScope.ActionButton(iconRes: Int, label: Int, tag: String, enabled: Boolean, onClick: () -> Unit) =
-    ActionButtonBody(iconRes, label, tag, enabled, Modifier.weight(1f), onClick)
+private fun RowScope.ActionButton(iconRes: Int, label: Int, tag: String, enabled: Boolean, description: String? = null, onClick: () -> Unit) =
+    ActionButtonBody(iconRes, label, tag, enabled, Modifier.weight(1f), description, onClick)
 
 @Composable
-private fun ActionButtonBody(iconRes: Int, label: Int, tag: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun ActionButtonBody(iconRes: Int, label: Int, tag: String, enabled: Boolean, modifier: Modifier, description: String? = null, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f)
     Column(
-        modifier.height(52.dp).clip(Radius.controlShape).clickable(enabled = enabled, onClick = onClick).testTag(tag),
+        modifier.heightIn(min = 52.dp).clip(Radius.controlShape).clickable(enabled = enabled, onClick = onClick)
+            .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .padding(vertical = Spacing.xs).testTag(tag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.xxs, Alignment.CenterVertically),
     ) {
         Icon(painterResource(iconRes), null, Modifier.size(IconSize.md), tint = color)
-        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+        // A long word in a large font wraps inside its own button rather than spill into the next one.
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = color, textAlign = TextAlign.Center)
     }
 }
 
