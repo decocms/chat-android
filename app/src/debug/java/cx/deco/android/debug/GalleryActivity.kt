@@ -69,6 +69,7 @@ import kotlinx.serialization.json.JsonObject
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
  * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
+ * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery]).
  * Nothing here talks to a server.
  */
@@ -85,6 +86,11 @@ class GalleryActivity : ComponentActivity() {
         // room-sidebar.thread-card-news (decocms/chat#1615): `--es threadNews on|read`, [ThreadNewsGallery].
         intent.getStringExtra("threadNews")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ThreadNewsGallery(mode) } }
+            return
+        }
+        // "Adicionar agent" with the in-app prompt line (thread 84a670d1): `--es addAgent on`, [AddAgentGallery].
+        if (intent.hasExtra("addAgent")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { AddAgentGallery(deco) } }
             return
         }
         // In-room links (deco.chat thread 84ea1892): `--es links on`, [LinksGallery].
