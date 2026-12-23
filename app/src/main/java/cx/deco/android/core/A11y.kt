@@ -419,6 +419,10 @@ object A11y {
         fun way(key: String) = "agents.way.$key"
         fun delivery(id: String) = "agents.delivery.$id"
         fun mine(id: String) = "agents.mine.$id"
+        /** agents.status (decocms/chat#1616): the header under "Seus agents", a row's status line and its one button. */
+        const val MINE_SUMMARY = "agents.mineSummary"
+        fun status(id: String) = "agents.status.$id"
+        fun statusAction(id: String) = "agents.statusAction.$id"
         fun other(id: String) = "agents.other.$id"
         fun menu(id: String) = "agents.menu.$id"
         fun rename(id: String) = "agents.rename.$id"

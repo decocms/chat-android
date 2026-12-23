@@ -157,7 +157,6 @@
     <string name="agents_wiz_cloud_body">Seu Claude rodando na nuvem, com uma máquina por sala. Roda no seu freestyle.sh; pausado, só o disco.</string>
     <string name="agents_wiz_set_up">Configurar</string>
     <string name="agents_stage_lang" translatable="false">pt</string>
-    <string name="agents_row_off_because">desligou: %1$s</string>
     <!-- chat-interactive.permission-rules (web agents/AgentQueue.svelte, roomCopy.ts, composer/asks.ts ruleText) -->
     <string name="agents_rules_title">Aprovar sempre</string>
     <string name="agents_rules_help">Pedidos dos seus agents que a sala aprova sozinha.</string>
