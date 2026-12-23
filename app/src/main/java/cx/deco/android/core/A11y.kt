@@ -262,6 +262,8 @@ object A11y {
         const val MAIN_DRAFT = "room.main-draft"
         fun threadCard(epic: String) = "room.threadCard.$epic"
         fun threadCardFile(file: String) = "room.threadCardFile.$file"
+        /** room-sidebar.thread-card-news: the card's "N novas" pill (web `data-thread-card-news`). */
+        fun threadCardNews(epic: String) = "room.threadCardNews.$epic"
         fun threadCardMenu(epic: String) = "room.threadCardMenu.$epic"
         fun threadCardDismiss(epic: String) = "room.threadCardDismiss.$epic"
         fun threadCardKill(epic: String) = "room.threadCardKill.$epic"

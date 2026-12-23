@@ -55,6 +55,8 @@ import cx.deco.android.core.chat.Epic
 import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastThreadLine
 import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.designsystem.DecoTag
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +79,8 @@ data class ThreadCardInfo(
     val files: List<ThreadFile> = emptyList(),
     /** Your email: a broadcast's card says whether the button is yours. */
     val me: String? = null,
+    /** room-sidebar.thread-card-news: "N novas" at the end of the title line; 0 = no pill ([ThreadCardNews]). */
+    val news: Int = 0,
 ) {
     companion object {
         /** The thread made from [messageId], if any. */
@@ -240,7 +244,20 @@ private fun Card(info: ThreadCardInfo, onOpen: () -> Unit, face: (@Composable ()
                     Icon(painterResource(R.drawable.ic_room_threads), contentDescription = null, modifier = Modifier.size(IconSize.sm), tint = muted)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                    Text(epic.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.Top) {
+                        Text(epic.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        // room-sidebar.thread-card-news: the DS badge (web `Badge` lime sm, `text-brand-lime-text`), only on
+                        // a thread you follow with lines after your read point; it goes once you read the thread.
+                        if (info.news > 0) {
+                            DecoTag(
+                                pluralStringResource(R.plurals.thread_card_news, info.news, info.news),
+                                variant = DecoTag.Variant.Lime,
+                                size = DecoTag.Size.Sm,
+                                textColor = DecoColors.brandLimeText,
+                                modifier = Modifier.padding(top = 1.dp).testTag(A11y.Room.threadCardNews(epic.id)),
+                            )
+                        }
+                    }
                     // A broadcast's thread (in a DM, this card is the way into it): "Comunicado · prazo … · pendente" on a line
                     // of its own; its "concluído" and task count are that line's (web ThreadCards).
                     if (broadcast != null) {

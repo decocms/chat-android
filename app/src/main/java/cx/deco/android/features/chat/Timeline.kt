@@ -401,7 +401,7 @@ object Footers {
 enum class RowAttention { Mention, Wait }
 
 /** The text names you: an @mention of yours, or a link to your profile written as @you. */
-private fun mentionsText(text: String, context: RichContext): Boolean =
+internal fun mentionsText(text: String, context: RichContext): Boolean =
     '@' in text && InlineMarkdown.parse(text, context).any { span ->
         span.mine || (span.link?.startsWith("https://chat.decocms.com/u/") == true &&
             span.text.startsWith("@") && span.text.drop(1).lowercase() in context.me)
