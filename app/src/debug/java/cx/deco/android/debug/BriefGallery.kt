@@ -30,12 +30,15 @@ import cx.deco.android.features.home.BriefPort
 import cx.deco.android.features.home.InboxBriefModel
 import cx.deco.android.features.home.InboxBriefView
 import cx.deco.android.features.home.InboxBriefs
+import kotlinx.coroutines.awaitCancellation
 
 /**
  * chat's summary of the day in the smart Inbox with made-up rows, no server
- * (`--es brief summary|remind|triage|stamp|end|shortcut`). Its actions go nowhere ([Nowhere]). `triage`: the focus mode
- * on its first item, with a made-up peek and thread (inbox.triage-focus); `stamp`: on an item already concluded;
- * `end`: back from a triage that concluded one and snoozed one.
+ * (`--es brief summary|remind|triage|stamp|saving|failed|end|shortcut`). Its actions go nowhere ([Nowhere]). `triage`:
+ * the focus mode on its first item, with a made-up peek and thread (inbox.triage-focus); `stamp`: back on an item
+ * already concluded (another action reopens it); `saving`: Concluir on its way (the server does not answer: no stamp,
+ * the actions wait); `failed`: Concluir refused ("Não deu para salvar"); `end`: back from a triage that concluded one
+ * and snoozed one.
  */
 @Composable
 fun BriefGallery(activity: ComponentActivity, mode: String) {
@@ -43,10 +46,20 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
     val brief = remember { sample(now) }
     val message = remember { Message(id = 1, author = "ai", ts = now.toDouble() - 60_000, text = "") }
     remember(mode) {
-        val model = InboxBriefs.model(ROOM, message.id, brief) { Nowhere }
+        val model = InboxBriefs.model(ROOM, message.id, brief) {
+            when (mode) {
+                "saving" -> Nowhere { awaitCancellation() }
+                "failed" -> Nowhere { false }
+                else -> Nowhere { true }
+            }
+        }
         when (mode) {
             "remind" -> model.ask(brief.stuck.first().key)
             "triage" -> model.startTriage()
+            "saving", "failed" -> {
+                model.startTriage()
+                model.settle(Brief.Did.Done)
+            }
             "stamp" -> {
                 model.startTriage()
                 model.settle(Brief.Did.Done)
@@ -79,11 +92,13 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
 
 private const val ROOM = "si0123456789abcdef0123"
 
-private object Nowhere : BriefPort {
-    override suspend fun done(rows: List<InboxBrief.Row>) = true
-    override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = true
+/** [save]: how the server answers E, S and M (and the reopen before another action). */
+private class Nowhere(private val save: suspend () -> Boolean) : BriefPort {
+    override suspend fun reopen(row: InboxBrief.Row) = save()
+    override suspend fun done(rows: List<InboxBrief.Row>) = save()
+    override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = save()
     override suspend fun remind(row: InboxBrief.Row, text: String) = true
-    override suspend fun keep(row: InboxBrief.Row) = true
+    override suspend fun keep(row: InboxBrief.Row) = save()
 
     override suspend fun peek(rows: List<InboxBrief.Row>) = rows.take(1).map {
         TriagePeek(

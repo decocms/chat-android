@@ -34,6 +34,12 @@ interface BriefPort {
     /** "Concluir": each thread is marked done and its waits are cleared. False: a part failed. */
     suspend fun done(rows: List<InboxBrief.Row>): Boolean
 
+    /**
+     * The triage's other action on an item it concluded: the thread opens again first (room command `epic.status`
+     * `doing`, as the sidebar's "Reabrir thread"; web `briefPort.reopen`). The waits the done cleared do not come back.
+     */
+    suspend fun reopen(row: InboxBrief.Row): Boolean
+
     /** "Adiar": hidden from the summary until then. */
     suspend fun snooze(row: InboxBrief.Row, untilMs: Long): Boolean
 
@@ -71,6 +77,15 @@ class ApiBriefPort(private val api: ChatApi, private val realtime: ChatRealtime,
         val cleared = refs.isEmpty() || runCatching { api.resolveWaits(refs) }.isSuccess
         if (threads.isNotEmpty() || refs.isNotEmpty()) runCatching { me?.load() }
         cleared && threads.all { it }
+    }
+
+    override suspend fun reopen(row: InboxBrief.Row): Boolean = attempt {
+        realtime.once(row.book, row.thread, "epic.status", params {
+            put("id", row.thread)
+            put("status", "doing")
+        })
+        runCatching { me?.load() }
+        true
     }
 
     override suspend fun snooze(row: InboxBrief.Row, untilMs: Long): Boolean = attempt {
@@ -123,6 +138,9 @@ class InboxBriefModel(
 ) {
     data class Triage(val keys: List<String>, val at: Int)
 
+    /** One request of a triage action, in order: what is taken back first, then the action ([steps]). */
+    enum class Step { Reopen, Unsnooze, Act }
+
     /**
      * What "Desfazer" undoes: the label is [label] with [n] (Concluir N), one row done, snoozed or kept open. [inline]:
      * a "parece concluída" row handled in its list, whose receipt takes the row's place (not the line under the summary).
@@ -139,10 +157,17 @@ class InboxBriefModel(
     enum class Label { DoneMany, DoneOne, Snoozed, Kept }
 
     /**
-     * One item of the triage: its row, what you did with it here (null: still open), and [failed]: the last action
-     * did not reach the server ("Não deu para salvar").
+     * One item of the triage: its row, what you did with it here (null: still open; its stamp), [failed]: the last
+     * action did not reach the server ("Não deu para salvar"), and [saving]: its last action is on its way (no stamp yet,
+     * its actions wait for the answer).
      */
-    data class FocusItem(val key: String, val row: InboxBrief.Row, val did: Brief.Did?, val failed: Boolean = false)
+    data class FocusItem(
+        val key: String,
+        val row: InboxBrief.Row,
+        val did: Brief.Did?,
+        val failed: Boolean = false,
+        val saving: Boolean = false,
+    )
 
     data class State(
         val brief: InboxBrief,
@@ -158,6 +183,8 @@ class InboxBriefModel(
         val end: Boolean = false,
         /** The triage's items whose last action did not reach the server, by key. */
         val saveFailed: Set<String> = emptySet(),
+        /** The triage's items whose E, S or M is on its way, by key. */
+        val saving: Set<String> = emptySet(),
         /** What the server sent of each row (`POST /api/smart-inbox/triage`), by key. */
         val peeks: Map<String, TriagePeek> = emptyMap(),
         /** The thread of each row (`POST /api/smart-inbox/triage/thread`), by key; null: it did not come; absent: on its way. */
@@ -179,7 +206,7 @@ class InboxBriefModel(
         val items: List<FocusItem>
             get() = triage?.keys?.mapNotNull { key ->
                 Brief.row(brief, key)?.let { row ->
-                    FocusItem(key, row, if (key in gone) receipts.lastOrNull { it.key == key }?.did else null, key in saveFailed)
+                    FocusItem(key, row, if (key in gone) receipts.lastOrNull { it.key == key }?.did else null, key in saveFailed, key in saving)
                 }
             }.orEmpty()
 
@@ -312,7 +339,7 @@ class InboxBriefModel(
         if (queue.isEmpty()) return
         flush()
         _state.update {
-            it.copy(triage = Triage(queue.map { r -> r.key }, 0), asking = null, end = false, failed = false, focusFailed = false, saveFailed = emptySet())
+            it.copy(triage = Triage(queue.map { r -> r.key }, 0), asking = null, end = false, failed = false, focusFailed = false, saveFailed = emptySet(), saving = emptySet())
         }
         loadPeeks(queue)
         loadThreads()
@@ -330,53 +357,70 @@ class InboxBriefModel(
 
     /**
      * Concluir (E), Adiar (S, [untilMs]) or Manter aberta (M, a "parece concluída" only): sent now, as a reply (Pamela,
-     * thread 2ab5c1c0: no hold and no "Desfazer" at the end). On an item already handled, another action takes its
-     * place (Adiar again: another day). It did not go: the item comes back as it was, with "Não deu para salvar".
+     * thread 2ab5c1c0: no hold and no "Desfazer" at the end). While it is on its way the item's actions wait; once the
+     * server took it, the item gets its stamp and the triage goes on (when it is the one on screen). Refused: the item
+     * stays as it was, with "Não deu para salvar" (chat-desktop#482). On an item already handled, another action takes
+     * its place, after taking back what the routes let go of ([steps]): a concluded thread opens again, a snooze ends.
      */
     fun settle(did: Brief.Did, untilMs: Long? = null) {
         val s = _state.value
         val item = s.items.getOrNull(s.at) ?: return
-        if (s.sending || !allows(item.row, did) || (item.did == did && did != Brief.Did.Snoozed)) return
+        if (s.sending || item.saving || !allows(item.row, did) || (item.did == did && did != Brief.Did.Snoozed)) return
         val row = item.row
         val until = if (did == Brief.Did.Snoozed) untilMs ?: Brief.tomorrowAt9(now()) else untilMs
         val receipt = Brief.Receipt(row.key, row.title, did, until = until)
-        val before = s.receipts.lastOrNull { it.key == row.key }?.takeIf { row.key in s.gone }
-        _state.update { st ->
-            st.copy(
-                gone = if (row.key in st.gone) st.gone else st.gone + row.key,
-                receipts = st.receipts.filterNot { it.key == row.key } + receipt,
-                saveFailed = st.saveFailed - row.key,
-                focusFailed = false,
-            )
-        }
+        val steps = steps(item.did, did, row.thread)
+        val triage = s.triage
+        _state.update { st -> st.copy(saving = st.saving + row.key, saveFailed = st.saveFailed - row.key, focusFailed = false) }
         scope.launch {
-            val ok = try {
-                when (did) {
-                    Brief.Did.Done -> port.done(listOf(row))
-                    Brief.Did.Kept -> port.keep(row)
-                    else -> port.snooze(row, until!!)
+            var back = false
+            var ok = true
+            for (step in steps) {
+                ok = try {
+                    when (step) {
+                        Step.Reopen -> port.reopen(row)
+                        Step.Unsnooze -> port.snooze(row, now())
+                        Step.Act -> when (did) {
+                            Brief.Did.Done -> port.done(listOf(row))
+                            Brief.Did.Kept -> port.keep(row)
+                            else -> port.snooze(row, until!!)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
+                if (!ok) break
+                if (step != Step.Act) back = true
             }
-            if (ok) return@launch
             _state.update { st ->
-                // A later action on the same item took its place: that one says how it went.
-                if (st.receipts.none { it === receipt }) return@update st
-                val receipts = st.receipts.filterNot { it === receipt } + listOfNotNull(before)
-                st.copy(
-                    gone = if (before != null) st.gone else st.gone - row.key,
-                    receipts = receipts,
-                    saveFailed = st.saveFailed + row.key,
-                    // Back in the summary: its own line says so.
-                    failed = st.failed || st.triage == null,
-                    end = st.end && receipts.isNotEmpty(),
-                )
+                val saving = st.saving - row.key
+                if (ok) {
+                    st.copy(
+                        saving = saving,
+                        gone = if (row.key in st.gone) st.gone else st.gone + row.key,
+                        receipts = st.receipts.filterNot { it.key == row.key } + receipt,
+                        // An answer after you left: the summary shows its receipt and the end.
+                        end = st.end || st.triage == null,
+                    )
+                } else {
+                    // What it had was taken back and the rest did not go: it is open again.
+                    val receipts = if (back) st.receipts.filterNot { it.key == row.key } else st.receipts
+                    st.copy(
+                        saving = saving,
+                        gone = if (back) st.gone - row.key else st.gone,
+                        receipts = receipts,
+                        saveFailed = st.saveFailed + row.key,
+                        // Back in the summary: its own line says so.
+                        failed = st.failed || st.triage == null,
+                        end = st.end && receipts.isNotEmpty(),
+                    )
+                }
             }
+            val after = _state.value
+            if (ok && after.triage != null && after.triage.keys == triage?.keys && after.items.getOrNull(after.at)?.key == row.key) advance()
         }
-        advance()
     }
 
     /** Responder (R): your line in the thread now, then on to the next item. */
@@ -384,8 +428,10 @@ class InboxBriefModel(
         val s = _state.value
         val item = s.items.getOrNull(s.at) ?: return
         val body = text.trim()
-        if (item.did == Brief.Did.Replied || body.isEmpty() || s.sending) return
-        _state.update { it.copy(sending = true, focusFailed = false) }
+        if (item.did == Brief.Did.Replied || body.isEmpty() || s.sending || item.saving) return
+        val triage = s.triage
+        // One request an item at a time, as Concluir, Adiar and Manter aberta: the reply holds the item's other actions.
+        _state.update { it.copy(sending = true, focusFailed = false, saving = it.saving + item.key) }
         scope.launch {
             val ok = try {
                 port.remind(item.row, body)
@@ -396,17 +442,21 @@ class InboxBriefModel(
             }
             _state.update { st ->
                 if (!ok) {
-                    st.copy(sending = false, focusFailed = true)
+                    st.copy(sending = false, focusFailed = true, saving = st.saving - item.key)
                 } else {
                     st.copy(
                         sending = false,
+                        saving = st.saving - item.key,
+                        end = st.end || st.triage == null,
                         gone = if (item.key in st.gone) st.gone else st.gone + item.key,
                         receipts = st.receipts.filterNot { it.key == item.key } + Brief.Receipt(item.key, item.row.title, Brief.Did.Replied),
                         saveFailed = st.saveFailed - item.key,
                     )
                 }
             }
-            if (ok) advance()
+            // Moves on only from its own item: you may have swiped to another one while it was on its way.
+            val after = _state.value
+            if (ok && after.triage != null && after.triage.keys == triage?.keys && after.items.getOrNull(after.at)?.key == item.key) advance()
         }
     }
 
@@ -433,7 +483,7 @@ class InboxBriefModel(
         val s = _state.value
         val t = s.triage ?: return
         advanceJob?.cancel()
-        val mine = s.receipts.any { it.key in t.keys }
+        val mine = s.receipts.any { it.key in t.keys } || s.saving.any { it in t.keys }
         // A send that failed in the triage: the summary says so too (the item is back in its list).
         _state.update { it.copy(triage = null, focusFailed = false, end = mine, failed = it.failed || it.saveFailed.isNotEmpty()) }
     }
@@ -487,6 +537,20 @@ class InboxBriefModel(
     companion object {
         /** The last item's stamp shows this long before the triage ends by itself. */
         const val END_DELAY_MS = 450L
+
+        /**
+         * The requests of E, S or M on an item that had [was]: first what the routes let you take back (a concluded
+         * thread opens again; a snooze ends before E or M; S again only sends the new time), then the action. A kept item
+         * or a reply has nothing to take back. The room's main thread is never done, so it does not reopen.
+         */
+        fun steps(was: Brief.Did?, did: Brief.Did, thread: String): List<Step> = listOfNotNull(
+            when {
+                was == Brief.Did.Done && thread != MAIN_THREAD -> Step.Reopen
+                was == Brief.Did.Snoozed && did != Brief.Did.Snoozed -> Step.Unsnooze
+                else -> null
+            },
+            Step.Act,
+        )
 
         /** Manter aberta only on a "parece concluída" (web TriageFocus act: M); the rest on every item. */
         fun allows(row: InboxBrief.Row, did: Brief.Did): Boolean = did != Brief.Did.Kept || row is InboxBrief.Done

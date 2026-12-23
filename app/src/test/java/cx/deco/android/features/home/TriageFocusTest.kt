@@ -7,6 +7,7 @@ import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.TriagePeek
 import cx.deco.android.core.chat.TriagePeekResult
 import cx.deco.android.core.chat.TriageThread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -20,7 +21,10 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-/** inbox.triage-focus (decocms/chat #1618, #1643, #1648): the focus mode's rules, held sends, peeks and threads. */
+/**
+ * inbox.triage-focus (decocms/chat #1618, #1643, #1648; chat-desktop#482): the focus mode's rules, sends that stamp only
+ * once the server took them, another action that reopens a concluded thread, peeks and threads.
+ */
 class TriageFocusTest {
     private val need = InboxBrief.Need("b1/e1", "b1", "Produto", "e1", "Plano", verb = "decide", who = "Bia", line = "Qual?")
     private val done = InboxBrief.Done("b2/e2", "b2", "Loja", "e2", "Review", proof = "delivered")
@@ -32,6 +36,7 @@ class TriageFocusTest {
         val threadsAsked = mutableListOf<String>()
         var peeked = 0
         var remindOk = true
+        override suspend fun reopen(row: InboxBrief.Row) = true.also { sent += "reopen:${row.key}" }
         override suspend fun done(rows: List<InboxBrief.Row>) = true.also { rows.forEach { sent += "done:${it.key}" } }
         override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = true.also { sent += "snooze:${row.key}" }
         override suspend fun remind(row: InboxBrief.Row, text: String) = remindOk.also { if (it) sent += "reply:${row.key}:$text" }
@@ -76,6 +81,7 @@ class TriageFocusTest {
         val m = model(this, port)
         m.startTriage()
         m.settle(Brief.Did.Done)
+        yield()
         m.go(0)
         assertEquals(0, m.state.value.at)
         assertEquals(Brief.Did.Done, m.state.value.items[0].did)
@@ -85,19 +91,101 @@ class TriageFocusTest {
         m.go(0)
         m.settle(Brief.Did.Snoozed, 123L)
         yield()
-        assertEquals(listOf("done:${need.key}", "snooze:${need.key}"), port.sent)
+        assertEquals("the concluded thread opens again first", listOf("done:${need.key}", "reopen:${need.key}", "snooze:${need.key}"), port.sent)
         assertEquals("one receipt an item: the last", listOf(Brief.Receipt(need.key, need.title, Brief.Did.Snoozed, until = 123L)), m.state.value.receipts)
         m.go(0)
         m.settle(Brief.Did.Snoozed, 456L)
         yield()
-        assertEquals("Adiar again: another day", "snooze:${need.key}", port.sent.last())
+        assertEquals("Adiar again: another day, nothing to take back", listOf("snooze:${need.key}"), port.sent.drop(3))
         assertEquals(456L, m.state.value.receipts.single().until)
+        m.go(0)
+        m.settle(Brief.Did.Done)
+        yield()
+        assertEquals("a snooze ends before Concluir", listOf("snooze:${need.key}", "done:${need.key}"), port.sent.drop(4))
+        assertEquals(Brief.Did.Done, m.state.value.items[0].did)
+    }
+
+    @Test
+    fun theStampComesOnlyOnceTheServerTookIt() = runBlocking {
+        val answer = CompletableDeferred<Boolean>()
+        val port = object : BriefPortStub() {
+            override suspend fun done(rows: List<InboxBrief.Row>) = answer.await()
+        }
+        val m = InboxBriefModel(brief, port, this, windowMs = 40)
+        m.startTriage()
+        m.settle(Brief.Did.Done)
+        yield()
+        var item = m.state.value.items[0]
+        assertTrue("on its way", item.saving)
+        assertNull("no stamp yet", item.did)
+        assertEquals("the triage waits on it", 0, m.state.value.at)
+        m.settle(Brief.Did.Snoozed, 1L)
+        assertTrue("its actions wait for the answer", m.state.value.receipts.isEmpty())
+        answer.complete(true)
+        yield()
+        item = m.state.value.items[0]
+        assertFalse(item.saving)
+        assertEquals(Brief.Did.Done, item.did)
+        assertEquals("then it goes on", 1, m.state.value.at)
+        m.exit()
+    }
+
+    @Test
+    fun aRefusalStaysOnItsItemAfterYouMovedOn() = runBlocking {
+        val answer = CompletableDeferred<Boolean>()
+        val port = object : BriefPortStub() {
+            override suspend fun done(rows: List<InboxBrief.Row>) = answer.await()
+        }
+        val m = InboxBriefModel(brief, port, this, windowMs = 40)
+        m.startTriage()
+        m.settle(Brief.Did.Done)
+        m.go(1)
+        answer.complete(false)
+        yield()
+        assertEquals("you stay where you are", 1, m.state.value.at)
+        val first = m.state.value.items[0]
+        assertTrue(first.failed)
+        assertNull(first.did)
+        assertFalse(m.state.value.items[1].failed)
+        m.exit()
+    }
+
+    @Test
+    fun reopenedButTheNewActionRefusedLeavesItOpen() = runBlocking {
+        val port = object : BriefPortStub() {
+            var snoozeOk = false
+            override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = snoozeOk
+        }
+        val m = InboxBriefModel(brief, port, this, windowMs = 40)
+        m.startTriage()
+        m.settle(Brief.Did.Done)
+        yield()
+        m.go(0)
+        m.settle(Brief.Did.Snoozed, 1L)
+        yield()
+        val item = m.state.value.items[0]
+        assertNull("open on the server now", item.did)
+        assertTrue(item.failed)
+        m.exit()
+    }
+
+    @Test
+    fun stepsTakeBackWhatTheRoutesLetGo() {
+        val s = InboxBriefModel.Companion
+        val act = InboxBriefModel.Step.Act
+        assertEquals(listOf(act), s.steps(null, Brief.Did.Done, "e1"))
+        assertEquals(listOf(InboxBriefModel.Step.Reopen, act), s.steps(Brief.Did.Done, Brief.Did.Kept, "e1"))
+        assertEquals("main is never done", listOf(act), s.steps(Brief.Did.Done, Brief.Did.Snoozed, "main"))
+        assertEquals(listOf(InboxBriefModel.Step.Unsnooze, act), s.steps(Brief.Did.Snoozed, Brief.Did.Done, "e1"))
+        assertEquals(listOf(act), s.steps(Brief.Did.Snoozed, Brief.Did.Snoozed, "e1"))
+        assertEquals(listOf(act), s.steps(Brief.Did.Kept, Brief.Did.Done, "e1"))
     }
 
     @Test
     fun aFailedSendBringsTheItemBackWithNaoDeuParaSalvar() = runBlocking {
         val port = object : BriefPortStub() {
             var ok = false
+            override suspend fun reopen(row: InboxBrief.Row) = ok
             override suspend fun done(rows: List<InboxBrief.Row>) = ok
             override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = ok
         }
@@ -106,7 +194,7 @@ class TriageFocusTest {
         m.settle(Brief.Did.Done)
         yield()
         var item = m.state.value.items[0]
-        assertNull("back to open", item.did)
+        assertNull("still open", item.did)
         assertTrue(item.failed)
         assertTrue(m.state.value.receipts.isEmpty())
         // A handled item whose change fails keeps what went before.
@@ -120,7 +208,7 @@ class TriageFocusTest {
         m.settle(Brief.Did.Snoozed, 1L)
         yield()
         item = m.state.value.items[0]
-        assertEquals(Brief.Did.Done, item.did)
+        assertEquals("the reopen was refused: still concluded", Brief.Did.Done, item.did)
         assertTrue(item.failed)
         m.exit()
         assertTrue("the summary says so too", m.state.value.failed)
@@ -132,6 +220,7 @@ class TriageFocusTest {
         val m = model(this, port)
         m.startTriage()
         m.settle(Brief.Did.Kept)
+        yield()
         assertTrue("a need is not kept open", m.state.value.receipts.isEmpty())
         m.go(1)
         m.settle(Brief.Did.Kept)
@@ -151,10 +240,13 @@ class TriageFocusTest {
         m.startTriage()
         m.go(2)
         m.settle(Brief.Did.Done)
+        yield()
         // Wraps around to the first item still open.
         assertEquals(0, m.state.value.at)
         m.settle(Brief.Did.Done)
+        yield()
         m.settle(Brief.Did.Done)
+        yield()
         assertTrue("its stamp shows first", m.state.value.triage != null)
         delay(InboxBriefModel.END_DELAY_MS + 100)
         assertNull(m.state.value.triage)
@@ -182,6 +274,30 @@ class TriageFocusTest {
     }
 
     @Test
+    fun aReplyOnItsWayHoldsItsItemAndMovesOnOnlyFromIt() = runBlocking {
+        val answer = CompletableDeferred<Boolean>()
+        val port = object : BriefPortStub() {
+            val sent = mutableListOf<String>()
+            override suspend fun remind(row: InboxBrief.Row, text: String) = answer.await()
+            override suspend fun done(rows: List<InboxBrief.Row>) = true.also { sent += "done" }
+        }
+        val m = InboxBriefModel(brief, port, this, windowMs = 40)
+        m.startTriage()
+        m.reply("Pode seguir.")
+        yield()
+        assertTrue(m.state.value.items[0].saving)
+        m.settle(Brief.Did.Done)
+        yield()
+        assertTrue("no action on the item while its reply is on its way", port.sent.isEmpty())
+        m.go(2)
+        answer.complete(true)
+        yield()
+        assertEquals("one receipt", 1, m.state.value.receipts.size)
+        assertEquals("you stay where you went", 2, m.state.value.at)
+        m.exit()
+    }
+
+    @Test
     fun peeksComeInOneRequestAndThreadsForTheItemOnScreenAndTheNext() = runBlocking {
         val port = Port()
         val m = model(this, port)
@@ -198,6 +314,7 @@ class TriageFocusTest {
     }
 
     private open class BriefPortStub : BriefPort {
+        override suspend fun reopen(row: InboxBrief.Row) = true
         override suspend fun done(rows: List<InboxBrief.Row>) = true
         override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = true
         override suspend fun remind(row: InboxBrief.Row, text: String) = true
