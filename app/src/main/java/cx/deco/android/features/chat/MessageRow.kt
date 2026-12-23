@@ -301,7 +301,7 @@ private fun FullRow(
                         onBroadcastDone = actions.onBroadcastDone?.let { done -> { done(info.epic.id) } },
                         menu = actions.threadMenu?.let { room ->
                             val id = info.epic.id
-                            // web ThreadCards: "Não tenho interesse" and "Matar thread" only when ThreadMenu would show them.
+                            // web ThreadCards: "Não tenho interesse" and "Deletar thread" only when ThreadMenu would show them.
                             ThreadCardMenu(
                                 onCopyLink = { room.copyThreadLink(id) },
                                 onDismiss = if (ThreadActions.canDismiss(state, info.epic)) {

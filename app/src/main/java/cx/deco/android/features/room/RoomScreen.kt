@@ -1051,7 +1051,7 @@ private fun barSubtitle() = MaterialTheme.typography.labelMedium.copy(fontWeight
  * open one on the accent; icon + name when there's room) and ⋮. The open pane's button closes it.
  *
  * ⋮ as the web's phone menu (RoomHeader `data-phone-more-menu`): on a phone ([sections]) in a thread "Status" first,
- * the four states inline; in a thread "Copiar link da thread", "Renomear thread" and "Matar thread" (red), under
+ * the four states inline; in a thread "Copiar link da thread", "Renomear thread" and "Deletar thread" (red), under
  * "Thread" on a phone; then "Iniciar chamada" (under "Chamada" on a phone) ("Ligar para <nome>" in a DM) while no call is on; then
  * Arquivos, Apps and Lembretes. After them what only this app keeps in ⋮: the bar panes that did not fit, the other
  * panes (Agents, Tarefas, Fixados, Decisões) and "Trocar de sala".
@@ -1149,7 +1149,7 @@ private fun BarButtons(
 
 /**
  * The items of ⋮ outside a room's thread on a phone (web RoomHeader `phoneMoreItems`): the open thread's own items ("Copiar
- * link da thread", "Renomear thread", "Matar thread" in red); then [call] ("Iniciar chamada"); then [webMenu]; then
+ * link da thread", "Renomear thread", "Deletar thread" in red); then [call] ("Iniciar chamada"); then [webMenu]; then
  * what only this app keeps: [rest] and "Trocar de sala".
  */
 @Composable
@@ -1363,7 +1363,7 @@ private fun MenuSectionLabel(text: String) {
  * The top bar's buttons over [ThreadBar] (web RoomHeader `phoneMoreItems`, decocms/chat #1584; deco.chat df22340d msgs
  * 5130, 5160): Busca (opens the room's search) and ⋮. ⋮ in sections, each with its muted name, a divider between them:
  * "Status" in a thread, the four states inline with the current one checked (df22340d msg 5173); "Thread" ("Sala" in the
- * main chat): "Copiar link da thread" ("Copiar link da sala"), "Renomear thread" and "Matar thread" (red) for who may; "Chamada": "Iniciar chamada" and "Call sem gravar" (a
+ * main chat): "Copiar link da thread" ("Copiar link da sala"), "Renomear thread" and "Deletar thread" (red) for who may; "Chamada": "Iniciar chamada" and "Call sem gravar" (a
  * room whose calls are recorded), while the room can call; then the panes not in the foot bar (Equipe, Lembretes), then
  * what only this app keeps (the other panes, "Trocar de sala"). Each row at least 44 tall (msg 3266).
  */

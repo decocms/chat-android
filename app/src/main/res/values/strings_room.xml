@@ -128,7 +128,7 @@
     <string name="search_more">Mostrar mais</string>
     <string name="search_main">principal</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Matar thread</string>
+    <string name="thread_kill">Deletar thread</string>
     <string name="thread_killed">Thread deletada</string>
     <string name="thread_undo">Desfazer</string>
     <string name="thread_restored">Thread de volta</string>
