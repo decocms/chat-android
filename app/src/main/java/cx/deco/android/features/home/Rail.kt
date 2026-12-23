@@ -227,12 +227,19 @@ object Rail {
 
     // navigation.rail-active (web railActivity.ts, decocms/chat#1592, Gui: the rail is the rooms where your agent is on).
 
+    /** A room you opened in this window stays on the rail (web railActivity.ts `RECENT_OPEN_MS`). */
+    const val RECENT_OPEN_MS: Long = 24L * 60 * 60 * 1000
+
     /**
      * Active (web `isActiveRoom`): your agent is on there, you starred it, something new waits there (bold, a red number
-     * or news on its edge), or it is open. An older server sends no `agent_on`: only the other reasons count.
+     * or news on its edge), it is open, or you opened it in the last 24 h (`opened_at` newer than [now] -
+     * [RECENT_OPEN_MS]; the server writes it on each open of the room on any of your devices, and writing there opens
+     * it first: Pamela, deco.chat msg m7666, thread ee29f46e: a room you came to by a link and left stays). An older
+     * server sends no `agent_on`: only the other reasons count.
      */
-    fun isActiveRoom(me: Me?, book: Book, selected: String?): Boolean =
-        book.agentOn || book.isFavorite || roomUnread(me, book) || book.id == selected
+    fun isActiveRoom(me: Me?, book: Book, selected: String?, now: Long = System.currentTimeMillis()): Boolean =
+        book.agentOn || book.isFavorite || roomUnread(me, book) || book.id == selected ||
+            (book.openedAt ?: 0.0) > (now - RECENT_OPEN_MS).toDouble()
 
     /** One folder's rooms as drawn (web `foldQuiet`): the active ones in their order (all when [expanded]) and the count of the others. */
     data class Fold(val shown: List<Book>, val quiet: Int)

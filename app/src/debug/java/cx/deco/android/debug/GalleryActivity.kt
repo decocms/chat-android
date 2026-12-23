@@ -67,7 +67,8 @@ import kotlinx.serialization.json.JsonObject
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
  * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|stamp|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
- * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
+ * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es rail on`: the rail's active rooms and
+ * "Outras salas (N)", [RailGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
  * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery]).
  * Nothing here talks to a server.
@@ -101,6 +102,11 @@ class GalleryActivity : ComponentActivity() {
         // Pessoas, design "B" (decocms/chat#1374): [TeamGallery].
         intent.getStringExtra("team")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { TeamGallery(mode) } }
+            return
+        }
+        // navigation.rail-active: the rail and "Outras salas (N)" over made-up rooms (agent on, star, opened today), [RailGallery].
+        if (intent.hasExtra("rail")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { RailGallery(this) } }
             return
         }
         // navigation.folders: the home in "Minha ordem" over a fake server that keeps what it is told, [FolderGallery].
