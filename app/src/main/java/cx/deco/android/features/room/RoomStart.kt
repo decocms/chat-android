@@ -42,7 +42,8 @@ import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomState
-import cx.deco.android.features.agents.Agents
+import androidx.compose.ui.text.style.TextOverflow
+import cx.deco.android.features.welcome.rememberInAppPrompt
 import kotlinx.coroutines.launch
 
 /**
@@ -138,7 +139,7 @@ fun WelcomeDialog(inviter: String, room: String?, origin: String, roomId: String
     var step by remember { mutableIntStateOf(0) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val prompt = Agents.prompt(origin, roomId)
+    val prompt = rememberInAppPrompt(origin, roomId)
     AlertDialog(
         onDismissRequest = onClose,
         modifier = Modifier.testTag(A11y.Room.WELCOME),
@@ -172,6 +173,8 @@ fun WelcomeDialog(inviter: String, room: String?, origin: String, roomId: String
                         prompt,
                         fontFamily = cx.deco.android.designsystem.DecoFonts.mono,
                         style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant).padding(10.dp),
                     )
                     TextButton(

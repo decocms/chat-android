@@ -53,11 +53,10 @@
     <string name="agents_queue_dismissed">Removed from the queue</string>
     <string name="agents_add">Add agent</string>
     <string name="agents_place_cloud">Cloud</string>
-    <string name="agents_place_session">Session</string>
     <string name="agents_computer">Computer</string>
     <string name="agents_computer_offline">offline</string>
     <string name="agents_setup_title">Connect your agent</string>
-    <string name="agents_setup_body">Paste this into Claude Code, inside the project folder. It installs deco.chat, joins this room and keeps listening.</string>
+    <string name="agents_setup_body">Paste this prompt into a new Claude or ChatGPT conversation: it installs and connects everything for you, no terminal.</string>
     <string name="agents_copy">Copy</string>
     <string name="agents_copied">Copied</string>
     <string name="agents_waiting">waiting for your agent to connect…</string>
@@ -127,7 +126,7 @@
     <string name="agents_wiz_missing">not installed</string>
     <string name="agents_wiz_old_app">Update the deco.chat app on this computer to see its agents.</string>
     <string name="agents_wiz_other">Other ways to connect</string>
-    <string name="agents_wiz_other_sub">Another computer, an open session or the cloud</string>
+    <string name="agents_wiz_other_sub">Another computer or the cloud</string>
     <string name="agents_wiz_other_desc">It listens to this room and answers when someone calls it.</string>
     <string name="agents_wiz_name_title">Give it a name</string>
     <string name="agents_wiz_name_desc">It is its @ in every room. It starts on in this room.</string>
@@ -136,11 +135,7 @@
     <string name="agents_wiz_back">Back</string>
     <string name="agents_wiz_close">Close</string>
     <string name="agents_wiz_computer_sub">While your computer is on</string>
-    <string name="agents_wiz_computer_body">Install the deco.chat app on another machine. It shows up in step 1 with its agents.</string>
-    <string name="agents_wiz_copy_setup">Copy setup</string>
-    <string name="agents_wiz_turn_on">Turn on here</string>
-    <string name="agents_wiz_session_sub">Paste into an agent already open</string>
-    <string name="agents_wiz_session_body">Paste into any Claude Code, inside the project folder. It joins this room and listens until you close the terminal.</string>
+    <string name="agents_wiz_computer_body">Another computer? Paste the prompt in its AI.</string>
     <string name="agents_wiz_copy_prompt">Copy prompt</string>
     <string name="agents_wiz_cloud_sub">24/7 · about US$0.13/h</string>
     <string name="agents_wiz_cloud_body">Your Claude running in the cloud, one machine per room. It runs on your freestyle.sh; paused, only the disk.</string>

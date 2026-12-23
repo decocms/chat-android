@@ -27,12 +27,6 @@ object Agents {
     private val NAME = Regex("^[a-z0-9][a-z0-9-]*$")
     fun validName(name: String): Boolean = name.isBlank() || NAME.matches(name.trim())
 
-    /** The setup line to paste into an agent (agents.setup); iOS `AgentsPane.prompt`. */
-    fun prompt(origin: String, room: String): String {
-        val base = origin.trimEnd('/')
-        return "Read $base/llms.txt and set up deco.chat for this project. Room: $base/b/$room"
-    }
-
     // agents.queue
 
     enum class QueueState { Queued, Doing, Blocked }
