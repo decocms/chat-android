@@ -582,6 +582,8 @@ fun RoomScreen(
                                 killable = killable,
                                 onCopyLink = onCopyLink,
                                 onRename = { renameId = thread },
+                                // The open thread's read item (a DM's or group's thread, a wide room): it is read.
+                                onMarkUnread = if (model.canMarkRead && !receiveOnly && onCopyLink != null) ({ actions.setThreadRead(thread, false) }) else null,
                                 onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
                                 onCallPlain = onCallPlain,
                                 fit = RoomShell.barIcons(
@@ -1074,6 +1076,8 @@ private fun BarButtons(
     onKill: () -> Unit = {},
     onCallPlain: (() -> Unit)? = null,
     fit: Int = Int.MAX_VALUE,
+    /** The open thread's read item, "Marcar como não lida" ([MoreItems]); null = none. */
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     // A phone starts a call from ⋮ (the web's "Iniciar chamada"); a call going on keeps its green button with its count.
     val call = panes.firstOrNull { it.id == CallPane.id }
@@ -1134,6 +1138,7 @@ private fun BarButtons(
                 onRename = onRename,
                 onKill = onKill,
                 onCallPlain = onCallPlain.takeIf { callInMenu },
+                onMarkUnread = onMarkUnread,
                 sections = sections,
                 epic = epic,
                 onStatus = onStatus,
@@ -1168,6 +1173,7 @@ private fun MoreItems(
     sections: Boolean = false,
     epic: Epic? = null,
     onStatus: (String) -> Unit = {},
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     @Composable
     fun PaneItem(pane: RoomPane, label: String, tint: Color? = null) {
@@ -1202,6 +1208,17 @@ private fun MoreItems(
                 onClick = { close(); onRename() },
                 modifier = Modifier.testTag(A11y.Room.RENAME_THREAD),
             )
+        }
+        // The open thread's one read item: open, it is read (deco.chat thread 04b8d09e msg 6266).
+        if (onMarkUnread != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_mark_unread)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_mail), contentDescription = null) },
+                onClick = { close(); onMarkUnread() },
+                modifier = Modifier.testTag(A11y.Room.THREAD_READ_MENU),
+            )
+        }
+        if (renamable) {
             if (killable) {
                 val danger = MaterialTheme.colorScheme.error
                 DropdownMenuItem(
