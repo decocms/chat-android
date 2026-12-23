@@ -109,6 +109,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import cx.deco.android.core.chat.WaitDone
+import cx.deco.android.core.chat.ReviewAsk
+import cx.deco.android.core.chat.SentVia
 import java.net.URI
 import java.time.ZoneId
 import androidx.activity.compose.BackHandler
@@ -358,7 +360,8 @@ fun ChatPane(
     // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
     // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
     val done by container.me.done.collectAsStateWithLifecycle()
-    val waitHere = if (composerAsks.isEmpty() && askHere) WaitDone.first(WaitDone.of(account.me, roomId, thread)) else null
+    val waitsHere = if (composerAsks.isEmpty() && askHere) WaitDone.of(account.me, roomId, thread) else emptyList()
+    val waitHere = WaitDone.first(waitsHere)
     var waitOpen by remember(roomId, thread) { mutableStateOf(false) }
     var waitBusy by remember(roomId, thread) { mutableStateOf(false) }
     LaunchedEffect(waitHere == null) { if (waitHere == null) waitOpen = false }
@@ -807,9 +810,34 @@ fun ChatPane(
                                 // A command did it (Aprovar): hidden until /api/me has it gone (web resolved "done").
                                 if (ok) { waitOpen = false; container.me.hideWait(roomId, waitHere.ref).settle(true) }
                             }
+                            // Pedir ajuste opens the card's own field (onPost sends it); Depois folds it to its chip.
+                            is WaitDone.Effect.Adjust -> Unit
+                            WaitDone.Effect.Fold -> { waitOpen = false }
                         }
                     },
                     onClose = { waitOpen = false },
+                    // "Pedido de ok": Pedir ajuste and Pedir o link post in the thread, as a reply to the agent's post
+                    // (its `about.msg`) so the agent gets it; Pedir ajuste then sends the task back to doing.
+                    onPost = { text, then ->
+                        scope.launch {
+                            waitBusy = true
+                            val to = ReviewAsk.of(waitHere.about).msg
+                            var ok = model.command("msg", buildJsonObject {
+                                put("thread", waitHere.thread ?: MAIN_THREAD)
+                                put("text", text)
+                                put("files", kotlinx.serialization.json.JsonArray(emptyList()))
+                                if (to != null) put("reply_to", to)
+                                put("client_id", java.util.UUID.randomUUID().toString())
+                                put("sent_via", SentVia.ANDROID)
+                            })
+                            if (ok && then != null) {
+                                ok = model.command(then.method, buildJsonObject { then.params.forEach { (k, v) -> put(k, v) } })
+                                if (ok) { waitOpen = false; container.me.hideWait(roomId, waitHere.ref).settle(true) }
+                            }
+                            waitBusy = false
+                        }
+                    },
+                    onLink = stableOnLink,
                 )
             } else {
                 val answering = composerAsks.firstOrNull { it.id == ui.answering }?.takeIf { ui.typingAnswer }
@@ -820,7 +848,7 @@ fun ChatPane(
                     placeholder = (smartComposer as? InboxChat.Composer.On)?.let { stringResource(R.string.inbox_agent_talk, it.name) },
                     above = {
                         answering?.let { ComposerAskPill(model, it, composerAsks.size) }
-                            ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
+                            ?: waitHere?.let { ComposerWaitPill(it, reviews = waitsHere.count { w -> WaitDone.kind(w.ref) == 't' }) { waitOpen = true } }
                         if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
                         // onboarding.welcome-chat: the welcome's end in the room it turned into (web WelcomeLanding).
                         cx.deco.android.features.welcome.WelcomeLandingCard(

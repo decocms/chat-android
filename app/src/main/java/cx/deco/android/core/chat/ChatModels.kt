@@ -96,7 +96,10 @@ data class Me(
         @SerialName("author_name") val authorName: String? = null,
         val text: String? = null,
         val ts: Double = 0.0,
-        /** An `a<msg>` wait: the question's choices, as the message's JSON (`{options, multi}`). */
+        /**
+         * An `a<msg>` wait: the question's choices, as the message's JSON (`{options, multi}`). A `t<task>` wait: who
+         * asks for your ok and on what, `{agent, summary, url, msg}` ([ReviewAsk.of]); none on an older row.
+         */
         val about: String? = null,
         /** 1: you dismissed its thread from the Inbox (web threadInboxRows drops the thread). */
         @SerialName("thread_dismissed") val threadDismissed: Int? = null,

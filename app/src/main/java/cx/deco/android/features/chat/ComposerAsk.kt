@@ -63,6 +63,24 @@ import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.PermissionInput
 import cx.deco.android.core.chat.WaitDone
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.sp
+import cx.deco.android.core.chat.ReviewAsk
+import cx.deco.android.core.ui.RelativeTime
+import cx.deco.android.designsystem.AgentColors
+import cx.deco.android.designsystem.AgentKind
+import cx.deco.android.designsystem.DecoButton
+import cx.deco.android.designsystem.OutlinedTextField
+import cx.deco.android.designsystem.decoDark
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.RoomLayout
@@ -441,15 +459,18 @@ fun ComposerAskPill(model: ChatModel, ask: Message, count: Int) {
     }
 }
 
-/** composer.wait-done: the bar's title for a wait of the thread (web doneAction.ts `doneTitle`). */
+/** composer.wait-done: the bar's title for a wait of the thread (web doneAction.ts `doneTitle`); a t: "<Agent> pede seu ok". */
 @Composable
-private fun waitTitle(wait: Me.Wait) = stringResource(
-    when (WaitDone.kind(wait.ref)) {
-        'b' -> R.string.composer_wait_title_b
-        't' -> R.string.composer_wait_title_t
-        else -> R.string.composer_wait_title_m
-    },
-)
+private fun waitTitle(wait: Me.Wait) = when (WaitDone.kind(wait.ref)) {
+    'b' -> stringResource(R.string.composer_wait_title_b)
+    't' -> reviewChip(ReviewAsk.of(wait.about))
+    else -> stringResource(R.string.composer_wait_title_m)
+}
+
+/** "Pedido de ok": who asks, for the chip ("Claude pede seu ok", "Um agent pede seu ok"). */
+@Composable
+private fun reviewChip(ask: ReviewAsk) =
+    ask.agentName?.let { stringResource(R.string.composer_review_chip, it) } ?: stringResource(R.string.composer_review_chip_none)
 
 /** web badge.ts BADGE_ICON: b alert-circle (red), m at-sign, t check. */
 @Composable
@@ -467,28 +488,43 @@ private fun waitLabel(label: WaitDone.Label) = stringResource(
         WaitDone.Label.Reply -> R.string.composer_wait_reply
         WaitDone.Label.Done -> R.string.composer_wait_done
         WaitDone.Label.Approve -> R.string.composer_wait_approve
-        WaitDone.Label.Return -> R.string.composer_wait_return
+        WaitDone.Label.Adjust -> R.string.composer_review_adjust
+        WaitDone.Label.Later -> R.string.composer_review_later
         WaitDone.Label.Other -> R.string.composer_ask_other
     },
 )
 
+/** The card's place over the composer: the composer's margins, its corner, the muted fill (web `data-ask-wait`). */
+private fun Modifier.waitCardFrame(page: Color, fill: Color): Modifier {
+    val shape = RoundedCornerShape(RoomLayout.fieldCorner)
+    return fillMaxWidth().background(page)
+        .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom)
+        .clip(shape).background(fill)
+}
+
 /**
  * composer.wait-done (web ComposerAsk.svelte `data-ask-wait`): the thread's highest wait on you, opened from its pill
  * ([ComposerWaitPill]), in the composer's place: its title, its text and its actions ([WaitDone.actions]): Responder /
- * ✓ Feito (m, b), ✓ Aprovar / Devolver / Outra coisa… (t). A tap or 1–9 runs one; × (or Esc) folds it back to the pill.
+ * ✓ Feito (m, b). A tap or 1–9 runs one; × (or Esc) folds it back to the pill. A `t` is the "Pedido de ok" card
+ * ([ReviewWaitCard]): [onPost] posts a text in the thread (then runs its command), [onLink] opens the delivery.
  */
 @Composable
-fun ComposerWaitCard(wait: Me.Wait, busy: Boolean, onAction: (WaitDone.Action) -> Unit, onClose: () -> Unit) {
+fun ComposerWaitCard(
+    wait: Me.Wait,
+    busy: Boolean,
+    onAction: (WaitDone.Action) -> Unit,
+    onClose: () -> Unit,
+    onPost: (text: String, then: WaitDone.Effect.Command?) -> Unit = { _, _ -> },
+    onLink: (String) -> Unit = {},
+) {
+    if (WaitDone.kind(wait.ref) == 't') return ReviewWaitCard(wait, busy, onAction, onClose, onPost, onLink)
     val actions = remember(wait.ref) { WaitDone.actions(wait) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val focus = remember { FocusRequester() }
     LaunchedEffect(wait.id) { runCatching { focus.requestFocus() } }
     val title = waitTitle(wait)
-    val shape = RoundedCornerShape(RoomLayout.fieldCorner)
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-            .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom)
-            .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.waitCardFrame(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant)
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || event.isAltPressed || event.isCtrlPressed || event.isMetaPressed) return@onPreviewKeyEvent false
@@ -537,12 +573,201 @@ fun ComposerWaitCard(wait: Me.Wait, busy: Boolean, onAction: (WaitDone.Action) -
 }
 
 /**
- * composer.wait-done (web Composer.svelte `data-ask-pill` for a wait): over the composer, the thread's wait folded to a
- * pill (its icon, its title and "Responder"); a tap opens [ComposerWaitCard].
+ * "Pedido de ok" (decocms/chat thread 3bf05c29, web ComposerAsk `data-ask-wait` for a t): an agent finished a task of
+ * yours and asks for your ok. Who asks and when, the task's title, one line of what it delivered, the link to check it
+ * (the chat's GitHub tag, "Prévia", or "Sem link da entrega · Pedir o link"), then Aprovar · Pedir ajuste · Depois.
+ * Pedir ajuste turns the buttons into a one-line field: Enviar posts "“<title>”: <reason>" to the agent's post, then
+ * the task goes back to doing. Phone: full width, 40 buttons, no key hints (a keyboard still has 1, 2 and Esc).
  */
 @Composable
-fun ComposerWaitPill(wait: Me.Wait, onOpen: () -> Unit) {
+private fun ReviewWaitCard(
+    wait: Me.Wait,
+    busy: Boolean,
+    onAction: (WaitDone.Action) -> Unit,
+    onClose: () -> Unit,
+    onPost: (text: String, then: WaitDone.Effect.Command?) -> Unit,
+    onLink: (String) -> Unit,
+) {
+    val ask = remember(wait.about) { ReviewAsk.of(wait.about) }
+    val actions = remember(wait.ref) { WaitDone.actions(wait) }
+    val approve = actions.first { it.label == WaitDone.Label.Approve }
+    val adjust = actions.first { it.label == WaitDone.Label.Adjust }.effect as WaitDone.Effect.Adjust
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val task = wait.text?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    var adjusting by remember(wait.id) { mutableStateOf(false) }
+    var reason by remember(wait.id) { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(wait.id, adjusting) { runCatching { (if (adjusting) field else focus).requestFocus() } }
+    BackHandler(enabled = adjusting) { adjusting = false }
+    fun send() {
+        val words = reason.trim()
+        if (words.isEmpty() || busy) return
+        onPost("“$task”: $words", adjust.then)
+    }
+    val name = ask.agentName
+    val header = if (name != null) {
+        val full = stringResource(R.string.composer_review_title, name)
+        val strong = MaterialTheme.colorScheme.onSurface
+        buildAnnotatedString {
+            append(full)
+            val at = full.indexOf(name)
+            if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = strong), at, at + name.length)
+        }
+    } else {
+        AnnotatedString(stringResource(R.string.composer_review_title_none))
+    }
+    Column(
+        Modifier.waitCardFrame(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant)
+            .focusRequester(focus).focusable()
+            .onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown || event.isAltPressed || event.isCtrlPressed || event.isMetaPressed) return@onPreviewKeyEvent false
+                when {
+                    event.key == Key.Escape -> { if (adjusting) adjusting = false else onClose(); true }
+                    adjusting -> false
+                    event.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_1 -> { if (!busy) onAction(approve); true }
+                    event.key.nativeKeyCode == AndroidKeyEvent.KEYCODE_2 -> { if (!busy) adjusting = true; true }
+                    else -> false
+                }
+            }
+            .semantics { contentDescription = header.text }
+            .testTag("$TAG.wait")
+            .padding(Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            ReviewAgentMark(ask.agent)
+            Text(
+                header, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = muted,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            if (wait.ts > 0) Text(RelativeTime.listTime(wait.ts), style = MaterialTheme.typography.labelSmall, color = muted)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
+            if (task.isNotEmpty()) {
+                Text(
+                    task, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 24.sp), fontWeight = FontWeight.Medium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("$TAG.review.title"),
+                )
+            }
+            ask.summary?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val askLink = stringResource(R.string.composer_review_ask_link_text, task)
+        ReviewLink(ask, busy, onLink) { onPost(askLink, null) }
+        if (!adjusting) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                DecoButton.Base(
+                    { onAction(approve) }, DecoButton.Variant.Default, Modifier.testTag("$TAG.review.approve"),
+                    enabled = !busy, size = DecoButton.Size.Lg,
+                ) { Text(waitLabel(WaitDone.Label.Approve)) }
+                DecoButton.Base(
+                    { adjusting = true }, DecoButton.Variant.Outline, Modifier.testTag("$TAG.review.adjust"),
+                    enabled = !busy, size = DecoButton.Size.Lg,
+                ) { Text(waitLabel(WaitDone.Label.Adjust), maxLines = 1) }
+                Spacer(Modifier.weight(1f))
+                DecoButton.Base(
+                    onClose, DecoButton.Variant.Ghost, Modifier.testTag("$TAG.review.later"),
+                    enabled = !busy, size = DecoButton.Size.Lg,
+                ) { Text(waitLabel(WaitDone.Label.Later), maxLines = 1) }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                OutlinedTextField(
+                    reason, { reason = it.replace('\n', ' ') },
+                    Modifier.weight(1f).focusRequester(field).testTag("$TAG.review.reason"),
+                    enabled = !busy,
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.composer_review_adjust_placeholder)) },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                )
+                DecoButton.Base(
+                    { send() }, DecoButton.Variant.Default, Modifier.testTag("$TAG.review.send"),
+                    enabled = !busy && reason.isNotBlank(), size = DecoButton.Size.Lg,
+                ) { Text(stringResource(R.string.chat_send)) }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text(
+                    name?.let { stringResource(R.string.composer_review_adjust_note, it) } ?: stringResource(R.string.composer_review_adjust_note_none),
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = muted,
+                )
+                DecoButton.Base(
+                    { adjusting = false }, DecoButton.Variant.Ghost, Modifier.testTag("$TAG.review.cancel"),
+                    enabled = !busy, size = DecoButton.Size.Sm,
+                ) { Text(stringResource(R.string.chat_cancel)) }
+            }
+        }
+    }
+}
+
+/** The agent that asks, small (avatar 2xs): its model's tile with ✻ (the face over its messages); none known, a check. */
+@Composable
+private fun ReviewAgentMark(agent: String?) {
+    val size = 16.dp
+    if (agent == null) {
+        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        return
+    }
+    val kind = AgentKind.of(agent)
+    val dark = decoDark()
+    Box(Modifier.size(size).clip(RoundedCornerShape(5.dp)).background(AgentColors.tile(kind, dark)), contentAlignment = Alignment.Center) {
+        Text("✻", color = AgentColors.onTile(kind, dark), fontWeight = FontWeight.Bold, fontSize = 9.sp, lineHeight = 9.sp)
+    }
+}
+
+/**
+ * The delivery's link: a GitHub one as the chat's GitHub tag ("⌥ owner/repo #N", [InlineMarkdown.chip]), another as
+ * "Prévia" with the external-link icon, none as "Sem link da entrega · Pedir o link" ([onAskLink] posts the ask).
+ */
+@Composable
+private fun ReviewLink(ask: ReviewAsk, busy: Boolean, onLink: (String) -> Unit, onAskLink: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val url = ask.url
+    val chip = url?.takeIf { ask.github }?.let { InlineMarkdown.chip(it, RichContext()) as? Chip.GitHub }
+    when {
+        url != null && chip != null -> Text(
+            chipLabel(chip),
+            Modifier.clip(RoundedCornerShape(Radius.sm)).background(MaterialTheme.colorScheme.background)
+                .clickable { onLink(url) }.padding(horizontal = Spacing.sm, vertical = Spacing.xxs).testTag("$TAG.review.link"),
+            style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+        )
+        url != null -> Row(
+            Modifier.clip(RoundedCornerShape(Radius.sm)).clickable { onLink(url) }.padding(vertical = Spacing.xxs).testTag("$TAG.review.link"),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        ) {
+            Icon(painterResource(R.drawable.ic_files_open), null, Modifier.size(IconSize.xs), tint = RichColors.link)
+            Text(stringResource(R.string.composer_review_preview), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = RichColors.link)
+        }
+        else -> {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Icon(painterResource(R.drawable.ic_chat_link), null, Modifier.size(IconSize.xs), tint = muted)
+                Text(stringResource(R.string.composer_review_no_link), style = MaterialTheme.typography.labelMedium, color = muted)
+                Text(
+                    stringResource(R.string.composer_review_ask_link),
+                    Modifier.clip(RoundedCornerShape(Radius.sm)).clickable(enabled = !busy, onClick = onAskLink)
+                        .padding(vertical = Spacing.xxs).testTag("$TAG.review.askLink"),
+                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = RichColors.link,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * composer.wait-done (web Composer.svelte `data-ask-pill` for a wait): over the composer, the thread's wait folded to a
+ * pill (its icon, its title and "Responder"); a tap opens [ComposerWaitCard]. A t: "<Agent> pede seu ok · <task>"
+ * ("· N tarefas" with [reviews] of them in the thread) and "Revisar".
+ */
+@Composable
+fun ComposerWaitPill(wait: Me.Wait, reviews: Int = 1, onOpen: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val review = WaitDone.kind(wait.ref) == 't'
+    val title = if (!review) waitTitle(wait) else {
+        val what = if (reviews > 1) pluralStringResource(R.plurals.composer_review_tasks, reviews, reviews) else wait.text?.trim().orEmpty()
+        waitTitle(wait) + if (what.isNotEmpty()) " · $what" else ""
+    }
     Row(
         Modifier.clip(RoundedCornerShape(50)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))
@@ -553,8 +778,11 @@ fun ComposerWaitPill(wait: Me.Wait, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         WaitIcon(wait, 12.dp)
-        Text(waitTitle(wait), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(stringResource(R.string.composer_wait_reply), style = MaterialTheme.typography.labelMedium, color = muted)
+        Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            stringResource(if (review) R.string.composer_review_open else R.string.composer_wait_reply),
+            style = MaterialTheme.typography.labelMedium, color = muted,
+        )
     }
 }
 

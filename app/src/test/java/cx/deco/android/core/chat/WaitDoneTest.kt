@@ -22,11 +22,12 @@ class WaitDoneTest {
         assertEquals(actions.map { it.label }, WaitDone.actions(wait("b7")).map { it.label })
     }
 
-    @Test fun aTaskInReviewIsAprovarDevolverAndOutraCoisa() {
+    @Test fun aTaskInReviewIsAprovarPedirAjusteAndDepois() {
         val actions = WaitDone.actions(wait("tT9"))
-        assertEquals(listOf(WaitDone.Label.Approve, WaitDone.Label.Return, WaitDone.Label.Other), actions.map { it.label })
+        assertEquals(listOf(WaitDone.Label.Approve, WaitDone.Label.Adjust, WaitDone.Label.Later), actions.map { it.label })
         assertEquals(WaitDone.Effect.Command("task.status", mapOf("id" to "T9", "status" to "done")), actions[0].effect)
-        assertEquals(WaitDone.Effect.Command("task.status", mapOf("id" to "T9", "status" to "doing")), actions[1].effect)
+        assertEquals(WaitDone.Effect.Adjust(WaitDone.Effect.Command("task.status", mapOf("id" to "T9", "status" to "doing"))), actions[1].effect)
+        assertEquals(WaitDone.Effect.Fold, actions[2].effect)
     }
 
     @Test fun otherKindsAreNotTheBars() {
