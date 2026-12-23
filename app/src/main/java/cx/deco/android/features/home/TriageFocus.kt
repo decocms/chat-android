@@ -528,10 +528,11 @@ private fun Files(row: InboxBrief.Row, peek: TriagePeek, onOpen: () -> Unit) {
 @Composable
 private fun ThreadPanel(row: InboxBrief.Row, got: TriageThread?, came: Boolean, onOpen: () -> Unit, modifier: Modifier, reply: TriageReply? = null) {
     val ui = reply?.model?.ui?.collectAsStateWithLifecycle()?.value
+    val me = reply?.model?.state?.collectAsStateWithLifecycle()?.value?.me
     val outbox = ui?.outbox.orEmpty().filter { it.thread == row.thread }
     when {
         (got != null && got.messages.isNotEmpty()) || outbox.isNotEmpty() ->
-            RealThread(row, got ?: TriageThread(me = reply?.model?.state?.value?.me.orEmpty()), onOpen, modifier, outbox, reply)
+            RealThread(row, got ?: TriageThread(me = me.orEmpty()), onOpen, modifier, outbox, reply)
         came -> Column(modifier.padding(horizontal = Spacing.xl).testTag(A11y.Triage.THREAD)) {
             val line = lastLine(row)
             if (line != null) {
