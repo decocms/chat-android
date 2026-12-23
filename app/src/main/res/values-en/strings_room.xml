@@ -121,7 +121,7 @@
     <string name="search_more">Show more</string>
     <string name="search_main">main</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Kill thread</string>
+    <string name="thread_kill">Delete thread</string>
     <string name="thread_killed">Thread deleted</string>
     <string name="thread_undo">Undo</string>
     <string name="thread_restored">Thread restored</string>

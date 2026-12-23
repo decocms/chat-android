@@ -122,7 +122,7 @@ data class ThreadCardInfo(
 
 /**
  * The card's menu (web ThreadCards → ThreadMenu), on a long press: "Copiar link da thread", then "Não tenho interesse"
- * and "Matar thread" (after a divider, in red) when web shows them; null items are not there. No status or Webhooks
+ * and "Deletar thread" (after a divider, in red) when web shows them; null items are not there. No status or Webhooks
  * item: web's card passes neither.
  */
 class ThreadCardMenu(val onCopyLink: () -> Unit, val onDismiss: (() -> Unit)?, val onKill: (() -> Unit)?)

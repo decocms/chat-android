@@ -246,7 +246,7 @@ features/room/             RoomScreen (adaptive shell, top bar, status pill), Ro
                            A phone room's main chat and threads (deco.chat msgs 3266, 3268, 3272, 3279, 3283, 3325,
                            3327, 3328, 5130, 5160; not your Inbox's main, DMs, groups): the foot bar is five direct
                            actions, Doc · Threads · Chat · Apps · Arquivos (ThreadBar); the top bar ← title · Busca · ⋮
-                           (ThreadMenu, in sections as web #1584: Thread/Sala: link, Status, Renomear, Matar |
+                           (ThreadMenu, in sections as web #1584: Thread/Sala: link, Status, Renomear, Deletar |
                            Chamada: Iniciar chamada, Call sem gravar | Equipe, Lembretes | the rest; rows ≥ 44)
 features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (composer state, commands; JVM-tested
                            with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText
