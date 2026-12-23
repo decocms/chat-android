@@ -417,6 +417,8 @@ private fun place(row: InboxBrief.Row): String = when (row) {
     is InboxBrief.Need -> verb(row.verb)
     is InboxBrief.Done -> stringResource(R.string.brief_looks_done)
     is InboxBrief.Stuck -> stringResource(R.string.brief_stuck_since, RelativeTime.relative(row.since))
+    // A "Dispensar N paradas…" row is never a triage item; its verb, to be whole.
+    is InboxBrief.Sweep -> verb(row.verb)
 }
 
 /** "Resumo da thread" without a doc summary: the brief's own line (web TriageFocus `summary`). */
@@ -428,6 +430,7 @@ private fun summary(row: InboxBrief.Row): String = when (row) {
         row.who?.let { stringResource(R.string.brief_waits, it.name) },
         row.line?.let { stringResource(R.string.brief_you, it) },
     ).joinToString(" · ").ifEmpty { row.title }
+    is InboxBrief.Sweep -> row.title
 }
 
 /** What was done to an item here, beside its room (web data-triage-stamp). */
@@ -525,6 +528,7 @@ private fun lastLine(row: InboxBrief.Row): Pair<String, String>? = when (row) {
     is InboxBrief.Need -> row.line?.let { (row.who ?: row.room) to it }
     is InboxBrief.Done -> row.quote?.let { row.room to it }
     is InboxBrief.Stuck -> row.line?.let { stringResource(R.string.triage_you) to it }
+    is InboxBrief.Sweep -> null
 }
 
 @Composable
@@ -604,7 +608,7 @@ private fun Actions(item: InboxBriefModel.FocusItem, model: InboxBriefModel, onR
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm, vertical = Spacing.sm), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         ActionButton(R.drawable.ic_chat_check, R.string.triage_conclude, A11y.Triage.CONCLUDE, can(Brief.Did.Done)) { model.settle(Brief.Did.Done) }
         SnoozeButton(can(Brief.Did.Snoozed)) { model.settle(Brief.Did.Snoozed, it) }
-        ActionButton(R.drawable.ic_chat_reply, R.string.triage_reply, A11y.Triage.REPLY, free && did == null, onReply)
+        ActionButton(R.drawable.ic_chat_reply, R.string.triage_reply, A11y.Triage.REPLY, free && did == null, onClick = onReply)
         ActionButton(R.drawable.ic_room_bell_off, R.string.triage_dismiss, A11y.Triage.DISMISS, can(Brief.Did.Dismissed)) { model.settle(Brief.Did.Dismissed) }
         ActionButton(
             R.drawable.ic_chat_close, R.string.triage_keep_short, A11y.Triage.KEEP,
@@ -690,6 +694,7 @@ private fun Reply(row: InboxBrief.Row, sending: Boolean, onSend: (String) -> Uni
             row.who?.let { stringResource(R.string.brief_remind_text, Brief.remindTag(it)) },
             stringResource(R.string.triage_s_still),
         )
+        is InboxBrief.Sweep -> listOf(R.string.triage_s_go, R.string.triage_s_look).map { stringResource(it) }
     }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
