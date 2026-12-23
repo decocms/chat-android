@@ -114,8 +114,8 @@ fun ShellHome(
     model: HomeModel,
     tab: PhoneTab,
     onOpenRoom: (roomId: String, threadId: String?) -> Unit,
-    /** A Threads row: its thread, at the message that asks you when there is one (web `inboxTarget`). */
-    onOpenThread: (roomId: String, threadId: String) -> Unit = { room, thread -> onOpenRoom(room, thread) },
+    /** A Threads row: its thread; a task of yours in review at the agent's ask, [messageId] (web `inboxTarget`). */
+    onOpenThread: (roomId: String, threadId: String, messageId: Long?) -> Unit = { room, thread, _ -> onOpenRoom(room, thread) },
     onEdit: (Book) -> Unit = {},
     onCompany: () -> Unit = {},
     onNewRoom: () -> Unit = {},

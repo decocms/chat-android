@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -106,11 +108,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import cx.deco.android.core.chat.WaitDone
-import cx.deco.android.core.chat.ReviewAsk
-import cx.deco.android.core.chat.SentVia
 import java.net.URI
 import java.time.ZoneId
 import androidx.activity.compose.BackHandler
@@ -129,6 +128,7 @@ import cx.deco.android.designsystem.DecoColors
  * thread; a thread opened from inside the chat (a card, a new thread) moves
  * the session too, and the shell follows `session.thread`.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatPane(
     roomId: String,
@@ -357,13 +357,15 @@ fun ChatPane(
     val account by container.me.state.collectAsStateWithLifecycle()
     val archivedRestore = remember(roomId) { ArchivedRestore(roomId) }
     // composer.wait-done (web Composer.svelte `waitHere`): with no question of your Claude here, the thread's highest
-    // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
+    // wait on you (b › m) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
     // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
     val done by container.me.done.collectAsStateWithLifecycle()
-    val waitsHere = if (composerAsks.isEmpty() && askHere) WaitDone.of(account.me, roomId, thread) else emptyList()
+    val threadWaits = if (askHere) WaitDone.of(account.me, roomId, thread) else emptyList()
+    val waitsHere = if (composerAsks.isEmpty()) threadWaits else emptyList()
     val waitHere = WaitDone.first(waitsHere)
+    // "Pedido de ok" (decocms/chat#1660): your tasks in review here are a chip that goes to the agent's ask, lit.
+    val reviewJumps = remember(threadWaits) { WaitDone.reviewJumps(threadWaits) }
     var waitOpen by remember(roomId, thread) { mutableStateOf(false) }
-    var waitBusy by remember(roomId, thread) { mutableStateOf(false) }
     LaunchedEffect(waitHere == null) { if (waitHere == null) waitOpen = false }
     DisposableEffect(roomId, thread) { onDispose { container.me.flushDone() } }
     val waits = account.me?.takeIf { it.email == state.me }?.waits.orEmpty()
@@ -791,9 +793,9 @@ fun ChatPane(
                 ComposerAskCard(model, ui, composerAsks)
             } else if (waitHere != null && waitOpen) {
                 ComposerWaitCard(
-                    waitHere, busy = waitBusy,
+                    waitHere, busy = false,
                     onAction = { action ->
-                        when (val effect = action.effect) {
+                        when (action.effect) {
                             WaitDone.Effect.Compose -> {
                                 waitOpen = false
                                 WaitDone.messageId(waitHere)?.let { id -> state.byId[id]?.takeUnless { it.deleted }?.let { model.reply(id) } }
@@ -803,41 +805,9 @@ fun ChatPane(
                                 waitOpen = false
                                 container.me.doneWait(roomId, thread, waitHere.ref)
                             }
-                            is WaitDone.Effect.Command -> scope.launch {
-                                waitBusy = true
-                                val ok = model.command(effect.method, buildJsonObject { effect.params.forEach { (k, v) -> put(k, v) } })
-                                waitBusy = false
-                                // A command did it (Aprovar): hidden until /api/me has it gone (web resolved "done").
-                                if (ok) { waitOpen = false; container.me.hideWait(roomId, waitHere.ref).settle(true) }
-                            }
-                            // Pedir ajuste opens the card's own field (onPost sends it); Depois folds it to its chip.
-                            is WaitDone.Effect.Adjust -> Unit
-                            WaitDone.Effect.Fold -> { waitOpen = false }
                         }
                     },
                     onClose = { waitOpen = false },
-                    // "Pedido de ok": Pedir ajuste and Pedir o link post in the thread, as a reply to the agent's post
-                    // (its `about.msg`) so the agent gets it; Pedir ajuste then sends the task back to doing.
-                    onPost = { text, then ->
-                        scope.launch {
-                            waitBusy = true
-                            val to = ReviewAsk.of(waitHere.about).msg
-                            var ok = model.command("msg", buildJsonObject {
-                                put("thread", waitHere.thread ?: MAIN_THREAD)
-                                put("text", text)
-                                put("files", kotlinx.serialization.json.JsonArray(emptyList()))
-                                if (to != null) put("reply_to", to)
-                                put("client_id", java.util.UUID.randomUUID().toString())
-                                put("sent_via", SentVia.ANDROID)
-                            })
-                            if (ok && then != null) {
-                                ok = model.command(then.method, buildJsonObject { then.params.forEach { (k, v) -> put(k, v) } })
-                                if (ok) { waitOpen = false; container.me.hideWait(roomId, waitHere.ref).settle(true) }
-                            }
-                            waitBusy = false
-                        }
-                    },
-                    onLink = stableOnLink,
                 )
             } else {
                 val answering = composerAsks.firstOrNull { it.id == ui.answering }?.takeIf { ui.typingAnswer }
@@ -847,8 +817,18 @@ fun ChatPane(
                     model, ui, state, thread, roomId, composerFocus,
                     placeholder = (smartComposer as? InboxChat.Composer.On)?.let { stringResource(R.string.inbox_agent_talk, it.name) },
                     above = {
-                        answering?.let { ComposerAskPill(model, it, composerAsks.size) }
-                            ?: waitHere?.let { ComposerWaitPill(it, reviews = waitsHere.count { w -> WaitDone.kind(w.ref) == 't' }) { waitOpen = true } }
+                        // The pills over the box, side by side (web Composer.svelte `pillRow`): the request's or the wait's,
+                        // and the review chip, which goes to the agent's ask as a #m link does (session.focus).
+                        if (answering != null || waitHere != null || reviewJumps.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            ) {
+                                answering?.let { ComposerAskPill(model, it, composerAsks.size) }
+                                    ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
+                                ComposerReviewChip(reviewJumps) { msg -> session.focus.value = msg }
+                            }
+                        }
                         if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
                         // onboarding.welcome-chat: the welcome's end in the room it turned into (web WelcomeLanding).
                         cx.deco.android.features.welcome.WelcomeLandingCard(

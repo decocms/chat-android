@@ -1,6 +1,5 @@
 package cx.deco.android.core.chat
 
-import java.net.URI
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -11,21 +10,25 @@ import kotlinx.serialization.json.longOrNull
  *
  * - `m` a message for you: Responder (your reply resolves it) · ✓ Feito (resolves it, with Desfazer)
  * - `b` your agent stuck: Responder · ✓ Feito
- * - `t` an agent asks for your ok on a task of yours ("Pedido de ok", [ReviewAsk]): Aprovar (task done) · Pedir ajuste
- *   (a reason posted to the agent, then the task back to doing) · Depois (folds the card)
+ * - `t` an agent asks for your ok on a task of yours ("Pedido de ok", [ReviewAsk]): no card and no actions. A chip over
+ *   the composer goes to the agent's message that asks for the ok ([reviewJumps], decocms/chat#1660); you answer the
+ *   agent there, in the conversation.
  *
  * Every wait in /api/me is for the person who reads it, so "Feito" only ever shows to the person the wait is for. Your
  * Claude's questions (`a`) are the composer's own card ([ComposerAsks]); an open thread of yours (`e`) is in the
- * Inbox only (web Composer.svelte: `firstDone(waits, ["b", "m", "t"])`).
+ * Inbox only (web Composer.svelte: `firstDone(waits, ["b", "m"])`).
  */
 object WaitDone {
-    /** The kinds the bar handles, in the order it shows them (web DONE_ORDER b › a › m › t › e, without a and e). */
-    val KINDS = listOf('b', 'm', 't')
+    /** The kinds the bar handles, in the order it shows them (web DONE_ORDER b › a › m › t › e, without a, t and e). */
+    val KINDS = listOf('b', 'm')
+
+    /** The kinds of a thread's waits the composer reads: the bar's, and `t` for the review chip. */
+    private val THREAD_KINDS = KINDS + 't'
 
     /** web Composer.svelte UNDO_MS: how long ✓ Feito waits for Desfazer before it reaches the server. */
     const val UNDO_MS = 5_000L
 
-    enum class Label { Reply, Done, Approve, Adjust, Later, Other }
+    enum class Label { Reply, Done, Other }
 
     sealed interface Effect {
         /** The composer takes the turn: a reply to the message that waits (m, b); sending it resolves the wait. */
@@ -33,34 +36,14 @@ object WaitDone {
 
         /** Resolves the wait (POST /api/waits/resolve); [undo]: after Desfazer's time (MeRepository.doneWait). */
         data class Resolve(val undo: Boolean) : Effect
-
-        /** A room command that resolves it (task.status). */
-        data class Command(val method: String, val params: Map<String, String>) : Effect
-
-        /** Pedir ajuste (t): the card asks what should change; Enviar posts it in the thread, then [Command] doing. */
-        data class Adjust(val then: Command) : Effect
-
-        /** Depois (t): the card folds back to its chip, as Esc or ×. */
-        data object Fold : Effect
     }
 
     data class Action(val label: Label, val effect: Effect, val primary: Boolean = false, val check: Boolean = false)
 
     fun kind(ref: String): Char? = ref.firstOrNull()?.takeIf { it in KINDS }
 
-    /**
-     * web `doneActions`, then "Outra coisa…" last when none of them hands over to the composer (ComposerAsk waitActions).
-     * A `t` ("Pedido de ok", decocms/chat 3bf05c29): Aprovar (1) · Pedir ajuste (2) · Depois (Esc), and no Outra coisa.
-     */
+    /** web `doneActions`, then "Outra coisa…" last when none of them hands over to the composer (ComposerAsk waitActions). */
     fun actions(wait: Me.Wait): List<Action> {
-        val id = wait.ref.drop(1)
-        if (kind(wait.ref) == 't') {
-            return listOf(
-                Action(Label.Approve, Effect.Command("task.status", mapOf("id" to id, "status" to "done")), primary = true),
-                Action(Label.Adjust, Effect.Adjust(Effect.Command("task.status", mapOf("id" to id, "status" to "doing")))),
-                Action(Label.Later, Effect.Fold),
-            )
-        }
         val list = when (kind(wait.ref)) {
             'm', 'b' -> listOf(
                 Action(Label.Reply, Effect.Compose, primary = true),
@@ -77,26 +60,62 @@ object WaitDone {
         .sortedWith(compareBy<Me.Wait> { KINDS.indexOf(kind(it.ref)) }.thenBy { it.ts })
         .firstOrNull()
 
-    /** The waits of (room, thread) the bar reads (web room-scope/controller.ts `waits`). */
+    /** The waits of (room, thread) the composer reads (web room-scope/controller.ts `waits`): the bar's and the t's. */
     fun of(me: Me?, room: String, thread: String): List<Me.Wait> =
-        me?.waits.orEmpty().filter { it.bookId == room && (it.thread ?: MAIN_THREAD) == thread && kind(it.ref) != null }
+        me?.waits.orEmpty().filter { it.bookId == room && (it.thread ?: MAIN_THREAD) == thread && it.ref.firstOrNull() in THREAD_KINDS }
 
     /** The message a Responder replies to: the one that waits (m, b). */
     fun messageId(wait: Me.Wait): Long? = if (wait.ref.firstOrNull() in setOf('m', 'b')) wait.ref.drop(1).toLongOrNull() else null
 
+    /** A task of yours in review and the agent's message that asks for the ok (its `about.msg`). */
+    data class ReviewJump(val wait: Me.Wait, val msg: Long)
+
+    /**
+     * web doneAction.ts `reviewJumps`: the thread's tasks of yours in review that have a message to go to, the oldest
+     * ask first; each tap on the chip goes to the next one. A wait with no message (an older row, a review a person
+     * chose with no agent post) is not in the chip: the Inbox still lists it.
+     */
+    fun reviewJumps(waits: List<Me.Wait>): List<ReviewJump> = waits
+        .filter { it.ref.startsWith("t") }
+        .mapNotNull { wait -> ReviewAsk.of(wait.about).msg?.takeIf { it > 0 }?.let { ReviewJump(wait, it) } }
+        .sortedBy { it.msg }
+
+    /** What the review chip says (web `reviewChip`): one ask, who asks and the task; two or more, how many wait. */
+    sealed interface ReviewChip {
+        /** "<agent> pede seu ok · <task>"; [agent] null = "Um agent". */
+        data class One(val agent: String?, val task: String) : ReviewChip
+        /** "N esperando você". */
+        data class Many(val count: Int) : ReviewChip
+    }
+
+    fun reviewChip(jumps: List<ReviewJump>): ReviewChip? {
+        val first = jumps.firstOrNull() ?: return null
+        if (jumps.size > 1) return ReviewChip.Many(jumps.size)
+        return ReviewChip.One(ReviewAsk.of(first.wait.about).agentName, first.wait.text?.replace(Regex("\\s+"), " ")?.trim().orEmpty())
+    }
+
+    /**
+     * The chip's taps (web Composer.svelte `jump`): the message tap [at] goes to, and where the next tap goes (it wraps).
+     * The caller resets [at] to 0 when the set of messages changes.
+     */
+    fun jump(jumps: List<ReviewJump>, at: Int): Pair<Long, Int>? {
+        if (jumps.isEmpty()) return null
+        return jumps[at.mod(jumps.size)].msg to (at + 1).mod(jumps.size)
+    }
+
+    /** The chip's muted hint: "Próximo" once a tap has gone and there are more, else "Ver". */
+    fun jumpHintNext(jumps: List<ReviewJump>, at: Int): Boolean = jumps.size > 1 && at > 0
 }
 
 /**
  * What a task in review asks of its owner ("Pedido de ok", decocms/chat shared/reviewAsk.ts): who asks ([agent], the
- * @name without the @), one line of what it delivered ([summary]), the link to check it ([url]) and the agent's post
- * that replies go to ([msg]). A `t` wait's `about`; every field may be missing (an older row or server has none).
+ * @name without the @), one line of what it delivered ([summary]), the link to check it ([url]) and the agent's message
+ * that asks for the ok ([msg]: where the composer's chip and the Inbox go). A `t` wait's `about`; every field may be
+ * missing (an older row or server has none).
  */
 data class ReviewAsk(val agent: String? = null, val summary: String? = null, val url: String? = null, val msg: Long? = null) {
-    /** The agent as the card names it: "claude" → "Claude". */
+    /** The agent as the chip names it: "claude" → "Claude". */
     val agentName: String? get() = agent?.replaceFirstChar { it.uppercaseChar() }
-
-    /** The delivery is on GitHub: the card draws the chat's GitHub tag ("owner/repo #N") for it. */
-    val github: Boolean get() = url?.let { runCatching { URI(it).host }.getOrNull() } == "github.com"
 
     companion object {
         private val WEB = Regex("^https?://", RegexOption.IGNORE_CASE)

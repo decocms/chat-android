@@ -95,9 +95,10 @@ fun ThreadInboxList(
     bottom: Dp,
     /**
      * Opens a row's thread by the one open rule (web `inboxTarget`, decocms/chat#1502): at what you last read, under
-     * the line, else the end; never at the message that asks you (Gimenes, deco.chat df22340d msg 3748).
+     * the line, else the end; never at the message that asks you (Gimenes, deco.chat df22340d msg 3748). A task of yours
+     * in review opens at the agent's ask, lit ([messageId], [ThreadInbox.Row.openAt], decocms/chat#1660).
      */
-    onOpen: (roomId: String, thread: String) -> Unit,
+    onOpen: (roomId: String, thread: String, messageId: Long?) -> Unit,
     /**
      * DMs and groups listed among the threads (a wide screen's Pra você, web InboxNav `conversations`), each drawn by
      * [conversation]; one list, newest first. None on a phone.
@@ -243,7 +244,7 @@ fun ThreadInboxList(
                     // room opens the dialog (RenameRequests).
                     onRename = {
                         RenameRequests.ask(row.item.bookId, row.item.thread)
-                        onOpen(row.item.bookId, row.item.thread)
+                        onOpen(row.item.bookId, row.item.thread, null)
                     },
                     onRead = { read -> model.setThreadRead(row.item.bookId, row.item.thread, read, row.item.last?.id ?: 0L) },
                     onDone = {
@@ -251,7 +252,7 @@ fun ThreadInboxList(
                             if (model.markDone(row) && row.key == selected) onCloseSelected()
                         }
                     },
-                ) { onOpen(row.item.bookId, row.item.thread) }
+                ) { onOpen(row.item.bookId, row.item.thread, row.openAt) }
             }
             // The list's foot (web `data-thread-inbox-more`): composed when it scrolls near, it asks for the next page.
             // Each page is a new key, so a short page still fills the screen; a failed page keeps the cursor.
