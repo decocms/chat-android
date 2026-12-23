@@ -232,6 +232,9 @@ class DocsModel(private val session: RoomSession, private val api: ChatApi, priv
 
     fun toggleRoomDoc() = _ui.update { it.copy(roomDoc = !it.roomDoc, opened = null) }
 
+    /** A `#doc` / `#doc:<thread>` link (RoomLinks): the room's doc ([room]) or the thread's, whatever was on screen. */
+    fun chooseRoomDoc(room: Boolean) = _ui.update { if (it.roomDoc == room) it else it.copy(roomDoc = room, opened = null) }
+
     fun showVersions(key: String, onError: (Int) -> Unit) {
         _ui.update { it.copy(versions = true) }
         send(listOf(DocCommands.versions(key)), onError)
