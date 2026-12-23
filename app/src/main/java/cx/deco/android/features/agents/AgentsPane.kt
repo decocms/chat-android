@@ -1,6 +1,7 @@
 package cx.deco.android.features.agents
 
 import cx.deco.android.designsystem.HoverCard
+import cx.deco.android.features.welcome.rememberInAppPrompt
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
@@ -678,11 +679,11 @@ internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier) 
     }
 }
 
-/** agents.setup: the line to paste into Claude Code, Copiar, and the wait. */
+/** agents.setup: the in-app connect prompt (web SetupInstructions, decocms/chat#1657) on one line, Copiar, and the wait. */
 @Composable
 private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val prompt = Agents.prompt(room.api.origin.toString(), room.roomId)
+    val prompt = rememberInAppPrompt(room.api.origin.toString(), room.roomId)
     var copied by remember { mutableStateOf(false) }
     Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -705,9 +706,11 @@ private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PromptBox(prompt: String) {
-    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
+    // Bounded by the card's width: the long prompt never widens it (one line, ellipsis).
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
         SelectionContainer {
-            Text(prompt, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+            // One line, as the web's PromptLine: the whole prompt is long; Copiar copies all of it.
+            Text(prompt, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp))
         }
     }
 }

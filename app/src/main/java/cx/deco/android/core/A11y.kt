@@ -430,6 +430,8 @@ object A11y {
         const val WIZARD_BACK = "agents.wizardBack"
         const val WIZARD_CLOSE = "agents.wizardClose"
         const val MORE = "agents.more"
+        /** The in-app connect prompt's line (web data-welcome-prompt). */
+        const val PROMPT_LINE = "agents.promptLine"
         fun pick(machine: String, kind: String) = "agents.pick.$machine.$kind"
         fun wizardMachine(id: String) = "agents.wizardMachine.$id"
         fun way(key: String) = "agents.way.$key"
