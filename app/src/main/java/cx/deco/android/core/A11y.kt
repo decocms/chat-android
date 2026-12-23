@@ -705,9 +705,6 @@ object A11y {
         const val BACK = "brief.back"
         const val UNDO = "brief.undo"
         const val ERROR = "brief.error"
-        /** The triage's exit line, "Triagem: … · Desfazer". */
-        const val EXIT_LINE = "brief.exitLine"
-        const val EXIT_UNDO = "brief.exitUndo"
     }
 
     /** inbox.triage-focus: "Triar agora" as a focus mode (web data-triage-*, decocms/chat #1618/#1643/#1648). */

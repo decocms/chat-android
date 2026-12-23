@@ -43,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -103,7 +104,8 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
         }
         // "Triar agora": the focus mode over the Inbox (inbox.triage-focus).
         if (state.triage != null) TriageFocus(model, state, icon, open)
-        state.exit?.let { ExitLine(it, model) }
+        // "Triagem: 1 concluída, 1 adiada · Desfazer": the room's snackbar, 8 s (web and desktop: the DS snackbar).
+        state.exit?.let { ExitNotice(it, model) }
         state.pending?.takeUnless { it.inline }?.let { p ->
             Row(Modifier.testTag(A11y.Brief.UNDO), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.xs), tint = DecoColors.success)
@@ -453,9 +455,10 @@ private fun snoozedText(until: Long?): String {
     return stringResource(R.string.triage_did_snoozed_until, label)
 }
 
-/** "Triagem: 1 concluída, 1 adiada · Desfazer", 8 s after the exit; Desfazer brings back what was settled. */
+/** "Triagem: 1 concluída, 1 adiada · Desfazer" in the room's snackbar (web SmartBrief exitTriage); Desfazer brings back what was settled. */
 @Composable
-private fun ExitLine(exit: InboxBriefModel.TriageExit, model: InboxBriefModel) {
+private fun ExitNotice(exit: InboxBriefModel.TriageExit, model: InboxBriefModel) {
+    val warnings = cx.deco.android.features.chat.LocalWarnings.current
     val c = exit.counts
     val parts = listOfNotNull(
         if (c.done > 0) pluralStringResource(R.plurals.brief_end_done, c.done, c.done) else null,
@@ -463,22 +466,8 @@ private fun ExitLine(exit: InboxBriefModel.TriageExit, model: InboxBriefModel) {
         if (c.replied > 0) pluralStringResource(R.plurals.brief_end_replied, c.replied, c.replied) else null,
         if (c.kept > 0) pluralStringResource(R.plurals.triage_end_kept, c.kept, c.kept) else null,
     ).joinToString(", ")
-    Row(Modifier.testTag(A11y.Brief.EXIT_LINE), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.xs), tint = DecoColors.success)
-        Text(
-            stringResource(R.string.triage_exit_line, parts),
-            Modifier.weight(1f, fill = false),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (exit.undoable) {
-            TextButton(onClick = model::undoTriage, modifier = Modifier.testTag(A11y.Brief.EXIT_UNDO)) {
-                Icon(painterResource(R.drawable.ic_room_undo), null, Modifier.size(IconSize.xs))
-                Spacer(Modifier.width(Spacing.xs))
-                Text(stringResource(R.string.brief_undo))
-            }
-        }
-    }
+    val text = stringResource(R.string.triage_exit_line, parts)
+    LaunchedEffect(exit.id) { warnings?.undo(text, if (exit.undoable) model::undoTriage else null) }
 }
 
 @Composable
@@ -494,23 +483,24 @@ private fun EndLine(state: InboxBriefModel.State, onBack: () -> Unit) {
     ).joinToString(", ")
     val line = listOf(parts, stringResource(R.string.brief_end_next)).filter { it.isNotEmpty() }.joinToString(" · ")
     val title = stringResource(if (left > 0) R.string.brief_triage_end else R.string.brief_all_clear)
-    Row(Modifier.testTag(A11y.Brief.END), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.padding(top = 3.dp).size(IconSize.xs), tint = DecoColors.success)
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)) { append(title) }
-                    append(" · $line")
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
-            Text(
-                stringResource(R.string.brief_back),
-                Modifier.clickable(onClick = onBack).testTag(A11y.Brief.BACK),
-                style = MaterialTheme.typography.bodyMedium.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline),
-                color = muted,
-            )
-        }
+    // One line, as the web's: ✓ **Fim da triagem** · what was done, what is left · próximo resumo amanhã · voltar ao resumo.
+    val back = stringResource(R.string.brief_back)
+    Row(Modifier.padding(top = Spacing.xs).testTag(A11y.Brief.END), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.padding(top = 5.dp).size(IconSize.xs), tint = DecoColors.success)
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)) { append(title) }
+                append(" · $line · ")
+                withLink(
+                    androidx.compose.ui.text.LinkAnnotation.Clickable(
+                        "back",
+                        androidx.compose.ui.text.TextLinkStyles(SpanStyle(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)),
+                    ) { onBack() },
+                ) { append(back) }
+            },
+            Modifier.testTag(A11y.Brief.BACK),
+            style = MaterialTheme.typography.bodyMedium,
+            color = muted,
+        )
     }
 }
