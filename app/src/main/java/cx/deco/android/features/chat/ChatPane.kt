@@ -298,7 +298,24 @@ fun ChatPane(
         }
     }
 
-    val onLink: (String) -> Unit = { url ->
+    val onLink: (String) -> Unit = onLink@{ url ->
+        // A place in this room (thread 84ea1892): `#doc`, `#doc:<thread>`, `#e<thread>`, `#m<id>`, bare in an agent's
+        // Markdown or as a card's url. A bare hash is no URL, so it used to go to the browser and nothing opened.
+        RoomLinks.target(url, roomId, hosts)?.let { target ->
+            val threads = if (state.loaded) state.epics.mapTo(HashSet()) { it.id } else null
+            when (val route = RoomLinks.route(target, thread, threads) { state.message(it)?.thread }) {
+                RoomRoute.Gone -> roomActions?.notify(R.string.refusal_thread_gone)
+                is RoomRoute.Open -> {
+                    model.open(route.thread)
+                    route.message?.let { session.focus.value = it }
+                    if (route.doc != null && roomActions != null) {
+                        cx.deco.android.features.docs.DocPane.show(roomId, roomDoc = route.doc)
+                        roomActions.openPane(cx.deco.android.features.docs.DocPane.id)
+                    }
+                }
+            }
+            return@onLink
+        }
         val link = ChatLink.parse(url, hosts)
         // apps.default-args: `#app:<connection>/<tool>?a=b` in this room (app_open's card) opens that app in Apps with its
         // args (web CardView appRouteTarget); `#app:<connection>` the Apps pane.

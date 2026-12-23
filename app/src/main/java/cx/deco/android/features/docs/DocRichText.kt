@@ -8,12 +8,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.ui.LocalChatOrigin
 import cx.deco.android.features.chat.ChatLink
+import cx.deco.android.features.chat.RoomLinks
+import cx.deco.android.features.chat.RoomRoute
 import cx.deco.android.features.chat.InteractiveTop
 import cx.deco.android.features.chat.LocalRichEnv
 import cx.deco.android.features.chat.MarkdownText
@@ -32,7 +35,24 @@ fun DocRich(state: RoomState, room: RoomPaneScope, content: @Composable () -> Un
     val uri = LocalUriHandler.current
     val hosts = setOf(LocalChatOrigin.current?.host ?: "chat.decocms.com")
     val env = remember(state.me, state.names, state.handles, state.files, state.epics, state.title, room.roomId) {
-        RichEnv(roomId = room.roomId, context = richContext(state, room.roomId), hosts = hosts, onLink = { url ->
+        RichEnv(roomId = room.roomId, context = richContext(state, room.roomId), hosts = hosts, onLink = onLink@{ url ->
+            // A place in this room (thread 84ea1892): `#doc`, `#doc:<thread>`, `#e<thread>`, `#m<id>` (RoomLinks).
+            val target = RoomLinks.target(url, room.roomId, hosts)
+            if (target != null) {
+                val threads = if (state.loaded) state.epics.mapTo(HashSet()) { it.id } else null
+                when (val route = RoomLinks.route(target, room.session.thread.value, threads) { state.message(it)?.thread }) {
+                    RoomRoute.Gone -> room.notify(R.string.refusal_thread_gone)
+                    is RoomRoute.Open -> {
+                        room.openThread(route.thread, route.message)
+                        // A doc link from a doc: the doc it names, in this pane (openThread closed it on a phone).
+                        if (route.doc != null) {
+                            DocPane.show(room.roomId, roomDoc = route.doc)
+                            room.openPane(DocPane.id)
+                        }
+                    }
+                }
+                return@onLink
+            }
             val link = ChatLink.parse(url, hosts)
             when {
                 link == null || link.file != null -> runCatching { uri.openUri(url) }

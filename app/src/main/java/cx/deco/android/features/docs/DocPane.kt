@@ -88,6 +88,16 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
     override fun badge(state: RoomState, thread: String): String? =
         state.epic(thread)?.takeIf { it.tasks.isNotEmpty() }?.let { "${it.tasksDone}/${it.tasks.size}" }
 
+    private val docRequests = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Boolean>?>(null)
+
+    /**
+     * Opens on [roomId]'s own doc ([roomDoc]) or on the thread's (a `#doc` / `#doc:<thread>` link, RoomLinks): taken
+     * by the pane when it draws, so the caller opens the pane after (`RoomActions.openPane(DocPane.id)`).
+     */
+    fun show(roomId: String, roomDoc: Boolean) {
+        docRequests.value = roomId to roomDoc
+    }
+
     @Composable
     private fun model(room: RoomPaneScope): DocsModel = viewModel(key = "docs/${room.roomId}") { DocsModel(room.session, room.api, room.roomId) }
 
@@ -101,6 +111,14 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
         val thread by room.session.thread.collectAsStateWithLifecycle()
         val connected by room.session.connected.collectAsStateWithLifecycle()
         val ui by model.ui.collectAsStateWithLifecycle()
+        // A `#doc` / `#doc:<thread>` link in the chat asked for the room's doc or the thread's (RoomLinks, thread 84ea1892).
+        val asked by docRequests.collectAsStateWithLifecycle()
+        LaunchedEffect(asked) {
+            val (roomId, roomDoc) = asked ?: return@LaunchedEffect
+            if (roomId != room.roomId) return@LaunchedEffect
+            docRequests.compareAndSet(asked, null)
+            model.chooseRoomDoc(roomDoc)
+        }
         val key = DocRules.docKey(thread, ui.roomDoc)
         // Read on open, and again after a reconnect (the room's `doc` events say when it goes stale).
         LaunchedEffect(key, connected) {
