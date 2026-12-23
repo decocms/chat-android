@@ -5,6 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -51,7 +54,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  * `inbox`: the Threads list with the review's row; a tap opens the thread at the agent's ask. No server.
  */
 @Composable
-fun ReviewGallery(activity: ComponentActivity, mode: String) {
+fun ReviewGallery(activity: ComponentActivity, mode: String, width: Int = 0) {
     val fakeApi = remember { ChatApi("https://example.invalid/".toHttpUrl(), reviewHttp(mode)) }
     val fakeMe = remember { MeRepository(fakeApi, ChatRealtime(fakeApi.origin, OkHttpClient(), token = { "tok" }), activity.lifecycleScope) }
     LaunchedEffect(fakeMe) { fakeMe.load() }
@@ -62,6 +65,11 @@ fun ReviewGallery(activity: ComponentActivity, mode: String) {
             override val me: MeRepository = fakeMe
         }
     }
+    // `--ei width 320`: the screen at a phone's least width, to see the chip's words cut with … and never spill.
+    androidx.compose.foundation.layout.Box(
+        if (width > 0) Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).wrapContentWidth(Alignment.Start).width(width.dp)
+        else Modifier.fillMaxSize(),
+    ) {
     CompositionLocalProvider(LocalAppContainer provides container) {
         if (mode != "inbox") {
             ReviewRoom(container, null)
@@ -88,6 +96,7 @@ fun ReviewGallery(activity: ComponentActivity, mode: String) {
             onSignOut = {},
             userCenter = {},
         )
+    }
     }
 }
 

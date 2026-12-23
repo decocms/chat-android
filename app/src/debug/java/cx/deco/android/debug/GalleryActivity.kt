@@ -90,9 +90,10 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ThreadNewsGallery(mode) } }
             return
         }
-        // "Pedido de ok" (decocms/chat#1660): `--es review one|many|inbox`, [ReviewGallery].
+        // "Pedido de ok" (decocms/chat#1660): `--es review one|many|inbox` (`--ei width 320`: a narrow phone), [ReviewGallery].
         intent.getStringExtra("review")?.let { mode ->
-            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ReviewGallery(this, mode) } }
+            val width = intent.getIntExtra("width", 0)
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ReviewGallery(this, mode, width) } }
             return
         }
         // "Adicionar agent" with the in-app prompt line (thread 84a670d1): `--es addAgent on`, [AddAgentGallery].
