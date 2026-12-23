@@ -91,6 +91,22 @@ class AgentsModel(
         act(row.key, if (on) R.string.agents_turn_on_failed else R.string.agents_turn_off_failed) { api.setDelivery(roomId, on, persona = switch.persona, machine = switch.machine, agent = switch.agent) }
     }
 
+    /**
+     * agents.status "Tentar de novo" (decocms/chat#1616): turns the agent off and on again, a new launch (the server
+     * sets its relaunches back to 0). No new endpoint; the switch ends on, as its person left it.
+     */
+    fun retry(row: Agents.Mine) {
+        val switch = row.switch ?: return
+        act(row.key, R.string.agents_turn_on_failed) {
+            // Always ask for "on" at the end, also when "off" was refused: a retry never leaves it off.
+            try {
+                api.setDelivery(roomId, false, persona = switch.persona, machine = switch.machine, agent = switch.agent)
+            } finally {
+                api.setDelivery(roomId, true, persona = switch.persona, machine = switch.machine, agent = switch.agent)
+            }
+        }
+    }
+
     /** Renames one of your agents: a room agent (decocms/chat#717) or, on an older server, a persona. */
     fun rename(row: Agents.Mine, name: String, done: () -> Unit) {
         val id = row.persona ?: return

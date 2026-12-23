@@ -97,8 +97,6 @@ object Agents {
         data object Listening : RowStatus
         data object Opening : RowStatus
         data object Off : RowStatus
-        /** agents.off-reason: the server turned it off, with why and what to do ([AgentStageText]). */
-        data class OffBecause(val reason: String, val vars: AgentStageText.Vars) : RowStatus
         data object Offline : RowStatus
         data object Muted : RowStatus
         data class Seen(val at: Double) : RowStatus
@@ -118,15 +116,23 @@ object Agents {
         val persona: String? = null,
         /** [persona] is a room agent's id (`a_…`, `/api/books/:id/room-agents`), not a persona's. */
         val roomAgent: Boolean = false,
+        /** agents.status: a room agent's status line ([AgentStatus]); null for a session or an older server's persona. */
+        val live: Live? = null,
     )
+
+    /**
+     * A room agent's status ([AgentStatus.of]) and what its line and button need: its kind, its client's name
+     * ("Claude Code"), its computer (a phone always names it, decocms/chat#1616) and its platform for "Instalar".
+     */
+    data class Live(val status: AgentStatus.Status, val kind: String, val agent: String, val machine: String?, val platform: String? = null)
 
     /**
      * Your rows: your agents (personas) first, with the context of the process
      * that runs each, then the sessions you opened by hand (web AgentPersonas).
      */
-    fun mine(room: AgentsRoom, me: String?): List<Mine> {
+    fun mine(room: AgentsRoom, me: String?, now: Long = System.currentTimeMillis()): List<Mine> {
         val yours = room.agents.filter { it.email == me }
-        room.mine?.let { return roomAgents(it, yours) }
+        room.mine?.let { return roomAgents(it, yours, now) }
         val personaIds = room.personas.map { it.id }.toSet()
         val agents = room.personas.map { p ->
             val process = yours.filter { it.persona == p.id }.let { rows -> rows.firstOrNull { it.listening } ?: rows.firstOrNull() }
@@ -170,43 +176,42 @@ object Agents {
         return agents + sessions
     }
 
+    /** agents.status: a room agent's line, its tone and its one button (decocms/chat#1616). */
+    fun live(a: RoomAgentRow, now: Long): Live = Live(
+        status = AgentStatus.of(a, now),
+        kind = a.kind,
+        agent = kindName(a.kind),
+        machine = a.machineName?.takeIf { it.isNotBlank() } ?: a.machine?.takeIf { it.isNotBlank() },
+        platform = a.failDetail,
+    )
+
     /**
      * decocms/chat#717: every agent of yours here comes as `mine` (the runner's and the ones opened
      * by hand), renamed and removed through room-agents; a connection that runs none stays a session.
+     * The switch is your intent ([RoomAgentRow.on]); a session opened by hand whose session is gone has none
+     * (owner, msg 7481): only its terminal opens it again.
      */
-    /** web AgentRows `case "off"`: with the server's reason it says why; else plain "desligado". */
-    fun offStatus(a: RoomAgentRow): RowStatus = a.offReason?.takeIf { it in AgentStageText.REASONS }?.let { reason ->
-        RowStatus.OffBecause(
-            reason,
-            AgentStageText.Vars(
-                machine = a.machineName?.takeIf { it.isNotBlank() } ?: a.machine.orEmpty(),
-                agent = kindName(a.kind),
-                kind = a.kind,
-                managed = a.managed,
-                detail = a.offDetail,
-            ),
-        )
-    } ?: RowStatus.Off
-
-    private fun roomAgents(rows: List<RoomAgentRow>, yours: List<RoomAgent>): List<Mine> {
+    private fun roomAgents(rows: List<RoomAgentRow>, yours: List<RoomAgent>, now: Long): List<Mine> {
         val ids = rows.map { it.id }.toSet()
         val agents = rows.map { a ->
             val process = yours.firstOrNull { it.agentId != null && it.agentId == a.process } ?: yours.firstOrNull { it.agent == a.id }
+            val live = live(a, now)
             Mine(
                 key = a.id,
                 name = a.name,
                 detail = listOfNotNull(kindName(a.kind), a.machineName).filter { it.isNotBlank() }.joinToString(" · "),
                 status = when {
-                    !a.on -> offStatus(a)
+                    !a.on -> RowStatus.Off
                     a.listening -> RowStatus.Listening
                     !a.online -> RowStatus.Offline
                     else -> RowStatus.Opening
                 },
                 on = a.on,
-                switch = Switch(agent = a.id),
+                switch = Switch(agent = a.id).takeIf { live.status.kind != AgentStatus.Kind.Closed },
                 context = process?.context,
                 persona = a.id,
                 roomAgent = true,
+                live = live,
             )
         }
         val processes = rows.mapNotNull { it.process }.toSet()
