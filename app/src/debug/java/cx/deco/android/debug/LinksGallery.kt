@@ -68,7 +68,7 @@ fun LinksGallery(container: AppContainer) {
                 if (pane != null || thread != MAIN_THREAD) {
                     TextButton(onClick = { if (pane != null) pane = null else session.open(MAIN_THREAD) }) { Text("← $title") }
                 } else {
-                    Text(title, Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium)
+                    Text(title, Modifier.padding(12.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                 }
             }
             HorizontalDivider()
