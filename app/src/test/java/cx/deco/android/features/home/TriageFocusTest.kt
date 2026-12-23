@@ -131,7 +131,7 @@ class TriageFocusTest {
         assertNull(s.triage)
         assertTrue("the receipts and the end line", s.end)
         assertEquals(Brief.Counts(done = 1, snoozed = 1, replied = 0, kept = 0), s.counts)
-        assertFalse(s.failed)
+        assertNull(s.failure)
         delay(60)
         assertEquals("nothing more goes later", 2, port.sent.size)
     }
