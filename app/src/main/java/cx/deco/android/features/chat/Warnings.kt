@@ -28,8 +28,6 @@ enum class Warning(@param:StringRes val text: Int, val ms: Long?, val canRetry: 
     Notice(0, 4_000, false),
     /** A routine confirmation ("Copiado"): 2.5 s, no button. */
     Done(0, 2_500, false),
-    /** What was just done, with "Desfazer" (the triage's exit, inbox.triage-focus): 8 s, as the web's snackbar. */
-    Undo(0, 8_000, true),
 }
 
 /**
@@ -132,8 +130,6 @@ class WarningHost {
         @param:StringRes val text: Int = warning.text,
         /** Words already in the person's language (a file's name in them), in place of [text]. */
         val words: String? = null,
-        /** The button's label when it is not "Tentar de novo" ("Desfazer"). */
-        @param:StringRes val action: Int? = null,
     )
 
     private val _shown = MutableStateFlow<Shown?>(null)
@@ -151,11 +147,6 @@ class WarningHost {
     /** [retry] = the "Tentar de novo" button, when the warning has one ([Warning.canRetry]). */
     fun show(warning: Warning, @StringRes text: Int = warning.text, retry: (() -> Unit)? = null, words: String? = null) {
         _shown.value = Shown(warning, retry?.takeIf { warning.canRetry }, ++seq, text = text, words = words)
-    }
-
-    /** [words] with "Desfazer" for [Warning.Undo]'s 8 s; no [undo]: the words alone. */
-    fun undo(words: String, undo: (() -> Unit)?) {
-        _shown.value = Shown(Warning.Undo, undo, ++seq, words = words, action = R.string.brief_undo)
     }
 
     /** A failure of [action] with no place on screen ([Warnings.text]: too many, a known refusal, or the action's). */

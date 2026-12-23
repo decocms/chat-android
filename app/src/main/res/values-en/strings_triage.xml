@@ -24,6 +24,7 @@
     <string name="triage_cancel">Cancel</string>
     <string name="triage_reply_hint">Reply in the thread…</string>
     <string name="triage_send">Send</string>
+    <string name="triage_save_failed">Couldn\'t save.</string>
     <string name="triage_reply_failed">Couldn\'t send.</string>
     <string name="triage_stamp_done">concluded</string>
     <string name="triage_stamp_snoozed">snoozed</string>
@@ -35,7 +36,6 @@
     <string name="triage_s_close">You can close it.</string>
     <string name="triage_s_missing">Anything missing?</string>
     <string name="triage_s_still">Do you still need this?</string>
-    <string name="triage_exit_line">Triage: %1$s</string>
     <plurals name="triage_end_kept">
         <item quantity="one">%1$d kept open</item>
         <item quantity="other">%1$d kept open</item>

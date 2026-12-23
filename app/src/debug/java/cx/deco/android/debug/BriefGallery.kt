@@ -1,18 +1,6 @@
 package cx.deco.android.debug
 
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.runtime.LaunchedEffect
-import cx.deco.android.R
-import cx.deco.android.designsystem.DecoSnackbar
-import cx.deco.android.features.chat.LocalWarnings
-import cx.deco.android.features.chat.WarningHost
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,25 +61,7 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
         }
         true
     }
-    // The room's snackbar, as RoomScreen draws it (the triage's "Triagem: … · Desfazer").
-    val warnings = remember { WarningHost() }
-    val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(warnings) {
-        warnings.shown.collectLatest { shown ->
-            shown ?: return@collectLatest
-            val result = withTimeoutOrNull(shown.warning.ms ?: Long.MAX_VALUE) {
-                snackbar.showSnackbar(
-                    shown.words.orEmpty(),
-                    actionLabel = shown.retry?.let { activity.getString(shown.action ?: R.string.chat_try_again) },
-                    duration = SnackbarDuration.Indefinite,
-                )
-            }
-            if (result == SnackbarResult.ActionPerformed) shown.retry?.invoke()
-            warnings.ended(shown)
-        }
-    }
-    CompositionLocalProvider(LocalAppContainer provides activity.deco, LocalWarnings provides warnings) {
-        Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalAppContainer provides activity.deco) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -103,10 +73,6 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
                 }
                 InboxBriefView(message, brief, ROOM)
             }
-        }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)) { data ->
-            DecoSnackbar(text = data.visuals.message, action = data.visuals.actionLabel, onAction = data::performAction, onClose = data::dismiss)
-        }
         }
     }
 }

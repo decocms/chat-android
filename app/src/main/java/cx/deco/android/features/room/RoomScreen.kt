@@ -334,7 +334,7 @@ fun RoomScreen(
             val show: suspend () -> SnackbarResult = {
                 snackbar.showSnackbar(
                     shown.words ?: resources.getString(shown.text),
-                    actionLabel = shown.retry?.let { resources.getString(shown.action ?: R.string.chat_try_again) },
+                    actionLabel = shown.retry?.let { resources.getString(R.string.chat_try_again) },
                     duration = SnackbarDuration.Indefinite,
                 )
             }

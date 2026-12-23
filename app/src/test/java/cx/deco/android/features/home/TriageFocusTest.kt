@@ -46,116 +46,108 @@ class TriageFocusTest {
         }
     }
 
-    private fun model(scope: CoroutineScope, port: Port, hold: Long = 40) =
-        InboxBriefModel(brief, port, scope, windowMs = 40, holdMs = hold)
+    private fun model(scope: CoroutineScope, port: Port) = InboxBriefModel(brief, port, scope, windowMs = 40)
 
     @Test
-    fun whatTheTriageSettlesWaitsForTheExitsUndoThenGoes() = runBlocking {
+    fun eachActionGoesAtOnceAndTheExitHasNothingToUndo() = runBlocking {
         val port = Port()
         val m = model(this, port)
         m.startTriage()
         m.settle(Brief.Did.Done)
+        yield()
+        assertEquals("sent at once, as a reply", listOf("done:${need.key}"), port.sent)
         m.settle(Brief.Did.Snoozed, 123L)
-        assertTrue("nothing goes while you triage", port.sent.isEmpty())
+        yield()
+        assertEquals(listOf("done:${need.key}", "snooze:${done.key}"), port.sent)
         assertEquals(2, m.state.value.at)
         m.exit()
         val s = m.state.value
         assertNull(s.triage)
-        assertTrue(s.end)
-        assertEquals(Brief.Counts(done = 1, snoozed = 1, replied = 0, kept = 0), s.exit?.counts)
-        assertTrue(s.exit!!.undoable)
-        assertTrue("still held during Desfazer", port.sent.isEmpty())
-        delay(120)
-        assertEquals(listOf("done:${need.key}", "snooze:${done.key}"), port.sent)
-        assertNull(m.state.value.exit)
+        assertTrue("the receipts and the end line", s.end)
+        assertEquals(Brief.Counts(done = 1, snoozed = 1, replied = 0, kept = 0), s.counts)
+        assertFalse(s.failed)
+        delay(60)
+        assertEquals("nothing more goes later", 2, port.sent.size)
     }
 
     @Test
-    fun leavingTheScreenSendsWhatIsHeldAtOnce() = runBlocking {
-        // During the exit's 8 s (web onDestroy → flush): no waiting for the timer.
-        val port = Port()
-        val m = model(this, port, hold = 60_000)
-        m.startTriage()
-        m.settle(Brief.Did.Done)
-        m.exit()
-        m.leave()
-        yield()
-        assertEquals(listOf("done:${need.key}"), port.sent)
-        assertNull(m.state.value.exit)
-        assertTrue("the receipt stays", m.state.value.end)
-        m.undoTriage()
-        assertEquals("sent things are not brought back", listOf(need.key), m.state.value.gone)
-
-        // With the triage still open (backgrounded mid-triage): sent too, and the triage stays where it was.
-        val port2 = Port()
-        val m2 = model(this, port2, hold = 60_000)
-        m2.startTriage()
-        m2.settle(Brief.Did.Snoozed, 123L)
-        m2.leave()
-        yield()
-        assertEquals(listOf("snooze:${need.key}"), port2.sent)
-        assertEquals(1, m2.state.value.at)
-        m2.exit()
-        assertFalse("nothing left to undo", m2.state.value.exit!!.undoable)
-        m2.leave()
-        yield()
-        assertEquals("sent once", 1, port2.sent.size)
-    }
-
-    @Test
-    fun undoBringsBackEverythingTheTriageSettledAndSendsNothing() = runBlocking {
+    fun goingBackKeepsTheStampAndAnotherActionTakesItsPlace() = runBlocking {
         val port = Port()
         val m = model(this, port)
         m.startTriage()
         m.settle(Brief.Did.Done)
-        m.exit()
-        m.undoTriage()
-        delay(120)
-        assertTrue(port.sent.isEmpty())
-        val s = m.state.value
-        assertTrue(s.gone.isEmpty())
-        assertTrue(s.receipts.isEmpty())
-        assertFalse(s.end)
-        assertNull(s.exit)
-        assertEquals(3, s.queue.size)
+        m.go(0)
+        assertEquals(0, m.state.value.at)
+        assertEquals(Brief.Did.Done, m.state.value.items[0].did)
+        m.settle(Brief.Did.Done)
+        yield()
+        assertEquals("the same action is not sent twice", 1, port.sent.size)
+        m.go(0)
+        m.settle(Brief.Did.Snoozed, 123L)
+        yield()
+        assertEquals(listOf("done:${need.key}", "snooze:${need.key}"), port.sent)
+        assertEquals("one receipt an item: the last", listOf(Brief.Receipt(need.key, need.title, Brief.Did.Snoozed, until = 123L)), m.state.value.receipts)
+        m.go(0)
+        m.settle(Brief.Did.Snoozed, 456L)
+        yield()
+        assertEquals("Adiar again: another day", "snooze:${need.key}", port.sent.last())
+        assertEquals(456L, m.state.value.receipts.single().until)
     }
 
     @Test
-    fun goingBackKeepsTheStampAndAHandledItemTakesNoSecondAction() = runBlocking {
-        val port = Port()
-        val m = model(this, port, hold = 10_000)
+    fun aFailedSendBringsTheItemBackWithNaoDeuParaSalvar() = runBlocking {
+        val port = object : BriefPortStub() {
+            var ok = false
+            override suspend fun done(rows: List<InboxBrief.Row>) = ok
+            override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = ok
+        }
+        val m = InboxBriefModel(brief, port, this, windowMs = 40)
         m.startTriage()
         m.settle(Brief.Did.Done)
+        yield()
+        var item = m.state.value.items[0]
+        assertNull("back to open", item.did)
+        assertTrue(item.failed)
+        assertTrue(m.state.value.receipts.isEmpty())
+        // A handled item whose change fails keeps what went before.
+        port.ok = true
         m.go(0)
-        val s = m.state.value
-        assertEquals(0, s.at)
-        assertEquals(Brief.Did.Done, s.items[0].did)
-        m.settle(Brief.Did.Snoozed)
-        assertEquals(listOf(Brief.Receipt(need.key, need.title, Brief.Did.Done)), m.state.value.receipts)
+        m.settle(Brief.Did.Done)
+        yield()
+        assertFalse(m.state.value.items[0].failed)
+        port.ok = false
+        m.go(0)
+        m.settle(Brief.Did.Snoozed, 1L)
+        yield()
+        item = m.state.value.items[0]
+        assertEquals(Brief.Did.Done, item.did)
+        assertTrue(item.failed)
         m.exit()
-        m.undoTriage()
+        assertTrue("the summary says so too", m.state.value.failed)
     }
 
     @Test
     fun keepOpenOnlyOnARowThatLooksDone() = runBlocking {
-        val m = model(this, Port(), hold = 10_000)
+        val port = Port()
+        val m = model(this, port)
         m.startTriage()
         m.settle(Brief.Did.Kept)
         assertTrue("a need is not kept open", m.state.value.receipts.isEmpty())
         m.go(1)
         m.settle(Brief.Did.Kept)
+        yield()
         assertEquals(Brief.Did.Kept, m.state.value.items[1].did)
+        assertEquals(listOf("keep:${done.key}"), port.sent)
         assertTrue(InboxBriefModel.allows(done, Brief.Did.Kept))
         assertFalse(InboxBriefModel.allows(need, Brief.Did.Kept))
         assertFalse(InboxBriefModel.allows(stuck, Brief.Did.Kept))
         assertTrue(InboxBriefModel.allows(done, Brief.Did.Snoozed))
         m.exit()
-        m.undoTriage()
     }
 
     @Test
     fun theLastOpenItemEndsTheTriageByItself() = runBlocking {
-        val m = model(this, Port(), hold = 10_000)
+        val m = model(this, Port())
         m.startTriage()
         m.go(2)
         m.settle(Brief.Did.Done)
@@ -166,14 +158,14 @@ class TriageFocusTest {
         assertTrue("its stamp shows first", m.state.value.triage != null)
         delay(InboxBriefModel.END_DELAY_MS + 100)
         assertNull(m.state.value.triage)
-        assertEquals(3, m.state.value.exit?.counts?.done)
-        m.undoTriage()
+        assertTrue(m.state.value.end)
+        assertEquals(3, m.state.value.counts.done)
     }
 
     @Test
     fun aReplyGoesAtOnceAndMovesOnAFailedOneStays() = runBlocking {
         val port = Port()
-        val m = model(this, port, hold = 10_000)
+        val m = model(this, port)
         m.startTriage()
         port.remindOk = false
         m.reply("Pode seguir.")
@@ -186,15 +178,13 @@ class TriageFocusTest {
         assertEquals(listOf("reply:${need.key}:Pode seguir."), port.sent)
         assertEquals(1, m.state.value.at)
         m.exit()
-        assertFalse("a reply has nothing to undo", m.state.value.exit!!.undoable)
-        assertEquals(1, m.state.value.exit!!.counts.replied)
-        m.undoTriage()
+        assertEquals(1, m.state.value.counts.replied)
     }
 
     @Test
     fun peeksComeInOneRequestAndThreadsForTheItemOnScreenAndTheNext() = runBlocking {
         val port = Port()
-        val m = model(this, port, hold = 10_000)
+        val m = model(this, port)
         m.startTriage()
         delay(20)
         assertEquals(1, port.peeked)
@@ -205,6 +195,13 @@ class TriageFocusTest {
         assertEquals("one request a thread", listOf(need.key, done.key, stuck.key), port.threadsAsked)
         assertEquals(true, m.state.value.threads[need.key]?.more)
         m.exit()
+    }
+
+    private open class BriefPortStub : BriefPort {
+        override suspend fun done(rows: List<InboxBrief.Row>) = true
+        override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = true
+        override suspend fun remind(row: InboxBrief.Row, text: String) = true
+        override suspend fun keep(row: InboxBrief.Row) = true
     }
 
     @Test

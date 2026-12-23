@@ -25,23 +25,6 @@ import org.junit.Test
  * never the raw text; the snackbar's times and buttons; one at a time, the connection's standing until the room is back.
  */
 class WarningsTest {
-    // the triage's exit (inbox.triage-focus): "Triagem: … · Desfazer" for 8 s, as the web's snackbar
-
-    @Test fun theTriagesExitIsAnUndoSnackbarOfEightSeconds() {
-        val host = WarningHost()
-        var undone = false
-        host.undo("Triagem: 1 concluída") { undone = true }
-        val shown = host.shown.value!!
-        assertEquals(Warning.Undo, shown.warning)
-        assertEquals(8_000L, shown.warning.ms)
-        assertEquals("Triagem: 1 concluída", shown.words)
-        assertEquals(R.string.brief_undo, shown.action)
-        shown.retry!!.invoke()
-        assertTrue(undone)
-        host.undo("Triagem: 1 respondida", null)
-        assertNull("a reply alone has nothing to undo", host.shown.value!!.retry)
-    }
-
     // reason → copy
 
     @Test fun tooManyCallsIsTheRateWarning() {

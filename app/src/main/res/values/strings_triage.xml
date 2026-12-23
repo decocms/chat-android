@@ -25,6 +25,7 @@
     <string name="triage_cancel">Cancelar</string>
     <string name="triage_reply_hint">Responder na thread…</string>
     <string name="triage_send">Enviar</string>
+    <string name="triage_save_failed">Não deu para salvar.</string>
     <string name="triage_reply_failed">Não deu para enviar.</string>
     <string name="triage_stamp_done">concluída</string>
     <string name="triage_stamp_snoozed">adiada</string>
@@ -36,7 +37,6 @@
     <string name="triage_s_close">Pode fechar.</string>
     <string name="triage_s_missing">Falta algo?</string>
     <string name="triage_s_still">Ainda precisa disso?</string>
-    <string name="triage_exit_line">Triagem: %1$s</string>
     <plurals name="triage_end_kept">
         <item quantity="one">%1$d mantida aberta</item>
         <item quantity="many">%1$d mantidas abertas</item>

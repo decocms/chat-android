@@ -120,7 +120,6 @@ class InboxBriefModel(
     private val scope: CoroutineScope,
     private val windowMs: Long = 5_000,
     private val now: () -> Long = System::currentTimeMillis,
-    private val holdMs: Long = HOLD_MS,
 ) {
     data class Triage(val keys: List<String>, val at: Int)
 
@@ -139,14 +138,11 @@ class InboxBriefModel(
 
     enum class Label { DoneMany, DoneOne, Snoozed, Kept }
 
-    /** One item of the triage: its row and what you did with it here (null: still open). */
-    data class FocusItem(val key: String, val row: InboxBrief.Row, val did: Brief.Did?)
-
-    /** What the triage did, said on the way out; [undoable]: some of it waits for "Desfazer" before it is sent. */
-    data class TriageExit(val counts: Brief.Counts, val undoable: Boolean, val id: Long)
-
-    /** What the triage settled (E, S, M), held until the exit's "Desfazer" has gone (web SmartBrief `held`). */
-    private class Held(val keys: List<String>, val receipts: List<Brief.Receipt>, val run: suspend () -> Boolean)
+    /**
+     * One item of the triage: its row, what you did with it here (null: still open), and [failed]: the last action
+     * did not reach the server ("Não deu para salvar").
+     */
+    data class FocusItem(val key: String, val row: InboxBrief.Row, val did: Brief.Did?, val failed: Boolean = false)
 
     data class State(
         val brief: InboxBrief,
@@ -160,8 +156,8 @@ class InboxBriefModel(
         val failed: Boolean = false,
         /** Back from the triage with something done: the receipts and the end line in the summary's place. */
         val end: Boolean = false,
-        /** The exit's line, "Triagem: 1 concluída, 1 adiada · Desfazer" (web SmartBrief exitTriage). */
-        val exit: TriageExit? = null,
+        /** The triage's items whose last action did not reach the server, by key. */
+        val saveFailed: Set<String> = emptySet(),
         /** What the server sent of each row (`POST /api/smart-inbox/triage`), by key. */
         val peeks: Map<String, TriagePeek> = emptyMap(),
         /** The thread of each row (`POST /api/smart-inbox/triage/thread`), by key; null: it did not come; absent: on its way. */
@@ -183,7 +179,7 @@ class InboxBriefModel(
         val items: List<FocusItem>
             get() = triage?.keys?.mapNotNull { key ->
                 Brief.row(brief, key)?.let { row ->
-                    FocusItem(key, row, if (key in gone) receipts.lastOrNull { it.key == key }?.did else null)
+                    FocusItem(key, row, if (key in gone) receipts.lastOrNull { it.key == key }?.did else null, key in saveFailed)
                 }
             }.orEmpty()
 
@@ -308,8 +304,6 @@ class InboxBriefModel(
 
     // ---- the triage: a focus mode, one item at a time (web TriageFocus + SmartBrief, decocms/chat #1618/#1643/#1648) ----
 
-    private val held = mutableListOf<Held>()
-    private var holdTimer: Job? = null
     private var advanceJob: Job? = null
     private val asked = HashSet<String>()
 
@@ -317,15 +311,14 @@ class InboxBriefModel(
         val queue = _state.value.queue
         if (queue.isEmpty()) return
         flush()
-        commitHeld()
         _state.update {
-            it.copy(triage = Triage(queue.map { r -> r.key }, 0), asking = null, end = false, exit = null, failed = false, focusFailed = false)
+            it.copy(triage = Triage(queue.map { r -> r.key }, 0), asking = null, end = false, failed = false, focusFailed = false, saveFailed = emptySet())
         }
         loadPeeks(queue)
         loadThreads()
     }
 
-    /** "‹ ›", the dots and the swipe: to an item; one already handled keeps its stamp (K goes back without undoing). */
+    /** "‹ ›", the dots and the swipe: to an item; one already handled keeps its stamp, and another action can replace it. */
     fun go(index: Int) {
         val s = _state.value
         val t = s.triage ?: return
@@ -335,23 +328,54 @@ class InboxBriefModel(
         loadThreads()
     }
 
-    /** Concluir (E), Adiar (S, [untilMs]) or Manter aberta (M, a "parece concluída" only): sent after the exit. */
+    /**
+     * Concluir (E), Adiar (S, [untilMs]) or Manter aberta (M, a "parece concluída" only): sent now, as a reply (Pamela,
+     * thread 2ab5c1c0: no hold and no "Desfazer" at the end). On an item already handled, another action takes its
+     * place (Adiar again: another day). It did not go: the item comes back as it was, with "Não deu para salvar".
+     */
     fun settle(did: Brief.Did, untilMs: Long? = null) {
         val s = _state.value
         val item = s.items.getOrNull(s.at) ?: return
-        if (item.did != null || !allows(item.row, did)) return
+        if (s.sending || !allows(item.row, did) || (item.did == did && did != Brief.Did.Snoozed)) return
         val row = item.row
-        val receipt = Brief.Receipt(row.key, row.title, did, until = untilMs)
-        val run: suspend () -> Boolean = when (did) {
-            Brief.Did.Done -> ({ port.done(listOf(row)) })
-            Brief.Did.Kept -> ({ port.keep(row) })
-            else -> {
-                val until = untilMs ?: Brief.tomorrowAt9(now())
-                ({ port.snooze(row, until) })
+        val until = if (did == Brief.Did.Snoozed) untilMs ?: Brief.tomorrowAt9(now()) else untilMs
+        val receipt = Brief.Receipt(row.key, row.title, did, until = until)
+        val before = s.receipts.lastOrNull { it.key == row.key }?.takeIf { row.key in s.gone }
+        _state.update { st ->
+            st.copy(
+                gone = if (row.key in st.gone) st.gone else st.gone + row.key,
+                receipts = st.receipts.filterNot { it.key == row.key } + receipt,
+                saveFailed = st.saveFailed - row.key,
+                focusFailed = false,
+            )
+        }
+        scope.launch {
+            val ok = try {
+                when (did) {
+                    Brief.Did.Done -> port.done(listOf(row))
+                    Brief.Did.Kept -> port.keep(row)
+                    else -> port.snooze(row, until!!)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) return@launch
+            _state.update { st ->
+                // A later action on the same item took its place: that one says how it went.
+                if (st.receipts.none { it === receipt }) return@update st
+                val receipts = st.receipts.filterNot { it === receipt } + listOfNotNull(before)
+                st.copy(
+                    gone = if (before != null) st.gone else st.gone - row.key,
+                    receipts = receipts,
+                    saveFailed = st.saveFailed + row.key,
+                    // Back in the summary: its own line says so.
+                    failed = st.failed || st.triage == null,
+                    end = st.end && receipts.isNotEmpty(),
+                )
             }
         }
-        held += Held(listOf(row.key), listOf(receipt), run)
-        _state.update { it.copy(gone = it.gone + row.key, receipts = it.receipts + receipt, focusFailed = false) }
         advance()
     }
 
@@ -360,7 +384,7 @@ class InboxBriefModel(
         val s = _state.value
         val item = s.items.getOrNull(s.at) ?: return
         val body = text.trim()
-        if (item.did != null || body.isEmpty() || s.sending) return
+        if (item.did == Brief.Did.Replied || body.isEmpty() || s.sending) return
         _state.update { it.copy(sending = true, focusFailed = false) }
         scope.launch {
             val ok = try {
@@ -376,8 +400,9 @@ class InboxBriefModel(
                 } else {
                     st.copy(
                         sending = false,
-                        gone = st.gone + item.key,
-                        receipts = st.receipts + Brief.Receipt(item.key, item.row.title, Brief.Did.Replied),
+                        gone = if (item.key in st.gone) st.gone else st.gone + item.key,
+                        receipts = st.receipts.filterNot { it.key == item.key } + Brief.Receipt(item.key, item.row.title, Brief.Did.Replied),
+                        saveFailed = st.saveFailed - item.key,
                     )
                 }
             }
@@ -403,25 +428,14 @@ class InboxBriefModel(
         loadThreads()
     }
 
-    /**
-     * "Sair" (and the back key): to the summary, which shows the receipts and the end line; what was settled waits
-     * [holdMs] for "Desfazer", then goes to the server. A reply went already.
-     */
+    /** "Sair" (and the back key): to the summary, which shows the receipts and the end line. Everything went already. */
     fun exit() {
         val s = _state.value
         val t = s.triage ?: return
         advanceJob?.cancel()
-        val mine = s.receipts.filter { it.key in t.keys }
-        _state.update { it.copy(triage = null, focusFailed = false) }
-        if (mine.isEmpty()) return
-        holdTimer?.cancel()
-        val undoable = held.isNotEmpty()
-        _state.update { it.copy(end = true, exit = TriageExit(Brief.counts(mine), undoable, now())) }
-        holdTimer = scope.launch {
-            delay(holdMs)
-            commitHeld()
-            _state.update { it.copy(exit = null) }
-        }
+        val mine = s.receipts.any { it.key in t.keys }
+        // A send that failed in the triage: the summary says so too (the item is back in its list).
+        _state.update { it.copy(triage = null, focusFailed = false, end = mine, failed = it.failed || it.saveFailed.isNotEmpty()) }
     }
 
     /** "Abrir a thread" (and a tap on the title or on a message): leaves the triage; returns the row to open. */
@@ -432,58 +446,8 @@ class InboxBriefModel(
         return row
     }
 
-    /** "Desfazer" on the exit's line: what the triage settled comes back (a reply already went). */
-    fun undoTriage() {
-        holdTimer?.cancel()
-        holdTimer = null
-        val all = held.toList()
-        held.clear()
-        val keys = all.flatMapTo(HashSet()) { it.keys }
-        val receipts = all.flatMap { it.receipts }
-        _state.update { s ->
-            val left = s.receipts.filter { r -> receipts.none { it === r } }
-            s.copy(gone = s.gone.filterNot { it in keys }, receipts = left, end = s.end && left.isNotEmpty(), exit = null)
-        }
-    }
-
-    /**
-     * The summary left the screen or the app went to the background (web SmartBrief onDestroy → flush): what waits
-     * now goes now, a "Concluir"'s 5 s and the triage's held E/S/M (open or in the exit's 8 s), so a closed screen or
-     * an ended process loses nothing. The triage itself stays as it was; its "Desfazer" has nothing left to bring back.
-     */
-    fun leave() {
-        flush()
-        if (held.isEmpty() && holdTimer == null) return
-        commitHeld()
-        _state.update { it.copy(exit = null) }
-    }
-
-    /** The exit's line went away by itself (or "voltar ao resumo"). */
+    /** "voltar ao resumo". */
     fun back() = _state.update { it.copy(end = false) }
-
-    /** Sends what the triage settled (after the exit's line, a new triage, or [flush]). */
-    private fun commitHeld() {
-        holdTimer?.cancel()
-        holdTimer = null
-        val all = held.toList()
-        held.clear()
-        for (h in all) {
-            scope.launch {
-                val ok = try {
-                    h.run()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    false
-                }
-                if (!ok) {
-                    _state.update { s ->
-                        s.copy(gone = s.gone.filterNot { it in h.keys }, receipts = s.receipts.filter { r -> h.receipts.none { it === r } }, failed = true)
-                    }
-                }
-            }
-        }
-    }
 
     private fun loadPeeks(rows: List<InboxBrief.Row>) {
         val want = rows.filter { it.key !in _state.value.peeks }
@@ -521,9 +485,6 @@ class InboxBriefModel(
     }
 
     companion object {
-        /** The exit's "Desfazer", as the web's snackbar (8 s). */
-        const val HOLD_MS = 8_000L
-
         /** The last item's stamp shows this long before the triage ends by itself. */
         const val END_DELAY_MS = 450L
 

@@ -83,16 +83,6 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
     }
     LaunchedEffect(model, brief) { model.update(brief) }
     val state by model.state.collectAsStateWithLifecycle()
-    // Leaving the summary, or the app going to the background, sends what waits at once (web onDestroy → flush).
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    androidx.compose.runtime.DisposableEffect(model, lifecycle) {
-        val stop = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) model.leave() }
-        lifecycle.addObserver(stop)
-        onDispose {
-            lifecycle.removeObserver(stop)
-            model.leave()
-        }
-    }
     val meState by container.me.state.collectAsStateWithLifecycle()
     val books = meState.me?.books.orEmpty()
     // As every open: at what you last read, under the line, else the end; never at the need's message (decocms/chat#1502,
@@ -114,8 +104,6 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
         }
         // "Triar agora": the focus mode over the Inbox (inbox.triage-focus).
         if (state.triage != null) TriageFocus(model, state, icon, open)
-        // "Triagem: 1 concluída, 1 adiada · Desfazer": the room's snackbar, 8 s (web and desktop: the DS snackbar).
-        state.exit?.let { ExitNotice(it, model) }
         state.pending?.takeUnless { it.inline }?.let { p ->
             Row(Modifier.testTag(A11y.Brief.UNDO), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(IconSize.xs), tint = DecoColors.success)
@@ -463,26 +451,6 @@ private fun snoozedText(until: Long?): String {
     if (day == null || day == tomorrow) return stringResource(R.string.brief_did_snoozed)
     val label = day.format(java.time.format.DateTimeFormatter.ofPattern("EEE, d", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))
     return stringResource(R.string.triage_did_snoozed_until, label)
-}
-
-/** "Triagem: 1 concluída, 1 adiada · Desfazer" in the room's snackbar (web SmartBrief exitTriage); Desfazer brings back what was settled. */
-@Composable
-private fun ExitNotice(exit: InboxBriefModel.TriageExit, model: InboxBriefModel) {
-    val warnings = cx.deco.android.features.chat.LocalWarnings.current
-    val c = exit.counts
-    val parts = listOfNotNull(
-        if (c.done > 0) pluralStringResource(R.plurals.brief_end_done, c.done, c.done) else null,
-        if (c.snoozed > 0) pluralStringResource(R.plurals.brief_end_snoozed, c.snoozed, c.snoozed) else null,
-        if (c.replied > 0) pluralStringResource(R.plurals.brief_end_replied, c.replied, c.replied) else null,
-        if (c.kept > 0) pluralStringResource(R.plurals.triage_end_kept, c.kept, c.kept) else null,
-    ).joinToString(", ")
-    val text = stringResource(R.string.triage_exit_line, parts)
-    androidx.compose.runtime.DisposableEffect(exit.id) {
-        warnings?.undo(text, if (exit.undoable) model::undoTriage else null)
-        val mine = warnings?.shown?.value
-        // Sent already (its 8 s, or the screen left): no "Desfazer" with nothing to bring back.
-        onDispose { mine?.let { warnings?.ended(it) } }
-    }
 }
 
 @Composable

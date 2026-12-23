@@ -238,8 +238,8 @@ features/home/             Home (rooms list, chips, search, room menu, sheets), 
                            `inbox_brief` state (core/chat/InboxBrief.kt) drawn by MessageRow, Concluir/Adiar with 5 s of
                            Desfazer, Lembrar after a confirm; "Triar agora" = TriageFocus (inbox.triage-focus, decocms/chat
                            #1618/#1643/#1648): a full-screen focus over the Inbox, the item follows the finger, the thread
-                           drawn by the room's own MessageRow from POST /api/smart-inbox/triage(/thread), E/S/M held until
-                           the exit's 8 s "Desfazer"; debug `--es brief summary|remind|triage|stamp|end|shortcut`
+                           drawn by the room's own MessageRow from POST /api/smart-inbox/triage(/thread), E/S/M/R sent at
+                           once (no Desfazer at the end; back on an item, another action); debug `--es brief summary|remind|triage|stamp|end|shortcut`
                            ShellHome = the phone home (web #1484/#1485): only the search on top, the floating + (HomeFab,
                            the rail's + menu), "Você" last on the bar (PhoneTabsBar → Settings); HomeNotices = invites,
                            requests and company rooms as one-line cards, 2 at most ("Ver todos", "Salas da empresa")

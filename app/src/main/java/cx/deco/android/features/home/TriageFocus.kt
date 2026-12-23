@@ -383,6 +383,14 @@ private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Comp
         )
         item.did?.let { Stamp(it) }
     }
+    if (item.failed) {
+        Text(
+            stringResource(R.string.triage_save_failed),
+            Modifier.testTag(A11y.Triage.SAVE_FAILED),
+            style = MaterialTheme.typography.labelMedium,
+            color = DecoColors.destructive,
+        )
+    }
     Text(
         row.title,
         Modifier.clickable(onClick = onOpen).testTag(A11y.Triage.TITLE),
@@ -579,13 +587,14 @@ private fun RealThread(row: InboxBrief.Row, got: TriageThread, onOpen: () -> Uni
 /** The bottom bar: the web's keys as buttons. */
 @Composable
 private fun Actions(item: InboxBriefModel.FocusItem, canNext: Boolean, model: InboxBriefModel, onReply: () -> Unit) {
-    val open = item.did == null
+    // Back on a handled item, another action takes the place of the one done (Adiar again: another day).
+    val did = item.did
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm), horizontalArrangement = Arrangement.SpaceAround) {
-        ActionButton(R.drawable.ic_chat_check, R.string.triage_conclude, A11y.Triage.CONCLUDE, open) { model.settle(Brief.Did.Done) }
-        SnoozeButton(open) { model.settle(Brief.Did.Snoozed, it) }
-        ActionButton(R.drawable.ic_chat_reply, R.string.triage_reply, A11y.Triage.REPLY, open, onReply)
+        ActionButton(R.drawable.ic_chat_check, R.string.triage_conclude, A11y.Triage.CONCLUDE, did != Brief.Did.Done) { model.settle(Brief.Did.Done) }
+        SnoozeButton(true) { model.settle(Brief.Did.Snoozed, it) }
+        ActionButton(R.drawable.ic_chat_reply, R.string.triage_reply, A11y.Triage.REPLY, did != Brief.Did.Replied, onReply)
         if (item.row is InboxBrief.Done) {
-            ActionButton(R.drawable.ic_chat_close, R.string.triage_keep, A11y.Triage.KEEP, open) { model.settle(Brief.Did.Kept) }
+            ActionButton(R.drawable.ic_chat_close, R.string.triage_keep, A11y.Triage.KEEP, did != Brief.Did.Kept) { model.settle(Brief.Did.Kept) }
         }
         ActionButton(R.drawable.ic_files_chevron_right, R.string.triage_next, A11y.Triage.NEXT_BUTTON, canNext) { model.go(model.state.value.at + 1) }
     }
