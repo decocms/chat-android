@@ -68,7 +68,7 @@ class TriageFocusTest {
         m.settle(Brief.Did.Snoozed, 1L)
         m.settle(Brief.Did.Kept)
         m.settle(Brief.Did.Dismissed)
-        m.reply("oi")
+        m.replyStarted(need.key)
         yield()
         assertEquals("a dismissed item takes only Concluir", 1, port.sent.size)
         m.settle(Brief.Did.Done)
@@ -319,43 +319,44 @@ class TriageFocusTest {
     }
 
     @Test
-    fun aReplyGoesAtOnceAndMovesOnAFailedOneStays() = runBlocking {
+    fun aReplyHoldsItsItemAStampAfterTheYesAndMovesOnAfterTheBeat() = runBlocking {
         val port = Port()
         val m = model(this, port)
         m.startTriage()
-        port.remindOk = false
-        m.reply("Pode seguir.")
         delay(20)
-        assertTrue(m.state.value.focusFailed)
+        val asked = port.threadsAsked.size
+        m.replyStarted(need.key)
+        assertTrue("the item's other actions wait", m.state.value.items[0].saving)
+        m.settle(Brief.Did.Done)
+        yield()
+        assertTrue("no action while the reply is on its way", port.sent.isEmpty())
+        // Refused: "Não enviada" in the thread, no stamp, the item stays and is free again.
+        m.replySent(need.key, ok = false)
+        assertNull(m.state.value.items[0].did)
+        assertFalse(m.state.value.items[0].saving)
         assertEquals(0, m.state.value.at)
-        port.remindOk = true
-        m.reply("Pode seguir.")
+        // Tentar de novo, and the yes: the stamp at once, the thread read again, the next item after the beat.
+        m.replyStarted(need.key)
+        m.replySent(need.key, ok = true)
+        assertEquals(Brief.Did.Replied, m.state.value.items[0].did)
         delay(20)
-        assertEquals(listOf("reply:${need.key}:Pode seguir."), port.sent)
+        assertEquals("the thread again, with the server's copy", asked + 1, port.threadsAsked.size)
+        assertEquals("it stays on the item for the beat", 0, m.state.value.at)
+        delay(InboxBriefModel.REPLY_BEAT_MS)
         assertEquals(1, m.state.value.at)
         m.exit()
         assertEquals(1, m.state.value.counts.replied)
     }
 
     @Test
-    fun aReplyOnItsWayHoldsItsItemAndMovesOnOnlyFromIt() = runBlocking {
-        val answer = CompletableDeferred<Boolean>()
-        val port = object : BriefPortStub() {
-            val sent = mutableListOf<String>()
-            override suspend fun remind(row: InboxBrief.Row, text: String) = answer.await()
-            override suspend fun done(rows: List<InboxBrief.Row>) = true.also { sent += "done" }
-        }
-        val m = InboxBriefModel(brief, port, this)
+    fun aReplyMovesOnOnlyFromItsOwnItem() = runBlocking {
+        val port = Port()
+        val m = model(this, port)
         m.startTriage()
-        m.reply("Pode seguir.")
-        yield()
-        assertTrue(m.state.value.items[0].saving)
-        m.settle(Brief.Did.Done)
-        yield()
-        assertTrue("no action on the item while its reply is on its way", port.sent.isEmpty())
+        m.replyStarted(need.key)
         m.go(2)
-        answer.complete(true)
-        yield()
+        m.replySent(need.key, ok = true)
+        delay(InboxBriefModel.REPLY_BEAT_MS + 50)
         assertEquals("one receipt", 1, m.state.value.receipts.size)
         assertEquals("you stay where you went", 2, m.state.value.at)
         m.exit()

@@ -476,40 +476,58 @@ class InboxBriefModel(
         }
     }
 
-    /** Responder (R): your line in the thread now, then on to the next item. */
-    fun reply(text: String) {
+    /**
+     * Responder (R) is the room's own composer on the item's thread (TriageReply, web triageReply.ts; decocms/chat#1677):
+     * its send is the room's optimistic send. On its way ([replyStarted]) the item's other actions wait; the server's yes
+     * ([replySent]) gives the item "respondida", reads the thread again (its copy takes the sending row's place) and, after
+     * [REPLY_BEAT_MS], goes on to the next open item. A refusal stays in the thread as "Não enviada", with no stamp.
+     */
+    fun replyStarted(key: String) {
         val s = _state.value
-        val item = s.items.getOrNull(s.at) ?: return
-        val body = text.trim()
-        if (item.did != null || body.isEmpty() || s.sending || item.saving) return
+        val item = s.items.firstOrNull { it.key == key } ?: return
+        if (item.did != null) return
+        _state.update { it.copy(sending = true, focusFailed = false, saving = it.saving + key, saveFailed = it.saveFailed - key) }
+    }
+
+    fun replySent(key: String, ok: Boolean) {
+        val s = _state.value
+        val item = s.items.firstOrNull { it.key == key }
         val triage = s.triage
-        // One request an item at a time, as Concluir, Adiar and Manter aberta: the reply holds the item's other actions.
-        _state.update { it.copy(sending = true, focusFailed = false, saving = it.saving + item.key) }
+        _state.update { st ->
+            if (!ok || item == null) {
+                st.copy(sending = false, saving = st.saving - key)
+            } else {
+                st.copy(
+                    sending = false,
+                    saving = st.saving - key,
+                    end = st.end || st.triage == null,
+                    gone = if (key in st.gone) st.gone else st.gone + key,
+                    receipts = st.receipts.filterNot { it.key == key } + Brief.Receipt(key, item.row.title, Brief.Did.Replied),
+                    saveFailed = st.saveFailed - key,
+                )
+            }
+        }
+        if (!ok || item == null) return
+        // The thread again, with the server's copy of the reply (the same client id keeps its row: no flicker).
+        reloadThread(item.row)
         scope.launch {
-            val ok = try {
-                port.remind(item.row, body)
+            delay(REPLY_BEAT_MS)
+            // Moves on only from its own item: you may have swiped to another one while it was on its way.
+            val after = _state.value
+            if (after.triage != null && after.triage.keys == triage?.keys && after.items.getOrNull(after.at)?.key == key) advance()
+        }
+    }
+
+    private fun reloadThread(row: InboxBrief.Row) {
+        scope.launch {
+            val got = try {
+                port.thread(row)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                false
+                null
             }
-            _state.update { st ->
-                if (!ok) {
-                    st.copy(sending = false, focusFailed = true, saving = st.saving - item.key)
-                } else {
-                    st.copy(
-                        sending = false,
-                        saving = st.saving - item.key,
-                        end = st.end || st.triage == null,
-                        gone = if (item.key in st.gone) st.gone else st.gone + item.key,
-                        receipts = st.receipts.filterNot { it.key == item.key } + Brief.Receipt(item.key, item.row.title, Brief.Did.Replied),
-                        saveFailed = st.saveFailed - item.key,
-                    )
-                }
-            }
-            // Moves on only from its own item: you may have swiped to another one while it was on its way.
-            val after = _state.value
-            if (ok && after.triage != null && after.triage.keys == triage?.keys && after.items.getOrNull(after.at)?.key == item.key) advance()
+            if (got != null) _state.update { it.copy(threads = it.threads + (row.key to got)) }
         }
     }
 
@@ -597,6 +615,9 @@ class InboxBriefModel(
     }
 
     companion object {
+        /** After the server took a reply, the triage stays on its item this long, so you see it land (web REPLY_BEAT_MS). */
+        const val REPLY_BEAT_MS = 900L
+
         /** The last item's stamp shows this long before the triage ends by itself. */
         const val END_DELAY_MS = 450L
 

@@ -46,4 +46,5 @@
     <string name="triage_keep_short">Manter</string>
     <string name="triage_keep_off">Manter só vale para o que parece concluída</string>
     <string name="triage_stamp_dismissed">dispensada até precisar de você</string>
+    <string name="triage_sending">enviando…</string>
 </resources>

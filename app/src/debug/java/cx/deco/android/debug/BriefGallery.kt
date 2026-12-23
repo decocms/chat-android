@@ -31,6 +31,21 @@ import cx.deco.android.features.home.InboxBriefModel
 import cx.deco.android.features.home.InboxBriefView
 import cx.deco.android.features.home.InboxBriefs
 import kotlinx.coroutines.awaitCancellation
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import cx.deco.android.core.chat.Attachment
+import cx.deco.android.core.chat.RoomEvent
+import cx.deco.android.core.chat.RoomState
+import cx.deco.android.features.chat.ChatRoom
+import cx.deco.android.features.home.LocalTriageRooms
+import cx.deco.android.features.home.TriageReply
+import cx.deco.android.features.home.TriageRooms
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 
 /**
  * chat's summary of the day in the smart Inbox with made-up rows (the v5 mock's), no server
@@ -40,26 +55,32 @@ import kotlinx.coroutines.awaitCancellation
  * an item already concluded (another action reopens it); `dismissed`: back on an item dismissed with D (only Concluir
  * left); `saving`: Concluir on its way (the server does not answer: no stamp, the actions wait); `failed`: Concluir
  * refused ("Não deu para salvar"); `end`: "Tudo em dia" after a whole triage; `endline`: the same once seen (one line);
- * `partial`: stopped midway ("X de Y · faltam N", Continuar).
+ * `partial`: stopped midway ("X de Y · faltam N", Continuar). `replyat`: Responder open, the room's composer with its @
+ * list; `replysending`: a reply on its way ("enviando…", the actions wait); `replyfailed`: refused ("Não enviada", Tentar
+ * de novo, Apagar); `replysent`: taken (the server's copy in the thread, "respondida"; shown back on the item).
  */
 @Composable
 fun BriefGallery(activity: ComponentActivity, mode: String) {
     val now = remember { System.currentTimeMillis() }
     val brief = remember { sample(now) }
     val message = remember { Message(id = 1, author = "ai", ts = now.toDouble() - 60_000, text = "") }
-    remember(mode) {
-        val model = InboxBriefs.model(ROOM, message.id, brief) {
+    val replied = remember { mutableStateOf(false) }
+    val model = remember(mode) {
+        InboxBriefs.model(ROOM, message.id, brief) {
             when (mode) {
-                "saving" -> Nowhere { awaitCancellation() }
-                "failed" -> Nowhere { false }
-                else -> Nowhere { true }
+                "saving" -> Nowhere({ awaitCancellation() })
+                "failed" -> Nowhere({ false })
+                else -> Nowhere({ true }, replied = { replied.value })
             }
         }
+    }
+    val rooms = remember(mode) { GalleryRooms(mode, replied) { model.go(0) } }
+    remember(mode) {
         when (mode) {
             "remind" -> model.ask(brief.stuck.first().key)
             "sheet" -> model.hold(brief.needs[1].key)
             "sweep" -> model.openSweep()
-            "triage" -> model.startTriage()
+            "triage", "replyat", "replysending", "replyfailed", "replysent" -> model.startTriage()
             "dismissed" -> {
                 model.startTriage()
                 model.settle(Brief.Did.Dismissed)
@@ -94,7 +115,7 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
         }
         true
     }
-    CompositionLocalProvider(LocalAppContainer provides activity.deco) {
+    CompositionLocalProvider(LocalAppContainer provides activity.deco, LocalTriageRooms provides rooms.takeIf { mode.startsWith("reply") }) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -113,7 +134,7 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
 private const val ROOM = "si0123456789abcdef0123"
 
 /** [save]: how the server answers E, S and M (and the reopen before another action). */
-private class Nowhere(private val save: suspend () -> Boolean) : BriefPort {
+private class Nowhere(private val save: suspend () -> Boolean, private val replied: () -> Boolean = { false }) : BriefPort {
     override suspend fun reopen(row: InboxBrief.Row) = save()
     override suspend fun done(rows: List<InboxBrief.Row>) = save()
     override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = save()
@@ -148,7 +169,7 @@ private class Nowhere(private val save: suspend () -> Boolean) : BriefPort {
                 m(5, bia, 38 * min, "Eu iria de **B**, mas é você quem decide.", kind = null),
                 m(6, bia, 12 * min, "Comparei os riscos das duas: a B depende do time de dados livre em janeiro, que já está confirmado.", kind = "agent", agent = "claude"),
                 m(7, bia, 6 * min, "Qual das duas propostas seguimos?"),
-            ),
+            ) + listOfNotNull(if (replied()) Message(id = 8, thread = row.thread, author = me, ts = now - 1000, text = REPLY, clientId = "gallery-reply") else null),
             names = mapOf(bia to "Bia", me to "Ana"),
             me = me,
             more = true,
@@ -192,4 +213,54 @@ private fun sample(now: Long): InboxBrief {
         total = InboxBrief.Total(needs = 7, done = 3, stuck = 3),
         sweep = listOf(sweep(needs[2], "read"), sweep(needs[4], "moved"), beyond),
     )
+}
+
+private const val REPLY = "Pode seguir com a B, @bia. Obrigada!"
+
+/** The triage's reply over a made-up room (members for the @ list); [mode] says how its send ends. */
+private class GalleryRooms(private val mode: String, private val replied: MutableState<Boolean>, private val back: () -> Unit) : TriageRooms {
+    override val startReplying get() = true
+
+    override fun open(row: InboxBrief.Row, scope: CoroutineScope): Pair<ChatRoom, () -> Unit> {
+        val me = "ana@deco.cx"
+        val people = listOf(me, "bia@deco.cx", "bruno@deco.cx", "beatriz.souza@deco.cx")
+        val state = MutableStateFlow(
+            RoomState(
+                title = row.room, me = me, members = people, loaded = true,
+                names = mapOf(me to "Ana", "bia@deco.cx" to "Bia", "bruno@deco.cx" to "Bruno Martins", "beatriz.souza@deco.cx" to "Beatriz Souza"),
+            ),
+        )
+        val room = object : ChatRoom {
+            override val roomId = row.book
+            override val state = state
+            override val thread = MutableStateFlow(row.thread)
+            override val loadingOlder = MutableStateFlow(false)
+            override val events = emptyFlow<RoomEvent>()
+            override fun open(thread: String) {}
+            override fun loadOlder() {}
+            override suspend fun send(text: String, thread: String, replyTo: Long?, clientId: String, files: List<String>) {
+                when (mode) {
+                    "replysending" -> awaitCancellation()
+                    "replyfailed" -> throw java.io.IOException("gallery: refused")
+                    else -> {
+                        replied.value = true
+                        scope.launch { delay(1_500); back() }
+                    }
+                }
+            }
+            override suspend fun command(method: String, params: JsonObject) {}
+            override suspend fun upload(bytes: ByteArray, name: String, type: String): Attachment = throw java.io.IOException("gallery")
+        }
+        return room to {}
+    }
+
+    override fun opened(reply: TriageReply) {
+        val thread = reply.row.thread
+        if (mode == "replyat") {
+            reply.model.setDraft("@b", thread)
+            return
+        }
+        reply.model.setDraft(REPLY, thread)
+        reply.model.send()
+    }
 }

@@ -44,4 +44,5 @@
     <string name="triage_keep_short">Keep</string>
     <string name="triage_keep_off">Keep is only for what looks done</string>
     <string name="triage_stamp_dismissed">dismissed until you\'re needed</string>
+    <string name="triage_sending">sending…</string>
 </resources>

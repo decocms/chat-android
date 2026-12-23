@@ -763,6 +763,7 @@ object A11y {
         const val REPLY_FIELD = "triage.replyField"
         const val SEND = "triage.send"
         const val SUGGESTION = "triage.suggestion"
+        const val SENDING = "triage.sending"
         const val SAVE_FAILED = "triage.saveFailed"
         const val ERROR = "triage.error"
     }

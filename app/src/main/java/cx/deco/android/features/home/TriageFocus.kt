@@ -62,6 +62,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cx.deco.android.features.chat.Outbox
+import cx.deco.android.features.chat.OutgoingRow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -149,8 +153,11 @@ fun TriageFocus(
         return
     }
     var replying by remember { mutableStateOf(false) }
-    // A new item starts clean.
-    LaunchedEffect(item.key) { replying = false }
+    // Responder: the room's own composer on the item's thread, one per item for the triage's life (TriageReply).
+    val replies = rememberTriageReplies(model)
+    // A new item starts clean (the debug gallery may open the first one with Responder open).
+    var startReplying by remember { mutableStateOf(replies.startReplying) }
+    LaunchedEffect(item.key) { replying = startReplying; startReplying = false }
     val openThread = { model.open()?.let(open); Unit }
 
     Dialog(
@@ -182,10 +189,11 @@ fun TriageFocus(
                         go = model::go,
                         modifier = Modifier.weight(1f),
                     ) {
-                        Item(item, state.peeks[item.key], state.threads, item.key in state.threads, icon, openThread)
+                        val reply = if (replying) replies.open(item.row) else replies.of(item.key)
+                        Item(item, state.peeks[item.key], state.threads, item.key in state.threads, icon, openThread, reply, replying)
                     }
                     // The footer line (mock v5): you can go back to an item and pick another action.
-                    Text(
+                    if (!replying) Text(
                         stringResource(R.string.triage_swipe_hint),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -202,7 +210,7 @@ fun TriageFocus(
                     }
                     HorizontalDivider()
                     if (replying) {
-                        Reply(item.row, state.sending, onSend = model::reply, onCancel = { replying = false })
+                        TriageComposer(replies.open(item.row), onCancel = { replying = false })
                     } else {
                         Actions(item, model = model, onReply = { replying = true })
                     }
@@ -352,11 +360,23 @@ private fun ColumnScope.Item(
     came: Boolean,
     icon: @Composable (InboxBrief.Row) -> Unit,
     onOpen: () -> Unit,
+    reply: TriageReply?,
+    replying: Boolean,
 ) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val maxHead = maxHeight * 0.45f
         Column(Modifier.fillMaxSize()) {
-            Column(
+            if (replying) {
+                // While you write, the thread gets the room (the keyboard is up): your reply lands at its end, in
+                // sight. The head is its title only (two lines at most; Cancelar brings it all back).
+                Text(
+                    item.row.title,
+                    Modifier.fillMaxWidth().padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.xs, bottom = Spacing.sm),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else Column(
                 Modifier.fillMaxWidth().heightIn(max = maxHead).verticalScroll(rememberScrollState())
                     .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.sm, bottom = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.lg),
@@ -364,7 +384,7 @@ private fun ColumnScope.Item(
                 Head(item, peek, icon, onOpen)
             }
             Label(stringResource(R.string.triage_thread), Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs))
-            ThreadPanel(item.row, threads[item.key], came, onOpen, Modifier.weight(1f).fillMaxWidth())
+            ThreadPanel(item.row, threads[item.key], came, onOpen, Modifier.weight(1f).fillMaxWidth(), reply)
         }
     }
 }
@@ -506,9 +526,12 @@ private fun Files(row: InboxBrief.Row, peek: TriagePeek, onOpen: () -> Unit) {
  * starts at the bottom (the newest) and stays there while images load. Without it: the brief's last line, or a hint.
  */
 @Composable
-private fun ThreadPanel(row: InboxBrief.Row, got: TriageThread?, came: Boolean, onOpen: () -> Unit, modifier: Modifier) {
+private fun ThreadPanel(row: InboxBrief.Row, got: TriageThread?, came: Boolean, onOpen: () -> Unit, modifier: Modifier, reply: TriageReply? = null) {
+    val ui = reply?.model?.ui?.collectAsStateWithLifecycle()?.value
+    val outbox = ui?.outbox.orEmpty().filter { it.thread == row.thread }
     when {
-        got != null && got.messages.isNotEmpty() -> RealThread(row, got, onOpen, modifier)
+        (got != null && got.messages.isNotEmpty()) || outbox.isNotEmpty() ->
+            RealThread(row, got ?: TriageThread(me = reply?.model?.state?.value?.me.orEmpty()), onOpen, modifier, outbox, reply)
         came -> Column(modifier.padding(horizontal = Spacing.xl).testTag(A11y.Triage.THREAD)) {
             val line = lastLine(row)
             if (line != null) {
@@ -532,12 +555,25 @@ private fun lastLine(row: InboxBrief.Row): Pair<String, String>? = when (row) {
 }
 
 @Composable
-private fun RealThread(row: InboxBrief.Row, got: TriageThread, onOpen: () -> Unit, modifier: Modifier) {
+private fun RealThread(
+    row: InboxBrief.Row,
+    got: TriageThread,
+    onOpen: () -> Unit,
+    modifier: Modifier,
+    outbox: List<Outbox.Item> = emptyList(),
+    reply: TriageReply? = null,
+) {
     // The thread's room as its rows read it: you, its people's names, these messages (quotes).
     val state = remember(got, row.book) {
         RoomState(title = row.room, me = got.me, names = got.names, loaded = true, byId = got.messages.associateBy { it.id })
     }
-    val items = remember(got) { Timeline.build(got.messages, got.me).asReversed() }
+    // Your reply on its way (the room's outbox) at the end; the server's copy (the same client id) keeps its row's key,
+    // so it takes the place without a flicker (Timeline `c-` keys).
+    val messages = remember(got, outbox) { Outbox.withOutbox(got.messages, outbox, row.thread, got.me.ifEmpty { null }) }
+    val items = remember(messages) { Timeline.build(messages, got.me).asReversed() }
+    val list = rememberLazyListState()
+    // In sight: a new send scrolls the thread to its end (the phone's keyboard is up).
+    LaunchedEffect(outbox.size) { if (outbox.isNotEmpty()) list.animateScrollToItem(0) }
     val now = remember(got) { System.currentTimeMillis() }
     val still = remember(onOpen) {
         RowActions(
@@ -556,23 +592,44 @@ private fun RealThread(row: InboxBrief.Row, got: TriageThread, onOpen: () -> Uni
         rich.copy(roomId = row.book, context = RichContext(me = setOf(got.me)), onLink = { onOpen() })
     }
     CompositionLocalProvider(LocalRichEnv provides env, LocalChatModel provides null, LocalRoomSession provides null) {
-        LazyColumn(modifier.testTag(A11y.Triage.THREAD), reverseLayout = true) {
+        LazyColumn(modifier.testTag(A11y.Triage.THREAD), state = list, reverseLayout = true) {
             item(key = "end") { Spacer(Modifier.height(Spacing.md)) }
             itemsIndexed(items, key = { _, it -> it.key }, contentType = { _, it -> it::class }) { _, it ->
                 when (it) {
                     is TimelineItem.Day -> DaySeparator(it.ts, now)
-                    is TimelineItem.Line -> MessageRow(
-                        state = state,
-                        message = it.message,
-                        grouped = it.grouped,
-                        runs = it.runs,
-                        focused = false,
-                        selecting = false,
-                        selected = false,
-                        now = now,
-                        actions = still,
-                        system = it.system,
-                    )
+                    is TimelineItem.Line -> {
+                        val line = it
+                        val outgoing = if (Outbox.isOutgoing(line.message)) outbox.firstOrNull { o -> o.clientId == line.message.clientId } else null
+                        val row = @Composable {
+                            MessageRow(
+                                state = state,
+                                message = line.message,
+                                grouped = line.grouped,
+                                runs = line.runs,
+                                focused = false,
+                                selecting = false,
+                                selected = false,
+                                now = now,
+                                actions = still,
+                                system = line.system,
+                            )
+                        }
+                        // One column: a lazy item's several children would be laid out reversed here (reverseLayout).
+                        if (outgoing != null && reply != null) Column {
+                            OutgoingRow(outgoing, onRetry = reply.model::retry, onDiscard = reply.model::discard, content = row)
+                            if (!outgoing.failed) {
+                                Text(
+                                    stringResource(R.string.triage_sending),
+                                    Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).testTag(A11y.Triage.SENDING),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.End,
+                                )
+                            }
+                        } else {
+                            row()
+                        }
+                    }
                 }
             }
             if (got.more) {
@@ -681,64 +738,3 @@ private fun RowScope.SnoozeButton(enabled: Boolean, snooze: (Long) -> Unit) {
     }
 }
 
-/** Responder: 2–3 short suggestions while you write; Enviar sends in the thread and moves on. */
-@Composable
-private fun Reply(row: InboxBrief.Row, sending: Boolean, onSend: (String) -> Unit, onCancel: () -> Unit) {
-    var text by remember(row.key) { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val suggestions = when (row) {
-        is InboxBrief.Need -> listOf(R.string.triage_s_go, R.string.triage_s_look, R.string.triage_s_explain).map { stringResource(it) }
-        is InboxBrief.Done -> listOf(R.string.triage_s_close, R.string.triage_s_missing).map { stringResource(it) }
-        is InboxBrief.Stuck -> listOfNotNull(
-            row.who?.let { stringResource(R.string.brief_remind_text, Brief.remindTag(it)) },
-            stringResource(R.string.triage_s_still),
-        )
-        is InboxBrief.Sweep -> listOf(R.string.triage_s_go, R.string.triage_s_look).map { stringResource(it) }
-    }
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            for (s in suggestions) {
-                Text(
-                    s,
-                    Modifier.clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        .clickable { text = s; runCatching { focus.requestFocus() } }
-                        .padding(horizontal = Spacing.lg, vertical = Spacing.sm).testTag(A11y.Triage.SUGGESTION),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Radius.cardShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(start = 14.dp, end = Spacing.md, top = Spacing.md, bottom = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            BasicTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.weight(1f).heightIn(max = 120.dp).focusRequester(focus).testTag(A11y.Triage.REPLY_FIELD),
-                enabled = !sending,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-                decorationBox = { inner ->
-                    Box {
-                        if (text.isEmpty()) Text(stringResource(R.string.triage_reply_hint), style = MaterialTheme.typography.bodyLarge, color = muted)
-                        inner()
-                    }
-                },
-            )
-            val ready = text.isNotBlank() && !sending
-            Box(
-                Modifier.size(36.dp).clip(CircleShape)
-                    .background(if (ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
-                    .clickable(enabled = ready) { onSend(text) }.testTag(A11y.Triage.SEND),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(R.drawable.ic_chat_send), stringResource(R.string.triage_send), Modifier.size(IconSize.sm), tint = MaterialTheme.colorScheme.surface)
-            }
-        }
-        TextButton(onClick = onCancel, Modifier.align(Alignment.End)) { Text(stringResource(R.string.triage_cancel), color = muted) }
-    }
-}
