@@ -94,6 +94,11 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { AddAgentGallery(deco) } }
             return
         }
+        // chat.day-pill (thread a87db314): `--es dayPill main|thread|dm|inbox`, [DayPillGallery].
+        intent.getStringExtra("dayPill")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { DayPillGallery(deco, mode) } }
+            return
+        }
         // In-room links (deco.chat thread 84ea1892): `--es links on`, [LinksGallery].
         if (intent.hasExtra("links")) {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { LinksGallery(deco) } }

@@ -603,6 +603,8 @@ object A11y {
 
     /** The conversation (features/chat). Tag strings match chat-ios `A11y.Room` / `Interactive` / `Forward`. */
     object Chat {
+        /** chat.day-pill: the floating day at the top of the list while you scroll (iOS `A11y.Room.dayPillFloating`). */
+        const val DAY_PILL = "chat.dayPill"
         /** inbox.chat-room: chat's "Aviso oficial" and "só você vê" beside the time in your Inbox. */
         const val MARK_NOTICE = "chat.mark.notice"
         const val MARK_PRIVATE = "chat.mark.private"
