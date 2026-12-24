@@ -247,9 +247,9 @@ fun RailShell(
                         besideHome = ShellNav.besideHome(besideHome, roomId, wide)
                         onOpenRoom(Room(roomId, thread), ShellNav.From.Inside)
                     },
-                    onOpenThread = { roomId, thread ->
+                    onOpenThread = { roomId, thread, messageId ->
                         besideHome = ShellNav.besideHome(besideHome, roomId, wide)
-                        onOpenRoom(Room(roomId, thread), ShellNav.From.Inside)
+                        onOpenRoom(Room(roomId, thread, messageId), ShellNav.From.Inside)
                     },
                     // navigation.search-paste-link: a pasted link opens where it says, as a deep link (DecoNavHost openLink).
                     onOpenLink = { target ->

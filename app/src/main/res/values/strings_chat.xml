@@ -214,29 +214,18 @@
     <string name="composer_wait_title_m">Uma mensagem pra você</string>
     <string name="composer_wait_reply">Responder</string>
     <string name="composer_wait_done">Feito</string>
-    <string name="composer_wait_approve">Aprovar</string>
     <string name="composer_wait_close">Fechar</string>
     <string name="composer_wait_undo">Desfazer</string>
-    <!-- composer.wait-done "Pedido de ok" (decocms/chat 3bf05c29): a t wait, an agent asks for your ok on a task of yours -->
-    <string name="composer_review_title">%1$s terminou uma tarefa sua e pede seu ok</string>
-    <string name="composer_review_title_none">Um agent terminou uma tarefa sua e pede seu ok</string>
+    <!-- composer.wait-done "Pedido de ok" (decocms/chat#1660): a t wait, a task of yours in review, is a chip over the composer that goes to the agent's ask -->
     <string name="composer_review_chip">%1$s pede seu ok</string>
     <string name="composer_review_chip_none">Um agent pede seu ok</string>
-    <plurals name="composer_review_tasks">
-        <item quantity="one">%d tarefa</item>
-        <item quantity="many">%d tarefas</item>
-        <item quantity="other">%d tarefas</item>
+    <plurals name="composer_review_waiting">
+        <item quantity="one">%d esperando você</item>
+        <item quantity="many">%d esperando você</item>
+        <item quantity="other">%d esperando você</item>
     </plurals>
-    <string name="composer_review_open">Revisar</string>
-    <string name="composer_review_preview">Prévia</string>
-    <string name="composer_review_no_link">Sem link da entrega ·</string>
-    <string name="composer_review_ask_link">Pedir o link</string>
-    <string name="composer_review_ask_link_text">“%1$s”: manda o link da entrega?</string>
-    <string name="composer_review_adjust">Pedir ajuste</string>
-    <string name="composer_review_later">Depois</string>
-    <string name="composer_review_adjust_placeholder">O que ajustar?</string>
-    <string name="composer_review_adjust_note">Vai pro %1$s nesta thread</string>
-    <string name="composer_review_adjust_note_none">Vai pro agent nesta thread</string>
+    <string name="composer_review_see">Ver</string>
+    <string name="composer_review_next">Próximo</string>
     <string name="chat_code_copy">Copiar código</string>
     <string name="chat_code_copied">Copiado</string>
     <string name="chat_bot_label">Bot</string>

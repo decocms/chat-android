@@ -48,6 +48,23 @@ class InboxAskTest {
         assertEquals(0L, rows.single().seenId)
     }
 
+    @Test fun aReviewOpensAtTheAgentsAsk_butIsNotWhatYouSaw() {
+        // decocms/chat#1660: a t row goes to the agent's message that asks for the ok (about.msg), lit; "Não tenho
+        // interesse" does not count it as seen (web dismissSeenId 0 for a review).
+        val t = wait("tT9").copy(about = """{"agent":"claude","msg":77}""")
+        assertEquals(77L, ThreadInbox.waitAsk(t)!!.messageId)
+        assertNull(ThreadInbox.waitAsk(wait("tT9"))!!.messageId)
+        val row = ThreadInbox.rows(emptyList(), Me(email = "me", waits = listOf(t))).single()
+        assertEquals(77L, row.openAt)
+        assertEquals(0L, row.seenId)
+        // Another kind opens the thread as usual (never at the message that asks you), and keeps its seen id.
+        val m = ThreadInbox.rows(emptyList(), Me(email = "me", waits = listOf(wait("m42")))).single()
+        assertNull(m.openAt)
+        assertEquals(42L, m.seenId)
+        // A review with no message opens as usual.
+        assertNull(ThreadInbox.rows(emptyList(), Me(email = "me", waits = listOf(wait("tT9")))).single().openAt)
+    }
+
     @Test fun doneHereLeavesTheList() {
         val threads = listOf(InboxThread(bookId = "r", thread = "t9", ts = 1.0))
         assertEquals(1, ThreadInbox.rows(threads, Me(email = "me")).size)
