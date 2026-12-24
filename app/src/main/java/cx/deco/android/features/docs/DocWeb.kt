@@ -108,13 +108,14 @@ fun MermaidBlock(source: String, modifier: Modifier = Modifier) {
  * bridge (features/apps InlineApp): a room app (`room/<name>`) or a
  * connection's app with a screen. "Tamanho" (P/M/G) changes the height and is
  * saved in the doc for everyone ([onResize]); "Abrir no painel Apps" beside.
- * An app the room can't find (no file, no such connection) says so.
+ * An app the room can't find (no file, no such connection) says so. A message's
+ * app (chat.message-apps) passes no [onResize]: its size is the marker's.
  */
 @Composable
 fun DocAppBlock(
     part: DocPart.App,
     files: List<Attachment>,
-    onResize: (AppSize) -> Unit,
+    onResize: ((AppSize) -> Unit)?,
     onOpenApps: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -124,7 +125,8 @@ fun DocAppBlock(
     val api = LocalAppContainer.current.api
     val roomId = LocalRoomSession.current?.roomId
     var connection by remember(part.connection, part.tool) { mutableStateOf<Connection?>(null) }
-    var looked by remember(part.connection, part.tool) { mutableStateOf(part.isRoomApp) }
+    // Outside a room (Inbox triage) there are no connections to look in.
+    var looked by remember(part.connection, part.tool) { mutableStateOf(part.isRoomApp || roomId == null) }
     LaunchedEffect(part.connection, part.tool, roomId) {
         if (!part.isRoomApp && roomId != null) {
             connection = runCatching { api.connections(roomId) }.getOrNull()
@@ -143,7 +145,7 @@ fun DocAppBlock(
     Column(modifier.fillMaxWidth().testTag(A11y.Doc.app(part.tool)), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(source?.title ?: part.tool, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            if (source != null) {
+            if (source != null && onResize != null) {
                 SingleChoiceSegmentedButtonRow(Modifier.testTag(A11y.Doc.APP_SIZE)) {
                     AppSize.entries.forEachIndexed { i, s ->
                         SegmentedButton(

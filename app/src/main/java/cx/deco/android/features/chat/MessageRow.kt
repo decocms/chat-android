@@ -563,7 +563,7 @@ private fun Body(
                 BroadcastTrackerCard(track, message.id)
             } else MessageFold(message.id, fold, selecting, revealRequest, foldLabel, background) {
                 InteractiveTop(message, state)
-                if (message.text.isNotEmpty()) MarkdownText(message.text)
+                if (message.text.isNotEmpty()) MessageText(message, state)
                 InteractiveBottom(message, state)
                 for (file in message.files) key(file.id) {
                     val visibility = remember { FoldAttachmentVisibility() }

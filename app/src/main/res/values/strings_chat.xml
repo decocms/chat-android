@@ -118,6 +118,7 @@
     <string name="chat_card_not_object">não é um objeto JSON</string>
     <string name="chat_card_updated">Atualizado %1$s · %2$s</string>
     <string name="chat_close">Fechar</string>
+    <string name="chat_app_load">Carregar app</string>
     <string name="chat_embed_full">Abrir em tela cheia ↗</string>
     <string name="chat_attach">Anexar</string>
     <string name="chat_attach_photos">Fotos</string>

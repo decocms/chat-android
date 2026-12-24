@@ -70,7 +70,7 @@ import kotlinx.serialization.json.JsonObject
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es rail on`: the rail's active rooms and
  * "Outras salas (N)", [RailGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
  * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
- * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
+ * `--es addAgent on`: "Adicionar agent", [AddAgentGallery]; `--es messageApps on`: apps in messages, [MessageAppsGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery]).
  * Nothing here talks to a server.
@@ -94,6 +94,11 @@ class GalleryActivity : ComponentActivity() {
         intent.getStringExtra("review")?.let { mode ->
             val width = intent.getIntExtra("width", 0)
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ReviewGallery(this, mode, width) } }
+            return
+        }
+        // chat.message-apps: `[[app:…]]` in a message, [MessageAppsGallery].
+        if (intent.hasExtra("messageApps")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { MessageAppsGallery(deco) } }
             return
         }
         // "Adicionar agent" with the in-app prompt line (thread 84a670d1): `--es addAgent on`, [AddAgentGallery].
