@@ -2,13 +2,11 @@ package cx.deco.android.features.home
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -138,6 +136,7 @@ fun rememberTriageReplies(brief: InboxBriefModel): TriageReplies {
     return replies
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 /** The composer under the triage's item: suggestions and "Cancelar" above the room's own composer. */
 @Composable
 fun TriageComposer(reply: TriageReply, onCancel: () -> Unit) {
@@ -154,22 +153,22 @@ fun TriageComposer(reply: TriageReply, onCancel: () -> Unit) {
         placeholder = stringResource(R.string.triage_reply_hint),
         poll = false,
         above = {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    for (s in suggestions) {
-                        Text(
-                            s,
-                            Modifier.clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                .clickable { model.setDraft(s, row.thread); runCatching { focus.requestFocus() } }
-                                .padding(horizontal = Spacing.lg, vertical = Spacing.sm).testTag(A11y.Triage.SUGGESTION),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
+            // The chips wrap (never cut at 360 dp), Cancelar after them.
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (s in suggestions) {
+                    Text(
+                        s,
+                        Modifier.clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            .clickable { model.setDraft(s, row.thread); runCatching { focus.requestFocus() } }
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.sm).testTag(A11y.Triage.SUGGESTION),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
-                Spacer(Modifier.padding(start = Spacing.xs))
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.triage_cancel), color = muted) }
             }
         },
