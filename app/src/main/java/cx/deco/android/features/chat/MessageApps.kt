@@ -45,6 +45,9 @@ object MessageApps {
 
     fun key(message: Long, occurrence: Int) = "$message/$occurrence"
 
+    /** Whether [text] folds at 420 dp: a message with an app marker never does, so a G app keeps its height. */
+    fun folds(text: String): Boolean = DocParts.message(text).none { it is DocPart.App }
+
     /** The keys of the [LIVE] most recent app markers among [messages] (any order). */
     fun live(messages: Collection<Message>): Set<String> {
         val out = LinkedHashSet<String>()

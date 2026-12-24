@@ -44,4 +44,11 @@ class MessageAppsTest {
         assertEquals(setOf("5/0", "2/1", "2/0"), MessageApps.live(messages.reversed()))
         assertEquals(emptySet<String>(), MessageApps.live(listOf(Message(1, text = "nada"))))
     }
+
+    @Test fun aMessageWithAnAppNeverFolds() {
+        assertEquals(false, MessageApps.folds("Painel:\n[[app:c1/dashboard|g]]"))
+        assertEquals(true, MessageApps.folds("veja [[app:c1/dashboard|g]] aqui"))
+        assertEquals(true, MessageApps.folds("```\n[[app:c1/dashboard|g]]\n```"))
+        assertEquals(true, MessageApps.folds("texto longo"))
+    }
 }
