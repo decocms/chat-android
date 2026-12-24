@@ -13,7 +13,7 @@
     <string name="triage_older">Mensagens anteriores estão na thread</string>
     <string name="triage_no_messages">Abra a thread para ver as mensagens.</string>
     <string name="triage_you">Você</string>
-    <string name="triage_swipe_hint">deslize para o lado para passar de item</string>
+    <string name="triage_swipe_hint">Deslize para passar de item. Dá para voltar e mudar a ação.</string>
     <string name="triage_conclude">Concluir</string>
     <string name="triage_snooze">Adiar</string>
     <string name="triage_reply">Responder</string>
@@ -42,5 +42,9 @@
         <item quantity="many">%1$d mantidas abertas</item>
         <item quantity="other">%1$d mantidas abertas</item>
     </plurals>
-    <string name="triage_did_snoozed_until">adiada até %1$s</string>
+    <string name="triage_dismiss">Dispensar</string>
+    <string name="triage_keep_short">Manter</string>
+    <string name="triage_keep_off">Manter só vale para o que parece concluída</string>
+    <string name="triage_stamp_dismissed">dispensada até precisar de você</string>
+    <string name="triage_sending">enviando…</string>
 </resources>

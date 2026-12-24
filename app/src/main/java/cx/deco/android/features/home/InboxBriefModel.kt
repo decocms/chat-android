@@ -43,6 +43,14 @@ interface BriefPort {
     /** "Adiar": hidden from the summary until then. */
     suspend fun snooze(row: InboxBrief.Row, untilMs: Long): Boolean
 
+    /**
+     * "Dispensar até precisar de você" (decocms/chat#1673, deco.chat thread 732daf8a, A + C): a thread is dismissed for
+     * you only, with no line in the room (room command `thread.dismiss` `private: true`); it comes back when something
+     * needs you there. A room's main cannot be dismissed: its waits are cleared (POST /api/waits/resolve-many), and its
+     * next ask brings it back. [via]: row | triage | sweep. False: a part failed.
+     */
+    suspend fun dismiss(rows: List<InboxBrief.Row>, via: String): Boolean
+
     /** "Lembrar": your short line in the thread, after your confirm. */
     suspend fun remind(row: InboxBrief.Row, text: String): Boolean
 
@@ -93,6 +101,32 @@ class ApiBriefPort(private val api: ChatApi, private val realtime: ChatRealtime,
         true
     }
 
+    override suspend fun dismiss(rows: List<InboxBrief.Row>, via: String): Boolean = attempt {
+        val plan = Brief.dismissPlan(rows)
+        val threads = coroutineScope {
+            plan.threads.map { row ->
+                async {
+                    try {
+                        realtime.once(row.book, row.thread, "thread.dismiss", params {
+                            put("id", row.thread)
+                            put("private", true)
+                            put("via", via)
+                            put("client_id", UUID.randomUUID().toString())
+                        })
+                        true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+            }.awaitAll()
+        }
+        val cleared = plan.waits.isEmpty() || runCatching { api.resolveWaits(plan.waits) }.isSuccess
+        if (rows.isNotEmpty()) runCatching { me?.load() }
+        cleared && threads.all { it }
+    }
+
     override suspend fun keep(row: InboxBrief.Row): Boolean = attempt {
         api.keepBrief(row.book, row.thread)
         true
@@ -125,15 +159,15 @@ class ApiBriefPort(private val api: ChatApi, private val realtime: ChatRealtime,
 }
 
 /**
- * One summary's local state (web `SmartBrief.svelte` + `brief.ts`): what left it here, the receipts, the triage, and
- * the action waiting its 5 s of "Desfazer" before it goes to the server. Kept per message for the app's life
+ * One summary's local state (web `SmartBrief.svelte` + `brief.ts`, v5): what left it here, the receipts, the triage,
+ * the "Dispensar N paradas…" review and the end. Every action goes to the server at once, with no "Desfazer" (mock v5,
+ * Pamela m7690): the row leaves now and a refusal brings it back with its error. Kept per message for the app's life
  * ([InboxBriefs]), so opening a thread from the triage and coming back finds it where it was.
  */
 class InboxBriefModel(
     brief: InboxBrief,
     private val port: BriefPort,
     private val scope: CoroutineScope,
-    private val windowMs: Long = 5_000,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     data class Triage(val keys: List<String>, val at: Int)
@@ -141,20 +175,14 @@ class InboxBriefModel(
     /** One request of a triage action, in order: what is taken back first, then the action ([steps]). */
     enum class Step { Reopen, Unsnooze, Act }
 
-    /**
-     * What "Desfazer" undoes: the label is [label] with [n] (Concluir N), one row done, snoozed or kept open. [inline]:
-     * a "parece concluída" row handled in its list, whose receipt takes the row's place (not the line under the summary).
-     */
-    data class Pending(
-        val label: Label,
-        val n: Int,
-        val keys: List<String>,
-        val receipts: List<Brief.Receipt>,
-        val inline: Boolean = false,
-        internal val run: suspend () -> Boolean,
-    )
+    /** What did not reach the server, for its line under the summary ("Não deu para …"). */
+    enum class Failure { Save, Done, Snooze, Dismiss, Keep }
 
-    enum class Label { DoneMany, DoneOne, Snoozed, Kept }
+    /** The last triage: its keys (for "X de Y"), when it started and how long it took (minutes, at its exit). */
+    data class Last(val keys: List<String>, val started: Long, val took: Int? = null)
+
+    /** The last triage on the summary: how many it had, how many left, and the rows still here. */
+    data class Progress(val total: Int, val done: Int, val rest: List<InboxBrief.Row>)
 
     /**
      * One item of the triage: its row, what you did with it here (null: still open; its stamp), [failed]: the last
@@ -174,13 +202,22 @@ class InboxBriefModel(
         val gone: List<String> = emptyList(),
         val receipts: List<Brief.Receipt> = emptyList(),
         val triage: Triage? = null,
-        val pending: Pending? = null,
         /** The stuck row whose "Lembrar" is asking for a confirm. */
         val asking: String? = null,
         val sending: Boolean = false,
-        val failed: Boolean = false,
-        /** Back from the triage with something done: the receipts and the end line in the summary's place. */
+        /** What did not reach the server, for its line under the summary. */
+        val failure: Failure? = null,
+        /** Back from the triage with something done: its end in the summary's place ("Tudo em dia" or "X de Y"). */
         val end: Boolean = false,
+        /** The last triage, for its end. */
+        val last: Last? = null,
+        /** "Tudo em dia" was on screen once: from then on it is one line (mock v5, note 6). */
+        val endSeen: Boolean = false,
+        /** "Dispensar N paradas…" is open: its list in place, with the rows still [picked]. */
+        val sweeping: Boolean = false,
+        val picked: Set<String> = emptySet(),
+        /** The row whose actions a long press opened in a sheet. */
+        val held: String? = null,
         /** The triage's items whose last action did not reach the server, by key. */
         val saveFailed: Set<String> = emptySet(),
         /** The triage's items whose E, S or M is on its way, by key. */
@@ -194,13 +231,27 @@ class InboxBriefModel(
     ) {
         val groups: Brief.Groups get() = Brief.groups(brief, gone)
         val queue: List<InboxBrief.Row> get() = Brief.triageRows(brief, gone)
+        val sweep: List<InboxBrief.Sweep> get() = Brief.sweepRows(brief, gone)
 
-        /** "Parecem concluídas": its rows, and the receipt of the one just handled in it. */
-        val doneList: List<Brief.DoneItem>
-            get() = Brief.doneList(
-                brief, gone,
-                pending?.takeIf { it.inline && it.keys.size == 1 }?.let { p -> p.keys[0] to (p.receipts.firstOrNull()?.did ?: Brief.Did.Done) },
-            )
+        /** The row a long press holds, while it is still here. */
+        val heldRow: InboxBrief.Row? get() = held?.takeIf { it !in gone }?.let { Brief.row(brief, it) }
+
+        /** The last triage: its rows, how many were settled, and the ones still here. */
+        val progress: Progress
+            get() {
+                val keys = last?.keys.orEmpty()
+                val rest = keys.mapNotNull { k -> if (k in gone) null else Brief.row(brief, k) }
+                return Progress(keys.size, keys.size - rest.size, rest)
+            }
+
+        /** The end in the summary's place: none, "Tudo em dia" (big, then one line once seen) or stopped midway. */
+        val endKind: End?
+            get() = when {
+                !end -> null
+                progress.rest.isNotEmpty() -> End.Partial
+                endSeen -> End.Line
+                else -> End.Card
+            }
 
         /** The triage's items in its order, each with what was done to it here (null: still open). */
         val items: List<FocusItem>
@@ -216,97 +267,92 @@ class InboxBriefModel(
         val counts: Brief.Counts get() = Brief.counts(receipts)
     }
 
+    enum class End { Card, Line, Partial }
+
     private val _state = MutableStateFlow(State(brief))
     val state: StateFlow<State> = _state.asStateFlow()
-    private var timer: Job? = null
 
     /** The server edited the message (a later open the same day): keep what was done here. */
     fun update(brief: InboxBrief) = _state.update { if (it.brief == brief) it else it.copy(brief = brief) }
 
-    // ---- what removes rows: 5 s of "Desfazer", then the server ----
+    // ---- the rows' actions: at once to the server, no undo (mock v5). The row leaves now; a refusal brings it back ----
 
-    private fun later(label: Label, n: Int, keys: List<String>, receipts: List<Brief.Receipt>, inline: Boolean = false, run: suspend () -> Boolean) {
-        flush()
-        val p = Pending(label, n, keys, receipts, inline, run)
-        _state.update { it.copy(gone = it.gone + keys, receipts = it.receipts + receipts, pending = p, failed = false) }
-        timer = scope.launch {
-            delay(windowMs)
-            commit(p)
-        }
-    }
-
-    private suspend fun commit(p: Pending) {
-        _state.update { if (it.pending === p) it.copy(pending = null) else it }
-        val ok = try {
-            p.run()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            false
-        }
-        if (!ok) _state.update { s -> s.copy(gone = s.gone - p.keys.toSet(), receipts = s.receipts.filter { r -> p.receipts.none { it === r } }, failed = true) }
-    }
-
-    /** A newer action sends the waiting one now. */
-    fun flush() {
-        val p = _state.value.pending ?: return
-        timer?.cancel()
-        timer = null
-        _state.update { it.copy(pending = null) }
-        scope.launch { commit(p) }
-    }
-
-    fun undo() {
-        val p = _state.value.pending ?: return
-        timer?.cancel()
-        timer = null
-        _state.update { s ->
-            val triage = s.triage?.let { t ->
-                // In the triage, the row comes back as the current one.
-                val at = if (p.keys.size == 1) t.keys.indexOf(p.keys[0]) else -1
-                if (at >= 0) t.copy(at = at) else t
+    private fun act(keys: List<String>, receipts: List<Brief.Receipt>, failure: Failure, run: suspend () -> Boolean) {
+        _state.update { it.copy(gone = it.gone + keys, receipts = it.receipts + receipts, failure = null, held = null) }
+        scope.launch {
+            val ok = try {
+                run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
             }
-            s.copy(
-                pending = null,
-                gone = s.gone - p.keys.toSet(),
-                receipts = s.receipts.filter { r -> p.receipts.none { it === r } },
-                triage = triage,
-            )
+            if (!ok) {
+                _state.update { s ->
+                    s.copy(gone = s.gone - keys.toSet(), receipts = s.receipts.filter { r -> receipts.none { it === r } }, failure = failure)
+                }
+            }
         }
     }
 
     fun concludeAll() {
         val rows = _state.value.groups.done
         if (rows.isEmpty()) return
-        later(
-            Label.DoneMany, rows.size, rows.map { it.key },
-            listOf(Brief.Receipt("batch:${rows.size}:${now()}", "", Brief.Did.Done, n = rows.size)),
-        ) { port.done(rows) }
+        act(rows.map { it.key }, listOf(Brief.Receipt("batch:${rows.size}:${now()}", "", Brief.Did.Done, n = rows.size)), Failure.Done) { port.done(rows) }
     }
 
-    /** [inline]: from its row in "Parecem concluídas" (✓), its receipt in the row's place. */
-    fun conclude(row: InboxBrief.Row, inline: Boolean = false) =
-        later(Label.DoneOne, 1, listOf(row.key), listOf(Brief.Receipt(row.key, row.title, Brief.Did.Done)), inline) { port.done(listOf(row)) }
+    /** "Concluir" (E on a row, or its sheet). */
+    fun conclude(row: InboxBrief.Row) =
+        act(listOf(row.key), listOf(Brief.Receipt(row.key, row.title, Brief.Did.Done)), Failure.Done) { port.done(listOf(row)) }
 
-    /** "Não fechar" (x on its row, [inline]) or "Manter aberta" (triage): 5 s of "Desfazer", then the server. */
-    fun keep(row: InboxBrief.Row, inline: Boolean = false) =
-        later(Label.Kept, 1, listOf(row.key), listOf(Brief.Receipt(row.key, row.title, Brief.Did.Kept)), inline) { port.keep(row) }
+    /** "Não fechar": not offered as done again until the thread has a newer line. */
+    fun keep(row: InboxBrief.Row) =
+        act(listOf(row.key), listOf(Brief.Receipt(row.key, row.title, Brief.Did.Kept)), Failure.Keep) { port.keep(row) }
 
+    /** "Adiar até amanhã 9h". */
     fun snooze(row: InboxBrief.Row) {
         val until = Brief.tomorrowAt9(now())
-        later(Label.Snoozed, 1, listOf(row.key), listOf(Brief.Receipt(row.key, row.title, Brief.Did.Snoozed))) { port.snooze(row, until) }
+        act(listOf(row.key), listOf(Brief.Receipt(row.key, row.title, Brief.Did.Snoozed, until = until)), Failure.Snooze) { port.snooze(row, until) }
+    }
+
+    /** "Dispensar até precisar de você": only for you, it comes back by itself (on a room's main: its waits clear). */
+    fun dismiss(row: InboxBrief.Row) =
+        act(listOf(row.key), listOf(Brief.Receipt(row.key, row.title, Brief.Did.Dismissed)), Failure.Dismiss) { port.dismiss(listOf(row), "row") }
+
+    // ---- a long press on a row: its actions in a sheet ----
+
+    fun hold(key: String?) = _state.update { it.copy(held = key) }
+
+    // ---- "Dispensar N paradas…" (C): a list to review, every row checked; uncheck what stays ----
+
+    fun openSweep() = _state.update { it.copy(sweeping = true, picked = it.sweep.mapTo(LinkedHashSet()) { r -> r.key }, failure = null) }
+
+    fun pick(key: String, on: Boolean) = _state.update { it.copy(picked = if (on) it.picked + key else it.picked - key) }
+
+    fun cancelSweep() = _state.update { it.copy(sweeping = false) }
+
+    fun confirmSweep() {
+        val s = _state.value
+        val rows = s.sweep.filter { it.key in s.picked }
+        _state.update { it.copy(sweeping = false) }
+        if (rows.isEmpty()) return
+        act(
+            rows.map { it.key },
+            listOf(Brief.Receipt("sweep:${rows.size}:${now()}", "", Brief.Did.Dismissed, n = rows.size)),
+            Failure.Dismiss,
+        ) { port.dismiss(rows, "sweep") }
     }
 
     // ---- "Lembrar": a confirm, then your line in the thread ----
 
-    fun ask(key: String?) = _state.update { it.copy(asking = key, failed = false) }
+    fun ask(key: String?) = _state.update { it.copy(asking = key, failure = null) }
 
     fun remindText(row: InboxBrief.Stuck, template: String): String? = row.who?.let { template.format(Brief.remindTag(it)) }
 
     fun remind(row: InboxBrief.Stuck, text: String) {
         val who = row.who ?: return
         if (_state.value.sending) return
-        _state.update { it.copy(sending = true, failed = false) }
+        _state.update { it.copy(sending = true, failure = null) }
         scope.launch {
             val ok = try {
                 port.remind(row, text)
@@ -316,7 +362,7 @@ class InboxBriefModel(
                 false
             }
             _state.update { s ->
-                if (!ok) return@update s.copy(sending = false, asking = null, failed = true)
+                if (!ok) return@update s.copy(sending = false, asking = null, failure = Failure.Save)
                 val gone = s.copy(
                     sending = false,
                     asking = null,
@@ -334,12 +380,17 @@ class InboxBriefModel(
     private var advanceJob: Job? = null
     private val asked = HashSet<String>()
 
-    fun startTriage() {
+    /** "Triar agora", or "Continuar (N)" after a stop ([resume]): the rows still here, in order; a continue keeps its first start. */
+    fun startTriage(resume: Boolean = false) {
         val queue = _state.value.queue
         if (queue.isEmpty()) return
-        flush()
+        val keys = queue.map { r -> r.key }
         _state.update {
-            it.copy(triage = Triage(queue.map { r -> r.key }, 0), asking = null, end = false, failed = false, focusFailed = false, saveFailed = emptySet(), saving = emptySet())
+            it.copy(
+                triage = Triage(keys, 0), asking = null, end = false, failure = null, focusFailed = false,
+                saveFailed = emptySet(), saving = emptySet(), sweeping = false, held = null,
+                last = if (resume && it.last != null) it.last.copy(took = null) else Last(keys, now()),
+            )
         }
         loadPeeks(queue)
         loadThreads()
@@ -356,16 +407,17 @@ class InboxBriefModel(
     }
 
     /**
-     * Concluir (E), Adiar (S, [untilMs]) or Manter aberta (M, a "parece concluída" only): sent now, as a reply (Pamela,
+     * Concluir (E), Adiar (S, [untilMs]), Dispensar (D) or Manter aberta (M, a "parece concluída" only): sent now, as a reply (Pamela,
      * thread 2ab5c1c0: no hold and no "Desfazer" at the end). While it is on its way the item's actions wait; once the
      * server took it, the item gets its stamp and the triage goes on (when it is the one on screen). Refused: the item
      * stays as it was, with "Não deu para salvar" (chat-desktop#482). On an item already handled, another action takes
-     * its place, after taking back what the routes let go of ([steps]): a concluded thread opens again, a snooze ends.
+     * its place, after taking back what the routes let go of ([steps]): a concluded thread opens again, a snooze ends;
+     * a dismissed one only takes Concluir ([Brief.canSettle]).
      */
     fun settle(did: Brief.Did, untilMs: Long? = null) {
         val s = _state.value
         val item = s.items.getOrNull(s.at) ?: return
-        if (s.sending || item.saving || !allows(item.row, did) || (item.did == did && did != Brief.Did.Snoozed)) return
+        if (s.sending || item.saving || !allows(item.row, did) || !Brief.canSettle(item.did, did)) return
         val row = item.row
         val until = if (did == Brief.Did.Snoozed) untilMs ?: Brief.tomorrowAt9(now()) else untilMs
         val receipt = Brief.Receipt(row.key, row.title, did, until = until)
@@ -383,6 +435,7 @@ class InboxBriefModel(
                         Step.Act -> when (did) {
                             Brief.Did.Done -> port.done(listOf(row))
                             Brief.Did.Kept -> port.keep(row)
+                            Brief.Did.Dismissed -> port.dismiss(listOf(row), "triage")
                             else -> port.snooze(row, until!!)
                         }
                     }
@@ -413,7 +466,7 @@ class InboxBriefModel(
                         receipts = receipts,
                         saveFailed = st.saveFailed + row.key,
                         // Back in the summary: its own line says so.
-                        failed = st.failed || st.triage == null,
+                        failure = if (st.triage == null) st.failure ?: Failure.Save else st.failure,
                         end = st.end && receipts.isNotEmpty(),
                     )
                 }
@@ -423,40 +476,58 @@ class InboxBriefModel(
         }
     }
 
-    /** Responder (R): your line in the thread now, then on to the next item. */
-    fun reply(text: String) {
+    /**
+     * Responder (R) is the room's own composer on the item's thread (TriageReply, web triageReply.ts; decocms/chat#1677):
+     * its send is the room's optimistic send. On its way ([replyStarted]) the item's other actions wait; the server's yes
+     * ([replySent]) gives the item "respondida", reads the thread again (its copy takes the sending row's place) and, after
+     * [REPLY_BEAT_MS], goes on to the next open item. A refusal stays in the thread as "Não enviada", with no stamp.
+     */
+    fun replyStarted(key: String) {
         val s = _state.value
-        val item = s.items.getOrNull(s.at) ?: return
-        val body = text.trim()
-        if (item.did == Brief.Did.Replied || body.isEmpty() || s.sending || item.saving) return
+        val item = s.items.firstOrNull { it.key == key } ?: return
+        if (item.did != null) return
+        _state.update { it.copy(sending = true, focusFailed = false, saving = it.saving + key, saveFailed = it.saveFailed - key) }
+    }
+
+    fun replySent(key: String, ok: Boolean) {
+        val s = _state.value
+        val item = s.items.firstOrNull { it.key == key }
         val triage = s.triage
-        // One request an item at a time, as Concluir, Adiar and Manter aberta: the reply holds the item's other actions.
-        _state.update { it.copy(sending = true, focusFailed = false, saving = it.saving + item.key) }
+        _state.update { st ->
+            if (!ok || item == null) {
+                st.copy(sending = false, saving = st.saving - key)
+            } else {
+                st.copy(
+                    sending = false,
+                    saving = st.saving - key,
+                    end = st.end || st.triage == null,
+                    gone = if (key in st.gone) st.gone else st.gone + key,
+                    receipts = st.receipts.filterNot { it.key == key } + Brief.Receipt(key, item.row.title, Brief.Did.Replied),
+                    saveFailed = st.saveFailed - key,
+                )
+            }
+        }
+        if (!ok || item == null) return
+        // The thread again, with the server's copy of the reply (the same client id keeps its row: no flicker).
+        reloadThread(item.row)
         scope.launch {
-            val ok = try {
-                port.remind(item.row, body)
+            delay(REPLY_BEAT_MS)
+            // Moves on only from its own item: you may have swiped to another one while it was on its way.
+            val after = _state.value
+            if (after.triage != null && after.triage.keys == triage?.keys && after.items.getOrNull(after.at)?.key == key) advance()
+        }
+    }
+
+    private fun reloadThread(row: InboxBrief.Row) {
+        scope.launch {
+            val got = try {
+                port.thread(row)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                false
+                null
             }
-            _state.update { st ->
-                if (!ok) {
-                    st.copy(sending = false, focusFailed = true, saving = st.saving - item.key)
-                } else {
-                    st.copy(
-                        sending = false,
-                        saving = st.saving - item.key,
-                        end = st.end || st.triage == null,
-                        gone = if (item.key in st.gone) st.gone else st.gone + item.key,
-                        receipts = st.receipts.filterNot { it.key == item.key } + Brief.Receipt(item.key, item.row.title, Brief.Did.Replied),
-                        saveFailed = st.saveFailed - item.key,
-                    )
-                }
-            }
-            // Moves on only from its own item: you may have swiped to another one while it was on its way.
-            val after = _state.value
-            if (ok && after.triage != null && after.triage.keys == triage?.keys && after.items.getOrNull(after.at)?.key == item.key) advance()
+            if (got != null) _state.update { it.copy(threads = it.threads + (row.key to got)) }
         }
     }
 
@@ -485,7 +556,13 @@ class InboxBriefModel(
         advanceJob?.cancel()
         val mine = s.receipts.any { it.key in t.keys } || s.saving.any { it in t.keys }
         // A send that failed in the triage: the summary says so too (the item is back in its list).
-        _state.update { it.copy(triage = null, focusFailed = false, end = mine, failed = it.failed || it.saveFailed.isNotEmpty()) }
+        _state.update {
+            it.copy(
+                triage = null, focusFailed = false, end = mine,
+                failure = if (it.saveFailed.isNotEmpty()) it.failure ?: Failure.Save else it.failure,
+                last = it.last?.copy(took = Brief.took(it.last.started, now())),
+            )
+        }
     }
 
     /** "Abrir a thread" (and a tap on the title or on a message): leaves the triage; returns the row to open. */
@@ -496,8 +573,11 @@ class InboxBriefModel(
         return row
     }
 
-    /** "voltar ao resumo". */
-    fun back() = _state.update { it.copy(end = false) }
+    /** "Voltar ao resumo": the boxes again; "Tudo em dia" is one line from now on. */
+    fun back() = _state.update { it.copy(end = false, endSeen = it.endSeen || it.endKind == End.Card) }
+
+    /** "Tudo em dia" was on screen and the summary left it: the next time it is one line (web SmartBrief `endShown`). */
+    fun endShown() = _state.update { if (it.endKind == End.Card) it.copy(endSeen = true) else it }
 
     private fun loadPeeks(rows: List<InboxBrief.Row>) {
         val want = rows.filter { it.key !in _state.value.peeks }
@@ -535,6 +615,9 @@ class InboxBriefModel(
     }
 
     companion object {
+        /** After the server took a reply, the triage stays on its item this long, so you see it land (web REPLY_BEAT_MS). */
+        const val REPLY_BEAT_MS = 900L
+
         /** The last item's stamp shows this long before the triage ends by itself. */
         const val END_DELAY_MS = 450L
 
@@ -552,7 +635,7 @@ class InboxBriefModel(
             Step.Act,
         )
 
-        /** Manter aberta only on a "parece concluída" (web TriageFocus act: M); the rest on every item. */
+        /** Manter aberta only on a "parece concluída" (web TriageFocus act: M, shown off elsewhere); the rest on every item. */
         fun allows(row: InboxBrief.Row, did: Brief.Did): Boolean = did != Brief.Did.Kept || row is InboxBrief.Done
     }
 }
@@ -561,7 +644,7 @@ class InboxBriefModel(
 object InboxBriefs {
     private val models = HashMap<String, InboxBriefModel>()
 
-    /** Sends outlive the screen: leaving the Inbox does not drop a "Concluir" waiting its 5 s. */
+    /** Sends outlive the screen: leaving the Inbox does not drop a "Concluir" on its way. */
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
 
     fun model(room: String, message: Long, brief: InboxBrief, port: () -> BriefPort): InboxBriefModel = synchronized(models) {

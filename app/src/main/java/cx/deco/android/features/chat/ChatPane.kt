@@ -1147,7 +1147,7 @@ private fun Arriving(fresh: Boolean, reduced: Boolean, content: @Composable () -
  * Apagar.
  */
 @Composable
-private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard: (String) -> Unit, content: @Composable () -> Unit) {
+internal fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard: (String) -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.testTag(A11y.Chat.OUTGOING)) {
         Box(Modifier.alpha(0.5f)) { content() }
         if (item.failed) {

@@ -12,7 +12,7 @@
     <string name="triage_older">Earlier messages are in the thread</string>
     <string name="triage_no_messages">Open the thread to see its messages.</string>
     <string name="triage_you">You</string>
-    <string name="triage_swipe_hint">swipe sideways to move between items</string>
+    <string name="triage_swipe_hint">Swipe to move between items. You can go back and change the action.</string>
     <string name="triage_conclude">Conclude</string>
     <string name="triage_snooze">Snooze</string>
     <string name="triage_reply">Reply</string>
@@ -40,5 +40,9 @@
         <item quantity="one">%1$d kept open</item>
         <item quantity="other">%1$d kept open</item>
     </plurals>
-    <string name="triage_did_snoozed_until">snoozed until %1$s</string>
+    <string name="triage_dismiss">Dismiss</string>
+    <string name="triage_keep_short">Keep</string>
+    <string name="triage_keep_off">Keep is only for what looks done</string>
+    <string name="triage_stamp_dismissed">dismissed until you\'re needed</string>
+    <string name="triage_sending">sending…</string>
 </resources>

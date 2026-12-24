@@ -5,7 +5,7 @@ import cx.deco.android.core.chat.InboxBrief
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** inbox.done-one-by-one (decocms/chat #1379): the web's triageRows and doneList. */
+/** inbox.done-one-by-one (decocms/chat #1379): the web's triageRows and proofText. */
 class InboxBriefDoneTest {
     private val need = InboxBrief.Need("b1/e1", "b1", "Produto", "e1", "Plano", verb = "decide")
     private val done1 = InboxBrief.Done("b2/e2", "b2", "Loja", "e2", "Review", proof = "delivered")
@@ -17,13 +17,6 @@ class InboxBriefDoneTest {
     fun theTriageGoesThroughWhatLooksDoneBetweenNeedsAndStuck() {
         assertEquals(listOf(need.key, done1.key, done2.key, stuck.key), Brief.triageRows(brief, emptyList()).map { it.key })
         assertEquals(listOf(need.key, done2.key, stuck.key), Brief.triageRows(brief, listOf(done1.key)).map { it.key })
-    }
-
-    @Test
-    fun theRowJustHandledShowsItsReceiptInItsPlaceAndTheOthersLeave() {
-        val list = Brief.doneList(brief, listOf(done1.key, done2.key), done2.key to Brief.Did.Kept)
-        assertEquals(listOf(Brief.DoneItem(done2, Brief.Did.Kept)), list)
-        assertEquals(listOf(Brief.DoneItem(done1, null), Brief.DoneItem(done2, null)), Brief.doneList(brief, emptyList(), null))
     }
 
     @Test
