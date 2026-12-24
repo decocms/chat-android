@@ -715,6 +715,8 @@ fun ChatPane(
                             }
                         }
                     }
+                    // chat.day-pill: the day of the topmost message in view while you scroll, over the list.
+                    DayPillOverlay(listState, items, now, Modifier.align(Alignment.TopCenter))
                     val below = if (pinned) 0 else NewMessages.countBelow(roomMessages, leftAt, state.me)
                     JumpButtons(
                         latest = NewMessages.showsLatest(pinned, below, far),
