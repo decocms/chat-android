@@ -99,6 +99,9 @@ A change you have not looked at is not finished.
 3. **`make run` force-stops the old process first.** Launching over a running app
    shows stale UI.
 4. **One emulator.** Don't boot others; `ANDROID_SERIAL` picks a device when several are attached.
+   Boot it without a window (`emulator -avd <name> -no-window -no-audio`): this is somebody's Mac, and `make screenshot`
+   works the same. Whoever booted it shuts it down when done (`adb -s emulator-XXXX emu kill`); leave alone one that was
+   already running.
 5. **Mirror chat-ios.** A feature in `App/Features/X` lands in `features/x`; a core
    type in `App/Core/...` lands in `core/...`. Read the Swift first: it holds the
    server quirks already paid for.
