@@ -96,5 +96,13 @@
  "ic_room_threads": "message-dots-square",
  "ic_room_undo": "reverse-left",
  "ic_search": "search-md",
- "ic_star": "star-01"
+ "ic_star": "star-01",
+ "ic_room_canvas": "pen-tool-02",
+ "ic_canvas_hand": "hand",
+ "ic_canvas_select": "cursor-02",
+ "ic_canvas_rect": "square",
+ "ic_canvas_arrow": "arrow-up-right",
+ "ic_canvas_text": "type-01",
+ "ic_canvas_minus": "minus",
+ "ic_canvas_redo": "reverse-right"
 }

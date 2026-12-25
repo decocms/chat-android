@@ -1520,8 +1520,11 @@ private val FOOT_PANES = listOf("apps", "files")
 /** The panes the foot bar opens itself (Doc, Apps, Arquivos): not repeated in ⋮. */
 private val THREAD_BAR_PANES = listOf("doc") + FOOT_PANES
 
-/** ⋮'s panes section over the foot bar: the panes not in the bar, Equipe then Lembretes (web `MENU_ORDER`). */
-private val MENU_THREAD_PANES = listOf("people", "reminders")
+/**
+ * ⋮'s panes section over the foot bar: the panes not in the bar, Equipe then Lembretes (web `MENU_ORDER`), then Canvas
+ * (chat.doc-canvas: web ranks it after them).
+ */
+private val MENU_THREAD_PANES = listOf("people", "reminders", "canvas")
 
 /** The web phone ⋮'s panes, in its order (panelViews.ts `phoneMenuPanes` without the bar's Doc and Equipe). */
 private val MENU_PANES = listOf("files", "apps", "reminders")

@@ -264,6 +264,9 @@ features/agents/           AgentsPane (✻: state, switches, queue, Adicionar ag
 features/docs/             DocPane (doc: parts, Markdown, mermaid/app web views, cards, versions, edit),
                            TasksPane (+ TaskList, also drawn in a thread's doc), DecisionsPane,
                            RemindersPane; DocsModel + DocCommands (the room commands they send)
+                           CanvasPane (chat.doc-canvas: the doc's canvas, a tab after Doc; the web's editor as
+                           assets/canvas-editor.js, rebuilt by tools/canvas-editor/build.sh from a decocms/chat checkout,
+                           + assets/canvas-host.js = the app's socket; an agent's open_canvas = room event openDoc pane canvas)
 features/files/            FilesPane (tabs, folders, versions, Nesta thread, upload), FileViewer
                            (full screen: zoom/swipe images, PDF, HTML, Markdown, CSV, audio),
                            RoomUploads (Uri → room file: the composer's attachments use it), FileCache

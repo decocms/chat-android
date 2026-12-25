@@ -101,6 +101,11 @@ sealed interface RoomEvent {
      * list now; [unread] a thread a new mention brought back with news.
      */
     data class ThreadFollow(val dismissed: List<String>, val unread: String?) : RoomEvent
+    /**
+     * An agent opened a doc beside the chat for you (MCP open_doc; shared/events.ts `openDoc`): [epic] its thread, ""
+     * the room's doc. [pane] "canvas" (MCP open_canvas, chat-ux chat.doc-canvas): the Canvas tab instead of the Doc.
+     */
+    data class OpenDoc(val epic: String, val pane: String? = null) : RoomEvent
 
     companion object {
         /** One JSON-RPC 2.0 text frame → an event, or null for what the app ignores. */
@@ -165,6 +170,7 @@ sealed interface RoomEvent {
                 "meta" -> Meta(str("title"), decodeOr(p["archived"], null as RoomArchived?), p.containsKey("archived"))
                 "conns" -> Connections
                 "threadFollow" -> ThreadFollow(decodeOr(p["dismissed"], emptyList()), str("unread"))
+                "openDoc" -> OpenDoc(str("epic") ?: return null, str("pane"))
                 "poll" -> PollChanged(decode(p["poll"] ?: return null))
                 "acks", "ackRows" -> Acks(decode(p["acks"] ?: return null), merge = method == "ackRows")
                 "receipts" -> Receipts(decode(p["receipts"] ?: return null))
