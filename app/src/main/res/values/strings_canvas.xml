@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- chat.doc-canvas (features/docs/CanvasPane.kt): the web's CanvasPane.svelte words. -->
+<resources>
+    <string name="pane_canvas">Canvas</string>
+    <string name="canvas_tool_hand">Mover o quadro</string>
+    <string name="canvas_tool_select">Selecionar</string>
+    <string name="canvas_tool_rect">Caixa</string>
+    <string name="canvas_tool_ellipse">Círculo</string>
+    <string name="canvas_tool_arrow">Seta</string>
+    <string name="canvas_tool_text">Texto</string>
+    <string name="canvas_zoom_out">Diminuir</string>
+    <string name="canvas_zoom_in">Aumentar</string>
+    <string name="canvas_fit">Ver tudo</string>
+    <string name="canvas_undo">Desfazer</string>
+    <string name="canvas_redo">Refazer</string>
+    <string name="canvas_delete">Apagar seleção</string>
+    <string name="canvas_denied">Sem acesso ao canvas desta sala.</string>
+    <string name="canvas_connecting">Conectando…</string>
+    <string name="canvas_empty">Desenhe com as ferramentas, ou peça ao seu Claude (canvas_draw).</string>
+</resources>

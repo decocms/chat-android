@@ -298,6 +298,20 @@ object A11y {
         fun suggestion(i: Int) = "room.suggestion.$i"
     }
 
+    /** chat.doc-canvas: the doc's canvas (features/docs/CanvasPane). */
+    object Canvas {
+        const val BOARD = "canvas.board"
+        const val ZOOM = "canvas.zoom"
+        const val ZOOM_IN = "canvas.zoomIn"
+        const val ZOOM_OUT = "canvas.zoomOut"
+        const val FIT = "canvas.fit"
+        const val UNDO = "canvas.undo"
+        const val REDO = "canvas.redo"
+        const val DELETE = "canvas.delete"
+        const val HINT = "canvas.hint"
+        fun tool(id: String) = "canvas.tool.$id"
+    }
+
     /** The doc pane (features/docs): mirrors chat-ios `A11y.Doc`. */
     object Doc {
         const val TEXT = "pane.docText"
