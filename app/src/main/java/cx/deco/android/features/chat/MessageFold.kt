@@ -145,6 +145,7 @@ internal fun MessageFold(
     revealRequest: Int,
     label: String,
     background: Color,
+    folds: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val reveal = revealRequest != 0 && revealRequest != state.revealed
@@ -164,7 +165,8 @@ internal fun MessageFold(
 
     SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
         val bodyConstraints = constraints.copy(minHeight = 0)
-        val cap = minOf(MessageFoldGeometry.LIMIT_DP.dp.roundToPx(), constraints.maxHeight)
+        // chat.message-app-embed: a message with an app never folds (web #1687, desktop #494).
+        val cap = if (folds) minOf(MessageFoldGeometry.LIMIT_DP.dp.roundToPx(), constraints.maxHeight) else Int.MAX_VALUE
         val body = subcompose(FoldSlot.Body) {
             FoldViewport(cap, expansion, background, content)
         }.single().measure(bodyConstraints)
