@@ -68,6 +68,40 @@ object DocParts {
         return null
     }
 
+    /** The app marker that [line] is (already trimmed), or null; docs and messages read it the same. */
+    fun app(line: String): DocPart.App? {
+        val m = APP.matchEntire(line) ?: return null
+        val args = AppArgs.parse(m.groupValues[3]) ?: return null
+        return DocPart.App(m.groupValues[1], m.groupValues[2], AppSize.of(m.groupValues[4]), args = args)
+    }
+
+    /**
+     * chat.message-apps: a message's text as Markdown and the app markers on lines of their own (outside code fences),
+     * numbered by [DocPart.App.occurrence]. Cards, diagrams and tasks stay the message's own Markdown.
+     */
+    fun message(text: String): List<DocPart> {
+        if ("[[app:" !in text) return listOf(DocPart.Markdown(text))
+        val parts = mutableListOf<DocPart>()
+        val buffer = mutableListOf<String>()
+        var fence = false
+        var apps = 0
+        fun flush() {
+            val joined = buffer.joinToString("\n")
+            if (joined.isNotBlank()) parts += DocPart.Markdown(joined.trim('\n'))
+            buffer.clear()
+        }
+        for (line in text.split("\n")) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("```")) fence = !fence
+            val app = if (fence) null else app(trimmed)
+            if (app == null) { buffer += line; continue }
+            flush()
+            parts += app.copy(occurrence = apps++)
+        }
+        flush()
+        return parts
+    }
+
     fun parse(text: String, liveTasks: Boolean = false): List<DocPart> {
         val parts = mutableListOf<DocPart>()
         val buffer = mutableListOf<String>()
@@ -108,11 +142,9 @@ object DocParts {
                     codeFence = true
                     buffer += line
                 }
-                APP.matches(trimmed) && APP.find(trimmed)!!.groupValues[3].let { it.isEmpty() || AppArgs.parse(it) != null } -> {
+                app(trimmed) != null -> {
                     flush()
-                    val m = APP.find(trimmed)!!
-                    val args = AppArgs.parse(m.groupValues[3]).orEmpty()
-                    parts += DocPart.App(m.groupValues[1], m.groupValues[2], AppSize.of(m.groupValues[4]), parts.count { it is DocPart.App }, args)
+                    parts += app(trimmed)!!.copy(occurrence = parts.count { it is DocPart.App })
                 }
                 liveTasks && TASKS_HEAD.matches(line) -> {
                     buffer += line

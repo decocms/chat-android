@@ -214,6 +214,8 @@ fun ChatPane(
     val items = remember(bodyMessages, state.me, started, now / 60_000) {
         Timeline.build(bodyMessages, state.me, zone, started, now.toDouble()).asReversed()
     }
+    // chat.message-apps: only the most recent apps of the thread load live.
+    val liveApps = remember(bodyMessages) { MessageApps.live(bodyMessages) }
     val of = stringResource(R.string.chat_agent_of)
     val workers = remember(state, thread, now) { Footers.workers(state, thread, now) { a, p -> of.format(a, p) } }
     val working = remember(state, thread, now) { Footers.working(state, thread, now) }
@@ -582,7 +584,7 @@ fun ChatPane(
 
     // agents.picture: the room's agents' own pictures (roster), for the faces of their messages and quotes.
     val agentPictures = rememberAgentPictures(container.api, roomId, container.me.agentsChanged)
-    androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich, LocalChatModel provides model, LocalAgentPictures provides agentPictures) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalRichEnv provides rich, LocalChatModel provides model, LocalAgentPictures provides agentPictures, LocalLiveMessageApps provides liveApps) {
         Column(
             modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                 // composer.keyboard-inset: the host's Scaffold already pads the nav bar.
