@@ -368,6 +368,11 @@ private fun FullRow(
                     }
                 }
             }
+            if (!reacted && !faces && footer?.statuses.isNullOrEmpty() && blockLast(message)) {
+                // No row under a body that ends in buttons, a card or a poll: keep 8 under it (web `pb-2`), else the
+                // same author's next line (0 above it) touches the buttons (deco.chat thread 0f346c0a).
+                Spacer(Modifier.height(RoomLayout.underBlock))
+            }
             if (faces && !reacted) {
                 // Faces only: the same 24 row under the message, right-aligned (web `data-faces-only`); the next
                 // message's gap comes after it, so they never touch it. Under media it keeps 8, as the chips.
@@ -517,6 +522,14 @@ fun hangBelow(message: Message, @Suppress("UNUSED_PARAMETER") footer: Footers.Fo
 private fun mediaLast(state: RoomState, message: Message): Boolean =
     ThreadCardInfo.of(state, message.id) != null || (message.files.isNotEmpty() && !message.edited) ||
         (message.files.isEmpty() && Choices.of(message) != null && !message.edited)
+
+/**
+ * Whether [message]'s body ends in a block: an agent's choices, or a card or a poll with no text under it (web
+ * Message.svelte `[data-interactive-state]:last-child`). Files, a post on X or "(editada)" under it end it instead.
+ */
+internal fun blockLast(message: Message): Boolean =
+    !message.deleted && !message.edited && message.files.isEmpty() && Tweets.ids(message.text).isEmpty() &&
+        (Choices.of(message) != null || (message.text.isEmpty() && (message.card != null || message.poll != null)))
 
 /** An agent's name in the colour of its model (web `--vb-agent-*-text`). */
 @Composable

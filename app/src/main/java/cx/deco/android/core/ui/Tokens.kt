@@ -135,6 +135,11 @@ object RoomLayout {
     val followTop = 0.dp
     /** Between a message's media (image, choices, a thread card) and the row of chips and faces under it (`mt-2`). */
     val underMedia = 8.dp
+    /**
+     * Under a body that ends in a block (an agent's choices, a card, a poll) when no row of chips or faces follows
+     * (web `pb-2`): the next message of the same author has no gap of its own ([followTop]).
+     */
+    val underBlock = Spacing.md
     /** Between a message's parts: head, text, files, reactions (`space-y-1`). */
     val parts = 4.dp
     /** The author's name to the time. */
