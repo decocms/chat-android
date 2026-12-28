@@ -139,6 +139,7 @@ import cx.deco.android.features.files.FileViewer
 import cx.deco.android.features.files.FilesModel
 import cx.deco.android.features.files.FilesPane
 import cx.deco.android.features.home.RoomSwitcher
+import cx.deco.android.features.home.isDmId
 
 /**
  * A room. iOS: `App/Features/Room/` — RoomView (top bar, status bar),
@@ -271,7 +272,8 @@ fun RoomScreen(
     // Your Inbox's row in /api/me is a DM with chat (decocms/chat #1460, for the lists' "chat"); open, it stays your
     // Inbox's room (its panes, its threads, its bar), not a DM.
     val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }
-    val isDm = book?.isDM == true
+    // Direct-message links are identifiable before /api/me has supplied the book.
+    val isDm = isDmId(roomId) || book?.isDM == true
     val roomTitle = if (receiveOnly) CHAT_NAME else state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
     // navigation.search-recent: the place on screen, with its names as they are now (web visits.enter → place), for
     // the search's "Recentes".
