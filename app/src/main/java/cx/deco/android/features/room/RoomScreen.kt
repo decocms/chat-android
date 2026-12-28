@@ -128,6 +128,7 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.Epic
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.ReadPoint
+import cx.deco.android.core.chat.RoomEvent
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.CHAT_NAME
 import cx.deco.android.core.chat.isChatChannelId
@@ -135,6 +136,7 @@ import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.features.chat.ChatPane
+import cx.deco.android.features.docs.CanvasPane
 import cx.deco.android.features.files.FileViewer
 import cx.deco.android.features.files.FilesModel
 import cx.deco.android.features.files.FilesPane
@@ -287,6 +289,16 @@ fun RoomScreen(
     val conversation = isDm || isGroup
     val isSmartInbox = isSmartInboxId(roomId)
     val panes = RoomPanes.available(state, conversation, isSmartInbox = isSmartInbox, receiveOnly = receiveOnly)
+    // A Canvas requested by an agent takes the phone's threads panel's place, like selecting it in ⋮.
+    // Listen to the event itself so a second request also works when the pane selection did not change.
+    val agentCanvasAvailable by rememberUpdatedState(CanvasPane in panes && state.lost == null)
+    LaunchedEffect(model, asked) {
+        model.session.events.collect { event ->
+            if (event is RoomEvent.OpenDoc && agentCanvasAvailable && CanvasPane.paneOf(event) == CanvasPane.id) {
+                showThreads = false
+            }
+        }
+    }
     // room-shell.phone-header: "3 online · 2 agentes" / "2 agentes trabalhando" counts the room's agents listening now
     // (web: the sidebar's presence), read once as the room opens and again on /ws-me's `agents` notice for it; not on
     // presence changes (that read the room's agents on every one, 13 reads in 15 min). Reads are shared app-wide and
