@@ -28,6 +28,7 @@ import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.ChatMark
 import cx.deco.android.features.welcome.ConnectCard
+import cx.deco.android.features.welcome.LaterButton
 import cx.deco.android.features.welcome.PromptCard
 import cx.deco.android.features.welcome.WelcomeCopy
 import cx.deco.android.features.welcome.WelcomeModel
@@ -73,6 +74,7 @@ fun WelcomeGallery(mode: String, lang: String, width: Int) {
                                 WelcomeModel.Line.Prompt -> {
                                     PromptCard(lang, WelcomePrompt.of(pick ?: "claude", lang, "https://chat.decocms.com", "Ana Souza", EMAIL), copied, { copied = it },
                                         pick ?: "claude", EMAIL, client, live, false, "https://chat.decocms.com") {}
+                                    if (!skipped) LaterButton(lang) { skipped = true }
                                 }
                                 else -> {}
                             }

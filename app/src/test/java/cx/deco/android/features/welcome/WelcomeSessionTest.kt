@@ -82,6 +82,19 @@ class WelcomeSessionTest {
         assertEquals("r3", WelcomeLanding.current.value?.room)
     }
 
+    /** "Conectar depois" while waiting (thread 84a670d1): the AI you picked stays, so the later connect opens on it. */
+    @Test fun connectLaterKeepsThePick() = runBlocking {
+        val store = Store()
+        val session = WelcomeSession("ana@x.com", store, Server(emptyMap()), eager, now = { 7 })
+        session.pick("codex")
+        session.skip()
+        assertEquals("codex", session.state.value.progress.pick)
+        assertTrue(session.state.value.progress.skipped)
+        val again = WelcomeSession("ana@x.com", store, Server(emptyMap()), eager)
+        assertEquals("codex", again.state.value.progress.pick)
+        assertTrue(again.state.value.progress.skipped)
+    }
+
     @Test fun connectAddsThePickedAgentOnYourComputerInYourInbox() = runBlocking {
         val server = Server(mapOf("inbox" to online.copy(mine = emptyList())))
         val session = WelcomeSession("ana@x.com", Store(), server, eager)

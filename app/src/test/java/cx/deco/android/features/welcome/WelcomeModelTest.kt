@@ -53,6 +53,29 @@ class WelcomeModelTest {
         )
     }
 
+    /** "Conectar depois" while waiting (deco.chat thread 84a670d1): the pick stays, and the guide goes on as on a skip. */
+    @Test fun connectLaterWhileWaitingKeepsThePickAndGoesOn() {
+        val p = WelcomeModel.Progress(pick = "claude", pickedAt = 1, skipped = true)
+        assertEquals(
+            start + listOf(
+                Line.You("Claude"), Line.Guide("webCopy"), Line.Prompt, Line.You("Conectar depois"), Line.Guide("skipped"),
+                Line.Guide("roomsIn"), Line.Rooms, Line.Guide("how"), Line.How, Line.Guide("createOrPick"), Line.Create,
+            ),
+            WelcomeModel.script(p, WelcomeModel.NO_LIVE, "Conectar depois", WelcomeModel.Facts(1, 0)),
+        )
+        // On the one-tap Conectar card too.
+        val machine = WelcomeModel.Live(machine = WelcomeModel.Live.Machine("m1", "MacBook"))
+        assertEquals(
+            start + listOf(Line.You("Claude"), Line.Machine, Line.You("Conectar depois"), Line.Guide("skipped"), Line.Guide("roomsIn"), Line.Rooms),
+            WelcomeModel.script(p, machine, "Conectar depois", WelcomeModel.Facts(1, null)),
+        )
+    }
+
+    @Test fun theSkipSaysConectarDepois() {
+        assertEquals("Conectar depois", WelcomeCopy.text("pt", "skip"))
+        assertEquals("Connect later", WelcomeCopy.text("en", "skip"))
+    }
+
     @Test fun liveReadsTheMachineTheAgentAndTheGrants() {
         val agents = AgentsRoom(
             machines = listOf(

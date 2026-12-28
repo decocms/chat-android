@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import cx.deco.android.designsystem.Button
 import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton
@@ -51,6 +52,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -80,6 +83,8 @@ object WelcomeTags {
     fun line(i: Int) = "welcome.line.$i"
     fun agent(kind: String) = "welcome.agent.$kind"
     const val SKIP = "welcome.skip"
+    /** "Conectar depois" under the waiting card (web data-welcome-later). */
+    const val LATER = "welcome.later"
     const val PROMPT = "welcome.prompt"
     const val COPY = "welcome.copy"
     const val STEP = "welcome.step"
@@ -228,9 +233,13 @@ fun WelcomeChat(model: HomeModel, modifier: Modifier = Modifier, opened: (String
                                 }
                                 if (view.connecting == "failed") Text(say("connectFailed"), color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall)
                             }
+                            if (live.online == null && !progress.skipped) LaterButton(lang, session::skip)
                         }
                         WelcomeModel.Line.Connect -> ConnectCard(lang, progress.pick, progress.skipped, live.online != null, session::pick, session::skip)
-                        WelcomeModel.Line.Prompt -> PromptCard(lang, prompt, copied, { copied = it }, progress.pick ?: "claude", me.email, client, live, helpOpen, origin) { helpOpen = !helpOpen }
+                        WelcomeModel.Line.Prompt -> {
+                            PromptCard(lang, prompt, copied, { copied = it }, progress.pick ?: "claude", me.email, client, live, helpOpen, origin) { helpOpen = !helpOpen }
+                            if (live.online == null && !progress.skipped) LaterButton(lang, session::skip)
+                        }
                         WelcomeModel.Line.Rooms -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             cards.forEach { room ->
                                 Row(
@@ -425,7 +434,19 @@ internal fun PromptCard(
     }
 }
 
-/** web ConnectCard.svelte: Claude or ChatGPT (each opens its agent), or "Nenhuma / pular por agora". */
+/**
+ * "Conectar depois" (web WelcomeChat `later`, Pamela in deco.chat thread 84a670d1): the DS secondary button, its own
+ * width, under the waiting card from the first second; the onboarding goes on and the AI you picked stays picked.
+ * Its words wrap, never cut.
+ */
+@Composable
+internal fun LaterButton(lang: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = Modifier.padding(top = 6.dp).testTag(WelcomeTags.LATER)) {
+        Text(WelcomeCopy.text(lang, "skip"))
+    }
+}
+
+/** web ConnectCard.svelte: Claude or ChatGPT (each opens its agent), and "Conectar depois" under them. */
 @Composable
 internal fun ConnectCard(lang: String, picked: String?, skipped: Boolean, online: Boolean, onPick: (String) -> Unit, onSkip: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -450,8 +471,13 @@ internal fun ConnectCard(lang: String, picked: String?, skipped: Boolean, online
                 Icon(painterResource(if (chosen) R.drawable.ic_check else R.drawable.ic_arrow_forward), null, Modifier.size(18.dp))
             }
         }
-        if (!online) {
-            TextButton(onClick = onSkip, modifier = Modifier.testTag(WelcomeTags.SKIP)) { Text(WelcomeCopy.text(lang, "skip")) }
+        // "Conectar depois" (Pamela, thread 84a670d1): a secondary button of its own width under the two AIs, weaker than
+        // them; once you picked one it moves under the waiting card ([LaterButton]).
+        if (picked == null && !online) {
+            FilledTonalButton(
+                onClick = onSkip,
+                modifier = Modifier.padding(top = 4.dp).testTag(WelcomeTags.SKIP).semantics { selected = skipped },
+            ) { Text(WelcomeCopy.text(lang, "skip")) }
         }
     }
 }
