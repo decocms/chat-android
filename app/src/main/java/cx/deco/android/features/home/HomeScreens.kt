@@ -138,6 +138,9 @@ fun ArchivedScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) -> Uni
     @Composable
     fun ArchivedRow(room: ArchivedRoom, line: String, member: Boolean, open: Int = if (member) R.string.archived_enter else R.string.archived_see) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Its icon as the room has it (web ArchivedPanel's Avatar), else the marble its title draws.
+            RoomIcon(room.id, room.title, room.icon, null, size = AvatarSize.row)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(room.title)
                 Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -233,8 +236,8 @@ fun CompanyRoomsScreen(api: ChatApi, onBack: () -> Unit, onOpenRoom: (String) ->
                 }
                 items(result?.rooms.orEmpty(), key = { it.id }) { room ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.screen, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // Not your room yet: /api/books/:id/icon is members-only (403), so its initial (web CompanyRoomRow).
-                        RoomIcon(room.id, room.title, null, null, size = AvatarSize.row)
+                        // Not your room yet, but a company room's icon loads for its domain (decocms/chat#1570).
+                        RoomIcon(room.id, room.title, room.icon, null, size = AvatarSize.row)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {

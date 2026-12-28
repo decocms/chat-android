@@ -29,7 +29,18 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import cx.deco.android.core.Connectivity
 import cx.deco.android.R
 import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.isOfficialChatId
@@ -129,11 +140,29 @@ fun RoomIcon(roomId: String, title: String, icon: Double?, tint: String?, modifi
     }
     // ds.avatar: web avatar.ts `room` → its icon, else the marble its title draws (boring.ts marble). The tint is
     // the backdrop around the rail's tile (web tintBackdrop), not the avatar.
+    // The marble only while there is no icon on screen (none, loading, failed): drawn under a transparent icon it
+    // showed through. A failure that may pass loads again on /ws-me's next reconnect; a 403 or 404 does not.
+    val origin = originOrNull()
+    val url = if (icon != null && origin != null) ChatImages.roomIcon(origin, roomId, icon) else null
+    var load by remember(url) { mutableStateOf(IconLoad.LOADING) }
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    val reconnects by Connectivity.reconnects.collectAsState()
+    LaunchedEffect(url, reconnects) { if (load == IconLoad.FAILED) attempt++ }
     Box(modifier.size(size).clip(RoundedCornerShape(corner)), contentAlignment = Alignment.Center) {
-        MarbleFace(title.ifBlank { "deco.chat" }, Modifier.size(size))
-        val origin = originOrNull()
-        if (icon != null && origin != null) {
-            AsyncImage(model = ChatImages.roomIcon(origin, roomId, icon), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+        if (url == null || load.marble) MarbleFace(title.ifBlank { "deco.chat" }, Modifier.size(size))
+        if (url != null && load != IconLoad.REFUSED) {
+            val context = LocalPlatformContext.current
+            // No crossfade: the marble goes as the icon arrives, so a fade would show neither for a moment.
+            val request = remember(url, attempt) { ImageRequest.Builder(context).data(url).crossfade(false).build() }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size),
+                onLoading = { load = IconLoad.LOADING },
+                onSuccess = { load = IconLoad.SHOWN },
+                onError = { load = IconLoad.failed(it.result.throwable) },
+            )
         }
     }
 }
