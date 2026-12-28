@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import cx.deco.android.designsystem.Button
 import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton
@@ -51,6 +52,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -80,6 +83,8 @@ object WelcomeTags {
     fun line(i: Int) = "welcome.line.$i"
     fun agent(kind: String) = "welcome.agent.$kind"
     const val SKIP = "welcome.skip"
+    /** "Conectar depois" under the waiting card (web data-welcome-later). */
+    const val LATER = "welcome.later"
     const val PROMPT = "welcome.prompt"
     const val COPY = "welcome.copy"
     const val STEP = "welcome.step"
@@ -228,39 +233,12 @@ fun WelcomeChat(model: HomeModel, modifier: Modifier = Modifier, opened: (String
                                 }
                                 if (view.connecting == "failed") Text(say("connectFailed"), color = DecoColors.destructive, style = MaterialTheme.typography.bodySmall)
                             }
+                            if (live.online == null && !progress.skipped) LaterButton(lang, session::skip)
                         }
                         WelcomeModel.Line.Connect -> ConnectCard(lang, progress.pick, progress.skipped, live.online != null, session::pick, session::skip)
-                        WelcomeModel.Line.Prompt -> Card {
-                            // Once your agent is online the prompt is done with: the card keeps only who is online.
-                            if (live.online == null) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SelectionContainer(Modifier.weight(1f)) {
-                                        Text(
-                                            prompt,
-                                            fontFamily = FontFamily.Monospace,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = if (copied == "failed") Int.MAX_VALUE else 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-                                                .padding(8.dp).then(if (copied == "failed") Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()) else Modifier)
-                                                .testTag(WelcomeTags.PROMPT),
-                                        )
-                                    }
-                                    if (copied != "failed") {
-                                        Button(onClick = {
-                                            copied = runCatching {
-                                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("prompt", prompt))
-                                                "done"
-                                            }.getOrDefault("failed")
-                                        }, modifier = Modifier.testTag(WelcomeTags.COPY)) {
-                                            if (copied == "done") Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp).padding(end = 2.dp))
-                                            Text(say(if (copied == "done") "copied" else "copyPrompt"))
-                                        }
-                                    }
-                                }
-                                if (copied == "failed") Text(say("copyFailed"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            WaitingView(lang, progress.pick ?: "claude", me.email, client, live, copied == "done", helpOpen, origin) { helpOpen = !helpOpen }
+                        WelcomeModel.Line.Prompt -> {
+                            PromptCard(lang, prompt, copied, { copied = it }, progress.pick ?: "claude", me.email, client, live, helpOpen, origin) { helpOpen = !helpOpen }
+                            if (live.online == null && !progress.skipped) LaterButton(lang, session::skip)
                         }
                         WelcomeModel.Line.Rooms -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             cards.forEach { room ->
@@ -404,7 +382,7 @@ fun WelcomeChat(model: HomeModel, modifier: Modifier = Modifier, opened: (String
 }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun Card(content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
             .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp)).padding(12.dp),
@@ -412,9 +390,65 @@ private fun Card(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** web ConnectCard.svelte: Claude or ChatGPT (each opens its agent), or "Nenhuma / pular por agora". */
+/** The prompt to copy and the wait for your agent (web WelcomeChat `prompt` line: PromptLine and `waitingView`). */
 @Composable
-private fun ConnectCard(lang: String, picked: String?, skipped: Boolean, online: Boolean, onPick: (String) -> Unit, onSkip: () -> Unit) {
+internal fun PromptCard(
+    lang: String, prompt: String, copied: String, onCopied: (String) -> Unit, pick: String, email: String, client: String,
+    live: WelcomeModel.Live, helpOpen: Boolean, origin: String, onHelp: () -> Unit,
+) {
+    val context = LocalContext.current
+    fun say(key: String) = WelcomeCopy.text(lang, key)
+    Card {
+        // Once your agent is online the prompt is done with: the card keeps only who is online.
+        if (live.online == null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SelectionContainer(Modifier.weight(1f)) {
+                    Text(
+                        prompt,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = if (copied == "failed") Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(8.dp).then(if (copied == "failed") Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()) else Modifier)
+                            .testTag(WelcomeTags.PROMPT),
+                    )
+                }
+                if (copied != "failed") {
+                    Button(onClick = {
+                        onCopied(
+                            runCatching {
+                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("prompt", prompt))
+                                "done"
+                            }.getOrDefault("failed"),
+                        )
+                    }, modifier = Modifier.testTag(WelcomeTags.COPY)) {
+                        if (copied == "done") Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp).padding(end = 2.dp))
+                        Text(say(if (copied == "done") "copied" else "copyPrompt"))
+                    }
+                }
+            }
+            if (copied == "failed") Text(say("copyFailed"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        WaitingView(lang, pick, email, client, live, copied == "done", helpOpen, origin, onHelp)
+    }
+}
+
+/**
+ * "Conectar depois" (web WelcomeChat `later`, Pamela in deco.chat thread 84a670d1): the DS secondary button, its own
+ * width, under the waiting card from the first second; the onboarding goes on and the AI you picked stays picked.
+ * Its words wrap, never cut.
+ */
+@Composable
+internal fun LaterButton(lang: String, onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = Modifier.padding(top = 6.dp).testTag(WelcomeTags.LATER)) {
+        Text(WelcomeCopy.text(lang, "skip"))
+    }
+}
+
+/** web ConnectCard.svelte: Claude or ChatGPT (each opens its agent), and "Conectar depois" under them. */
+@Composable
+internal fun ConnectCard(lang: String, picked: String?, skipped: Boolean, online: Boolean, onPick: (String) -> Unit, onSkip: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         WelcomeModel.AGENTS.forEach { agent ->
             val chosen = picked == agent
@@ -437,15 +471,20 @@ private fun ConnectCard(lang: String, picked: String?, skipped: Boolean, online:
                 Icon(painterResource(if (chosen) R.drawable.ic_check else R.drawable.ic_arrow_forward), null, Modifier.size(18.dp))
             }
         }
-        if (!online) {
-            TextButton(onClick = onSkip, modifier = Modifier.testTag(WelcomeTags.SKIP)) { Text(WelcomeCopy.text(lang, "skip")) }
+        // "Conectar depois" (Pamela, thread 84a670d1): a secondary button of its own width under the two AIs, weaker than
+        // them; once you picked one it moves under the waiting card ([LaterButton]).
+        if (picked == null && !online) {
+            FilledTonalButton(
+                onClick = onSkip,
+                modifier = Modifier.padding(top = 4.dp).testTag(WelcomeTags.SKIP).semantics { selected = skipped },
+            ) { Text(WelcomeCopy.text(lang, "skip")) }
         }
     }
 }
 
 /** The wait for your agent (web WelcomeChat `waitingView`, the "mix"): its face and, under it, the step you are on. */
 @Composable
-private fun WaitingView(lang: String, pick: String, email: String, client: String, live: WelcomeModel.Live, copied: Boolean, helpOpen: Boolean, origin: String, onHelp: () -> Unit) {
+internal fun WaitingView(lang: String, pick: String, email: String, client: String, live: WelcomeModel.Live, copied: Boolean, helpOpen: Boolean, origin: String, onHelp: () -> Unit) {
     val step = WelcomeModel.waitingStep(copied, live)
     fun say(key: String) = WelcomeCopy.text(lang, key, mapOf("client" to client))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
