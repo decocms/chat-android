@@ -189,6 +189,6 @@ object WelcomeCopy {
     /** web `welcomeText`: the line in [lang] with {name}-style placeholders filled; an unknown one stays as it is. */
     fun text(lang: String, key: String, vars: Map<String, Any> = emptyMap()): String {
         val raw = (if (lang == "en") EN else PT)[key] ?: key
-        return Regex("""\{(\w+)}""").replace(raw) { m -> vars[m.groupValues[1]]?.toString() ?: m.value }
+        return Regex("""\{(\w+)\}""").replace(raw) { m -> vars[m.groupValues[1]]?.toString() ?: m.value }
     }
 }
