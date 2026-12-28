@@ -14,8 +14,11 @@ team ship; a senior review is kept for the parts that are expensive to get wrong
 Two tiers:
 
 - **Surfaces**: decocms/chat-desktop, chat-ios, chat-android and chat-ux. A green PR may be merged by its author.
-  Green = every CI check passes and the automated reviewer (cubic, where it is installed) has run, with each of its
-  comments fixed or answered. Everyone on the team is invited to open PRs here and ship them to production. No human
+  Green = every CI check passes, and each finding of the PR's review in the deco.chat room decentralized code review
+  (https://chat.decocms.com/b/27bb021889d1: a thread per PR, where a Reviewer agent reviews it with the deco-pr-review
+  skill) is fixed or answered. Most reviews there come after the merge, so do not wait for one: fix forward when it
+  comes. cubic is no longer used (Gui, Dec 27 2026).
+  Everyone on the team is invited to open PRs here and ship them to production. No human
   approval is needed; ask for one when you want a second opinion.
 - **Core**: decocms/chat, the whole repo: the web app, the Workers and the server, the CLI and the plugins, the data
   model (D1 and Durable Object schemas, migrations, stored formats), the protocols and APIs that the clients depend on
@@ -71,7 +74,7 @@ In this repo:
   run is alive, and the `ci-ok-post` job posts success when `build` passed. `Release` (the smoke test) is not part of it and
   still runs. `ci-ok` is the check that branch protection will require. Trust: anyone with write access can post a
   status; the description says who signed off.
-- Gaps: no UI or instrumented tests in CI (only the build, lint and the release smoke test); no cubic; the repo is private
+- Gaps: no UI or instrumented tests in CI (only the build, lint and the release smoke test); the repo is private
   on the free plan, so `main` can have no branch protection.
 
 ## The loop
@@ -99,6 +102,9 @@ A change you have not looked at is not finished.
 3. **`make run` force-stops the old process first.** Launching over a running app
    shows stale UI.
 4. **One emulator.** Don't boot others; `ANDROID_SERIAL` picks a device when several are attached.
+   Boot it without a window (`emulator -avd <name> -no-window -no-audio`): this is somebody's Mac, and `make screenshot`
+   works the same. Whoever booted it shuts it down when done (`adb -s emulator-XXXX emu kill`); leave alone one that was
+   already running.
 5. **Mirror chat-ios.** A feature in `App/Features/X` lands in `features/x`; a core
    type in `App/Core/...` lands in `core/...`. Read the Swift first: it holds the
    server quirks already paid for.
