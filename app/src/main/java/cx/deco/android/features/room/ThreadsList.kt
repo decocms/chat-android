@@ -241,6 +241,8 @@ fun ThreadsList(
                 onDismiss = { model.dismiss(epic.id, ThreadActions.dismissSeenId(state, epic.id), row.at) },
                 canKill = ThreadActions.canKill(epic, state.me),
                 onKill = { model.kill(epic.id, ThreadActions.VIA_MENU) },
+                onRename = if (pane.canRenameThread(epic.id)) ({ pane.renameThread(epic.id) }) else null,
+                onRead = if (pane.canMarkRead) ({ read -> pane.setThreadRead(epic.id, read) }) else null,
             )
         }
         // The list's foot (web `data-inbox-more`): composed when it scrolls near, it grows the list by a page.
@@ -329,6 +331,10 @@ private fun EpicRow(
     onDismiss: () -> Unit,
     canKill: Boolean,
     onKill: () -> Unit,
+    /** "Renomear thread" (ThreadActions.canRename); null = not offered. */
+    onRename: (() -> Unit)? = null,
+    /** The one read item: "Marcar como lida" when [PhoneThreads.Row.unread], else "Marcar como não lida"; null = none. */
+    onRead: ((read: Boolean) -> Unit)? = null,
 ) {
     val epic = row.epic
     var menu by remember { mutableStateOf(false) }
@@ -374,6 +380,7 @@ private fun EpicRow(
                 leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
                 onClick = { menu = false; onCopyLink() },
             )
+            ThreadMenuExtras(epic.id, row.unread, close = { menu = false }, onRename = onRename, onRead = onRead)
             if (canDismiss) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.threads_inbox_dismiss)) },
@@ -521,5 +528,42 @@ internal fun SuggestionPreview(suggestion: Suggestion, onAccept: () -> Unit, onD
             Button(onClick = onAccept, modifier = Modifier.testTag(A11y.Room.SUGGESTION_ACCEPT)) { Text(stringResource(R.string.suggestion_accept)) }
         }
         Spacer(Modifier.size(16.dp))
+    }
+}
+
+/**
+ * A thread menu's "Renomear thread" and its one read item, never disabled (deco.chat thread 04b8d09e msgs 6263, 6266;
+ * web ThreadMenu `onrename`, `onread`): "Marcar como lida" when the thread has something new for you ([unread], its
+ * row's bold), else "Marcar como não lida". A row's long press (ThreadsList, ThreadsPanel) and a card's (ThreadCard).
+ */
+@Composable
+internal fun ThreadMenuExtras(
+    epic: String,
+    unread: Boolean,
+    close: () -> Unit,
+    onRename: (() -> Unit)?,
+    onRead: ((read: Boolean) -> Unit)?,
+    renameTag: String = A11y.Room.threadRename(epic),
+    readTag: String = A11y.Room.threadRead(epic),
+    /** The menu's other items have icons (the home's Threads row's have none). */
+    icons: Boolean = true,
+) {
+    if (onRename != null) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.thread_rename)) },
+            leadingIcon = if (icons) ({ Icon(painterResource(R.drawable.ic_chat_edit), contentDescription = null) }) else null,
+            onClick = { close(); onRename() },
+            modifier = Modifier.testTag(renameTag),
+        )
+    }
+    if (onRead != null) {
+        DropdownMenuItem(
+            text = { Text(stringResource(if (unread) R.string.thread_mark_read else R.string.thread_mark_unread)) },
+            leadingIcon = if (icons) ({
+                Icon(painterResource(if (unread) R.drawable.ic_room_check_circle else R.drawable.ic_mail), contentDescription = null)
+            }) else null,
+            onClick = { close(); onRead(unread) },
+            modifier = Modifier.testTag(readTag),
+        )
     }
 }

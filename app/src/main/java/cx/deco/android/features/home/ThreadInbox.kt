@@ -4,6 +4,7 @@ import cx.deco.android.core.chat.Book
 import cx.deco.android.core.chat.InboxThread
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.Me
+import cx.deco.android.core.chat.ReviewAsk
 import cx.deco.android.core.chat.ThreadBold
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.ui.StateBadge
@@ -36,8 +37,16 @@ object ThreadInbox {
         /**
          * What you had seen when you said "Não tenho interesse" (web `inboxDismissSeenId`): the ask's message, else
          * the last line. A newer message than this brings the thread back (the server refuses with "thread changed").
+         * A review's message is the agent's ask, not what you had seen: 0 (web `dismissSeenId`, decocms/chat#1660).
          */
-        val seenId: Long get() = if (ask != null) ask.messageId ?: 0L else item.last?.id ?: 0L
+        val seenId: Long get() = if (ask != null) (if (ask.kind == Kind.Review) 0L else ask.messageId ?: 0L) else item.last?.id ?: 0L
+
+        /**
+         * Where the row opens (web `inboxTarget`): the thread, by the one open rule (at what you last read), never at
+         * the message that asks you; a task of yours in review opens at the agent's message that asks for the ok, lit
+         * (decocms/chat#1660). Null: the thread as usual.
+         */
+        val openAt: Long? get() = ask?.takeIf { it.kind == Kind.Review }?.messageId
     }
 
     /** What an ask is (web threadInbox.ts `InboxAskKind`), most urgent first. */
@@ -101,7 +110,9 @@ object ThreadInbox {
             wait.text.orEmpty().replace(Regex("\\s+"), " ").trim().replace(AGENT_OPENER, "")
         return Ask(
             wait.ref, kind, wait.ts,
-            MESSAGE_REF.find(wait.ref)?.groupValues?.get(1)?.toLongOrNull(),
+            // A task in review goes to the agent's message that asks for the ok (its about.msg, decocms/chat#1660).
+            MESSAGE_REF.find(wait.ref)?.groupValues?.get(1)?.toLongOrNull()
+                ?: if (kind == Kind.Review) ReviewAsk.of(wait.about).msg?.takeIf { it > 0 } else null,
             wait = wait,
             person = person,
             text = text,

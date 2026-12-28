@@ -1,52 +1,44 @@
 package cx.deco.android.designsystem
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 
 /**
- * system.offline-reconnect: "Sem conexão" over the whole app while the device
- * has no network; the screens keep their last copy, and the sockets reconnect
- * (taking only what changed) as soon as it is back. The banner takes the
- * status bar's inset, so the screen below does not pad for it twice.
+ * system.offline-reconnect outside a room (ds-aviso): the device has no network. The screens keep their last copy
+ * and the sockets reconnect (taking only what changed) as soon as it is back. Said with the status chip ("Sem
+ * conexão", `cloud-off`), over the screen under the status bar, without pushing it down: the dark banner across the
+ * top is gone. In a room ([roomOpen]) the room's own chip says it, above the composer, so the two never show together.
  */
 @Composable
-fun OfflineFrame(online: Boolean, content: @Composable () -> Unit) {
-    Column {
-        AnimatedVisibility(visible = !online, enter = Motion.reveal, exit = Motion.conceal) {
-            Text(
-                stringResource(R.string.offline_banner),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF3A3A3A))
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .testTag(A11y.System.OFFLINE),
-                color = Color.White,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
+fun OfflineFrame(online: Boolean, roomOpen: Boolean, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        content()
+        val reduced = rememberReducedMotion()
+        val ms = if (reduced) Motion.REDUCED else Aviso.CHIP_MS
+        AnimatedVisibility(
+            visible = !online && !roomOpen,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Aviso.CHIP_LIFT),
+            enter = fadeIn(tween(ms)),
+            exit = fadeOut(tween(ms)),
+        ) {
+            StatusChip(
+                StatusChipLook(stringResource(R.string.chip_offline), offline = true),
+                modifier = Modifier.testTag(A11y.System.OFFLINE),
+                reducedMotion = reduced,
             )
         }
-        Box(if (online) Modifier else Modifier.consumeWindowInsets(WindowInsets.statusBars)) { content() }
     }
 }

@@ -21,7 +21,6 @@
         <item quantity="many">%1$d estão paradas</item>
         <item quantity="other">%1$d estão paradas</item>
     </plurals>
-    <string name="brief_needs_title">Precisa de você</string>
     <string name="brief_verb_decide">decidir</string>
     <string name="brief_verb_approve">aprovar</string>
     <string name="brief_verb_review">revisar</string>
@@ -43,39 +42,19 @@
     <string name="brief_stuck_since">parada %1$s</string>
     <string name="brief_waits">espera %1$s</string>
     <string name="brief_you">você: %1$s</string>
-    <string name="brief_remind">Lembrar %1$s</string>
     <string name="brief_remind_text">%1$s consegue dar uma olhada aqui?</string>
     <string name="brief_remind_preview">Enviar na thread:</string>
     <string name="brief_cancel">Cancelar</string>
     <string name="brief_send">Enviar</string>
     <string name="brief_triage">Triar agora</string>
-    <plurals name="brief_triage_items">
-        <item quantity="one">%1$d item · uns %2$d min</item>
-        <item quantity="many">%1$d itens · uns %2$d min</item>
-        <item quantity="other">%1$d itens · uns %2$d min</item>
-    </plurals>
     <string name="brief_of">%1$d de %2$d</string>
     <string name="brief_act_conclude">Concluir</string>
     <string name="brief_act_snooze">Adiar</string>
     <string name="brief_act_reply">Responder</string>
     <string name="brief_act_next">Próxima</string>
     <string name="brief_act_stop">Parar</string>
-    <string name="brief_did_done">concluída</string>
-    <string name="brief_did_batch">em lote</string>
-    <plurals name="brief_did_batch_title">
-        <item quantity="one">%1$d concluída</item>
-        <item quantity="many">%1$d concluídas</item>
-        <item quantity="other">%1$d concluídas</item>
-    </plurals>
-    <string name="brief_did_snoozed">adiada até amanhã</string>
-    <string name="brief_did_replied">respondendo</string>
-    <string name="brief_did_reminded">lembrei %1$s</string>
-    <string name="brief_undo_done_one">Concluída</string>
-    <string name="brief_undo_snoozed">Adiada até amanhã</string>
-    <string name="brief_undo">Desfazer</string>
     <string name="brief_failed">Não deu para salvar a mudança.</string>
     <string name="brief_all_clear">Tudo em dia</string>
-    <string name="brief_triage_end">Fim da triagem</string>
     <plurals name="brief_end_done">
         <item quantity="one">%1$d concluída</item>
         <item quantity="many">%1$d concluídas</item>
@@ -91,16 +70,67 @@
         <item quantity="many">%1$d respondidas</item>
         <item quantity="other">%1$d respondidas</item>
     </plurals>
-    <string name="brief_end_left">%1$d para depois</string>
-    <string name="brief_end_next">próximo resumo amanhã</string>
     <string name="brief_back">voltar ao resumo</string>
     <!-- inbox.done-one-by-one (decocms/chat #1379): "Parecem concluídas" one by one, and the triage on them. -->
-    <string name="brief_done_hint">Toque numa para abrir a thread</string>
-    <string name="brief_conclude_all">Concluir todas (%1$d)</string>
     <string name="brief_keep">Não fechar</string>
-    <string name="brief_done_kept">Mantida aberta</string>
-    <string name="brief_did_kept">mantida aberta</string>
     <string name="brief_act_keep">Manter aberta</string>
     <string name="brief_act_open">Abrir</string>
     <string name="brief_looks_done">parece concluída</string>
+    <!-- O resumo v5 (mock v5, Pamela m7690, thread 2ab5c1c0; decocms/chat#1673/#1674): todas as caixas, ações na linha, Dispensar. -->
+    <plurals name="brief_triage_items_optional">
+        <item quantity="one">%1$d item · uns %2$d min · opcional</item>
+        <item quantity="many">%1$d itens · uns %2$d min · opcional</item>
+        <item quantity="other">%1$d itens · uns %2$d min · opcional</item>
+    </plurals>
+    <string name="brief_needs_head">Precisa de você · %1$d</string>
+    <string name="brief_done_head">Parecem concluídas · %1$d</string>
+    <string name="brief_stuck_head">Paradas · %1$d</string>
+    <string name="brief_conclude_all_short">Concluir todas</string>
+    <string name="brief_remind_short">Lembrar</string>
+    <string name="brief_row_actions">Ações</string>
+    <string name="brief_snooze_tomorrow">Adiar até amanhã 9h</string>
+    <string name="brief_dismiss_until">Dispensar até precisar de você</string>
+    <string name="brief_failed_done">Não deu para concluir.</string>
+    <string name="brief_failed_snooze">Não deu para adiar.</string>
+    <string name="brief_failed_dismiss">Não deu para dispensar.</string>
+    <string name="brief_failed_keep">Não deu para manter aberta.</string>
+    <string name="brief_back_reason">voltou: %1$s</string>
+    <string name="brief_back_agent">seu agent pede ok</string>
+    <string name="brief_back_mention">mencionaram você</string>
+    <string name="brief_back_review">tarefa sua em revisão</string>
+    <string name="brief_back_task">tarefa atribuída a você</string>
+    <string name="brief_back_reminder">lembrete para você</string>
+    <string name="brief_back_broadcast">comunicado para você</string>
+    <plurals name="brief_sweep_open">
+        <item quantity="one">Dispensar %1$d parada…</item>
+        <item quantity="many">Dispensar %1$d paradas…</item>
+        <item quantity="other">Dispensar %1$d paradas…</item>
+    </plurals>
+    <plurals name="brief_sweep_title">
+        <item quantity="one">Dispensar %1$d parada</item>
+        <item quantity="many">Dispensar %1$d paradas</item>
+        <item quantity="other">Dispensar %1$d paradas</item>
+    </plurals>
+    <string name="brief_sweep_confirm">Dispensar %1$d</string>
+    <string name="brief_sweep_hint">Saem do Inbox só para você e voltam quando alguém precisar de você. Desmarque o que quer manter.</string>
+    <string name="brief_why_read">você leu e seguiu em frente</string>
+    <string name="brief_why_moved">a conversa seguiu sem você</string>
+    <string name="brief_why_resolved">quem pediu já resolveu</string>
+    <plurals name="brief_end_dismissed">
+        <item quantity="one">%1$d dispensada</item>
+        <item quantity="many">%1$d dispensadas</item>
+        <item quantity="other">%1$d dispensadas</item>
+    </plurals>
+    <string name="brief_done_here">Feito aqui: %1$s</string>
+    <string name="brief_done_list">Feito: %1$s</string>
+    <string name="brief_left">faltam %1$d</string>
+    <string name="brief_continue">Continuar (%1$d)</string>
+    <string name="brief_triaged_in">%1$d de %2$d triados em %3$d min</string>
+    <string name="brief_next_title">O que vem agora.</string>
+    <string name="brief_next_snoozed_one">A adiada volta amanhã às 9h, no próximo resumo.</string>
+    <string name="brief_next_snoozed">As adiadas voltam amanhã às 9h, no próximo resumo.</string>
+    <string name="brief_next_dismissed_one">A dispensada volta quando alguém precisar de você.</string>
+    <string name="brief_next_dismissed">As dispensadas voltam quando alguém precisar de você.</string>
+    <string name="brief_next_default">O próximo resumo chega amanhã às 9h.</string>
+    <string name="brief_back_to_summary">Voltar ao resumo</string>
 </resources>

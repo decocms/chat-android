@@ -17,7 +17,6 @@
         <item quantity="one">%1$d is stuck</item>
         <item quantity="other">%1$d are stuck</item>
     </plurals>
-    <string name="brief_needs_title">Needs you</string>
     <string name="brief_verb_decide">decide</string>
     <string name="brief_verb_approve">approve</string>
     <string name="brief_verb_review">review</string>
@@ -38,37 +37,19 @@
     <string name="brief_stuck_since">stuck %1$s</string>
     <string name="brief_waits">waiting on %1$s</string>
     <string name="brief_you">you: %1$s</string>
-    <string name="brief_remind">Remind %1$s</string>
     <string name="brief_remind_text">%1$s could you take a look here?</string>
     <string name="brief_remind_preview">Send in the thread:</string>
     <string name="brief_cancel">Cancel</string>
     <string name="brief_send">Send</string>
     <string name="brief_triage">Triage now</string>
-    <plurals name="brief_triage_items">
-        <item quantity="one">%1$d item · about %2$d min</item>
-        <item quantity="other">%1$d items · about %2$d min</item>
-    </plurals>
     <string name="brief_of">%1$d of %2$d</string>
     <string name="brief_act_conclude">Complete</string>
     <string name="brief_act_snooze">Snooze</string>
     <string name="brief_act_reply">Reply</string>
     <string name="brief_act_next">Next</string>
     <string name="brief_act_stop">Stop</string>
-    <string name="brief_did_done">completed</string>
-    <string name="brief_did_batch">in a batch</string>
-    <plurals name="brief_did_batch_title">
-        <item quantity="one">%1$d completed</item>
-        <item quantity="other">%1$d completed</item>
-    </plurals>
-    <string name="brief_did_snoozed">snoozed until tomorrow</string>
-    <string name="brief_did_replied">replying</string>
-    <string name="brief_did_reminded">reminded %1$s</string>
-    <string name="brief_undo_done_one">Completed</string>
-    <string name="brief_undo_snoozed">Snoozed until tomorrow</string>
-    <string name="brief_undo">Undo</string>
     <string name="brief_failed">Couldn\'t save the change.</string>
     <string name="brief_all_clear">All caught up</string>
-    <string name="brief_triage_end">End of triage</string>
     <plurals name="brief_end_done">
         <item quantity="one">%1$d completed</item>
         <item quantity="other">%1$d completed</item>
@@ -81,15 +62,62 @@
         <item quantity="one">%1$d replied</item>
         <item quantity="other">%1$d replied</item>
     </plurals>
-    <string name="brief_end_left">%1$d for later</string>
-    <string name="brief_end_next">next summary tomorrow</string>
     <string name="brief_back">back to the summary</string>
-    <string name="brief_done_hint">Tap one to open its thread</string>
-    <string name="brief_conclude_all">Complete all (%1$d)</string>
     <string name="brief_keep">Keep open</string>
-    <string name="brief_done_kept">Kept open</string>
-    <string name="brief_did_kept">kept open</string>
     <string name="brief_act_keep">Keep open</string>
     <string name="brief_act_open">Open</string>
     <string name="brief_looks_done">looks done</string>
+    <!-- The summary v5 (mock v5, Pamela m7690, thread 2ab5c1c0; decocms/chat#1673/#1674): every box, row actions, Dismiss. -->
+    <plurals name="brief_triage_items_optional">
+        <item quantity="one">%1$d item · about %2$d min · optional</item>
+        <item quantity="other">%1$d items · about %2$d min · optional</item>
+    </plurals>
+    <string name="brief_needs_head">Needs you · %1$d</string>
+    <string name="brief_done_head">Look done · %1$d</string>
+    <string name="brief_stuck_head">Stuck · %1$d</string>
+    <string name="brief_conclude_all_short">Complete all</string>
+    <string name="brief_remind_short">Remind</string>
+    <string name="brief_row_actions">Actions</string>
+    <string name="brief_snooze_tomorrow">Snooze until tomorrow 9am</string>
+    <string name="brief_dismiss_until">Dismiss until you\'re needed</string>
+    <string name="brief_failed_done">Couldn\'t mark it as done.</string>
+    <string name="brief_failed_snooze">Couldn\'t snooze it.</string>
+    <string name="brief_failed_dismiss">Couldn\'t dismiss it.</string>
+    <string name="brief_failed_keep">Couldn\'t keep it open.</string>
+    <string name="brief_back_reason">back: %1$s</string>
+    <string name="brief_back_agent">your agent needs an ok</string>
+    <string name="brief_back_mention">you were mentioned</string>
+    <string name="brief_back_review">your task is in review</string>
+    <string name="brief_back_task">a task was assigned to you</string>
+    <string name="brief_back_reminder">a reminder for you</string>
+    <string name="brief_back_broadcast">an announcement for you</string>
+    <plurals name="brief_sweep_open">
+        <item quantity="one">Dismiss %1$d stale…</item>
+        <item quantity="other">Dismiss %1$d stale…</item>
+    </plurals>
+    <plurals name="brief_sweep_title">
+        <item quantity="one">Dismiss %1$d stale</item>
+        <item quantity="other">Dismiss %1$d stale</item>
+    </plurals>
+    <string name="brief_sweep_confirm">Dismiss %1$d</string>
+    <string name="brief_sweep_hint">They leave your Inbox only for you and come back when someone needs you. Uncheck what you want to keep.</string>
+    <string name="brief_why_read">you read it and moved on</string>
+    <string name="brief_why_moved">the conversation went on without you</string>
+    <string name="brief_why_resolved">the asker already solved it</string>
+    <plurals name="brief_end_dismissed">
+        <item quantity="one">%1$d dismissed</item>
+        <item quantity="other">%1$d dismissed</item>
+    </plurals>
+    <string name="brief_done_here">Done here: %1$s</string>
+    <string name="brief_done_list">Done: %1$s</string>
+    <string name="brief_left">%1$d left</string>
+    <string name="brief_continue">Continue (%1$d)</string>
+    <string name="brief_triaged_in">%1$d of %2$d triaged in %3$d min</string>
+    <string name="brief_next_title">What comes next.</string>
+    <string name="brief_next_snoozed_one">The snoozed one comes back tomorrow at 9am, in the next summary.</string>
+    <string name="brief_next_snoozed">The snoozed ones come back tomorrow at 9am, in the next summary.</string>
+    <string name="brief_next_dismissed_one">The dismissed one comes back when someone needs you.</string>
+    <string name="brief_next_dismissed">The dismissed ones come back when someone needs you.</string>
+    <string name="brief_next_default">The next summary arrives tomorrow at 9am.</string>
+    <string name="brief_back_to_summary">Back to the summary</string>
 </resources>

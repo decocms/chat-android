@@ -10,9 +10,7 @@
     <string name="home_me_failed">Couldn\'t load your account.</string>
     <string name="retry">Try again</string>
     <string name="auth_offline">No connection.</string>
-    <string name="home_title">Home</string>
     <string name="home_empty">Your rooms show up here.</string>
-    <string name="inbox_title">Waiting on you</string>
     <string name="room_title">Room</string>
     <string name="room_empty">This room\'s messages show up here.</string>
     <string name="settings_title">Settings</string>

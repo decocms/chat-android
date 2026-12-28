@@ -95,8 +95,8 @@ fun ErrorState(title: String, onRetry: (() -> Unit)?, modifier: Modifier = Modif
 @Composable
 fun FailureLine(text: String, onRetry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Icon(painterResource(R.drawable.ic_room_alert_circle), null, Modifier.size(IconSize.xs), tint = MaterialTheme.colorScheme.error)
-        Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        Icon(painterResource(R.drawable.ic_room_alert_circle), null, Modifier.size(IconSize.xs), tint = cx.deco.android.designsystem.DecoColors.destructiveText)
+        Text(text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelSmall, color = cx.deco.android.designsystem.DecoColors.destructiveText)
         if (onRetry != null) {
             TextButton(onClick = onRetry, modifier = Modifier.testTag(FAILURE_RETRY)) {
                 Text(stringResource(R.string.retry), style = MaterialTheme.typography.labelSmall)

@@ -32,12 +32,9 @@ import androidx.compose.material3.Icon
 import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
 import cx.deco.android.designsystem.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import cx.deco.android.designsystem.FilterChip
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -47,7 +44,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,34 +70,7 @@ import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastWaitLabel
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.designsystem.DecoColors
-import cx.deco.android.designsystem.DecoTopBar
 import kotlinx.coroutines.launch
-
-/**
- * "Esperando você" on a screen of its own (the `Inbox` route); on the home it
- * is the third chip. iOS: `App/Features/Home/InboxList.swift`.
- */
-@Composable
-fun InboxScreen(
-    model: HomeModel,
-    onBack: () -> Unit,
-    onOpenRoom: (roomId: String, threadId: String?) -> Unit,
-    /** inbox.workspace: the item's thread with what it is about; null = just the thread. */
-    onOpenItem: ((InboxItem) -> Unit)? = null,
-) {
-    val snackbar = remember { SnackbarHostState() }
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    LaunchedEffect(model) {
-        model.loadInbox()
-        model.errors.collect { snackbar.showSnackbar(resources.getString(it)) }
-    }
-    Scaffold(
-        topBar = { DecoTopBar(stringResource(R.string.inbox_title), onBack = onBack) },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        InboxList(model, Modifier.padding(padding)) { item -> onOpenItem?.invoke(item) ?: onOpenRoom(item.bookId, item.thread) }
-    }
-}
 
 /**
  * What waits on you across rooms (inbox.global): asks, reviews, mentions, with

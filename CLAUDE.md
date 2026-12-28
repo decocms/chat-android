@@ -14,8 +14,11 @@ team ship; a senior review is kept for the parts that are expensive to get wrong
 Two tiers:
 
 - **Surfaces**: decocms/chat-desktop, chat-ios, chat-android and chat-ux. A green PR may be merged by its author.
-  Green = every CI check passes and the automated reviewer (cubic, where it is installed) has run, with each of its
-  comments fixed or answered. Everyone on the team is invited to open PRs here and ship them to production. No human
+  Green = every CI check passes, and each finding of the PR's review in the deco.chat room decentralized code review
+  (https://chat.decocms.com/b/27bb021889d1: a thread per PR, where a Reviewer agent reviews it with the deco-pr-review
+  skill) is fixed or answered. Most reviews there come after the merge, so do not wait for one: fix forward when it
+  comes. cubic is no longer used (Gui, Dec 27 2026).
+  Everyone on the team is invited to open PRs here and ship them to production. No human
   approval is needed; ask for one when you want a second opinion.
 - **Core**: decocms/chat, the whole repo: the web app, the Workers and the server, the CLI and the plugins, the data
   model (D1 and Durable Object schemas, migrations, stored formats), the protocols and APIs that the clients depend on
@@ -71,7 +74,7 @@ In this repo:
   run is alive, and the `ci-ok-post` job posts success when `build` passed. `Release` (the smoke test) is not part of it and
   still runs. `ci-ok` is the check that branch protection will require. Trust: anyone with write access can post a
   status; the description says who signed off.
-- Gaps: no UI or instrumented tests in CI (only the build, lint and the release smoke test); no cubic; the repo is private
+- Gaps: no UI or instrumented tests in CI (only the build, lint and the release smoke test); the repo is private
   on the free plan, so `main` can have no branch protection.
 
 ## The loop
@@ -99,6 +102,9 @@ A change you have not looked at is not finished.
 3. **`make run` force-stops the old process first.** Launching over a running app
    shows stale UI.
 4. **One emulator.** Don't boot others; `ANDROID_SERIAL` picks a device when several are attached.
+   Boot it without a window (`emulator -avd <name> -no-window -no-audio`): this is somebody's Mac, and `make screenshot`
+   works the same. Whoever booted it shuts it down when done (`adb -s emulator-XXXX emu kill`); leave alone one that was
+   already running.
 5. **Mirror chat-ios.** A feature in `App/Features/X` lands in `features/x`; a core
    type in `App/Core/...` lands in `core/...`. Read the Swift first: it holds the
    server quirks already paid for.
@@ -226,8 +232,8 @@ core/                      no UI; JVM-testable
                            size is a new token. Text = theme typography
     Badges.kt              DecoBadge (a count or "@": circle at 1 char, full pill above; trimmed text) + DecoDot —
                            never hand-roll a badge from Text + CircleShape (a Text's 24 sp line makes it oval)
-navigation/DecoNavHost.kt  routes: Login, Home, Inbox, Archived, Company, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
-features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList/InboxScreen,
+navigation/DecoNavHost.kt  routes: Login, Home, Archived, Company, Room(roomId, threadId?, messageId?), Settings, Profile(who?)
+features/home/             Home (rooms list, chips, search, room menu, sheets), InboxList ("Esperando você" chip),
                            Archived/Company screens, onboarding; RoomCommands = one command on a closed room;
                            RoomDelete = "Apagar sala" (owner only, not DMs/groups; DELETE /api/books/:id, decocms/chat#1147)
                            ListPills (pure filter + the pills row, web list-pills) = version B top bar (decocms/chat#1564):
@@ -236,7 +242,10 @@ features/home/             Home (rooms list, chips, search, room menu, sheets), 
                            Não lidas · Fixados wide). Every list newest first, no sort
                            InboxBrief* = chat's summary of the day in the smart Inbox (decocms/chat#1355): the card's
                            `inbox_brief` state (core/chat/InboxBrief.kt) drawn by MessageRow, Concluir/Adiar with 5 s of
-                           Desfazer, Lembrar after a confirm, the triage; debug `--es brief summary|remind|triage|end|shortcut`
+                           Desfazer, Lembrar after a confirm; "Triar agora" = TriageFocus (inbox.triage-focus, decocms/chat
+                           #1618/#1643/#1648): a full-screen focus over the Inbox, the item follows the finger, the thread
+                           drawn by the room's own MessageRow from POST /api/smart-inbox/triage(/thread), E/S/M/R sent at
+                           once (no Desfazer at the end; back on an item, another action); debug `--es brief summary|remind|triage|stamp|end|shortcut`
                            ShellHome = the phone home (web #1484/#1485): only the search on top, the floating + (HomeFab,
                            the rail's + menu), "Você" last on the bar (PhoneTabsBar → Settings); HomeNotices = invites,
                            requests and company rooms as one-line cards, 2 at most ("Ver todos", "Salas da empresa")
@@ -246,7 +255,7 @@ features/room/             RoomScreen (adaptive shell, top bar, status pill), Ro
                            A phone room's main chat and threads (deco.chat msgs 3266, 3268, 3272, 3279, 3283, 3325,
                            3327, 3328, 5130, 5160; not your Inbox's main, DMs, groups): the foot bar is five direct
                            actions, Doc · Threads · Chat · Apps · Arquivos (ThreadBar); the top bar ← title · Busca · ⋮
-                           (ThreadMenu, in sections as web #1584: Thread/Sala: link, Status, Renomear, Matar |
+                           (ThreadMenu, in sections as web #1584: Thread/Sala: link, Status, Renomear, Deletar |
                            Chamada: Iniciar chamada, Call sem gravar | Equipe, Lembretes | the rest; rows ≥ 44)
 features/chat/             ChatPane (reads LocalRoomSession) + ChatModel (composer state, commands; JVM-tested
                            with a FakeRoom), Timeline (grouping, days, folds), MessageRow, Markdown/MarkdownText
@@ -355,13 +364,18 @@ Chat notes:
 - Links leave the room through `LocalChatNavigator` (provided around RoomScreen in
   DecoNavHost); faces open D's `PersonCardSheet`.
 - Strings live in `strings_chat.xml`, icons are `ic_chat_*`.
-- Warnings (decocms/chat-ux guia-texto-de-erro, the same on web, desktop and iOS): a general failure is the room's
-  Material 3 snackbar (`features/chat/Warnings.kt`: `Warning` = the catalogue's words, time and button; `WarningHost`
-  = one at a time, provided as `LocalWarnings` by RoomScreen; `ChatNotice.Warn` from the chat). The room down for 2 s:
-  "Sem conexão. Reconectando…" until it is back, then "Conectado." 2 s. A card/permission answer: "Resposta não
-  enviada." 8 s; 429/"rate limited": "Muitas tentativas. Aguarde um pouco." 4 s; else "Não deu certo." 8 s. A send that
-  fails stays on its row ("Não enviada · Tentar de novo · Apagar"), never red text under the composer. Never show
-  `e.message` or the server's words: `Warnings.action(e)` / `Warnings.answer(e)`, the reason to `Warnings.log`.
+- Warnings (decocms/chat-ux guia-texto-de-erro and `areas/ds/aviso.md`, the same on web, desktop and iOS): a failure
+  happens where its action came from. Origin still on screen: an inline line (`core/ui/States.kt` `FailureLine`; a
+  send's "Não enviada · Tentar de novo · Apagar"; a card's or a permission's answer "Não enviada · Tentar de novo" under
+  its buttons, "Enviando…" meanwhile). No place on screen: the room's snackbar, the DS's own (`designsystem/Aviso.kt`
+  `DecoSnackbar`, never Material's `Snackbar` nor a system `Toast`), 16 above the composer: `features/chat/Warnings.kt`
+  `Warning` = time and button, `WarningHost` = one at a time, `LocalWarnings`. Every failure names its action ("Não deu
+  para <ação>."): `Warnings.text(e, R.string.<action>)` / `WarningHost.failed(e, action, retry)`; 8 s with "Tentar de
+  novo", a known refusal its own sentence without the button, 429 "Muitas tentativas. Aguarde um pouco." 4 s. Never
+  show `e.message` or the server's words: the reason goes to `Warnings.log`. The connection is the status chip
+  (`StatusChip`, 8 above the composer): "Reconectando…" after 2 s, "Sem conexão · Tentar de novo" at 15 s (at once
+  when the device is offline), "Conectado" 2 s only after "Sem conexão"; outside a room `OfflineFrame` shows the chip.
+  Nothing red under the composer: a limit is a 4 s snackbar.
   Strings in `strings_warnings.xml`; a new warning goes in the guide's table first.
 
 Socket notes (beyond chat-desktop `docs/socket.md`):

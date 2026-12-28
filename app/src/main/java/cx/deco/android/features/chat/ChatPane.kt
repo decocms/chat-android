@@ -23,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +62,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.ui.platform.LocalDensity
@@ -104,7 +108,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import cx.deco.android.core.chat.WaitDone
 import java.net.URI
@@ -125,6 +128,7 @@ import cx.deco.android.designsystem.DecoColors
  * thread; a thread opened from inside the chat (a card, a new thread) moves
  * the session too, and the shell follows `session.thread`.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ChatPane(
     roomId: String,
@@ -353,12 +357,15 @@ fun ChatPane(
     val account by container.me.state.collectAsStateWithLifecycle()
     val archivedRestore = remember(roomId) { ArchivedRestore(roomId) }
     // composer.wait-done (web Composer.svelte `waitHere`): with no question of your Claude here, the thread's highest
-    // wait on you (b › m › t) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
+    // wait on you (b › m) folds to a pill over the composer; the pill opens its bar. ✓ Feito waits UNDO_MS for
     // Desfazer, and leaving the thread sends it (web onDestroy(settleUndo)).
     val done by container.me.done.collectAsStateWithLifecycle()
-    val waitHere = if (composerAsks.isEmpty() && askHere) WaitDone.first(WaitDone.of(account.me, roomId, thread)) else null
+    val threadWaits = if (askHere) WaitDone.of(account.me, roomId, thread) else emptyList()
+    val waitsHere = if (composerAsks.isEmpty()) threadWaits else emptyList()
+    val waitHere = WaitDone.first(waitsHere)
+    // "Pedido de ok" (decocms/chat#1660): your tasks in review here are a chip that goes to the agent's ask, lit.
+    val reviewJumps = remember(threadWaits) { WaitDone.reviewJumps(threadWaits) }
     var waitOpen by remember(roomId, thread) { mutableStateOf(false) }
-    var waitBusy by remember(roomId, thread) { mutableStateOf(false) }
     LaunchedEffect(waitHere == null) { if (waitHere == null) waitOpen = false }
     DisposableEffect(roomId, thread) { onDispose { container.me.flushDone() } }
     val waits = account.me?.takeIf { it.email == state.me }?.waits.orEmpty()
@@ -583,7 +590,13 @@ fun ChatPane(
         ) {
             // A room archived for everyone (web RoomScene `archived`): who and when on top, with Restaurar.
             state.archived?.let { ArchivedBanner(it, state.me, state.names, archivedRestore) }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            // ds-aviso: the room's snackbar and chip sit above the composer, which starts where the messages end.
+            val composerTop = LocalComposerTop.current
+            DisposableEffect(composerTop) { onDispose { composerTop?.value = null } }
+            Box(
+                Modifier.weight(1f).fillMaxWidth()
+                    .then(if (composerTop != null) Modifier.onGloballyPositioned { composerTop.value = it.positionInWindow().y + it.size.height } else Modifier),
+            ) {
                 if (cover != null) {
                     // Over the messages, which stay as they are underneath (the list keeps its place for the way back).
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).zIndex(1f)) { cover() }
@@ -704,6 +717,8 @@ fun ChatPane(
                             }
                         }
                     }
+                    // chat.day-pill: the day of the topmost message in view while you scroll, over the list.
+                    DayPillOverlay(listState, items, now, Modifier.align(Alignment.TopCenter))
                     val below = if (pinned) 0 else NewMessages.countBelow(roomMessages, leftAt, state.me)
                     JumpButtons(
                         latest = NewMessages.showsLatest(pinned, below, far),
@@ -780,9 +795,9 @@ fun ChatPane(
                 ComposerAskCard(model, ui, composerAsks)
             } else if (waitHere != null && waitOpen) {
                 ComposerWaitCard(
-                    waitHere, busy = waitBusy,
+                    waitHere, busy = false,
                     onAction = { action ->
-                        when (val effect = action.effect) {
+                        when (action.effect) {
                             WaitDone.Effect.Compose -> {
                                 waitOpen = false
                                 WaitDone.messageId(waitHere)?.let { id -> state.byId[id]?.takeUnless { it.deleted }?.let { model.reply(id) } }
@@ -791,13 +806,6 @@ fun ChatPane(
                             is WaitDone.Effect.Resolve -> {
                                 waitOpen = false
                                 container.me.doneWait(roomId, thread, waitHere.ref)
-                            }
-                            is WaitDone.Effect.Command -> scope.launch {
-                                waitBusy = true
-                                val ok = model.command(effect.method, buildJsonObject { effect.params.forEach { (k, v) -> put(k, v) } })
-                                waitBusy = false
-                                // A command did it (Aprovar): hidden until /api/me has it gone (web resolved "done").
-                                if (ok) { waitOpen = false; container.me.hideWait(roomId, waitHere.ref).settle(true) }
                             }
                         }
                     },
@@ -811,8 +819,18 @@ fun ChatPane(
                     model, ui, state, thread, roomId, composerFocus,
                     placeholder = (smartComposer as? InboxChat.Composer.On)?.let { stringResource(R.string.inbox_agent_talk, it.name) },
                     above = {
-                        answering?.let { ComposerAskPill(model, it, composerAsks.size) }
-                            ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
+                        // The pills over the box, side by side (web Composer.svelte `pillRow`): the request's or the wait's,
+                        // and the review chip, which goes to the agent's ask as a #m link does (session.focus).
+                        if (answering != null || waitHere != null || reviewJumps.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                            ) {
+                                answering?.let { ComposerAskPill(model, it, composerAsks.size) }
+                                    ?: waitHere?.let { ComposerWaitPill(it) { waitOpen = true } }
+                                ComposerReviewChip(reviewJumps) { msg -> session.focus.value = msg }
+                            }
+                        }
                         if (done?.room == roomId) DoneUndoRow(onUndo = container.me::undoDone)
                         // onboarding.welcome-chat: the welcome's end in the room it turned into (web WelcomeLanding).
                         cx.deco.android.features.welcome.WelcomeLandingCard(
@@ -1111,7 +1129,7 @@ private fun Arriving(fresh: Boolean, reduced: Boolean, content: @Composable () -
  * Apagar.
  */
 @Composable
-private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard: (String) -> Unit, content: @Composable () -> Unit) {
+internal fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard: (String) -> Unit, content: @Composable () -> Unit) {
     Column(Modifier.testTag(A11y.Chat.OUTGOING)) {
         Box(Modifier.alpha(0.5f)) { content() }
         if (item.failed) {
@@ -1123,12 +1141,12 @@ private fun OutgoingRow(item: Outbox.Item, onRetry: (String) -> Unit, onDiscard:
                 // ds-aviso: the alert icon, not a "⚠" glyph; Apagar quiet (muted), Tentar de novo the one to press.
                 Icon(
                     painterResource(R.drawable.ic_room_alert_circle), null,
-                    Modifier.padding(end = Spacing.xs).size(IconSize.xs), tint = MaterialTheme.colorScheme.error,
+                    Modifier.padding(end = Spacing.xs).size(IconSize.xs), tint = cx.deco.android.designsystem.DecoColors.destructiveText,
                 )
                 Text(
                     stringResource(R.string.chat_not_sent),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = cx.deco.android.designsystem.DecoColors.destructiveText,
                 )
                 TextButton(onClick = { onRetry(item.clientId) }, modifier = Modifier.testTag(A11y.Chat.RESEND)) {
                     Text(stringResource(R.string.chat_try_again), style = MaterialTheme.typography.labelSmall)

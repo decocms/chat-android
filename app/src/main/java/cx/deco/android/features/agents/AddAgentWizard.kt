@@ -67,6 +67,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.AgentsRoom
+import cx.deco.android.features.welcome.rememberInAppPrompt
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.core.ui.Radius
@@ -139,7 +140,7 @@ internal fun AddAgentWizard(agents: AgentsRoom, room: RoomPaneScope, model: Agen
                         },
                     )
                 }
-                WizardStep.Other -> OtherStep(agents, room, model)
+                WizardStep.Other -> OtherStep(room)
             }
         }
     }
@@ -463,26 +464,18 @@ private fun NameStep(
     }
 }
 
-/** Outras formas de conectar: another computer (the app's setup), a session already open (the prompt), the cloud. */
+/**
+ * Outras formas de conectar: another computer (the onboarding's prompt line: its AI installs and connects everything,
+ * no terminal; web AgentAddWizard's PromptLine, decocms/chat#1657, in place of the setup command and of "Numa sessão
+ * aberta", the same prompt twice), the cloud.
+ */
 @Composable
-private fun SheetScope.OtherStep(agents: AgentsRoom, room: RoomPaneScope, model: AgentsModel) {
-    val origin = room.api.origin.toString().trimEnd('/')
-    val install = "curl -fsSL $origin/setup.sh | sh"
-    val prompt = Agents.prompt(origin, room.roomId)
-    val ui by model.state.collectAsStateWithLifecycle()
+private fun SheetScope.OtherStep(room: RoomPaneScope) {
+    val prompt = rememberInAppPrompt(room.api.origin.toString(), room.roomId)
     Heading(stringResource(R.string.agents_wiz_other), stringResource(R.string.agents_wiz_other_desc))
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md + Spacing.xxs)) {
         Way("computer", R.drawable.ic_agents_laptop, stringResource(R.string.agents_computer), stringResource(R.string.agents_wiz_computer_sub), stringResource(R.string.agents_wiz_computer_body)) {
-            if (agents.claudeOn) {
-                Command(install, stringResource(R.string.agents_wiz_copy_setup))
-            } else {
-                FilledTonalButton(onClick = { model.setClaude(true) }, enabled = AgentsModel.TOGGLE !in ui.busy) {
-                    Text(stringResource(R.string.agents_wiz_turn_on))
-                }
-            }
-        }
-        Way("once", R.drawable.ic_chat_copy, stringResource(R.string.agents_place_session), stringResource(R.string.agents_wiz_session_sub), stringResource(R.string.agents_wiz_session_body)) {
-            Command(prompt, stringResource(R.string.agents_wiz_copy_prompt))
+            Command(prompt, stringResource(R.string.agents_wiz_copy_prompt), Modifier.testTag(A11y.Agents.PROMPT_LINE))
         }
         Way("sandbox", R.drawable.ic_room_cloud, stringResource(R.string.agents_place_cloud), stringResource(R.string.agents_wiz_cloud_sub), stringResource(R.string.agents_wiz_cloud_body)) {
             FilledTonalButton(onClick = { close { room.openPane(SandboxesPane.id) } }) { Text(stringResource(R.string.agents_wiz_set_up)) }
@@ -516,7 +509,7 @@ private fun Way(key: String, icon: Int, title: String, hint: String, body: Strin
 
 /** A line to copy, with its button ("Copiado" for a moment). */
 @Composable
-private fun Command(value: String, action: String) {
+private fun Command(value: String, action: String, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
@@ -527,7 +520,7 @@ private fun Command(value: String, action: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Text(value, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(value, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(modifier))
         FilledTonalButton(
             onClick = { copy(context, value); copied = true },
             modifier = Modifier.semantics { contentDescription = if (copied) copiedLabel else action },

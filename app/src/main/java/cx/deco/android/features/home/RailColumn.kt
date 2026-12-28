@@ -138,7 +138,8 @@ fun RailColumn(
     // "+N" at the end of each folder (opens them in place) and one "Outras salas (N)" at the end of the rooms outside
     // folders (opens the search with only them, each with "Ligar agent"). Order, folders and moves still work on every
     // room ([shape]); only the drawing leaves the quiet ones out.
-    val active = { book: Book -> Rail.isActiveRoom(me, book, selected) }
+    // The 24 h window is read against [now], which moves with each /api/me and each busy end.
+    val active = { book: Book -> Rail.isActiveRoom(me, book, selected, now) }
     val (drawn, looseQuiet) = Rail.drawn(entries, active)
     val tiles = Rail.tiles(drawn)
     val dms = Rail.freshDms(me, selected)
@@ -158,6 +159,7 @@ fun RailColumn(
             expanded = menuFor == book.id,
             onDismiss = { menuFor = null },
             onMarkRead = { model.markRead(book) },
+            onMarkUnread = { model.markUnread(book) },
             onEdit = { onEdit(book) },
             onArchive = { confirm = Confirm.Archive(book) },
             onLeave = { confirm = Confirm.Leave(book) },

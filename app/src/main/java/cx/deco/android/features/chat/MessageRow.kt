@@ -121,6 +121,8 @@ import cx.deco.android.features.room.ThreadActions
 import cx.deco.android.features.room.ThreadCard
 import cx.deco.android.features.room.ThreadCardMenu
 import cx.deco.android.features.room.ThreadCardInfo
+import cx.deco.android.features.room.ThreadCardNews
+import cx.deco.android.core.LocalRoomSession
 import cx.deco.android.core.ui.RelativeTime
 import kotlin.math.roundToInt
 
@@ -288,7 +290,9 @@ private fun FullRow(
                     highlight.compositeOver(MaterialTheme.colorScheme.background),
                 )
                 // room-sidebar.thread-cards: the thread this message started.
-                ThreadCardInfo.of(state, message.id)?.let { info ->
+                ThreadCardInfo.of(state, message.id)?.let { found ->
+                    // room-sidebar.thread-card-news: the N of the thread's unread line, on a thread you follow.
+                    val info = found.copy(news = ThreadCardNews.of(state, found.epic, LocalRichEnv.current.context, LocalRoomSession.current?.readPoint, LocalRoomSession.current?.seen(found.epic.id)))
                     // A broadcast's thread has no owner: its sender's face.
                     val owner = info.epic.broadcast?.sender ?: info.epic.owner ?: message.author
                     ThreadCard(
@@ -297,7 +301,7 @@ private fun FullRow(
                         onBroadcastDone = actions.onBroadcastDone?.let { done -> { done(info.epic.id) } },
                         menu = actions.threadMenu?.let { room ->
                             val id = info.epic.id
-                            // web ThreadCards: "Não tenho interesse" and "Matar thread" only when ThreadMenu would show them.
+                            // web ThreadCards: "Não tenho interesse" and "Deletar thread" only when ThreadMenu would show them.
                             ThreadCardMenu(
                                 onCopyLink = { room.copyThreadLink(id) },
                                 onDismiss = if (ThreadActions.canDismiss(state, info.epic)) {
@@ -306,6 +310,9 @@ private fun FullRow(
                                 onKill = if (ThreadActions.canKill(info.epic, state.me)) {
                                     { room.killThread(id) }
                                 } else null,
+                                onRename = if (room.canRenameThread(id)) ({ room.renameThread(id) }) else null,
+                                onRead = if (room.canMarkRead()) ({ read -> room.setThreadRead(id, read) }) else null,
+                                unread = { room.threadUnread(id) },
                             )
                         },
                         onFile = { actions.onFile(Message.File(it.id, it.name, it.type)) },

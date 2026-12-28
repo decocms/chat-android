@@ -96,7 +96,7 @@ class TabCountsTest {
         assertEquals(1, me(counts, quiet = setOf("$dm/main")).waitCount(dm))
     }
 
-    /** web select.ts `roomUnread`: "Marcar como lido" only with a red number or news in the main. */
+    /** web select.ts `roomUnread`: "Marcar como lida" only with a red number or news in the main. */
     @Test fun markReadOnlyWithANumberOrMainNews() {
         val quietRoom = Book(id = room)
         assertFalse(roomUnread(me(emptyMap()), quietRoom))

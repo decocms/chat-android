@@ -212,13 +212,20 @@
     <string name="composer_ask_always">Aprovar sempre para %1$s</string>
     <string name="composer_wait_title_b">Seu agent espera você no terminal</string>
     <string name="composer_wait_title_m">Uma mensagem pra você</string>
-    <string name="composer_wait_title_t">Uma tarefa sua em revisão</string>
     <string name="composer_wait_reply">Responder</string>
     <string name="composer_wait_done">Feito</string>
-    <string name="composer_wait_approve">Aprovar</string>
-    <string name="composer_wait_return">Devolver</string>
     <string name="composer_wait_close">Fechar</string>
     <string name="composer_wait_undo">Desfazer</string>
+    <!-- composer.wait-done "Pedido de ok" (decocms/chat#1660): a t wait, a task of yours in review, is a chip over the composer that goes to the agent's ask -->
+    <string name="composer_review_chip">%1$s pede seu ok</string>
+    <string name="composer_review_chip_none">Um agent pede seu ok</string>
+    <plurals name="composer_review_waiting">
+        <item quantity="one">%d esperando você</item>
+        <item quantity="many">%d esperando você</item>
+        <item quantity="other">%d esperando você</item>
+    </plurals>
+    <string name="composer_review_see">Ver</string>
+    <string name="composer_review_next">Próximo</string>
     <string name="chat_code_copy">Copiar código</string>
     <string name="chat_code_copied">Copiado</string>
     <string name="chat_bot_label">Bot</string>

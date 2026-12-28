@@ -96,7 +96,10 @@ data class Me(
         @SerialName("author_name") val authorName: String? = null,
         val text: String? = null,
         val ts: Double = 0.0,
-        /** An `a<msg>` wait: the question's choices, as the message's JSON (`{options, multi}`). */
+        /**
+         * An `a<msg>` wait: the question's choices, as the message's JSON (`{options, multi}`). A `t<task>` wait: who
+         * asks for your ok and on what, `{agent, summary, url, msg}` ([ReviewAsk.of]); none on an older row.
+         */
         val about: String? = null,
         /** 1: you dismissed its thread from the Inbox (web threadInboxRows drops the thread). */
         @SerialName("thread_dismissed") val threadDismissed: Int? = null,
@@ -308,11 +311,15 @@ data class Message(
     @SerialName("sent_via") val sentVia: String? = null,
     @SerialName("agent_kind") val agentKind: String? = null,
     @SerialName("agent_id") val agentId: String? = null,
-    /** Who it mentions as ids (shared/room.ts MessageRefsSchema); only the agents are read here. Absent on older rows. */
+    /** Who it mentions (shared/room.ts MessageRefsSchema); the agents and the people are read here. Absent on older rows. */
     val refs: Refs? = null,
 ) {
     @Serializable
-    data class Refs(val agents: List<RefAgent> = emptyList())
+    data class Refs(val agents: List<RefAgent> = emptyList(), val people: List<RefPerson> = emptyList())
+
+    /** A person the message mentions, as the server resolved it (web `mentionedIn`). */
+    @Serializable
+    data class RefPerson(val email: String = "")
 
     @Serializable
     data class RefAgent(@SerialName("agent_id") val agentId: String = "")

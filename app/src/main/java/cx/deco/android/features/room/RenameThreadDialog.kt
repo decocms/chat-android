@@ -9,6 +9,8 @@ import androidx.compose.material3.Text
 import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,4 +74,31 @@ fun RenameThreadDialog(shown: String, onSave: (draft: String) -> Unit, onDismiss
         },
     )
     LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/**
+ * "Renomear thread" from a list without the room's copy (the home's Threads rows, deco.chat thread 04b8d09e msg 6263):
+ * the row opens the thread and asks here; the room screen ([Take]) opens the dialog once its copy says you may rename
+ * it ([ThreadActions.canRename]; when it may not, the ask is dropped).
+ */
+object RenameRequests {
+    private val asked = MutableStateFlow<Pair<String, String>?>(null)
+
+    /** Rename [thread] of [room] when that room is on screen. */
+    fun ask(room: String, thread: String) {
+        asked.value = room to thread
+    }
+
+    /** The room screen's side: an ask for [roomId] is taken once, and [open] gets its thread. */
+    @Composable
+    fun Take(roomId: String, open: (String) -> Unit) {
+        val request by asked.collectAsState()
+        LaunchedEffect(request, roomId) {
+            val (room, thread) = request ?: return@LaunchedEffect
+            if (room == roomId) {
+                asked.value = null
+                open(thread)
+            }
+        }
+    }
 }

@@ -66,6 +66,29 @@ data class RoomAgentRow(
     @SerialName("off_reason") val offReason: String? = null,
     /** With [offReason]: the last lines its terminal showed when its runner gave up opening it. */
     @SerialName("off_detail") val offDetail: String? = null,
+    // agents.status (decocms/chat#1616, shared/agentStatus.ts): what the status line reads. All optional: an older
+    // server sends none of them, and the line falls back to what [on], [online] and [listening] say.
+    /** A session bound it after its switch was turned on (it ran in this turn on). */
+    val ran: Boolean? = null,
+    /** That session ended since. */
+    val ended: Boolean? = null,
+    /** Since when its machine's hub is down (epoch ms), when it is. */
+    @SerialName("down_at") val downAt: Long? = null,
+    /** A live session runs it. */
+    val bound: Boolean? = null,
+    /** Its machine's runner is older than the desired list (it opens nothing). */
+    @SerialName("cli_old") val cliOld: Boolean? = null,
+    /** Its opening stages here (epoch ms, the server's clock; [serverNow] is that clock at the answer). */
+    @SerialName("switched_at") val switchedAt: Long? = null,
+    @SerialName("runner_at") val runnerAt: Long? = null,
+    @SerialName("started_at") val startedAt: Long? = null,
+    @SerialName("server_now") val serverNow: Long? = null,
+    /** A runner's agent that is on and failed since it last listened: how many times the server opened it again. */
+    val retries: Int? = null,
+    /** With [retries]: why its last start failed (the [offReason] enum). */
+    @SerialName("fail_reason") val failReason: String? = null,
+    /** With [failReason] `missing`: its machine's platform (`win32`, `darwin`, `linux`), for the install command. */
+    @SerialName("fail_detail") val failDetail: String? = null,
 )
 
 /**

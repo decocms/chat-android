@@ -63,6 +63,7 @@ import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.PermissionInput
 import cx.deco.android.core.chat.WaitDone
+import androidx.compose.ui.res.pluralStringResource
 import cx.deco.android.core.ui.IconSize
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.RoomLayout
@@ -443,20 +444,16 @@ fun ComposerAskPill(model: ChatModel, ask: Message, count: Int) {
 
 /** composer.wait-done: the bar's title for a wait of the thread (web doneAction.ts `doneTitle`). */
 @Composable
-private fun waitTitle(wait: Me.Wait) = stringResource(
-    when (WaitDone.kind(wait.ref)) {
-        'b' -> R.string.composer_wait_title_b
-        't' -> R.string.composer_wait_title_t
-        else -> R.string.composer_wait_title_m
-    },
-)
+private fun waitTitle(wait: Me.Wait) = when (WaitDone.kind(wait.ref)) {
+    'b' -> stringResource(R.string.composer_wait_title_b)
+    else -> stringResource(R.string.composer_wait_title_m)
+}
 
-/** web badge.ts BADGE_ICON: b alert-circle (red), m at-sign, t check. */
+/** web badge.ts BADGE_ICON: b alert-circle (red), m at-sign (t check: [ComposerReviewChip]). */
 @Composable
 private fun WaitIcon(wait: Me.Wait, size: androidx.compose.ui.unit.Dp) {
     when (WaitDone.kind(wait.ref)) {
         'b' -> Icon(painterResource(R.drawable.ic_room_alert_circle), null, Modifier.size(size), tint = MaterialTheme.colorScheme.error)
-        't' -> Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(size), tint = LocalContentColor.current)
         else -> Text("@", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = LocalContentColor.current)
     }
 }
@@ -466,29 +463,38 @@ private fun waitLabel(label: WaitDone.Label) = stringResource(
     when (label) {
         WaitDone.Label.Reply -> R.string.composer_wait_reply
         WaitDone.Label.Done -> R.string.composer_wait_done
-        WaitDone.Label.Approve -> R.string.composer_wait_approve
-        WaitDone.Label.Return -> R.string.composer_wait_return
         WaitDone.Label.Other -> R.string.composer_ask_other
     },
 )
 
+/** The card's place over the composer: the composer's margins, its corner, the muted fill (web `data-ask-wait`). */
+private fun Modifier.waitCardFrame(page: Color, fill: Color): Modifier {
+    val shape = RoundedCornerShape(RoomLayout.fieldCorner)
+    return fillMaxWidth().background(page)
+        .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom)
+        .clip(shape).background(fill)
+}
+
 /**
  * composer.wait-done (web ComposerAsk.svelte `data-ask-wait`): the thread's highest wait on you, opened from its pill
  * ([ComposerWaitPill]), in the composer's place: its title, its text and its actions ([WaitDone.actions]): Responder /
- * ✓ Feito (m, b), ✓ Aprovar / Devolver / Outra coisa… (t). A tap or 1–9 runs one; × (or Esc) folds it back to the pill.
+ * ✓ Feito (m, b). A tap or 1–9 runs one; × (or Esc) folds it back to the pill. A `t` has no card: its chip goes to the
+ * agent's ask ([ComposerReviewChip]).
  */
 @Composable
-fun ComposerWaitCard(wait: Me.Wait, busy: Boolean, onAction: (WaitDone.Action) -> Unit, onClose: () -> Unit) {
+fun ComposerWaitCard(
+    wait: Me.Wait,
+    busy: Boolean,
+    onAction: (WaitDone.Action) -> Unit,
+    onClose: () -> Unit,
+) {
     val actions = remember(wait.ref) { WaitDone.actions(wait) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val focus = remember { FocusRequester() }
     LaunchedEffect(wait.id) { runCatching { focus.requestFocus() } }
     val title = waitTitle(wait)
-    val shape = RoundedCornerShape(RoomLayout.fieldCorner)
     Column(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-            .padding(start = RoomLayout.composerSide, end = RoomLayout.composerSide, top = RoomLayout.composerTop, bottom = RoomLayout.composerBottom)
-            .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.waitCardFrame(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surfaceVariant)
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown || event.isAltPressed || event.isCtrlPressed || event.isMetaPressed) return@onPreviewKeyEvent false
@@ -543,6 +549,7 @@ fun ComposerWaitCard(wait: Me.Wait, busy: Boolean, onAction: (WaitDone.Action) -
 @Composable
 fun ComposerWaitPill(wait: Me.Wait, onOpen: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val title = waitTitle(wait)
     Row(
         Modifier.clip(RoundedCornerShape(50)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))
@@ -553,8 +560,50 @@ fun ComposerWaitPill(wait: Me.Wait, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         WaitIcon(wait, 12.dp)
-        Text(waitTitle(wait), Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(stringResource(R.string.composer_wait_reply), style = MaterialTheme.typography.labelMedium, color = muted)
+    }
+}
+
+/**
+ * "Pedido de ok" (decocms/chat#1660, web Composer.svelte `data-review-chip`): the thread's tasks of yours in review are
+ * no card. A chip over the composer, beside the other pills: "<Agent> pede seu ok · <task>" for one, "N esperando você"
+ * for two or more, with "Ver" (or "Próximo" after a tap, with more than one). A tap goes to the agent's message that
+ * asks for the ok, scrolled to and lit as a #m link does ([onJump] with its id); each tap the next one, the oldest
+ * first, round again after the last. You answer the agent there, in the conversation.
+ */
+@Composable
+fun ComposerReviewChip(jumps: List<WaitDone.ReviewJump>, onJump: (Long) -> Unit) {
+    val chip = WaitDone.reviewChip(jumps) ?: return
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // Back to the first when the set of asks changes (web `jumpKey`).
+    var at by remember(jumps.map { it.msg }) { mutableStateOf(0) }
+    val title = when (chip) {
+        is WaitDone.ReviewChip.Many -> pluralStringResource(R.plurals.composer_review_waiting, chip.count, chip.count)
+        is WaitDone.ReviewChip.One -> {
+            val who = chip.agent?.let { stringResource(R.string.composer_review_chip, it) } ?: stringResource(R.string.composer_review_chip_none)
+            if (chip.task.isNotEmpty()) "$who · ${chip.task}" else who
+        }
+    }
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))
+            .clickable {
+                val (msg, next) = WaitDone.jump(jumps, at) ?: return@clickable
+                at = next
+                onJump(msg)
+            }
+            .padding(horizontal = Spacing.md, vertical = Spacing.xs)
+            .testTag("$TAG.review.chip"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Icon(painterResource(R.drawable.ic_chat_check), null, Modifier.size(12.dp), tint = LocalContentColor.current)
+        Text(title, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            stringResource(if (WaitDone.jumpHintNext(jumps, at)) R.string.composer_review_next else R.string.composer_review_see),
+            style = MaterialTheme.typography.labelMedium, color = muted,
+        )
     }
 }
 

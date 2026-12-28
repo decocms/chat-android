@@ -84,15 +84,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import cx.deco.android.features.chat.LocalWarnings
 import cx.deco.android.features.chat.WarningHost
+import cx.deco.android.features.chat.ConnectionChip
+import cx.deco.android.features.chat.LocalComposerTop
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import cx.deco.android.features.chat.Warnings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -190,6 +198,14 @@ fun RoomScreen(
             persist = { rooms.save(account, roomId, it) },
             readForYou = { limit, cursor -> api.inboxThreads(limit, cursor, roomId) },
             followingProjected = container.me.followingProjected,
+            reads = object : RoomModel.ThreadReads {
+                override fun draw(thread: String, read: Boolean, upto: Long) =
+                    if (read) container.me.readNow(roomId, thread, upto) else container.me.unreadNow(roomId, thread)
+                override suspend fun send(thread: String, read: Boolean) = api.setThreadRead(roomId, thread, read)
+                override suspend fun settle() {
+                    container.me.load()
+                }
+            },
         ) { scope ->
             container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState()).also { session ->
                 // chat.unread-divider: what you had read here, before this open's socket reads the room: the one read
@@ -303,11 +319,18 @@ fun RoomScreen(
 
     // The warnings catalogue (features/chat/Warnings.kt) on the same snackbar: one at a time, the newest in place of
     // the one on screen, each for its own time (Material's are 4 s / 10 s / until dismissed: Indefinite, cut short here).
+    // Drawn as the DS's snackbar (designsystem/Aviso.kt, RoomAvisos), not Material's.
     val warnings = remember(roomId) { WarningHost() }
+    val composerTop = remember { mutableStateOf<Float?>(null) }
+    var barInset by remember { mutableStateOf(0.dp) }
+    DisposableEffect(Unit) {
+        cx.deco.android.core.Connectivity.roomsOnScreen.value += 1
+        onDispose { cx.deco.android.core.Connectivity.roomsOnScreen.value -= 1 }
+    }
     LaunchedEffect(warnings) {
         warnings.shown.collectLatest { shown ->
             shown ?: return@collectLatest
-            if (!shown.again) snackbar.currentSnackbarData?.dismiss()
+            snackbar.currentSnackbarData?.dismiss()
             val show: suspend () -> SnackbarResult = {
                 snackbar.showSnackbar(
                     shown.words ?: resources.getString(shown.text),
@@ -342,9 +365,10 @@ fun RoomScreen(
             if (result == SnackbarResult.ActionPerformed) action.run()
         }
     }
-    // system.offline-reconnect in the room: down for 2 s, "Sem conexão. Reconectando…" until it is back (its Tentar de
-    // novo reconnects now), then "Conectado." for 2 s. A room you lost access to says so itself (no warning). Only on
-    // screen: the socket stops by itself while the app is in the background.
+    // system.offline-reconnect in the room (ds-aviso, the connection chip): down for 2 s, "Reconectando…"; at 15 s, or
+    // at once when the device is offline, "Sem conexão · Tentar de novo" (reconnects now); back after that, "Conectado"
+    // for 2 s (after only "Reconectando…" the chip just goes). A room you lost access to says so itself (no chip). Only
+    // on screen: the socket stops by itself while the app is in the background.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, warnings, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
@@ -356,21 +380,31 @@ fun RoomScreen(
                         true -> warnings.connectionBack()
                         false -> {
                             delay(Warnings.CONNECTION_AFTER_MS)
-                            warnings.connectionLost { model.reconnect() }
+                            val online = cx.deco.android.core.Connectivity.online
+                            warnings.connectionLost(offline = !online.value) { model.reconnect() }
+                            withTimeoutOrNull(Warnings.OFFLINE_AFTER_MS - Warnings.CONNECTION_AFTER_MS) { online.first { !it } }
+                            warnings.connectionOffline()
                         }
                     }
                 }
         }
     }
     // room-shell.rename-thread: the dialog closes without saving when the thread changes or renaming is no longer allowed.
-    var renaming by rememberSaveable(thread) { mutableStateOf(false) }
+    // [renameId]: the thread being renamed, the open one (⋮) or a row's or card's (their long press, decocms/chat
+    // thread 04b8d09e msg 6263).
     val renamable = !receiveOnly && ThreadActions.canRename(state, thread)
-    LaunchedEffect(renamable) { if (!renamable) renaming = false }
+    var renameId by rememberSaveable(roomId) { mutableStateOf<String?>(null) }
+    val canRenameAsked = renameId?.let { !receiveOnly && ThreadActions.canRename(state, it) } == true
+    LaunchedEffect(canRenameAsked, state.loaded) { if (state.loaded && !canRenameAsked) renameId = null }
+    // A Threads row of the home asked to rename this thread (RenameRequests): the dialog once the room can tell.
+    RenameRequests.Take(roomId) { renameId = it }
 
     BoxWithConstraints(Modifier.fillMaxSize().testTag(A11y.Room.ROOT)) {
         val layout = RoomShell.layout(maxWidth.value.toInt(), paneOpen = pane != null)
         val widthDp = maxWidth.value.toInt()
         val compact by rememberUpdatedState(layout.compact)
+        // Read by [actions] when the open thread is marked unread: the room's list to go back to, on a phone.
+        val threadsListShown by rememberUpdatedState(!receiveOnly && !conversation && !isSmartInbox)
         val actions = remember(model) {
             object : RoomActions {
                 override fun openThread(thread: String, messageId: Long?) {
@@ -390,6 +424,18 @@ fun RoomScreen(
                 }
                 override fun dismissThread(thread: String, seenId: Long) = model.dismiss(thread, seenId)
                 override fun killThread(thread: String) = model.kill(thread, ThreadActions.VIA_CARD)
+                override fun canRenameThread(thread: String) = !receiveOnly && ThreadActions.canRename(model.shown(), thread)
+                override fun renameThread(thread: String) {
+                    renameId = thread
+                }
+                override fun canMarkRead() = model.canMarkRead
+                override fun threadUnread(thread: String) =
+                    PhoneThreads.unread(model.session.state.value, container.me.state.value.me, roomId, thread)
+                override fun setThreadRead(thread: String, read: Boolean) {
+                    // The open thread marked unread: back to the room's list (a phone) or main, as ← does.
+                    if (!read && thread == model.session.thread.value && compact) showThreads = threadsListShown
+                    model.setRead(thread, read)
+                }
             }
         }
         val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }
@@ -450,7 +496,7 @@ fun RoomScreen(
         } else null
         BackHandler(enabled = back != RoomShell.Back.LeaveRoom) { goBack() }
 
-        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions, LocalWarnings provides warnings) {
+        CompositionLocalProvider(LocalRoomSession provides model.session, LocalRoomActions provides actions, LocalWarnings provides warnings, LocalComposerTop provides composerTop) {
             Scaffold(
                 topBar = {
                     RoomBar(
@@ -514,7 +560,9 @@ fun RoomScreen(
                                 onStatus = { status -> state.epic(thread)?.let { model.setStatus(it.id, status) } },
                                 renamable = renamable,
                                 killable = killable,
-                                onRename = { renaming = true },
+                                onRename = { renameId = thread },
+                                // The open thread's one read item: it is read, so "Marcar como não lida".
+                                onMarkUnread = if (model.canMarkRead && !receiveOnly) ({ actions.setThreadRead(thread, false) }) else null,
                                 onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
                                 onCallPlain = onCallPlain,
                             ) else BarButtons(
@@ -533,7 +581,9 @@ fun RoomScreen(
                                 renamable = renamable,
                                 killable = killable,
                                 onCopyLink = onCopyLink,
-                                onRename = { renaming = true },
+                                onRename = { renameId = thread },
+                                // The open thread's read item (a DM's or group's thread, a wide room): it is read.
+                                onMarkUnread = if (model.canMarkRead && !receiveOnly && onCopyLink != null) ({ actions.setThreadRead(thread, false) }) else null,
                                 onKill = { model.kill(thread, ThreadActions.VIA_HEADER) },
                                 onCallPlain = onCallPlain,
                                 fit = RoomShell.barIcons(
@@ -565,8 +615,8 @@ fun RoomScreen(
                         },
                     )
                 },
-                snackbarHost = { SnackbarHost(snackbar, Modifier.testTag(A11y.Room.NOTICE)) },
             ) { padding ->
+                SideEffect { barInset = padding.calculateBottomPadding() }
                 val lost = state.lost
                 if (lost != null) {
                     AccessLost(removed = lost, onRetry = model::retryAccess, onHome = onBack, modifier = Modifier.padding(padding))
@@ -669,6 +719,8 @@ fun RoomScreen(
                 }
             }
 
+            RoomAvisos(warnings, snackbar, composerTop.value, barInset)
+
             val account = me?.email
             var welcome by remember(account) { mutableStateOf(false) }
             LaunchedEffect(account, state.loaded, book?.owner) {
@@ -699,14 +751,17 @@ fun RoomScreen(
                 )
             }
 
-            val renamed = state.epic(thread)
-            if (renaming && renamable && renamed != null) {
-                val from = remember(thread) { renamed.title }
-                RenameThreadDialog(
-                    shown = from,
-                    onSave = { draft -> renaming = false; model.rename(thread, draft, from) },
-                    onDismiss = { renaming = false },
-                )
+            val renaming = renameId
+            val renamed = renaming?.let { state.epic(it) }
+            if (renaming != null && canRenameAsked && renamed != null) {
+                val from = remember(renaming) { renamed.title }
+                key(renaming) {
+                    RenameThreadDialog(
+                        shown = from,
+                        onSave = { draft -> renameId = null; model.rename(renaming, draft, from) },
+                        onDismiss = { renameId = null },
+                    )
+                }
             }
         }
     }
@@ -996,7 +1051,7 @@ private fun barSubtitle() = MaterialTheme.typography.labelMedium.copy(fontWeight
  * open one on the accent; icon + name when there's room) and ⋮. The open pane's button closes it.
  *
  * ⋮ as the web's phone menu (RoomHeader `data-phone-more-menu`): on a phone ([sections]) in a thread "Status" first,
- * the four states inline; in a thread "Copiar link da thread", "Renomear thread" and "Matar thread" (red), under
+ * the four states inline; in a thread "Copiar link da thread", "Renomear thread" and "Deletar thread" (red), under
  * "Thread" on a phone; then "Iniciar chamada" (under "Chamada" on a phone) ("Ligar para <nome>" in a DM) while no call is on; then
  * Arquivos, Apps and Lembretes. After them what only this app keeps in ⋮: the bar panes that did not fit, the other
  * panes (Agents, Tarefas, Fixados, Decisões) and "Trocar de sala".
@@ -1021,6 +1076,8 @@ private fun BarButtons(
     onKill: () -> Unit = {},
     onCallPlain: (() -> Unit)? = null,
     fit: Int = Int.MAX_VALUE,
+    /** The open thread's read item, "Marcar como não lida" ([MoreItems]); null = none. */
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     // A phone starts a call from ⋮ (the web's "Iniciar chamada"); a call going on keeps its green button with its count.
     val call = panes.firstOrNull { it.id == CallPane.id }
@@ -1081,6 +1138,7 @@ private fun BarButtons(
                 onRename = onRename,
                 onKill = onKill,
                 onCallPlain = onCallPlain.takeIf { callInMenu },
+                onMarkUnread = onMarkUnread,
                 sections = sections,
                 epic = epic,
                 onStatus = onStatus,
@@ -1091,7 +1149,7 @@ private fun BarButtons(
 
 /**
  * The items of ⋮ outside a room's thread on a phone (web RoomHeader `phoneMoreItems`): the open thread's own items ("Copiar
- * link da thread", "Renomear thread", "Matar thread" in red); then [call] ("Iniciar chamada"); then [webMenu]; then
+ * link da thread", "Renomear thread", "Deletar thread" in red); then [call] ("Iniciar chamada"); then [webMenu]; then
  * what only this app keeps: [rest] and "Trocar de sala".
  */
 @Composable
@@ -1115,6 +1173,7 @@ private fun MoreItems(
     sections: Boolean = false,
     epic: Epic? = null,
     onStatus: (String) -> Unit = {},
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     @Composable
     fun PaneItem(pane: RoomPane, label: String, tint: Color? = null) {
@@ -1149,6 +1208,17 @@ private fun MoreItems(
                 onClick = { close(); onRename() },
                 modifier = Modifier.testTag(A11y.Room.RENAME_THREAD),
             )
+        }
+        // The open thread's one read item: open, it is read (deco.chat thread 04b8d09e msg 6266).
+        if (onMarkUnread != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.thread_mark_unread)) },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_mail), contentDescription = null) },
+                onClick = { close(); onMarkUnread() },
+                modifier = Modifier.testTag(A11y.Room.THREAD_READ_MENU),
+            )
+        }
+        if (renamable) {
             if (killable) {
                 val danger = MaterialTheme.colorScheme.error
                 DropdownMenuItem(
@@ -1293,7 +1363,7 @@ private fun MenuSectionLabel(text: String) {
  * The top bar's buttons over [ThreadBar] (web RoomHeader `phoneMoreItems`, decocms/chat #1584; deco.chat df22340d msgs
  * 5130, 5160): Busca (opens the room's search) and ⋮. ⋮ in sections, each with its muted name, a divider between them:
  * "Status" in a thread, the four states inline with the current one checked (df22340d msg 5173); "Thread" ("Sala" in the
- * main chat): "Copiar link da thread" ("Copiar link da sala"), "Renomear thread" and "Matar thread" (red) for who may; "Chamada": "Iniciar chamada" and "Call sem gravar" (a
+ * main chat): "Copiar link da thread" ("Copiar link da sala"), "Renomear thread" and "Deletar thread" (red) for who may; "Chamada": "Iniciar chamada" and "Call sem gravar" (a
  * room whose calls are recorded), while the room can call; then the panes not in the foot bar (Equipe, Lembretes), then
  * what only this app keeps (the other panes, "Trocar de sala"). Each row at least 44 tall (msg 3266).
  */
@@ -1315,6 +1385,8 @@ private fun ThreadMenu(
     onRename: () -> Unit,
     onKill: () -> Unit,
     onCallPlain: (() -> Unit)? = null,
+    /** The open thread's read item (web ThreadMenu `onread`): open, it is read, so "Marcar como não lida"; null = none. */
+    onMarkUnread: (() -> Unit)? = null,
 ) {
     val search = panes.firstOrNull { it.id == RoomSearchPane.id }
     if (search != null) {
@@ -1382,6 +1454,16 @@ private fun ThreadMenu(
                     onClick = { menu = false; onRename() },
                     modifier = row.testTag(A11y.Room.RENAME_THREAD),
                 )
+            }
+            if (onMarkUnread != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.thread_mark_unread)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_mail), contentDescription = null) },
+                    onClick = { menu = false; onMarkUnread() },
+                    modifier = row.testTag(A11y.Room.THREAD_READ_MENU),
+                )
+            }
+            if (renamable) {
                 if (killable) {
                     val danger = MaterialTheme.colorScheme.error
                     DropdownMenuItem(
@@ -1487,6 +1569,78 @@ private fun StatusBar(epic: Epic, onStatus: (String) -> Unit, onTasks: () -> Uni
             TextButton(onClick = { onStatus("done") }, modifier = Modifier.widthIn(max = 160.dp)) {
                 Text(stringResource(R.string.room_mark_done), style = MaterialTheme.typography.labelMedium)
             }
+        }
+    }
+}
+
+/**
+ * The room's avisos (ds-aviso), over the conversation at the bottom centre: the snackbar 16 above the composer (above
+ * the ThreadBar when a pane covers the chat), and the connection chip 8 above it while no snackbar is on screen. One
+ * at a time: a snackbar takes the chip's place and the chip comes back in its state when it goes.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.RoomAvisos(
+    warnings: WarningHost,
+    snackbar: SnackbarHostState,
+    composerTop: Float?,
+    barInset: androidx.compose.ui.unit.Dp,
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var bottom by remember { mutableStateOf<Float?>(null) }
+    val lift = with(density) {
+        val b = bottom
+        if (composerTop != null && b != null) (b - composerTop).coerceAtLeast(0f).toDp() else barInset
+    }
+    val chip by warnings.chip.collectAsStateWithLifecycle()
+    LaunchedEffect(chip) {
+        if (chip == ConnectionChip.Connected) {
+            delay(Warnings.CONNECTED_MS)
+            warnings.connectedEnded()
+        }
+    }
+    Box(
+        Modifier.matchParentSize().onGloballyPositioned { bottom = it.positionInWindow().y + it.size.height },
+    ) {
+        SnackbarHost(
+            snackbar,
+            Modifier.align(Alignment.BottomCenter)
+                .padding(start = Spacing.lg, end = Spacing.lg, bottom = lift + cx.deco.android.designsystem.Aviso.SNACKBAR_LIFT)
+                .testTag(A11y.Room.NOTICE),
+        ) { data ->
+            cx.deco.android.designsystem.DecoSnackbar(
+                text = data.visuals.message,
+                action = data.visuals.actionLabel,
+                onAction = data::performAction,
+                onClose = data::dismiss,
+            )
+        }
+        val reduced = cx.deco.android.designsystem.rememberReducedMotion()
+        var last by remember { mutableStateOf(chip) }
+        if (chip != null) last = chip
+        val ms = if (reduced) cx.deco.android.designsystem.Motion.REDUCED else cx.deco.android.designsystem.Aviso.CHIP_MS
+        androidx.compose.animation.AnimatedVisibility(
+            visible = chip != null && snackbar.currentSnackbarData == null,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = lift + cx.deco.android.designsystem.Aviso.CHIP_LIFT),
+            enter = if (reduced) {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms))
+            } else {
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(ms)) +
+                    androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(ms), initialScale = 0.95f) +
+                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(ms)) { with(density) { 8.dp.roundToPx() } }
+            },
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(ms)),
+        ) {
+            val shown = last ?: return@AnimatedVisibility
+            cx.deco.android.designsystem.StatusChip(
+                cx.deco.android.designsystem.StatusChipLook(
+                    text = stringResource(shown.text),
+                    offline = shown != ConnectionChip.Connected,
+                    pulse = shown == ConnectionChip.Reconnecting,
+                ),
+                modifier = Modifier.testTag(A11y.Room.CONNECTION),
+                onRetry = warnings.reconnect?.takeIf { shown == ConnectionChip.Offline },
+                reducedMotion = reduced,
+            )
         }
     }
 }

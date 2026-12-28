@@ -55,6 +55,12 @@
     <string name="thread_marked_done">Thread marcada como feita</string>
     <string name="thread_reopened">Thread reaberta</string>
     <string name="thread_tasks_progress">%1$d de %2$d tarefas</string>
+    <!-- room-sidebar.thread-card-news: a thread card's pill for a thread you follow (web "1 nova" / "{n} novas"). -->
+    <plurals name="thread_card_news">
+        <item quantity="one">%1$d nova</item>
+        <item quantity="many">%1$d novas</item>
+        <item quantity="other">%1$d novas</item>
+    </plurals>
     <plurals name="thread_card_replies">
         <item quantity="one">%1$d resposta</item>
         <item quantity="many">%1$d respostas</item>
@@ -122,12 +128,15 @@
     <string name="search_more">Mostrar mais</string>
     <string name="search_main">principal</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Matar thread</string>
+    <string name="thread_kill">Deletar thread</string>
     <string name="thread_killed">Thread deletada</string>
     <string name="thread_undo">Desfazer</string>
     <string name="thread_restored">Thread de volta</string>
     <string name="thread_restore_failed">Não deu para desfazer.</string>
     <string name="thread_rename">Renomear thread</string>
+    <!-- A thread's menu (web ThreadMenu `onread`): one read item, never disabled. -->
+    <string name="thread_mark_read">Marcar como lida</string>
+    <string name="thread_mark_unread">Marcar como não lida</string>
     <string name="thread_rename_field">Nome da thread</string>
     <string name="thread_rename_cancel">Cancelar</string>
     <string name="thread_rename_save">Salvar</string>

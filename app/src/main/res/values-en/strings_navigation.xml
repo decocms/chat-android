@@ -61,7 +61,7 @@
     <string name="welcome_context">The context is everyone\'s</string>
     <string name="welcome_context_body">Doc, files, decisions and tasks stay in the room, and every agent reads the same context before acting. When someone hands off or waits on you, the room shows it.</string>
     <string name="welcome_connect">Connect your agent</string>
-    <string name="welcome_connect_body">Paste this into Claude Code, inside the project folder. It installs deco.chat, joins this room and keeps listening.</string>
+    <string name="welcome_connect_body">Paste this prompt into a new Claude or ChatGPT conversation: it installs and connects everything for you, no terminal.</string>
     <string name="welcome_copy">Copy</string>
     <string name="welcome_copied">Copied</string>
     <string name="welcome_back">Back</string>

@@ -55,6 +55,11 @@
     <string name="thread_marked_done">Thread marked as done</string>
     <string name="thread_reopened">Thread reopened</string>
     <string name="thread_tasks_progress">%1$d of %2$d tasks</string>
+    <!-- room-sidebar.thread-card-news: a thread card's pill for a thread you follow. -->
+    <plurals name="thread_card_news">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
     <plurals name="thread_card_replies">
         <item quantity="one">%1$d reply</item>
         <item quantity="other">%1$d replies</item>
@@ -121,12 +126,15 @@
     <string name="search_more">Show more</string>
     <string name="search_main">main</string>
     <!-- room-sidebar.kill-thread / room-shell.rename-thread (decocms/chat web/features/application/copy.ts) -->
-    <string name="thread_kill">Kill thread</string>
+    <string name="thread_kill">Delete thread</string>
     <string name="thread_killed">Thread deleted</string>
     <string name="thread_undo">Undo</string>
     <string name="thread_restored">Thread restored</string>
     <string name="thread_restore_failed">Couldn\'t undo.</string>
     <string name="thread_rename">Rename thread</string>
+    <!-- A thread's menu (web ThreadMenu `onread`): one read item, never disabled. -->
+    <string name="thread_mark_read">Mark as read</string>
+    <string name="thread_mark_unread">Mark as unread</string>
     <string name="thread_rename_field">Thread name</string>
     <string name="thread_rename_cancel">Cancel</string>
     <string name="thread_rename_save">Save</string>

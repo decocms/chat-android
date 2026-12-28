@@ -269,6 +269,16 @@ class MeRepository(
         update { ReadNow.apply(it, room, thread) }
     }
 
+    /**
+     * "Marcar como não lida" on (room, thread) here ([UnreadNow]): bold and counted in every list at once, its local read
+     * ([reads]) forgotten, until /api/me brings the server's `u` wait (or you open it: [readNow]).
+     */
+    fun unreadNow(room: String, thread: String) {
+        val key = SentActivity.key(room, thread)
+        if (key in _reads.value) _reads.update { it - key }
+        update { UnreadNow.apply(it, room, thread, now().toDouble()) }
+    }
+
     private var socket: RoomSocket? = null
     private var liveJob: Job? = null
     private var reload: Job? = null

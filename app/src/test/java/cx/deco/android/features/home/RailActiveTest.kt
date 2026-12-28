@@ -23,6 +23,25 @@ class RailActiveTest {
         assertTrue(Rail.isActiveRoom(m, Book("g", lastAgentId = 2, readId = 1), null))
     }
 
+    @Test fun openedInTheLast24hStaysOlderFolds() {
+        // Rafael's case (thread ee29f46e, Pamela msg m7666): a room opened by a link and left stays on the rail
+        val now = 1_800_000_000_000L
+        val day = Rail.RECENT_OPEN_MS
+        val at = { ms: Long -> Book("r", openedAt = ms.toDouble()) }
+        assertTrue(Rail.isActiveRoom(null, at(now - 60_000), null, now))
+        assertTrue(Rail.isActiveRoom(null, at(now - day + 1), null, now))
+        assertFalse(Rail.isActiveRoom(null, at(now - day), null, now))
+        assertFalse(Rail.isActiveRoom(null, at(now - 3 * day), null, now))
+        assertFalse(Rail.isActiveRoom(null, Book("never"), null, now))
+        val linked = ChatJson.decodeFromString<Book>("""{"id":"link","opened_at":${now - 2 * 3_600_000}}""")
+        assertTrue(Rail.isActiveRoom(null, linked, null, now))
+        // outside folders it is drawn, not in "Outras salas (N)"
+        val entries = listOf(Rail.Entry.Room(linked), Rail.Entry.Room(at(now - 2 * day).copy(id = "old")))
+        val (drawn, quiet) = Rail.drawn(entries) { Rail.isActiveRoom(null, it, null, now) }
+        assertEquals(listOf("link"), drawn.map { it.id })
+        assertEquals(listOf("old"), quiet)
+    }
+
     @Test fun agentOnDecodesAndAnOlderServerReadsAsNo() {
         assertTrue(ChatJson.decodeFromString<Book>("""{"id":"r","agent_on":1}""").agentOn)
         assertFalse(ChatJson.decodeFromString<Book>("""{"id":"r","agent_on":0}""").agentOn)

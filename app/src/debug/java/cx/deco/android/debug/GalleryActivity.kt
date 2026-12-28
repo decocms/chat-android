@@ -65,10 +65,14 @@ import kotlinx.serialization.json.JsonObject
  * Debug builds only: pieces of the app drawn with made-up rows, so their look can be checked on a device
  * without signing in (`adb shell am start -n cx.deco.android/.debug.GalleryActivity [--ez dark true] [--ez room true] [--ez mentions true] [--ez badges true]`;
  * `room`: a room on a phone, room-shell.phone-layout; `--es delete menu|member|confirm|busy|refused`: "Apagar sala";
- * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|end|shortcut`:
+ * `--es inbox threads|rooms|agents|usage`: the new Inbox, [InboxGallery]; `--es brief summary|remind|triage|stamp|end|shortcut`:
  * chat's summary of the day, [BriefGallery]; `--es team list|menu|sheet|mine`: Pessoas with the agent chips, [TeamGallery];
- * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
+ * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es rail on`: the rail's active rooms and
+ * "Outras salas (N)", [RailGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
+ * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
+ * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
+ * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery];
  * `--es seen on`: the faces and ✓/✓✓ under a thread's message, per thread, [SeenGallery]).
  * Nothing here talks to a server.
  */
@@ -80,6 +84,27 @@ class GalleryActivity : ComponentActivity() {
         // The parity sweep's screens (doc versions, files, reminders, message menu, polls): ParityGallery.
         intent.getStringExtra("parity")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ParityGallery(mode) } }
+            return
+        }
+        // room-sidebar.thread-card-news (decocms/chat#1615): `--es threadNews on|read`, [ThreadNewsGallery].
+        intent.getStringExtra("threadNews")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ThreadNewsGallery(mode) } }
+            return
+        }
+        // "Pedido de ok" (decocms/chat#1660): `--es review one|many|inbox` (`--ei width 320`: a narrow phone), [ReviewGallery].
+        intent.getStringExtra("review")?.let { mode ->
+            val width = intent.getIntExtra("width", 0)
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ReviewGallery(this, mode, width) } }
+            return
+        }
+        // "Adicionar agent" with the in-app prompt line (thread 84a670d1): `--es addAgent on`, [AddAgentGallery].
+        if (intent.hasExtra("addAgent")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { AddAgentGallery(deco) } }
+            return
+        }
+        // chat.day-pill (thread a87db314): `--es dayPill main|thread|dm|inbox`, [DayPillGallery].
+        intent.getStringExtra("dayPill")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { DayPillGallery(deco, mode) } }
             return
         }
         // In-room links (deco.chat thread 84ea1892): `--es links on`, [LinksGallery].
@@ -103,9 +128,19 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { TeamGallery(mode) } }
             return
         }
+        // navigation.rail-active: the rail and "Outras salas (N)" over made-up rooms (agent on, star, opened today), [RailGallery].
+        if (intent.hasExtra("rail")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { RailGallery(this) } }
+            return
+        }
         // navigation.folders: the home in "Minha ordem" over a fake server that keeps what it is told, [FolderGallery].
         if (intent.hasExtra("folders")) {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { FolderGallery(this) } }
+            return
+        }
+        // deco.chat thread 04b8d09e: a thread's and a room's menus (Renomear thread, the read item), [ReadMenuGallery].
+        intent.getStringExtra("readmenu")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ReadMenuGallery(this, mode) } }
             return
         }
         intent.getStringExtra("inbox")?.let { mode ->
@@ -281,7 +316,7 @@ private fun DeleteRoom(mode: String) {
                 book = book,
                 me = me,
                 expanded = (mode == "menu" && book == yours) || (mode == "member" && book == theirs),
-                onDismiss = {}, onMarkRead = {}, onEdit = {}, onArchive = {}, onLeave = {},
+                onDismiss = {}, onMarkRead = {}, onMarkUnread = {}, onEdit = {}, onArchive = {}, onLeave = {},
                 you = me.email,
             )
         }

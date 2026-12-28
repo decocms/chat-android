@@ -1,6 +1,7 @@
 package cx.deco.android.features.agents
 
 import cx.deco.android.designsystem.HoverCard
+import cx.deco.android.features.welcome.rememberInAppPrompt
 import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.IconSize
@@ -84,6 +85,9 @@ import cx.deco.android.core.ui.LoadingState
 import cx.deco.android.core.ui.ONLINE
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.core.ui.DecoDot
+import androidx.compose.runtime.produceState
 import cx.deco.android.features.room.RoomPane
 import cx.deco.android.features.room.RoomPaneScope
 import kotlinx.coroutines.delay
@@ -158,7 +162,15 @@ private fun AgentsList(
     modifier: Modifier,
 ) {
     val me = state.me
-    val mine = Agents.mine(agents, me)
+    // agents.status: a stage has time limits (abrindo → reconectando), so the lines are worked out again every few
+    // seconds, not only when the list is read again.
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(STATUS_TICK_MS)
+            value = System.currentTimeMillis()
+        }
+    }
+    val mine = Agents.mine(agents, me, now)
     val others = Agents.others(agents, me)
     // system.unconfirmed (web agents/room.ts `dismissing`, AgentQueue.svelte): the dismissed row leaves at once; refused
     // it comes back with "Não foi possível concluir"; unanswered it stays away as "Ainda sem confirmação" until you
@@ -220,6 +232,7 @@ private fun AgentsList(
 
         if (mine.isNotEmpty()) {
             header(R.string.agents_mine)
+            mineSummary(mine)
             uniqueItems(mine, key = { "mine/${it.key}" }) { row ->
                 MineRow(row, busy = row.key in ui.busy, model = model)
             }
@@ -333,6 +346,42 @@ private fun AgentsList(
     }
 }
 
+private const val STATUS_TICK_MS = 5_000L
+
+/**
+ * agents.status: the header under "Seus agents" (decocms/chat#1616 `agentStatusSummary`): what needs you first, then
+ * ouvindo, abrindo, reconectando, dormindo; with one agent (not off), that agent's own line. Grey, red only when one needs you.
+ */
+private fun LazyListScope.mineSummary(mine: List<Agents.Mine>) {
+    val lives = mine.mapNotNull { it.live }
+    if (lives.isEmpty()) return
+    item(key = "mineSummary") {
+        val lang = stringResource(R.string.agents_stage_lang)
+        // One agent that is not off: its own line, without its computer (web AgentFoot `rowSub`).
+        val text = lives.singleOrNull()?.takeIf { it.status.kind != AgentStatus.Kind.Off }?.let { AgentStatus.text(lang, it.status.kind, it.agent) }
+            ?: AgentStatus.summary(lang, AgentStatus.counts(lives.map { it.status }))
+            ?: return@item
+        val needsYou = lives.any { it.status.needsYou }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = Spacing.screen).padding(bottom = Spacing.xs).testTag(A11y.Agents.MINE_SUMMARY),
+        ) {
+            if (needsYou) {
+                DecoDot(DecoColors.destructive)
+                Spacer(Modifier.width(Spacing.sm))
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (needsYou) FontWeight.Medium else null,
+                color = if (needsYou) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 @Composable
 private fun statusText(summary: Agents.Summary): String {
     val base = stringResource(
@@ -379,30 +428,17 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("✻ @${row.name}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val status = rowStatus(row.status)
-                val off = row.status as? Agents.RowStatus.OffBecause
-                Text(
-                    listOfNotNull(row.detail?.takeIf { it.isNotBlank() }, status).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = when {
-                        row.status == Agents.RowStatus.Listening -> ONLINE
-                        off != null && off.reason != "offline" -> DecoColors.destructive
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = if (off != null) 3 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // agents.off-reason: what to do, in full, under the row (web AgentRows `fix`).
-                if (off != null) {
-                    val lang = stringResource(R.string.agents_stage_lang)
-                    AgentStageText.of(lang, off.reason, off.vars)?.let { text ->
-                        Text(
-                            text.fix,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = Spacing.xxs).testTag(A11y.Agents.mine(row.key) + ".fix"),
-                        )
-                    }
+                val live = row.live
+                if (live != null) {
+                    StatusLine(row, live)
+                } else {
+                    Text(
+                        listOfNotNull(row.detail?.takeIf { it.isNotBlank() }, rowStatus(row.status)).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (row.status == Agents.RowStatus.Listening) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (row.switch != null) {
@@ -438,6 +474,7 @@ private fun MineRow(row: Agents.Mine, busy: Boolean, model: AgentsModel) {
                 }
             }
         }
+        row.live?.let { StatusButton(row, it, busy, model) }
         Limits(row.context, Modifier.padding(top = Spacing.xs))
     }
     if (renaming && row.persona != null) {
@@ -463,14 +500,86 @@ private fun rowStatus(status: Agents.RowStatus): String = when (status) {
     Agents.RowStatus.Listening -> stringResource(R.string.agents_row_listening)
     Agents.RowStatus.Opening -> stringResource(R.string.agents_row_opening)
     Agents.RowStatus.Off -> stringResource(R.string.agents_row_off)
-    is Agents.RowStatus.OffBecause -> stringResource(
-        R.string.agents_row_off_because,
-        AgentStageText.of(stringResource(R.string.agents_stage_lang), status.reason, status.vars)?.message.orEmpty(),
-    )
     Agents.RowStatus.Offline -> stringResource(R.string.agents_row_offline)
     Agents.RowStatus.Muted -> stringResource(R.string.agents_row_muted)
     is Agents.RowStatus.Seen -> stringResource(R.string.agents_row_seen, RelativeTime.relative(status.at))
 }
+
+/**
+ * agents.status (decocms/chat#1616): a dot in the status's tone (a spinner while it opens or reconnects) and one short
+ * line, muted while the app handles it, strong only when it needs you. After "ouvindo": its kind and its computer (a
+ * phone always names it). Two lines at most, then … .
+ */
+@Composable
+private fun StatusLine(row: Agents.Mine, live: Agents.Live) {
+    val lang = stringResource(R.string.agents_stage_lang)
+    val status = live.status
+    val line = AgentStatus.text(lang, status.kind, live.agent, live.machine)
+    val text = if (status.tone == AgentStatus.Tone.On) listOfNotNull(line, row.detail?.takeIf { it.isNotBlank() }).joinToString(" · ") else line
+    val bad = status.tone == AgentStatus.Tone.Bad
+    val tone = when (status.tone) {
+        AgentStatus.Tone.On -> ONLINE
+        AgentStatus.Tone.Wait -> WARN
+        AgentStatus.Tone.Bad -> DecoColors.destructive
+        AgentStatus.Tone.Off -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = Spacing.xxs).testTag(A11y.Agents.status(row.key)),
+    ) {
+        if (status.kind == AgentStatus.Kind.Starting || status.kind == AgentStatus.Kind.Retrying) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.xs))
+        } else {
+            DecoDot(tone)
+        }
+        Spacer(Modifier.width(Spacing.sm))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (bad) FontWeight.Medium else null,
+            color = if (bad) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * The row's one button, only when it needs you: "Tentar de novo" turns it off and on again (a new launch);
+ * "Atualizar" and "Instalar" copy the command its computer needs, then say "Copiado" for a moment.
+ */
+@Composable
+private fun StatusButton(row: Agents.Mine, live: Agents.Live, busy: Boolean, model: AgentsModel) {
+    val action = live.status.action ?: return
+    if (action == AgentStatus.Action.Retry && row.switch == null) return
+    val context = LocalContext.current
+    val lang = stringResource(R.string.agents_stage_lang)
+    var copied by remember(row.key, action) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(COPIED_MS)
+            copied = false
+        }
+    }
+    OutlinedButton(
+        onClick = {
+            when (action) {
+                AgentStatus.Action.Retry -> model.retry(row)
+                AgentStatus.Action.Update, AgentStatus.Action.Install -> {
+                    copy(context, AgentStatus.command(action, live.kind, live.platform))
+                    copied = true
+                }
+            }
+        },
+        enabled = !busy,
+        contentPadding = PaddingValues(horizontal = Spacing.lg),
+        modifier = Modifier.padding(top = Spacing.xs).height(ControlSize.button).testTag(A11y.Agents.statusAction(row.key)),
+    ) {
+        Text(if (copied) stringResource(R.string.agents_copied) else AgentStatus.button(lang, action), style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+private const val COPIED_MS = 1_500L
 
 @Composable
 private fun RenameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
@@ -570,11 +679,11 @@ internal fun Limits(context: RoomAgent.Context?, modifier: Modifier = Modifier) 
     }
 }
 
-/** agents.setup: the line to paste into Claude Code, Copiar, and the wait. */
+/** agents.setup: the in-app connect prompt (web SetupInstructions, decocms/chat#1657) on one line, Copiar, and the wait. */
 @Composable
 private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val prompt = Agents.prompt(room.api.origin.toString(), room.roomId)
+    val prompt = rememberInAppPrompt(room.api.origin.toString(), room.roomId)
     var copied by remember { mutableStateOf(false) }
     Card(modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -597,9 +706,11 @@ private fun SetupCard(room: RoomPaneScope, modifier: Modifier = Modifier) {
 
 @Composable
 private fun PromptBox(prompt: String) {
-    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
+    // Bounded by the card's width: the long prompt never widens it (one line, ellipsis).
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface) {
         SelectionContainer {
-            Text(prompt, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+            // One line, as the web's PromptLine: the whole prompt is long; Copiar copies all of it.
+            Text(prompt, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(10.dp))
         }
     }
 }

@@ -58,6 +58,12 @@ class RoomModel(
     readForYou: (suspend (limit: Int, cursor: String?) -> InboxThreadsPage)? = null,
     /** Rooms whose followed threads the server projected again (MeRepository.followingProjected). */
     followingProjected: Flow<String> = emptyFlow(),
+    /**
+     * "Marcar como lida" / "Marcar como não lida" for you only: [ThreadReads.draw] in every list of the app at once
+     * (MeRepository.readNow / unreadNow), then [ThreadReads.send] (`POST /api/books/:id/threads/:thread/read`). Null = no
+     * read item (tests that don't need one).
+     */
+    private val reads: ThreadReads? = null,
     newSession: (CoroutineScope) -> RoomSession,
 ) : ViewModel() {
     val session: RoomSession = newSession(viewModelScope)
@@ -338,6 +344,46 @@ class RoomModel(
             }
             _drawn.update { d -> if (d.titles[epic] == title) d.copy(titles = d.titles - epic) else d }
         }
+    }
+
+    /** Whether a thread menu has a read item ([setRead]). */
+    val canMarkRead: Boolean get() = reads != null
+
+    /**
+     * "Marcar como lida" ([read]) / "Marcar como não lida" on [thread] (web rooms session `threadRead`, iOS
+     * RoomModel.setThreadRead): drawn at once in the room's list ([RoomSession.drawUnread]) and the app's ([ThreadReads.draw]),
+     * then sent; refused, the room's row is drawn as it was, /api/me is read again and the snackbar says so with Tentar
+     * de novo. Unread stays until you open
+     * it, so marking the open thread unread first goes back to the room's main (the open thread would read it again).
+     */
+    fun setRead(thread: String, read: Boolean) {
+        val write = reads ?: return
+        val wasUnread = thread in session.state.value.unreadThreads
+        if (!read && session.thread.value == thread) open(MAIN_THREAD, record = false)
+        val upto = session.state.value.messages(thread).lastOrNull()?.id ?: 0L
+        session.drawUnread(thread, !read)
+        write.draw(thread, read, upto)
+        viewModelScope.launch {
+            try {
+                write.send(thread, read)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                session.drawUnread(thread, wasUnread)
+                failed(e, if (read) R.string.home_mark_read_failed else R.string.fail_mark_unread) { setRead(thread, read) }
+            }
+            // The server's copy either way: its `u` wait (or none) replaces the one drawn.
+            write.settle()
+        }
+    }
+
+    /** The room's side of a thread's read item: how it is drawn across the app and how it is sent. */
+    interface ThreadReads {
+        /** Draws (room, [thread]) read up to [upto] or unread in every list now. */
+        fun draw(thread: String, read: Boolean, upto: Long)
+        suspend fun send(thread: String, read: Boolean)
+        /** Reads /api/me again, so the server's state replaces the drawn one. */
+        suspend fun settle() {}
     }
 
     /**

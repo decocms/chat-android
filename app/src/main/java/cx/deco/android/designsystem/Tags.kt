@@ -69,9 +69,11 @@ fun DecoTag(
     variant: DecoTag.Variant = DecoTag.Variant.Default,
     size: DecoTag.Size = DecoTag.Size.Default,
     icon: (@Composable () -> Unit)? = null,
+    /** The text's colour instead of the variant's ink (web `class="text-…"` on a Badge, e.g. `text-brand-lime-text`). */
+    textColor: Color? = null,
 ) {
     val tone = DecoTag.tone(variant, decoDark())
-    val ink = if (variant == DecoTag.Variant.Muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+    val ink = textColor ?: if (variant == DecoTag.Variant.Muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
     Row(
         modifier
             .decoShadow(Elevation.Level.Edge, CircleShape)

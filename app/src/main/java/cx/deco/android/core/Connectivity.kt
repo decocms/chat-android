@@ -18,6 +18,12 @@ object Connectivity {
     private val _online = MutableStateFlow(true)
     val online: StateFlow<Boolean> = _online.asStateFlow()
 
+    /**
+     * How many room screens are open. A room says it is offline itself, with its connection chip (ds-aviso); outside a
+     * room the app's frame says it (designsystem/OfflineFrame), so the two never show together.
+     */
+    val roomsOnScreen = MutableStateFlow(0)
+
     /** Call once from Application.onCreate. */
     fun install(context: Context) {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return

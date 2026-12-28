@@ -2,6 +2,7 @@ package cx.deco.android.features.home
 
 import androidx.annotation.StringRes
 import cx.deco.android.R
+import cx.deco.android.core.chat.MAIN_THREAD
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cx.deco.android.core.chat.ChatApi
@@ -416,6 +417,26 @@ class HomeModel(
     // Room menu (navigation.room-menu, inbox.mark-read, navigation.leave-archive)
 
     fun markRead(book: Book) = change(R.string.home_mark_read_failed, { it.replacing(book.id) { b -> b.withRead() } }) { api.markRead(book.id) }
+
+    /**
+     * "Marcar como não lida" on a room or DM whose conversations are read (web RoomMenu, controller `markUnread`): its
+     * own conversation (main) is unread for you again until you open it.
+     */
+    fun markUnread(book: Book) = setThreadRead(book.id, MAIN_THREAD, read = false)
+
+    /**
+     * "Marcar como lida" / "Marcar como não lida" on one conversation, for you only (a Threads row's menu; web rooms
+     * session `threadRead`): drawn at once in every list and number ([MeRepository.readNow] up to [upto], or
+     * [MeRepository.unreadNow]), then `POST /api/books/:id/threads/:thread/read`; refused, the snackbar says so and the
+     * next /api/me puts the server's state back.
+     */
+    fun setThreadRead(room: String, thread: String, read: Boolean, upto: Long = 0L) {
+        if (read) repo.readNow(room, thread, upto) else repo.unreadNow(room, thread)
+        viewModelScope.launch {
+            attempt(if (read) R.string.home_mark_read_failed else R.string.fail_mark_unread) { api.setThreadRead(room, thread, read) }
+            repo.load()
+        }
+    }
 
     /** navigation.favorites: "Favoritar sala" / "Tirar dos favoritos" (web controller `favorite`); drawn at once. */
     fun favorite(book: Book, on: Boolean) = change(if (on) R.string.home_favorite_failed else R.string.home_unfavorite_failed, {

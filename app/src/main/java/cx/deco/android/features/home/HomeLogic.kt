@@ -82,7 +82,7 @@ fun tabCounts(me: Me?): TabCounts {
 
 /**
  * The room has something to read (web select.ts `roomUnread`): its red number, or new messages in its main. "Marcar
- * como lido" (and "Marcar pasta como lida" for any room of the folder) is offered only then.
+ * como lida" (and "Marcar pasta como lida" for any room of the folder) is offered only then.
  */
 fun roomUnread(me: Me?, book: Book): Boolean = (me?.waitCount(book.id) ?: 0) > 0 || book.unread != Book.Unread.None
 

@@ -59,6 +59,29 @@ object RelativeTime {
     }
 
     /**
+     * The floating day pill's text (chat.day-pill; web model.ts `pillLabel`, desktop dayline.rs `pill_label`): [day]'s
+     * "Hoje" / "Ontem", the weekday 2 to 6 days ago ("Terça", "Tuesday"; 7 days ago is today's weekday), else the
+     * short date ("16 dez", "29 dez 2021"; "Dec 16", "Dec 29, 2021").
+     */
+    fun pill(ms: Double, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {
+        val date = Instant.ofEpochMilli(ms.toLong()).atZone(zone).toLocalDate()
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val days = ChronoUnit.DAYS.between(date, today)
+        if (days == 0L || days == 1L) return day(ms, now, zone, locale)
+        if (days in 2L..6L) {
+            val weekday = DateTimeFormatter.ofPattern("EEEE", locale).format(date).removeSuffix("-feira")
+            return weekday.replaceFirstChar { it.titlecase(locale) }
+        }
+        val year = date.year != today.year
+        if (pt(locale)) {
+            // "29 dez 2021", not "29 de dez. de 2021".
+            val month = DateTimeFormatter.ofPattern("MMM", locale).format(date).removeSuffix(".").lowercase(locale)
+            return if (year) "${date.dayOfMonth} $month ${date.year}" else "${date.dayOfMonth} $month"
+        }
+        return DateTimeFormatter.ofPattern(if (year) "MMM d, yyyy" else "MMM d", locale).format(date)
+    }
+
+    /**
      * "há 5 min" / "5 min ago", "em 2 h" / "in 2 h" (iOS `.relative(presentation: .named)`):
      * agora, minutes, hours, ontem/amanhã, days up to a month, then the date.
      */

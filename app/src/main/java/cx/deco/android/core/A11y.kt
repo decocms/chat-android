@@ -53,6 +53,8 @@ object A11y {
         const val COMPANY = "home.company"
         const val COMPANY_LIST = "home.companyList"
         const val MARK_READ = "home.markRead"
+        /** A read room's "Marcar como não lida" (its main unread for you again). */
+        const val MARK_UNREAD = "home.markUnread"
         const val COPY_LINK = "home.copyLink"
         const val EDIT = "home.edit"
         const val EDIT_TITLE = "home.editTitle"
@@ -184,6 +186,9 @@ object A11y {
         /** A Threads row's menu: "Copiar link da thread" and "Marcar como feita" (web ThreadMenu). */
         const val COPY_LINK = "inbox.copyLink"
         const val DONE = "inbox.done"
+        /** A Threads row's menu: "Renomear thread" and its one read item ("Marcar como lida" / "Marcar como não lida"). */
+        const val RENAME = "inbox.rename"
+        const val READ = "inbox.read"
         fun unread(id: String) = "inbox.unread.$id"
     }
 
@@ -231,6 +236,9 @@ object A11y {
         const val TITLE = "room.title"
         const val PRESENCE = "room.presence"
         const val OFFLINE = "room.offline"
+        /** ds-aviso: the snackbar's button ("Tentar de novo", "Desfazer") and its ✕. */
+        const val AVISO_ACTION = "aviso.action"
+        const val AVISO_CLOSE = "aviso.close"
         const val THREADS = "room.threads"
         const val THREADS_PANEL = "room.threadsPanel"
         const val SIDEBAR = "room.sidebar"
@@ -241,6 +249,8 @@ object A11y {
         const val LOST_RETRY = "room.lostRetry"
         const val LOST_HOME = "room.lostHome"
         const val NOTICE = "room.notice"
+        /** ds-aviso: the connection chip above the composer. */
+        const val CONNECTION = "room.connection"
         const val REORDER = "room.reorder"
         const val SUGGESTION_ACCEPT = "room.suggestionAccept"
         const val SUGGESTION_DISMISS = "room.suggestionDismiss"
@@ -262,9 +272,20 @@ object A11y {
         const val MAIN_DRAFT = "room.main-draft"
         fun threadCard(epic: String) = "room.threadCard.$epic"
         fun threadCardFile(file: String) = "room.threadCardFile.$file"
+        /** room-sidebar.thread-card-news: the card's "N novas" pill (web `data-thread-card-news`). */
+        fun threadCardNews(epic: String) = "room.threadCardNews.$epic"
         fun threadCardMenu(epic: String) = "room.threadCardMenu.$epic"
         fun threadCardDismiss(epic: String) = "room.threadCardDismiss.$epic"
         fun threadCardKill(epic: String) = "room.threadCardKill.$epic"
+        /**
+         * A thread menu's "Renomear thread" and its one read item ("Marcar como lida" / "Marcar como não lida"): a row's
+         * long press, a card's, and the open thread's ⋮ ([THREAD_READ_MENU]).
+         */
+        fun threadRename(epic: String) = "room.threadRename.$epic"
+        fun threadRead(epic: String) = "room.threadRead.$epic"
+        fun threadCardRename(epic: String) = "room.threadCardRename.$epic"
+        fun threadCardRead(epic: String) = "room.threadCardRead.$epic"
+        const val THREAD_READ_MENU = "room.threadReadMenu"
         fun threadWaits(epic: String) = "room.threadWaits.$epic"
         fun threadDone(epic: String) = "room.threadDone.$epic"
         fun threadMenu(epic: String) = "room.threadMenu.$epic"
@@ -409,11 +430,17 @@ object A11y {
         const val WIZARD_BACK = "agents.wizardBack"
         const val WIZARD_CLOSE = "agents.wizardClose"
         const val MORE = "agents.more"
+        /** The in-app connect prompt's line (web data-welcome-prompt). */
+        const val PROMPT_LINE = "agents.promptLine"
         fun pick(machine: String, kind: String) = "agents.pick.$machine.$kind"
         fun wizardMachine(id: String) = "agents.wizardMachine.$id"
         fun way(key: String) = "agents.way.$key"
         fun delivery(id: String) = "agents.delivery.$id"
         fun mine(id: String) = "agents.mine.$id"
+        /** agents.status (decocms/chat#1616): the header under "Seus agents", a row's status line and its one button. */
+        const val MINE_SUMMARY = "agents.mineSummary"
+        fun status(id: String) = "agents.status.$id"
+        fun statusAction(id: String) = "agents.statusAction.$id"
         fun other(id: String) = "agents.other.$id"
         fun menu(id: String) = "agents.menu.$id"
         fun rename(id: String) = "agents.rename.$id"
@@ -576,6 +603,8 @@ object A11y {
 
     /** The conversation (features/chat). Tag strings match chat-ios `A11y.Room` / `Interactive` / `Forward`. */
     object Chat {
+        /** chat.day-pill: the floating day at the top of the list while you scroll (iOS `A11y.Room.dayPillFloating`). */
+        const val DAY_PILL = "chat.dayPill"
         /** inbox.chat-room: chat's "Aviso oficial" and "só você vê" beside the time in your Inbox. */
         const val MARK_NOTICE = "chat.mark.notice"
         const val MARK_PRIVATE = "chat.mark.private"
@@ -654,14 +683,42 @@ object A11y {
         fun root(message: Long) = "brief.$message"
         fun need(key: String) = "brief.need.$key"
         const val NEEDS_MORE = "brief.needsMore"
-        /** inbox.done-one-by-one: the "Parecem concluídas" box; a "parece concluída" row, its ✓ and x, and its receipt in place. */
+        /** v5 (decocms/chat#1674): the boxes, "voltou: …", "Triar agora" on top and "Feito aqui". */
+        const val NEEDS = "brief.needs"
+        fun back(key: String) = "brief.back.$key"
+        const val CTA = "brief.cta"
+        const val HANDLED = "brief.handled"
+        /** inbox.done-one-by-one: the "Parecem concluídas" box and a "parece concluída" row. */
         const val DONE_LIST = "brief.doneList"
+        const val DONE_MORE = "brief.doneMore"
         fun done(key: String) = "brief.done.$key"
-        fun doneConclude(key: String) = "brief.done.conclude.$key"
-        fun doneKeep(key: String) = "brief.done.keep.$key"
-        fun doneReceipt(key: String) = "brief.done.receipt.$key"
         const val CONCLUDE = "brief.conclude"
+        const val STUCK_LIST = "brief.stuckList"
+        const val STUCK_MORE = "brief.stuckMore"
         fun stuck(key: String) = "brief.stuck.$key"
+        /** A long press on a row: its actions in a sheet (web data-brief-sheet-*). */
+        const val SHEET = "brief.sheet"
+        const val SHEET_OPEN = "brief.sheet.open"
+        const val SHEET_CONCLUDE = "brief.sheet.conclude"
+        const val SHEET_SNOOZE = "brief.sheet.snooze"
+        const val SHEET_DISMISS = "brief.sheet.dismiss"
+        const val SHEET_KEEP = "brief.sheet.keep"
+        const val SHEET_CANCEL = "brief.sheet.cancel"
+        /** inbox.brief-dismiss-rest: "Dispensar N paradas…" and its list. */
+        const val SWEEP_OPEN = "brief.sweepOpen"
+        const val SWEEP = "brief.sweep"
+        fun sweepRow(key: String) = "brief.sweep.$key"
+        const val SWEEP_CANCEL = "brief.sweep.cancel"
+        const val SWEEP_CONFIRM = "brief.sweep.confirm"
+        /** The end: "Tudo em dia" (card, then one line), or stopped midway. */
+        const val END_CARD = "brief.end.card"
+        const val END_PARTIAL = "brief.end.partial"
+        const val COUNTS = "brief.counts"
+        const val NEXT = "brief.next"
+        const val TALLY = "brief.tally"
+        const val CONTINUE = "brief.continue"
+        const val BACK_LINK = "brief.backLink"
+        fun rest(key: String) = "brief.rest.$key"
         fun remind(key: String) = "brief.remind.$key"
         const val REMIND_CANCEL = "brief.remindCancel"
         const val REMIND_SEND = "brief.remindSend"
@@ -675,11 +732,42 @@ object A11y {
         const val ACT_KEEP = "brief.act.keep"
         const val ACT_OPEN = "brief.act.open"
         const val ACT_STOP = "brief.act.stop"
-        const val RECEIPTS = "brief.receipts"
         const val END = "brief.end"
         const val BACK = "brief.back"
-        const val UNDO = "brief.undo"
         const val ERROR = "brief.error"
+    }
+
+    /** inbox.triage-focus: "Triar agora" as a focus mode (web data-triage-*, decocms/chat #1618/#1643/#1648). */
+    object Triage {
+        const val ROOT = "triage.focus"
+        fun item(key: String) = "triage.item.$key"
+        const val PROGRESS = "triage.progress"
+        const val POSITION = "triage.position"
+        fun dot(i: Int) = "triage.dot.$i"
+        const val PREV = "triage.prev"
+        const val NEXT = "triage.next"
+        const val EXIT = "triage.exit"
+        const val OPEN = "triage.open"
+        const val TITLE = "triage.title"
+        const val SUMMARY = "triage.summary"
+        const val FILES = "triage.files"
+        fun stamp(did: String) = "triage.stamp.$did"
+        const val THREAD = "triage.thread"
+        const val OLDER = "triage.older"
+        const val CONCLUDE = "triage.key.E"
+        const val SNOOZE = "triage.key.S"
+        const val REPLY = "triage.key.R"
+        const val KEEP = "triage.key.M"
+        const val DISMISS = "triage.key.D"
+        const val BACK = "triage.back"
+        const val HINT = "triage.hint"
+        fun snoozeOption(i: Int) = "triage.snooze.$i"
+        const val REPLY_FIELD = "triage.replyField"
+        const val SEND = "triage.send"
+        const val SUGGESTION = "triage.suggestion"
+        const val SENDING = "triage.sending"
+        const val SAVE_FAILED = "triage.saveFailed"
+        const val ERROR = "triage.error"
     }
 
     object Interactive {

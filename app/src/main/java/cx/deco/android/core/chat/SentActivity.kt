@@ -85,3 +85,25 @@ object ReadNow {
         return if (counts === me.counts && waits.size == me.waits.size) me else me.copy(counts = counts, waits = waits)
     }
 }
+
+/**
+ * "Marcar como não lida" (a thread's menu; a room's menu: [MAIN_THREAD]), drawn at once as the server makes it (decocms/chat
+ * Book.markThreadUnread, web intents.ts `unread`): the conversation's `u<thread>` wait and its red 1, so it is bold and
+ * counted in every list until you open it ([ReadNow] takes them). Pure; [MeRepository.unreadNow] applies it until the
+ * next read of /api/me brings the server's.
+ */
+object UnreadNow {
+    fun apply(me: Me, room: String, thread: String, ts: Double = 0.0): Me {
+        if (thread.startsWith("pre:")) return me // a suggestion is no thread
+        val counts = me.counts?.let { all ->
+            val threads = all[room].orEmpty()
+            if ((threads[thread] ?: 0) > 0) all else all + (room to (threads + (thread to 1)))
+        }
+        val ref = "u$thread"
+        val waits = if (me.waits.any { it.bookId == room && it.ref == ref }) me.waits else {
+            val title = me.books.firstOrNull { it.id == room }?.title
+            me.waits + Me.Wait(bookId = room, room = title, ref = ref, thread = thread, ts = ts)
+        }
+        return if (counts === me.counts && waits === me.waits) me else me.copy(counts = counts, waits = waits)
+    }
+}

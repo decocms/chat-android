@@ -41,7 +41,6 @@ import cx.deco.android.features.home.ArchivedScreen
 import cx.deco.android.features.home.CompanyRoomsScreen
 import cx.deco.android.features.home.HomeScreen
 import cx.deco.android.features.home.InboxItem
-import cx.deco.android.features.home.InboxScreen
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.features.home.homeModel
 import cx.deco.android.features.notifications.NotificationLinks
@@ -77,8 +76,6 @@ import cx.deco.android.features.home.LocalRoomBroadcast
  */
 @Serializable data object Login
 @Serializable data object Home
-/** "Esperando você" (inbox.global): what waits on you across rooms. */
-@Serializable data object Inbox
 /** A room, opened on [threadId] (null = main), scrolled to [messageId] when set. */
 @Serializable data class Room(
     val roomId: String,
@@ -336,7 +333,6 @@ fun DecoNavHost(
                 currentRoom = shown.room?.roomId,
             )
         }
-        composable<Inbox> { InboxScreen(model = homeModel(container), onBack = { nav.popBackStack() }, onOpenRoom = openRoom, onOpenItem = openItem) }
         composable<Archived> { ArchivedScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Company> { CompanyRoomsScreen(api = container.api, onBack = { nav.popBackStack() }, onOpenRoom = { openRoom(it, null) }) }
         composable<Settings> {

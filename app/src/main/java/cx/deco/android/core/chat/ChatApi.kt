@@ -153,6 +153,15 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/books", bookId, "threads", epic, "done"), json {})
     }
 
+    /**
+     * "Marcar como lida" ([read] true) / "Marcar como não lida" (false) on one conversation, for you only
+     * (`POST /api/books/:id/threads/:thread/read`; [MAIN_THREAD] = the room's own). Unread stays until you open it (a
+     * `u<thread>` wait: its red number and bold). 404 `{"error":"no thread"}` for a thread the room does not have.
+     */
+    suspend fun setThreadRead(bookId: String, thread: String, read: Boolean) {
+        send("POST", url("api/books", bookId, "threads", thread, "read"), json { put("read", read) })
+    }
+
     /** "Adiar" in chat's summary of the smart Inbox: the row is hidden until [untilMs] (`POST /api/smart-inbox/snooze`). */
     suspend fun snoozeBrief(bookId: String, thread: String, untilMs: Long) {
         send("POST", url("api/smart-inbox/snooze"), json { put("book_id", bookId); put("thread", thread); put("until", untilMs) })
@@ -165,6 +174,23 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun keepBrief(bookId: String, thread: String) {
         send("POST", url("api/smart-inbox/keep"), json { put("book_id", bookId); put("thread", thread) })
     }
+
+    /**
+     * The triage's look at its rows (`POST /api/smart-inbox/triage`, decocms/chat #1643): the **Agora:** summary, PRs
+     * and files of each `(book, thread)`, at most [TriagePeek.MAX]; rooms you are not in are left out.
+     */
+    suspend fun triagePeek(items: List<Pair<String, String>>): List<TriagePeek> =
+        decode<TriagePeekResult>(send("POST", url("api/smart-inbox/triage"), json {
+            putJsonArray("items") {
+                items.take(TriagePeek.MAX).forEach { (book, thread) ->
+                    add(buildJsonObject { put("book_id", book); put("thread", thread) })
+                }
+            }
+        })).items
+
+    /** The thread of the triage's row on screen (`POST /api/smart-inbox/triage/thread`, decocms/chat #1648). 403: not in the room. */
+    suspend fun triageThread(bookId: String, thread: String): TriageThread =
+        decode(send("POST", url("api/smart-inbox/triage/thread"), json { put("book_id", bookId); put("thread", thread) }))
 
     /**
      * navigation.reorder / folders: your whole rail in order, each item a room

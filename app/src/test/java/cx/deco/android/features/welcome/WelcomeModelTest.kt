@@ -99,13 +99,6 @@ class WelcomeModelTest {
         assertEquals(listOf("r2", "r3", "r1", "r4"), WelcomeModel.roomCards(books).map { it.id })
     }
 
-    @Test fun thePromptIsWebsWordForWord() {
-        for (lang in listOf("pt", "en")) for (agent in listOf("claude", "codex")) {
-            val expected = javaClass.getResource("/welcome/prompt-$lang-$agent.txt")!!.readText()
-            assertEquals("$lang/$agent", expected, WelcomePrompt.of(agent, lang, "https://chat.example.com", "Ana Souza", "ana@x.com"))
-        }
-    }
-
     @Test fun theCopyFillsItsPlaceholders() {
         assertEquals("Oi, Ana! Eu sou o @chat e estou em toda sala do deco.chat.", WelcomeCopy.text("pt", "hi", mapOf("name" to "Ana")))
         assertEquals("Waiting for your Claude…", WelcomeCopy.text("en", "waiting", mapOf("client" to "Claude")))

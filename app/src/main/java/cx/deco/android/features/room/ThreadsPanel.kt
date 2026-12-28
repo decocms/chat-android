@@ -230,6 +230,8 @@ fun ThreadsPanel(
                 onDismiss = { model.dismiss(row.epic.id, ThreadActions.dismissSeenId(state, row.epic.id), row.at) },
                 canKill = ThreadActions.canKill(row.epic, state.me),
                 onKill = { model.kill(row.epic.id, ThreadActions.VIA_MENU) },
+                onRename = if (pane.canRenameThread(row.epic.id)) ({ pane.renameThread(row.epic.id) }) else null,
+                onRead = if (pane.canMarkRead) ({ read -> pane.setThreadRead(row.epic.id, read) }) else null,
             ) }
         }
         // The list's foot (web `data-inbox-more`): composed when it scrolls near, it grows the list by a page of the
@@ -327,17 +329,23 @@ object PhoneThreads {
             Row(
                 epic = epic,
                 // ThreadBold, as every list: the room knows whether you saw the thread's newest line (web facts.ts readId).
-                unread = ThreadBold.bold(
-                    red = me?.threadCount(roomId, epic.id) ?: 0,
-                    lastId = 1L,
-                    readId = if (epic.id in state.unreadThreads) 0L else 1L,
-                    dismissed = epic.id in state.dismissedThreads,
-                ),
+                unread = unread(state, me, roomId, epic.id),
                 at = maxOf(ms(epic.created), latest[epic.id] ?: 0.0),
                 badge = badge,
             )
         }.sortedWith(conversationOrder)
     }
+
+    /**
+     * A thread's bold here (ThreadBold, as every list): its red number, or the room knows you have not seen its newest
+     * line (web facts.ts readId). A thread menu's read item reads it too.
+     */
+    fun unread(state: RoomState, me: Me?, roomId: String, thread: String): Boolean = ThreadBold.bold(
+        red = me?.threadCount(roomId, thread) ?: 0,
+        lastId = 1L,
+        readId = if (thread in state.unreadThreads) 0L else 1L,
+        dismissed = thread in state.dismissedThreads,
+    )
 
     /** web conversationOrder: the latest activity first, unread or not (the home's rule, HomeLogic.kt; decocms/chat#1523). */
     val conversationOrder = cx.deco.android.features.home.conversationOrder<Row> { it.at }
@@ -435,6 +443,10 @@ private fun EpicPanelRow(
     onDismiss: () -> Unit,
     canKill: Boolean,
     onKill: () -> Unit,
+    /** "Renomear thread" (ThreadActions.canRename); null = not offered. */
+    onRename: (() -> Unit)? = null,
+    /** The one read item: "Marcar como lida" when [PhoneThreads.Row.unread], else "Marcar como não lida"; null = none. */
+    onRead: ((read: Boolean) -> Unit)? = null,
 ) {
     val epic = row.epic
     var menu by remember { mutableStateOf(false) }
@@ -486,6 +498,7 @@ private fun EpicPanelRow(
                 leadingIcon = { Icon(painterResource(R.drawable.ic_room_link), contentDescription = null) },
                 onClick = { menu = false; onCopyLink() },
             )
+            ThreadMenuExtras(epic.id, row.unread, close = { menu = false }, onRename = onRename, onRead = onRead)
             if (canDismiss) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.threads_inbox_dismiss)) },
