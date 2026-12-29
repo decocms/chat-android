@@ -194,7 +194,7 @@ internal fun AddAgentWizard(agents: AgentsRoom, room: RoomPaneScope, model: Agen
                     var open by rememberSaveable { mutableStateOf(false) }
                     Heading(stringResource(R.string.agents_1b_arrived, name), stringResource(R.string.agents_1b_arrived_desc, name))
                     Box1B {
-                        AgentHead("@$name", Agents.kindName(kind) + " · " + stringResource(R.string.agents_1b_on, Agents.machineLabel(where, stringResource(R.string.agents_computer))), Modifier.weight(1f))
+                        AgentHead(kind, "@$name", Agents.kindName(kind) + " · " + stringResource(R.string.agents_1b_on, Agents.machineLabel(where, stringResource(R.string.agents_computer))), Modifier.weight(1f))
                     }
                     LinkText(stringResource(R.string.agents_1b_where_runs), A11y.Agents.WIZARD_WHERE) { open = !open }
                     if (open) {
@@ -281,8 +281,36 @@ private fun Head(icon: Int, title: String, line: String, modifier: Modifier = Mo
     }
 }
 
+/** The agent's head: its logo tile, @name over its line (web AgentLogo, desktop `agents::logo`). */
 @Composable
-private fun AgentHead(title: String, line: String, modifier: Modifier = Modifier) = Head(R.drawable.ic_room_sparkles, title, line, modifier)
+private fun AgentHead(kind: String, title: String, line: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        AgentLogo(kind)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** An agent's logo (32): its client's mark on its colour, as the desktop and the web draw it (✻ Claude, ◎ Codex). */
+@Composable
+private fun AgentLogo(kind: String) {
+    val k = cx.deco.android.designsystem.AgentKind.of(kind)
+    val dark = cx.deco.android.designsystem.decoDark()
+    Box(
+        Modifier.size(AvatarSize.list).clip(RoundedCornerShape(Radius.md)).background(cx.deco.android.designsystem.AgentColors.tile(k, dark)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (k == cx.deco.android.designsystem.AgentKind.CODEX) "◎" else "✻",
+            color = cx.deco.android.designsystem.AgentColors.onTile(k, dark),
+            fontWeight = FontWeight.Bold,
+            // ◎ draws small in the fallback font: a size up, as wide as ✻.
+            style = cx.deco.android.core.ui.glyph(if (k == cx.deco.android.designsystem.AgentKind.CODEX) 22.sp else 16.sp),
+        )
+    }
+}
 
 /** An underlined small link (web AgentAddWizard `LINK`). */
 @Composable
@@ -345,7 +373,7 @@ private fun PickStep(
         val where = Agents.machineLabel(hero.machine.name, stringResource(R.string.agents_computer))
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Box1B(Modifier.testTag(A11y.Agents.WIZARD_HERO)) {
-                AgentHead("@" + Agents.freeName(k, taken), stringResource(R.string.agents_1b_line, Agents.kindName(k), stringResource(R.string.agents_1b_on, where)), Modifier.weight(1f))
+                AgentHead(k, "@" + Agents.freeName(k, taken), stringResource(R.string.agents_1b_line, Agents.kindName(k), stringResource(R.string.agents_1b_on, where)), Modifier.weight(1f))
                 BringButton(hero.machine.id, k, bringing, failed, busy, onBring)
             }
             if (failed == hero.machine.id) {
