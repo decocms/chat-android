@@ -109,6 +109,31 @@ object A11y {
     }
 
     /** The phone's bar at the foot: Inbox · Threads · Salas · DMs (iOS A11y.Tabs). */
+    /**
+     * "Ícone da sala" (navigation.room-icon-picker), its banner (room-shell.icon-hint) and Nova sala's row
+     * (home.new-room-icon): the web's `data-room-icon-*` / `data-new-room-icon` (decocms/chat#1759).
+     */
+    object RoomIcon {
+        const val SHEET = "roomIcon.sheet"
+        const val PREVIEW = "roomIcon.preview"
+        const val AGENT = "roomIcon.agent"
+        const val AGENT_ASK = "roomIcon.agentAsk"
+        const val AGENT_ON = "roomIcon.agentOn"
+        const val IDEAS = "roomIcon.ideas"
+        fun idea(at: Int) = "roomIcon.idea.$at"
+        const val MORE = "roomIcon.more"
+        const val UPLOAD = "roomIcon.upload"
+        const val REMOVE = "roomIcon.remove"
+        const val SAVE = "roomIcon.save"
+        const val ISSUE = "roomIcon.issue"
+        /** Editar sala's icon row: "Trocar ícone" / "Escolher ícone". */
+        const val FIELD = "roomIcon.field"
+        const val NEW_ROOM = "roomIcon.newRoom"
+        const val HINT = "roomIcon.hint"
+        const val HINT_OPEN = "roomIcon.hintOpen"
+        const val HINT_CLOSE = "roomIcon.hintClose"
+    }
+
     object Tabs {
         const val BAR = "tabs.bar"
         /** "Você", the bar's last item: your settings (web PhoneTabs `profile`). */

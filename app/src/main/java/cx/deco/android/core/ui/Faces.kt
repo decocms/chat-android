@@ -184,6 +184,9 @@ enum class Tint(val color: Color) {
 
     val id: String get() = name.lowercase()
 
+    /** The text on this color, for AA contrast (web tints.ts `tintInk`, decocms/chat#1769): white on purple, dark on the rest. */
+    val ink: Color get() = if (this == PURPLE) DecoColors.roomTintForeground else DecoColors.roomTintInk
+
     companion object {
         fun color(raw: String?): Color? = entries.firstOrNull { it.id == raw }?.color
     }

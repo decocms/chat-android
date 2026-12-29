@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "Ícone da sala" (navigation.room-icon-picker, decocms/chat#1759; web application/copy.ts, word for word). -->
+    <string name="room_icon_title">Ícone da sala</string>
+    <string name="room_icon_preview">Prévia · salve para usar</string>
+    <string name="room_icon_everyone">Todos da sala veem este ícone</string>
+    <string name="room_icon_none">Sem ícone por enquanto</string>
+    <string name="room_icon_agent">Criar com o seu agent</string>
+    <string name="room_icon_agent_on">Ele desenha 3 opções na sua máquina e posta aqui.</string>
+    <string name="room_icon_agent_off">Seu agent está desligado nesta sala.</string>
+    <string name="room_icon_agent_missing">Nenhum agent seu está conectado. Conecte em Seus agents.</string>
+    <string name="room_icon_agent_ask">Pedir opções</string>
+    <string name="room_icon_agent_switch">Ligar agent</string>
+    <string name="room_icon_agent_sent">Pedido enviado ao seu agent</string>
+    <string name="room_icon_agent_not_on">Seu agent não está ligado nesta sala. Ligue e tente de novo.</string>
+    <string name="room_icon_agent_failed">Não deu para mandar o pedido ao seu agent.</string>
+    <string name="room_icon_ideas">Ideias pra esta sala</string>
+    <string name="room_icon_emoji">Emoji</string>
+    <string name="room_icon_initials">Iniciais</string>
+    <string name="room_icon_more">Gerar outras</string>
+    <string name="room_icon_upload">Enviar imagem</string>
+    <string name="room_icon_remove">Tirar ícone</string>
+    <string name="room_icon_use">Usar este ícone</string>
+    <string name="room_icon_bad_image">Não deu para usar essa imagem.</string>
+    <string name="room_icon_save_failed">Não deu para trocar o ícone.</string>
+    <string name="room_icon_field">Ícone</string>
+    <string name="room_icon_choose">Escolher ícone</string>
+    <string name="room_icon_optional">opcional</string>
+    <string name="room_icon_created_without">A sala foi criada sem ícone. Escolha um em Editar sala.</string>
+    <!-- "Dê uma cara pra esta sala" (room-shell.icon-hint). -->
+    <string name="room_icon_hint_title">Dê uma cara pra esta sala</string>
+    <string name="room_icon_hint_body">Escolha um ícone. Todos da sala veem.</string>
+    <string name="room_icon_hint_open">Ver opções</string>
+    <string name="room_icon_hint_close">Fechar</string>
+    <!-- room-shell.title-menu: TalkBack's name for the long press on the room's name in the top bar. -->
+    <string name="room_title_menu">Menu da sala</string>
+</resources>

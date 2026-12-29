@@ -4,13 +4,7 @@ import cx.deco.android.core.ui.uniqueItems
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.AvatarSize
-import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,7 +54,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,18 +72,22 @@ import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.Tint
 import cx.deco.android.designsystem.DecoColors
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
+import cx.deco.android.features.rooms.IconHintStore
+import cx.deco.android.features.rooms.RoomIconActions
+import cx.deco.android.features.rooms.RoomIconIdeas
+import cx.deco.android.features.rooms.RoomIconSheet
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.withStyle
 
-/** A sheet's title row: Cancelar, the title, and the confirming action. */
+/** A sheet's title row: Cancelar, the title, and the confirming action (at least 96 wide, more for a longer word). */
 @Composable
-private fun SheetBar(title: String, onCancel: () -> Unit, action: (@Composable () -> Unit)? = null) {
+internal fun SheetBar(title: String, onCancel: () -> Unit, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         TextButton(onClick = onCancel) { Text(stringResource(R.string.home_cancel)) }
         Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Box(Modifier.width(96.dp), contentAlignment = Alignment.CenterEnd) { action?.invoke() }
+        Box(Modifier.widthIn(min = 96.dp), contentAlignment = Alignment.CenterEnd) { action?.invoke() }
     }
 }
 
@@ -117,8 +114,12 @@ private fun ErrorLine(error: String?) {
 fun NewRoomSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    // home.new-room-icon: the image picked in "Ícone da sala" (no room yet); it goes up once the room is made.
+    var icon by remember { mutableStateOf<ByteArray?>(null) }
+    var picking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val error = sheetError(model)
+    val context = LocalContext.current
     DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
         Column(Modifier.imePadding().padding(bottom = 16.dp)) {
             SheetBar(stringResource(R.string.home_new_room), { close() }) {
@@ -126,7 +127,9 @@ fun NewRoomSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Un
                     onClick = {
                         scope.launch {
                             busy = true
-                            model.startRoom(text)?.let { id -> close { opened(id) } }
+                            val email = model.me.value.me?.email
+                            val hints = IconHintStore.of(context)
+                            model.startRoom(text, icon) { id -> if (email != null) hints.hide(email, id) }?.let { id -> close { opened(id) } }
                             busy = false
                         }
                     },
@@ -147,15 +150,84 @@ fun NewRoomSheet(model: HomeModel, onDismiss: () -> Unit, opened: (String) -> Un
                 maxLines = 8,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.screen).testTag(A11y.Home.NEW_ROOM_TEXT),
             )
+            NewRoomIconRow(icon, enabled = !busy, onClick = { picking = true }, Modifier.padding(horizontal = 12.dp, vertical = Spacing.md))
             Text(
                 stringResource(R.string.home_new_room_footer),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
             )
             ErrorLine(error)
         }
     }
+    if (picking) {
+        RoomIconSheet(
+            title = RoomIconIdeas.draftTitle(text),
+            tint = null,
+            roomId = null,
+            icon = null,
+            agent = null,
+            picked = icon,
+            actions = object : RoomIconActions {
+                override suspend fun save(png: ByteArray): Int? {
+                    icon = png
+                    return null
+                }
+            },
+            onDismiss = { picking = false },
+        )
+    }
+}
+
+/**
+ * home.new-room-icon (web AppNavigationDialogs `data-new-room-icon`, mock 4): one low row, "Escolher ícone · opcional"
+ * beside a dashed tile, or the picked image and "Trocar ícone". It opens "Ícone da sala" with no room yet.
+ */
+@Composable
+internal fun NewRoomIconRow(icon: ByteArray?, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val picked = remember(icon) { icon?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
+    Row(
+        modifier.fillMaxWidth().clip(Radius.controlShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(Spacing.xs)
+            .testTag(A11y.RoomIcon.NEW_ROOM),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val tile = Modifier.size(ControlSize.chip).clip(Radius.controlShape)
+        if (picked != null) {
+            androidx.compose.foundation.Image(picked.asImageBitmap(), null, tile, contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        } else {
+            Box(
+                tile.dashedBorder(muted, Radius.control),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(R.drawable.ic_chat_image), null, Modifier.size(IconSize.sm), tint = muted) }
+        }
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                append(stringResource(if (picked != null) R.string.home_change_icon else R.string.room_icon_choose))
+                if (picked == null) {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = muted)) { append(" · " + stringResource(R.string.room_icon_optional)) }
+                }
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A 1 dp dashed outline (web `border border-dashed`), drawn inside the shape's corners. */
+private fun Modifier.dashedBorder(color: Color, corner: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+    val stroke = 1.dp.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
+        size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(corner.toPx()),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
+    )
 }
 
 /**
@@ -329,32 +401,22 @@ private fun GroupPicked(people: List<Pair<String, Me.Person?>>, busy: Boolean, o
     }
 }
 
-/** "Editar sala…" (navigation.edit-room): name, icon and one of seven colours. iOS: `EditRoomSheet`. */
+/**
+ * "Editar sala…" (navigation.edit-room): the icon row, name and one of seven colours. iOS: `EditRoomSheet`. The icon row
+ * (web `iconField`, decocms/chat#1759) opens "Ícone da sala" over the sheet, which saves the icon by itself.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
+fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit, onNotice: (Int) -> Unit = model::say) {
     var title by rememberSaveable { mutableStateOf(book.title) }
     var tint by rememberSaveable { mutableStateOf(book.tint) }
-    var png by remember { mutableStateOf<ByteArray?>(null) }
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
-    var pickError by remember { mutableStateOf<String?>(null) }
+    var picking by rememberSaveable { mutableStateOf(false) }
     val saveError = sheetError(model)
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val iconFailed = stringResource(R.string.home_icon_failed)
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            val bytes = squarePng(context, uri, side = 256, maxBytes = 250_000)
-            if (bytes == null) {
-                pickError = iconFailed
-            } else {
-                png = bytes
-                preview = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                pickError = null
-            }
-        }
-    }
+    val state by model.me.collectAsStateWithLifecycle()
+    // The icon as it is now: "Ícone da sala" saves it while this sheet stays open.
+    val icon = state.me?.books?.firstOrNull { it.id == book.id }?.icon ?: book.icon.takeIf { state.me == null }
     DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
         Column(Modifier.imePadding().padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SheetBar(stringResource(R.string.home_edit_title), { close() }) {
@@ -362,7 +424,7 @@ fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
                     onClick = {
                         scope.launch {
                             busy = true
-                            if (model.saveRoom(book, title, tint, png)) close()
+                            if (model.saveRoom(book, title, tint, null)) close()
                             busy = false
                         }
                     },
@@ -370,20 +432,28 @@ fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
                     modifier = Modifier.testTag(A11y.Home.EDIT_SAVE),
                 ) { Text(stringResource(R.string.home_save), fontWeight = FontWeight.SemiBold) }
             }
-            Row(Modifier.padding(horizontal = Spacing.screen), verticalAlignment = Alignment.CenterVertically) {
-                val shown = preview
-                if (shown != null) {
-                    androidx.compose.foundation.Image(
-                        shown.asImageBitmap(),
-                        contentDescription = null,
-                        modifier = Modifier.size(56.dp).clip(Radius.cardShape),
+            Row(
+                Modifier.padding(horizontal = Spacing.screen),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
+            ) {
+                RoomIcon(book.copy(tint = tint, icon = icon), size = AvatarSize.row)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.room_icon_field), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        stringResource(if (icon != null) R.string.room_icon_everyone else R.string.room_icon_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    RoomIcon(book.copy(tint = tint), size = AvatarSize.header)
                 }
-                Spacer(Modifier.width(14.dp))
-                Button(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-                    Text(stringResource(R.string.home_change_icon))
+                cx.deco.android.designsystem.DecoButton.Base(
+                    onClick = { picking = true },
+                    variant = cx.deco.android.designsystem.DecoButton.Variant.Outline,
+                    size = cx.deco.android.designsystem.DecoButton.Size.Sm,
+                    modifier = Modifier.testTag(A11y.RoomIcon.FIELD),
+                ) {
+                    Icon(painterResource(R.drawable.ic_chat_image), null, Modifier.size(IconSize.sm))
+                    Text(stringResource(if (icon != null) R.string.home_change_icon else R.string.room_icon_choose), maxLines = 1)
                 }
             }
             OutlinedTextField(
@@ -395,9 +465,10 @@ fun EditRoomSheet(model: HomeModel, book: Book, onDismiss: () -> Unit) {
             )
             Text(stringResource(R.string.home_color), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = Spacing.screen))
             TintPicker(tint, { tint = it }, Modifier.fillMaxWidth().padding(horizontal = Spacing.screen))
-            ErrorLine(pickError ?: saveError)
+            ErrorLine(saveError)
         }
     }
+    if (picking) RoomIconHost(model, book.id, onDismiss = { picking = false }, onNotice = onNotice)
 }
 
 private val Tint.label: Int
@@ -438,23 +509,4 @@ private fun Swatch(color: Color?, selected: Boolean, label: String, onClick: () 
     ) {
         if (color == null) Text("⊘", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-
-/** A centred square PNG under [maxBytes] (room icons: the server takes 256 KB). Null = unreadable. */
-private suspend fun squarePng(context: Context, uri: Uri, side: Int, maxBytes: Int): ByteArray? = withContext(Dispatchers.IO) {
-    val source = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-    }.getOrNull() ?: return@withContext null
-    val length = minOf(source.width, source.height)
-    val square = Bitmap.createBitmap(source, (source.width - length) / 2, (source.height - length) / 2, length, length)
-    var edge = side
-    while (edge >= 64) {
-        val scaled = square.scale(edge, edge)
-        val out = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.PNG, 100, out)
-        if (out.size() <= maxBytes) return@withContext out.toByteArray()
-        edge = (edge / 1.4).toInt()
-    }
-    null
 }
