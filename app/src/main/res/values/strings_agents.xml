@@ -160,4 +160,44 @@
     <string name="agents_rule_unused">ainda não usada</string>
     <string name="agents_rule_on_host">%1$s em %2$s</string>
     <string name="agents_rule_any">%1$s, qualquer entrada</string>
+    <!-- "Adicionar agent" as 1B (deco.chat thread 0d4fa0f9; web AgentAddWizard) -->
+    <string name="agents_1b_bring_title">Trazer seu agent pra esta sala</string>
+    <string name="agents_1b_bring">Trazer</string>
+    <string name="agents_1b_bringing">Trazendo</string>
+    <string name="agents_1b_retry">Tentar de novo</string>
+    <string name="agents_1b_on">em %1$s</string>
+    <string name="agents_1b_line">%1$s · %2$s · online</string>
+    <string name="agents_1b_use">Usar o %1$s</string>
+    <string name="agents_1b_other_computer">Outro computador</string>
+    <string name="agents_1b_other_ways">Outras formas</string>
+    <string name="agents_1b_path_prompt">Em outro computador</string>
+    <string name="agents_1b_path_prompt_sub">Copie um prompt e cole na IA de lá</string>
+    <string name="agents_1b_path_cloud_sub">Sem computador ligado · ~US$0,13/h</string>
+    <string name="agents_1b_bringing_line">Ligando em %1$s. Leva uns segundos; pode fechar.</string>
+    <string name="agents_1b_list_title">Escolha o computador</string>
+    <string name="agents_1b_list_desc">O agent roda no computador, não aqui.</string>
+    <plurals name="agents_1b_off_count">
+        <item quantity="one">%d desligado</item>
+        <item quantity="many">%d desligados</item>
+        <item quantity="other">%d desligados</item>
+    </plurals>
+    <string name="agents_1b_no_agent_meta">sem agent</string>
+    <string name="agents_1b_phone_box">Continuar no computador</string>
+    <string name="agents_1b_phone_sub">Mande o link desta sala pra você</string>
+    <string name="agents_1b_send">Mandar</string>
+    <string name="agents_1b_phone_wait">Se você abrir o app no computador, o Trazer aparece aqui.</string>
+    <string name="agents_1b_sheet_title">Conectar seu agent</string>
+    <string name="agents_1b_sheet_desc">Cole este prompt na IA do outro computador: ela instala, entra nesta sala e fica ouvindo.</string>
+    <string name="agents_1b_sheet_1">Abra o Claude Code ou o Codex no outro computador.</string>
+    <string name="agents_1b_sheet_2">Cole o prompt.</string>
+    <string name="agents_1b_sheet_3">Quando o deco.chat abrir no navegador, clique em Permitir.</string>
+    <string name="agents_1b_waiting">Esperando seu agent… pode fechar, eu aviso quando ele chegar.</string>
+    <string name="agents_1b_cloud_desc">Uma máquina só pra esta sala. Roda com o seu computador desligado.</string>
+    <string name="agents_1b_cloud_1">Pago por hora: cerca de US$0,13, na sua conta do freestyle.sh.</string>
+    <string name="agents_1b_cloud_2">Pede a chave do freestyle.sh e o login do Claude uma vez.</string>
+    <string name="agents_1b_cloud_go">Configurar a nuvem</string>
+    <string name="agents_1b_arrived">@%1$s está chegando</string>
+    <string name="agents_1b_arrived_desc">Ele está abrindo no computador e começa ouvindo esta sala. Chame com @%1$s.</string>
+    <string name="agents_1b_where_runs">Ver onde ele roda</string>
+    <string name="agents_1b_where_body">O app deco.chat abriu o agent num terminal em %1$s.</string>
 </resources>

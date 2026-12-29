@@ -70,7 +70,7 @@ import kotlinx.serialization.json.JsonObject
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es rail on`: the rail's active rooms and
  * "Outras salas (N)", [RailGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
  * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
- * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
+ * `--es addAgent on|codex|list|listOff|sheet|cloud|bringing|failed|arrived|none`: "Adicionar agent" (1B), [AddAgentGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery]).
  * Nothing here talks to a server.
@@ -98,7 +98,7 @@ class GalleryActivity : ComponentActivity() {
         }
         // "Adicionar agent" with the in-app prompt line (thread 84a670d1): `--es addAgent on`, [AddAgentGallery].
         if (intent.hasExtra("addAgent")) {
-            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { AddAgentGallery(deco) } }
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { AddAgentGallery(deco, intent.getStringExtra("addAgent") ?: "on") } }
             return
         }
         // chat.day-pill (thread a87db314): `--es dayPill main|thread|dm|inbox`, [DayPillGallery].

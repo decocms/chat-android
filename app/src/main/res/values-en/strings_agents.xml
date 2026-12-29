@@ -149,4 +149,43 @@
     <string name="agents_rule_unused">not used yet</string>
     <string name="agents_rule_on_host">%1$s on %2$s</string>
     <string name="agents_rule_any">%1$s, any input</string>
+    <!-- "Adicionar agent" as 1B (deco.chat thread 0d4fa0f9; web AgentAddWizard) -->
+    <string name="agents_1b_bring_title">Bring your agent to this room</string>
+    <string name="agents_1b_bring">Bring</string>
+    <string name="agents_1b_bringing">Bringing</string>
+    <string name="agents_1b_retry">Try again</string>
+    <string name="agents_1b_on">on %1$s</string>
+    <string name="agents_1b_line">%1$s · %2$s · online</string>
+    <string name="agents_1b_use">Use %1$s</string>
+    <string name="agents_1b_other_computer">Another computer</string>
+    <string name="agents_1b_other_ways">Other ways</string>
+    <string name="agents_1b_path_prompt">On another computer</string>
+    <string name="agents_1b_path_prompt_sub">Copy a prompt and paste it in its AI</string>
+    <string name="agents_1b_path_cloud_sub">No computer on · ~US$0.13/h</string>
+    <string name="agents_1b_bringing_line">Starting on %1$s. It takes a few seconds; you can close this.</string>
+    <string name="agents_1b_list_title">Pick the computer</string>
+    <string name="agents_1b_list_desc">The agent runs on the computer, not here.</string>
+    <plurals name="agents_1b_off_count">
+        <item quantity="one">%d offline</item>
+        <item quantity="other">%d offline</item>
+    </plurals>
+    <string name="agents_1b_no_agent_meta">no agent</string>
+    <string name="agents_1b_phone_box">Continue on your computer</string>
+    <string name="agents_1b_phone_sub">Send yourself this room\'s link</string>
+    <string name="agents_1b_send">Send</string>
+    <string name="agents_1b_phone_wait">If you open the app on your computer, Bring shows up here.</string>
+    <string name="agents_1b_sheet_title">Connect your agent</string>
+    <string name="agents_1b_sheet_desc">Paste this prompt in the other computer\'s AI: it installs, joins this room and listens.</string>
+    <string name="agents_1b_sheet_1">Open Claude Code or Codex on the other computer.</string>
+    <string name="agents_1b_sheet_2">Paste the prompt.</string>
+    <string name="agents_1b_sheet_3">When deco.chat opens in the browser, click Allow.</string>
+    <string name="agents_1b_waiting">Waiting for your agent… you can close this, I\'ll tell you when it arrives.</string>
+    <string name="agents_1b_cloud_desc">A machine just for this room. It runs with your computer off.</string>
+    <string name="agents_1b_cloud_1">Paid by the hour: about US$0.13, on your freestyle.sh account.</string>
+    <string name="agents_1b_cloud_2">It asks for the freestyle.sh key and the Claude login once.</string>
+    <string name="agents_1b_cloud_go">Set up the cloud</string>
+    <string name="agents_1b_arrived">@%1$s is on its way</string>
+    <string name="agents_1b_arrived_desc">It is opening on the computer and starts listening to this room. Call it with @%1$s.</string>
+    <string name="agents_1b_where_runs">See where it runs</string>
+    <string name="agents_1b_where_body">The deco.chat app opened the agent in a terminal on %1$s.</string>
 </resources>

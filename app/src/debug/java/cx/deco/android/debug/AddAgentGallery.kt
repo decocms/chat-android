@@ -23,12 +23,12 @@ import cx.deco.android.features.room.RoomActions
 import cx.deco.android.features.room.RoomPaneScope
 
 /**
- * "Adicionar agent" (`--es addAgent on`): the real sheet over a made-up room with one computer, so its look can be
- * checked without signing in; "Outras formas de conectar" (tag agents.more) shows the in-app prompt line (thread
- * 84a670d1). Nothing here talks to a server.
+ * "Adicionar agent" as 1B (`--es addAgent on|codex|list|listOff|sheet|cloud|bringing|failed|arrived|none`): the real
+ * sheet over a made-up room with two computers on and one off (`none`: only the off one), opened on that state, so its
+ * look can be checked without signing in. Nothing here talks to a server.
  */
 @Composable
-fun AddAgentGallery(container: AppContainer) {
+fun AddAgentGallery(container: AppContainer, state: String = "on") {
     val scope = rememberCoroutineScope()
     val session = remember { container.roomSession(ROOM, MAIN_THREAD, scope, RoomState(me = "dex@deco.cx")) }
     val actions = remember {
@@ -45,11 +45,19 @@ fun AddAgentGallery(container: AppContainer) {
     val model = remember { AgentsModel(container.api, ROOM, me = { "dex@deco.cx" }) }
     val agents = AgentsRoom(
         claudeOn = true,
-        machines = listOf(RoomMachine(id = "m1", name = "MacBook", kind = "herdr-app", online = true, kinds = mapOf("claude" to "2.1.334"))),
+        machines = when (state) {
+            // no computer that can open an agent: one off, so "Continuar no computador" and its wait
+            "none" -> listOf(RoomMachine(id = "m3", name = "iMac", kind = "herdr-app", online = false, kinds = mapOf("claude" to "2.1.300")))
+            else -> listOf(
+                RoomMachine(id = "m1", name = "MacBook", kind = "herdr-app", online = true, kinds = mapOf("claude" to "2.1.334", "codex" to "0.48.0")),
+                RoomMachine(id = "m2", name = "Mac mini", kind = "herdr-app", online = true, kinds = mapOf("claude" to "2.1.330")),
+                RoomMachine(id = "m3", name = "iMac", kind = "herdr-app", online = false, kinds = mapOf("claude" to "2.1.300")),
+            )
+        },
     )
     CompositionLocalProvider(LocalAppContainer provides container, LocalRoomSession provides session, LocalRoomActions provides actions) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            AddAgentWizard(agents, paneScope, model, onDismiss = {})
+            AddAgentWizard(agents, paneScope, model, onDismiss = {}, gallery = state)
         }
     }
 }
