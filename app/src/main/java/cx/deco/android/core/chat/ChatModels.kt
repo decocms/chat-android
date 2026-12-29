@@ -887,6 +887,27 @@ data class Grant(
     @SerialName("used_at") val usedAt: Double? = null,
 )
 
+/**
+ * The newest deco.chat app release (GET /api/tray/latest, the same answer as the download page's /auth/app; decocms/chat
+ * `shared/schemas.ts` AppRelease). Only what "O que há de novo" reads: the version and the notes.
+ */
+@Serializable
+data class AppRelease(
+    val version: String = "",
+    /** Newest first: decocms/chat-desktop's release-notes/<version>.json, 1-3 lines per version in pt and en. */
+    val notes: List<Note> = emptyList(),
+) {
+    /** `pt_desc`/`en_desc` (optional, thread 1497d9bb): one sentence under each line, by position; "" = none. */
+    @Serializable
+    data class Note(
+        val version: String = "",
+        val pt: List<String> = emptyList(),
+        val en: List<String> = emptyList(),
+        @SerialName("pt_desc") val ptDesc: List<String> = emptyList(),
+        @SerialName("en_desc") val enDesc: List<String> = emptyList(),
+    )
+}
+
 /** The room's main conversation; any other thread is an epic id. */
 const val MAIN_THREAD = "main"
 

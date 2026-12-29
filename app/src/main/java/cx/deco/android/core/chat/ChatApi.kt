@@ -704,6 +704,11 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         return if (reminder != null && !reminder.ok) reminder.error ?: "lembrete inválido" else null
     }
 
+    // What's new
+
+    /** The newest app release and its notes (home.update-notes: "O que há de novo", opened by Novidades). */
+    suspend fun appRelease(): AppRelease = decode(get(url("api/tray/latest")))
+
     // Agents (Settings)
 
     /** Your connected Claudes, one per grant (agents.connections). */

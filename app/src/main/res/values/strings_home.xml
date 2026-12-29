@@ -188,4 +188,10 @@
     <string name="home_group_failed">Não deu para criar o grupo.</string>
     <string name="tour_open_guide">Abrir o guia</string>
     <string name="tour_show">Ver o tour</string>
+    <!-- home.update-notes: "O que há de novo", opened by Novidades in the guide's menu (thread 1497d9bb). -->
+    <string name="home_whats_new">Novidades</string>
+    <string name="whats_new_title">O que há de novo</string>
+    <string name="whats_new_version">Versão %1$s</string>
+    <string name="whats_new_close">Fechar</string>
+    <string name="whats_new_empty">Sem novidades por enquanto.</string>
 </resources>

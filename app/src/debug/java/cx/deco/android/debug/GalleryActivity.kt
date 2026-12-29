@@ -73,7 +73,8 @@ import kotlinx.serialization.json.JsonObject
  * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery];
- * `--es welcome connect|wait`: the welcome's "Qual IA você usa?" and the wait after a pick, [WelcomeGallery]).
+ * `--es welcome connect|wait`: the welcome's "Qual IA você usa?" and the wait after a pick, [WelcomeGallery];
+ * `--es whatsNew few|many|none|loading`: "O que há de novo", [WhatsNewGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -103,6 +104,11 @@ class GalleryActivity : ComponentActivity() {
             val lang = intent.getStringExtra("lang") ?: "pt"
             val width = intent.getIntExtra("width", 0)
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { WelcomeGallery(mode, lang, width) } }
+            return
+        }
+        // home.update-notes, "O que há de novo" (thread 1497d9bb): `--es whatsNew few|many|none|loading`, [WhatsNewGallery].
+        intent.getStringExtra("whatsNew")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { WhatsNewGallery(mode) } }
             return
         }
         // "Adicionar agent" with the in-app prompt line (thread 84a670d1): `--es addAgent on`, [AddAgentGallery].

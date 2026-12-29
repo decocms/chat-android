@@ -12,6 +12,14 @@ object A11y {
         const val ERROR = "auth.error"
     }
 
+    /** "O que há de novo" (home.update-notes; iOS `A11y.WhatsNew`). */
+    object WhatsNew {
+        const val SHEET = "whatsNew.sheet"
+        const val LIST = "whatsNew.list"
+        const val CLOSE = "whatsNew.close"
+        const val EMPTY = "whatsNew.empty"
+    }
+
     object Home {
         const val ROOT = "home.root"
         const val SETTINGS = "home.settings"
@@ -24,6 +32,8 @@ object A11y {
         const val SEARCH = "home.search"
         const val PLUS = "home.plus"
         const val GUIDE = "home.guide"
+        /** "Novidades" in the guide's menu: opens "O que há de novo" (home.update-notes). */
+        const val WHATS_NEW = "home.whatsNew"
         const val NEW_ROOM = "home.newRoom"
         const val NEW_ROOM_TEXT = "home.newRoomText"
         const val NEW_ROOM_CREATE = "home.newRoomCreate"
@@ -894,6 +904,7 @@ object A11y {
         const val PLUS = "rail.plus"
         const val ACCOUNT = "rail.account"
         const val GUIDE = "rail.guide"
+        const val WHATS_NEW = "rail.whatsNew"
         /** The strip by the left edge of a full-screen thread: drag right to see the rail over it. */
         const val EDGE = "rail.edge"
         /** The rail over a full-screen thread, and the scrim that closes it. */

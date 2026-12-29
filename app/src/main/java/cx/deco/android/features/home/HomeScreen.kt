@@ -318,6 +318,7 @@ private fun Header(
             // 📖, + and your face: one size (ControlSize.iconButton, 40), each in a 48 touch area.
             // onboarding.tour: the 📖 is a menu, as the web's: "Abrir o guia" and "Ver o tour".
             var guideMenu by remember { mutableStateOf(false) }
+            var whatsNew by remember { mutableStateOf(false) }
             Box {
                 RoundButton(stringResource(R.string.home_guide), enabled = !openingGuide, onClick = { guideMenu = true },
                     modifier = Modifier.testTag(A11y.Home.GUIDE).tourTarget("guide")) {
@@ -329,7 +330,13 @@ private fun Header(
                         modifier = Modifier.testTag("home.guide.open"))
                     DropdownMenuItem(text = { Text(stringResource(R.string.tour_show)) }, onClick = { guideMenu = false; cx.deco.android.features.onboarding.Tour.start() },
                         modifier = Modifier.testTag("home.guide.tour"))
+                    // home.update-notes: on a phone only the window, no update banner (Pam, thread 1497d9bb msg 10775);
+                    // below a divider, as the web's "?" menu (decocms/chat#1765).
+                    HorizontalDivider()
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_whats_new)) }, onClick = { guideMenu = false; whatsNew = true },
+                        modifier = Modifier.testTag(A11y.Home.WHATS_NEW))
                 }
+                if (whatsNew) cx.deco.android.features.account.WhatsNewSheet(onDismiss = { whatsNew = false })
             }
             Box {
                 RoundButton(stringResource(R.string.home_new), onClick = { plusMenu = true }, modifier = Modifier.testTag(A11y.Home.PLUS).tourTarget("new")) {

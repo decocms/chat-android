@@ -36,12 +36,14 @@ fun DecoSheet(
     modifier: Modifier = Modifier,
     skipPartiallyExpanded: Boolean = false,
     containerColor: Color = BottomSheetDefaults.ContainerColor,
+    /** null: no handle row, so the content starts at the sheet's top edge (it may draw its own handle over itself). */
+    dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
     content: @Composable SheetScope.() -> Unit,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
     val scope = rememberCoroutineScope()
     val dismiss by rememberUpdatedState(onDismiss)
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = modifier, sheetState = state, containerColor = containerColor) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = modifier, sheetState = state, containerColor = containerColor, dragHandle = dragHandle) {
         val sheet = SheetScope { then ->
             scope.launch { state.hide() }.invokeOnCompletion {
                 if (!state.isVisible) {

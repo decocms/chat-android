@@ -1,0 +1,195 @@
+package cx.deco.android.features.account
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import cx.deco.android.R
+import cx.deco.android.core.A11y
+import cx.deco.android.core.LocalAppContainer
+import cx.deco.android.core.chat.AppRelease
+import cx.deco.android.designsystem.DecoButton
+import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.designsystem.DecoSheet
+import cx.deco.android.designsystem.IconButton
+import kotlinx.coroutines.CancellationException
+
+/**
+ * home.update-notes on a phone (Pam, deco.chat thread 1497d9bb msg 10775): no update banner here, only the "O que há de
+ * novo" window, opened by Novidades in the guide's menu. The web's `WhatsNewDialog.svelte` as the phone sheet it becomes
+ * there (decocms/chat#1762): Dex's launch art is the title, "O que há de novo" and the version on its sky, then one line
+ * and one sentence per item; the art and the button stay, only the list scrolls. iOS: `WhatsNewSheet.swift`.
+ */
+object WhatsNew {
+    /** Items in the window, at most (web releaseNotes.ts MAX). */
+    const val MAX = 12
+
+    /** One thing that is new: its line and, when the notes have one, its sentence ("" = none). */
+    data class Item(val title: String, val desc: String)
+
+    /** What the window shows: the newest notes' version and their items. */
+    data class Content(val version: String, val items: List<Item>)
+
+    /**
+     * The newest version's items (web `itemsAfter` with nothing seen, which the web's Novidades opens too), in English
+     * when the phone is and the notes have it, pt otherwise; a repeated line once, at most [MAX]. null: no notes.
+     */
+    fun content(release: AppRelease?, english: Boolean): Content? {
+        val newest = release?.notes?.maxWithOrNull { a, b -> compareVersions(a.version, b.version) } ?: return null
+        val en = english && newest.en.isNotEmpty()
+        val lines = if (en) newest.en else newest.pt
+        val descs = if (en) newest.enDesc else newest.ptDesc
+        val items = mutableListOf<Item>()
+        lines.forEachIndexed { i, title ->
+            val t = title.trim()
+            if (t.isNotEmpty() && items.size < MAX && items.none { it.title == t }) items += Item(t, descs.getOrNull(i)?.trim().orEmpty())
+        }
+        return if (items.isEmpty()) null else Content(newest.version, items)
+    }
+
+    /** "1.11.10" after "1.11.9": by number, part by part. */
+    fun compareVersions(a: String, b: String): Int {
+        val x = a.split(".").map { it.toIntOrNull() ?: 0 }
+        val y = b.split(".").map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(x.size, y.size)) {
+            val c = (x.getOrNull(i) ?: 0).compareTo(y.getOrNull(i) ?: 0)
+            if (c != 0) return c
+        }
+        return 0
+    }
+
+    sealed interface Load {
+        data object Loading : Load
+        data class Ready(val content: Content?) : Load
+    }
+}
+
+/** "O que há de novo" as a bottom sheet: reads the newest release itself ([load]; the server's, by default). */
+@Composable
+fun WhatsNewSheet(
+    onDismiss: () -> Unit,
+    load: suspend () -> AppRelease = LocalAppContainer.current.api.let { api -> { api.appRelease() } },
+) {
+    val english = LocalConfiguration.current.locales[0].language == "en"
+    val state by produceState<WhatsNew.Load>(WhatsNew.Load.Loading) {
+        value = WhatsNew.Load.Ready(
+            try {
+                WhatsNew.content(load(), english)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            },
+        )
+    }
+    DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true, dragHandle = null, modifier = Modifier.testTag(A11y.WhatsNew.SHEET)) {
+        WhatsNewBody(state, onClose = { close() })
+    }
+}
+
+/** The sheet's inside: the art with the title, the list, and "Fechar". */
+@Composable
+fun WhatsNewBody(state: WhatsNew.Load, onClose: () -> Unit) {
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    // 85% of the screen at most (the approved mock): the art and the button stay, the list scrolls between them.
+    val max = LocalConfiguration.current.screenHeightDp.dp * 0.85f
+    Column(Modifier.fillMaxWidth().heightIn(max = max)) {
+        Box(Modifier.fillMaxWidth().height(144.dp)) {
+            // The sky on the art's left holds the text; a narrower screen crops it from the left (web `bg-cover bg-right`).
+            Image(
+                painterResource(R.drawable.whats_new_dex_launch), contentDescription = null,
+                contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd,
+                modifier = Modifier.matchParentSize(),
+            )
+            // The sheet's handle over the art (Pam, 10454: no white band above it).
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = 8.dp).width(32.dp).height(4.dp)
+                    .background(DecoColors.brandGreen.copy(alpha = 0.35f), RoundedCornerShape(2.dp)),
+            )
+            Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.whats_new_title), color = DecoColors.brandGreen,
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
+                    modifier = Modifier.semantics { heading() },
+                )
+                val version = (state as? WhatsNew.Load.Ready)?.content?.version
+                if (!version.isNullOrEmpty()) {
+                    Text(stringResource(R.string.whats_new_version, version), color = DecoColors.brandGreen.copy(alpha = 0.8f), fontSize = 14.sp)
+                }
+            }
+            val cardColor = MaterialTheme.colorScheme.surface
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(12.dp).background(cardColor.copy(alpha = 0.7f), CircleShape),
+            ) {
+                IconButton(onClick = onClose, modifier = Modifier.testTag(A11y.WhatsNew.CLOSE)) {
+                    Icon(
+                        painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.whats_new_close),
+                        tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+            when (state) {
+                WhatsNew.Load.Loading -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+                is WhatsNew.Load.Ready -> {
+                    val content = state.content
+                    if (content == null) {
+                        Text(
+                            stringResource(R.string.whats_new_empty), color = muted, fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp).testTag(A11y.WhatsNew.EMPTY),
+                        )
+                    } else {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 4.dp).testTag(A11y.WhatsNew.LIST)) {
+                            content.items.forEachIndexed { i, item ->
+                                if (i > 0) HorizontalDivider()
+                                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(item.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    if (item.desc.isNotEmpty()) Text(item.desc, fontSize = 14.sp, color = muted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        DecoButton.Base(
+            onClick = onClose, variant = DecoButton.Variant.Secondary, size = DecoButton.Size.Lg,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 16.dp),
+        ) { Text(stringResource(R.string.whats_new_close)) }
+    }
+}
