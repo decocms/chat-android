@@ -73,7 +73,8 @@ import kotlinx.serialization.json.JsonObject
  * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery];
- * `--es welcome connect|wait`: the welcome's "Qual IA você usa?" and the wait after a pick, [WelcomeGallery]).
+ * `--es welcome connect|wait`: the welcome's "Qual IA você usa?" and the wait after a pick, [WelcomeGallery];
+ * `--es roomIcon dialog|off|picked|more|banner|menu|newroom|draft`: "Ícone da sala" and its places, [RoomIconGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -81,6 +82,11 @@ class GalleryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val forceDark = if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null
+        // "Ícone da sala" and its places (decocms/chat#1759): `--es roomIcon dialog|off|picked|more|banner|menu|newroom|draft`.
+        intent.getStringExtra("roomIcon")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { RoomIconGallery(this, mode) } }
+            return
+        }
         // The parity sweep's screens (doc versions, files, reminders, message menu, polls): ParityGallery.
         intent.getStringExtra("parity")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ParityGallery(mode) } }
