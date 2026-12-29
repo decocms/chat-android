@@ -16,6 +16,7 @@ import cx.deco.android.core.chat.MeRepository
 import cx.deco.android.core.chat.SearchResult
 import cx.deco.android.core.chat.SocketException
 import cx.deco.android.core.chat.params
+import cx.deco.android.features.rooms.RoomIconIdeas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -717,6 +718,75 @@ class HomeModel(
         } != null
         repo.load()
         return done
+    }
+
+    // "Ícone da sala" (navigation.room-icon-picker, home.new-room-icon; decocms/chat#1759)
+
+    /** What "Criar com o seu agent" did (web services.ts `askAgentIcon`). */
+    enum class IconAsk { Sent, Off, Failed }
+
+    /**
+     * Saves a room's icon ([png], a PNG of at most 256 KB) or takes it off (null): `POST /api/books/:id/icon`. Null when
+     * done, else what to say under the dialog's buttons ("Não deu para trocar o ícone." or a known refusal).
+     */
+    suspend fun setRoomIcon(roomId: String, png: ByteArray?): Int? {
+        val issue = try {
+            if (png != null) api.setIcon(roomId, png) else api.removeIcon(roomId)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            cx.deco.android.features.chat.Warnings.log("home", e)
+            cx.deco.android.features.chat.Warnings.text(e, R.string.room_icon_save_failed)
+        }
+        repo.load()
+        return issue
+    }
+
+    /**
+     * "Criar com o seu agent": you post, in the room's main thread, the message that asks your own agent (switched on
+     * here, a listening one first) for three icon options ([RoomIconIdeas.requestText]). [Off] when no agent of yours
+     * is on in the room.
+     */
+    suspend fun askAgentIcon(roomId: String, title: String, en: Boolean): IconAsk {
+        val me = repo.state.value.me?.email ?: return IconAsk.Failed
+        val room = quiet { api.agentsRoom(roomId) } ?: return IconAsk.Failed
+        val tag = RoomIconIdeas.requestAgentTag(room, me) ?: return IconAsk.Off
+        val sent = quiet {
+            commands.send(roomId, "msg", params {
+                put("thread", MAIN_THREAD)
+                put("text", RoomIconIdeas.requestText(en, tag, title))
+                put("client_id", java.util.UUID.randomUUID().toString())
+                put("sent_via", cx.deco.android.core.chat.SentVia.ANDROID)
+            })
+        }
+        return if (sent != null) IconAsk.Sent else IconAsk.Failed
+    }
+
+    /** "Ligar agent" in "Ícone da sala": true when one of your agents is on here now (its row then offers "Pedir opções"). */
+    suspend fun agentOnNow(book: Book): Boolean {
+        val done = quiet { api.agentOn(book.id) } != null
+        if (done) {
+            api.agentReads.invalidate(book.id)
+            repo.update { it.replacing(book.id) { b -> b.copy(agentOn = true) } }
+        }
+        repo.load()
+        return done
+    }
+
+    /**
+     * "Nova sala" with a picked icon: the room is made, then its icon goes up (the same upload as "Ícone da sala") and
+     * its banner never shows ([hideHint]). A failed upload leaves the room without one and says so.
+     */
+    suspend fun startRoom(text: String, icon: ByteArray?, hideHint: (roomId: String) -> Unit): String? {
+        val id = startRoom(text) ?: return null
+        if (icon != null) {
+            hideHint(id)
+            viewModelScope.launch {
+                if (quiet { api.setIcon(id, icon) } == null) _said.tryEmit(R.string.room_icon_created_without) else repo.load()
+            }
+        }
+        return id
     }
 
     suspend fun openSmartInbox(): String? = attempt(R.string.home_open_inbox_failed) { api.smartInbox() }?.value

@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * onboarding.welcome-chat (decocms/chat web/features/welcome/model.ts): after the sign-in, a guide in the chat (@chat)
- * asks which AI you use (Claude, ChatGPT, or skip), gives a prompt for it, waits for your agent, then shows your rooms,
+ * asks which AI you use (Claude, ChatGPT, or "Conectar depois"), gives a prompt for it, waits for your agent, then shows your rooms,
  * the company's, how the chat works, and makes or picks a room. The guide is a script, not a model: its lines follow
  * from what you did ([Progress]) and from what the server says now ([Live]). Pure: the screen reads these rules.
  */
@@ -98,6 +98,9 @@ object WelcomeModel {
             if (live.machine != null && live.online == null) lines += Line.Machine
             else lines += listOf(Line.Guide("webCopy"), Line.Prompt)
             if (live.online != null) lines += listOf(Line.Guide("agentIn"), Line.Guide("showChat"))
+            // "Conectar depois" while waiting for the agent (Pamela, deco.chat thread 84a670d1): the AI you picked stays
+            // picked, and the guide goes on as on a skip.
+            else if (progress.skipped) lines += listOf(Line.You(skipLabel), Line.Guide("skipped"))
         } else if (progress.skipped) {
             lines += listOf(Line.You(skipLabel), Line.Guide("skipped"))
         }

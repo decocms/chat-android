@@ -142,6 +142,12 @@ object DecoColors {
     val linkDark = Color(0xFF739EFF)
     val brandLime = Color(0xFFD0EC1A)
     val brandGreen = Color(0xFF07401A)
+    /**
+     * The text on a room color (web `--vb-room-tint-foreground` / `--vb-room-tint-ink`, decocms/chat#1769), the same in
+     * light and dark: white only on purple, dark on the others, where white does not reach AA ([Tint.ink]).
+     */
+    val roomTintForeground = Color(0xFFFCFCFC)
+    val roomTintInk = Color(0xFF0D0D0D)
 
     /** Avatar fallback colours, picked by a hash of the email (iOS `Avatar.palette`). */
     val avatarPalette = listOf(

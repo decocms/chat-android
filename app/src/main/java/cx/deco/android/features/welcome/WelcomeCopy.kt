@@ -22,7 +22,7 @@ object WelcomeCopy {
         "connectTitle" to "Qual IA você usa?",
         "viaClaude" to "Claude Code ou app do Claude",
         "viaCodex" to "Codex ou app do ChatGPT",
-        "skip" to "Nenhuma / pular por agora",
+        "skip" to "Conectar depois",
         "skipped" to "Sem problema: o deco.chat funciona só com o seu time. Quando quiser, conecte o Claude ou o ChatGPT aqui mesmo.",
         "webCopy" to "Boa. Copie o prompt e cole numa conversa nova do {client}. Ele faz tudo por você e explica cada passo, sem terminal:",
         "copyPrompt" to "Copiar prompt",
@@ -112,7 +112,7 @@ object WelcomeCopy {
         "connectTitle" to "Which AI do you use?",
         "viaClaude" to "Claude Code or the Claude app",
         "viaCodex" to "Codex or the ChatGPT app",
-        "skip" to "None / skip for now",
+        "skip" to "Connect later",
         "skipped" to "No problem: deco.chat works with just your team. Whenever you want, connect Claude or ChatGPT right here.",
         "webCopy" to "Good. Copy the prompt and paste it into a new {client} conversation. It does everything for you and explains each step, no terminal:",
         "copyPrompt" to "Copy prompt",
@@ -189,6 +189,6 @@ object WelcomeCopy {
     /** web `welcomeText`: the line in [lang] with {name}-style placeholders filled; an unknown one stays as it is. */
     fun text(lang: String, key: String, vars: Map<String, Any> = emptyMap()): String {
         val raw = (if (lang == "en") EN else PT)[key] ?: key
-        return Regex("""\{(\w+)}""").replace(raw) { m -> vars[m.groupValues[1]]?.toString() ?: m.value }
+        return Regex("""\{(\w+)\}""").replace(raw) { m -> vars[m.groupValues[1]]?.toString() ?: m.value }
     }
 }
