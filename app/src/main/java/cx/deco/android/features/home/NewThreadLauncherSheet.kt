@@ -54,9 +54,7 @@ import cx.deco.android.core.ui.Spacing
 import cx.deco.android.designsystem.OutlinedTextField
 import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.core.LocalAppContainer
-import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
-import cx.deco.android.core.chat.RoomState
 import cx.deco.android.features.chat.ChatModel
 import cx.deco.android.features.chat.RoomComposer
 import cx.deco.android.features.chat.noticeText
@@ -200,10 +198,7 @@ private fun LauncherComposer(
     val chat = remember(roomId, session) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val own = session == null
-        val live = session ?: container.roomSession(
-            roomId, MAIN_THREAD, scope,
-            initial = container.rooms.load(container.me.state.value.me?.email, roomId) ?: RoomState(),
-        ).also { it.start(container.foreground) }
+        val live = session ?: NewThreadLauncher.session(container, roomId, scope)
         val room = NewThreadRoom(SessionRoom(live, container.api), NewThreadLauncher.newThreadId(), fallback, via)
         LauncherChat(scope, live, own, room, ChatModel(room, scope, onSent = container.me::sent))
     }

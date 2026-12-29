@@ -31,8 +31,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A thread shown from the Home (the triage's "Responder", a command from a list) is not read (Dex, deco.chat thread
- * 91d2d2bb): its room socket is a peek (`peek=1`, no `reads=1`), which the server neither reads on open nor counts as
- * looking (decocms/chat Book `isPeekSocket`, `threadViewers`), so no "seen" moves (decocms/chat#1627).
+ * 91d2d2bb), nor is main when "Nova thread" opens on a room from the Home: the room socket is a peek (`peek=1`, no
+ * `reads=1`), which the server neither reads on open nor counts as looking (decocms/chat Book `isPeekSocket`,
+ * `threadViewers`), so no "seen" moves (decocms/chat#1627).
  */
 class HomePeekTest {
     /** Every upgrade tried; none gets through (offline). */
@@ -85,6 +86,18 @@ class HomePeekTest {
             val (_, close) = TriageRooms.app(container(scope)).open(row, scope)
             assertPeek(first(), "t1")
             close()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun openingNovaThreadOnARoomIsAPeekOnMain() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = NewThreadLauncher.session(container(scope), "r1", scope)
+            assertPeek(first(), "main")
+            session.stop()
         } finally {
             scope.cancel()
         }
