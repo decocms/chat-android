@@ -42,11 +42,16 @@ interface AppContainer {
     /** navigation.room-cache: the rooms opened on this device, over [cache] (so a sign-out clears them). */
     val rooms: RoomCache get() = RoomCache(cache)
 
-    fun roomSession(roomId: String, thread: String, scope: CoroutineScope, initial: RoomState = RoomState()): RoomSession =
-        RoomSession(
-            roomId, realtime.room(roomId), scope, thread, initial,
-            hiddenHere = HiddenHere(AppForeground.mode, post = { room, t, here, visible -> api.roomHere(room, t, here, visible) }),
-        )
+    /** [peek]: a room seen from the Home, not looked at ([ChatRealtime.peek]): it reads nothing and sends no room.here. */
+    fun roomSession(roomId: String, thread: String, scope: CoroutineScope, initial: RoomState = RoomState(), peek: Boolean = false): RoomSession =
+        if (peek) {
+            RoomSession(roomId, realtime.peek(roomId, thread), scope, thread, initial)
+        } else {
+            RoomSession(
+                roomId, realtime.room(roomId), scope, thread, initial,
+                hiddenHere = HiddenHere(AppForeground.mode, post = { room, t, here, visible -> api.roomHere(room, t, here, visible) }),
+            )
+        }
 }
 
 val LocalAppContainer = staticCompositionLocalOf<AppContainer> { error("No AppContainer: wrap the UI in CompositionLocalProvider") }

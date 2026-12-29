@@ -83,10 +83,13 @@ fun interface TriageRooms {
     fun opened(reply: TriageReply) {}
 
     companion object {
+        // A peek session: "Responder" shows the item's thread in the triage, which is not reading it; the reply itself
+        // reads it for its author (Dex, deco.chat thread 91d2d2bb).
         fun app(container: AppContainer) = TriageRooms { row, scope ->
             val live = container.roomSession(
                 row.book, row.thread, scope,
                 initial = container.rooms.load(container.me.state.value.me?.email, row.book) ?: RoomState(),
+                peek = true,
             ).also { it.start(container.foreground) }
             SessionRoom(live, container.api) to { live.stop() }
         }

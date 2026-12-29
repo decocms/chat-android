@@ -48,6 +48,15 @@ class ChatRealtime(
     fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff, unauthorized = unauthorized)
 
     /**
+     * A room seen from the Home (the Inbox, the triage, a command from a list): `peek=1` and no `reads=1`, so the
+     * server does not read the room or the `?t=` thread when it opens, does not count it as looking (Book
+     * threadViewers) and moves no "seen" (decocms/chat#1627). Commands and posts still work; a post reads its thread
+     * for its author. Showing a thread in the triage is not reading it (Dex, deco.chat thread 91d2d2bb).
+     */
+    fun peek(roomId: String, thread: String = MAIN_THREAD): RoomSocket =
+        RoomSocket(http, origin, "/ws/$roomId", thread = thread, token = token, backoff = backoff, unauthorized = unauthorized, query = mapOf("peek" to "1"))
+
+    /**
      * The call's own socket to a room (`call=1`, decocms/chat Book.isCallSocket): it hears only the
      * `call` event and takes only `call.*` commands, and it keeps the person in the room's call while
      * the room's own socket is closed (another screen, the app in the background).
@@ -63,7 +72,7 @@ class ChatRealtime(
      * [SocketException.Unconfirmed] / [SocketException.Refused] as [RoomSocket.send].
      */
     suspend fun once(roomId: String, thread: String, method: String, params: JsonObject, openTimeoutMs: Long = 8_000) {
-        val socket = RoomSocket(http, origin, "/ws/$roomId", thread = thread, token = token, backoff = backoff, unauthorized = unauthorized, query = mapOf("peek" to "1"))
+        val socket = peek(roomId, thread)
         val ready = CompletableDeferred<Unit>()
         socket.onEvent = { if (it is RoomEvent.State) ready.complete(Unit) }
         coroutineScope {
