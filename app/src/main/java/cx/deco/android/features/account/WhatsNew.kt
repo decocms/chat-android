@@ -149,9 +149,9 @@ fun WhatsNewBody(state: WhatsNew.Load, onClose: () -> Unit) {
                 }
             }
             val cardColor = MaterialTheme.colorScheme.surface
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(12.dp).background(cardColor.copy(alpha = 0.7f), CircleShape),
-            ) {
+            // ✕ on a card/70 circle the size of the button (web `bg-card/70`); its touch area stays 48.
+            Box(Modifier.align(Alignment.TopEnd).padding(4.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(DecoButton.ICON).background(cardColor.copy(alpha = 0.7f), CircleShape))
                 IconButton(onClick = onClose, modifier = Modifier.testTag(A11y.WhatsNew.CLOSE)) {
                     Icon(
                         painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.whats_new_close),
