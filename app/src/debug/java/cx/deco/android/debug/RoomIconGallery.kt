@@ -114,6 +114,7 @@ private fun TopBar(book: Book, me: String?, home: HomeModel, menu: Boolean) {
                     onLongPress = {},
                     roomId = book.id,
                     book = book,
+                    icon = book.icon,
                     me = me,
                     state = RoomState(title = book.title, me = me),
                     roomTitle = book.title,
