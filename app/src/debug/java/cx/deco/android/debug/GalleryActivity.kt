@@ -70,6 +70,7 @@ import kotlinx.serialization.json.JsonObject
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es rail on`: the rail's active rooms and
  * "Outras salas (N)", [RailGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
  * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
+ * `--es threadRows inbox|room|sidebar`: a thread row's 50/50 icon in each state, [ThreadRowsGallery];
  * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery];
@@ -95,6 +96,11 @@ class GalleryActivity : ComponentActivity() {
         // room-sidebar.thread-card-news (decocms/chat#1615): `--es threadNews on|read`, [ThreadNewsGallery].
         intent.getStringExtra("threadNews")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ThreadNewsGallery(mode) } }
+            return
+        }
+        // navigation.sidebar-box: `--es threadRows inbox|room|sidebar`, [ThreadRowsGallery].
+        intent.getStringExtra("threadRows")?.let { mode ->
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ThreadRowsGallery(mode) } }
             return
         }
         // "Pedido de ok" (decocms/chat#1660): `--es review one|many|inbox` (`--ei width 320`: a narrow phone), [ReviewGallery].

@@ -59,14 +59,14 @@ import cx.deco.android.core.chat.Me
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.ThreadBold
 import cx.deco.android.core.chat.stripMarkdownForPreview
-import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.core.ui.RoomIcon
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.core.ui.StateBadge
+import cx.deco.android.core.ui.ThreadIcon
+import cx.deco.android.core.ui.ThreadRowIcon
 import cx.deco.android.designsystem.DecoSheet
-import cx.deco.android.features.home.AgentTile
 import cx.deco.android.features.home.HomeFabLayout
 import cx.deco.android.features.home.TopSearch
 import cx.deco.android.features.home.ListPills
@@ -218,6 +218,9 @@ fun ThreadsPanel(
             Box(rowSlide(slide)) { EpicPanelRow(
                 row = row,
                 state = state,
+                roomId = roomId,
+                roomTitle = roomTitle,
+                roomIcon = book?.icon,
                 selected = thread == row.epic.id,
                 onOpen = { onOpen(row.epic.id) },
                 onStatus = { model.setStatus(row.epic.id, it) },
@@ -414,27 +417,30 @@ object PhoneThreads {
 internal const val DONE_FACE_ALPHA = 0.45f
 
 /**
- * room-sidebar.thread-row: whoever opened the thread (web inbox.ts `creator`: the owner, else the first message's
- * author; an agent's tile when an agent opened it); a done thread's at 45% (web InboxRow). The phone's panel and the
- * wide sidebar draw it.
+ * room-sidebar.thread-row: the room ([book]) and the person who opened the thread (web inbox.ts `creator`: the owner,
+ * else the first message's author; its person when an agent opened it), [ThreadRowIcon]; a done thread's at 45% (web
+ * InboxRow). The phone's panel and the wide sidebar draw it. A DM has no threads list.
  */
 @Composable
-internal fun OpenerFace(epic: Epic, state: RoomState, size: androidx.compose.ui.unit.Dp) {
-    val first = state.messages(epic.id).firstOrNull()
-    val who = epic.owner ?: first?.author.orEmpty()
-    Box(Modifier.alpha(if (epic.isDone) DONE_FACE_ALPHA else 1f)) {
-        if (first?.isAgent == true) {
-            AgentTile(first.via ?: first.agentKind.orEmpty(), size)
-        } else {
-            Avatar(who, state.displayName(who), size = size, photoVersion = state.avatars[who])
-        }
-    }
+internal fun OpenerFace(epic: Epic, state: RoomState, roomId: String, roomTitle: String, roomIcon: Double?, selected: Boolean, size: androidx.compose.ui.unit.Dp) {
+    val first = epic.fromMsg?.let(state::message) ?: state.messages(epic.id).firstOrNull()
+    val who = ThreadIcon.opener(epic.owner, first?.author)
+    ThreadRowIcon(
+        roomId, roomTitle, roomIcon,
+        email = who, name = who?.let(state::displayName).orEmpty(), photoVersion = who?.let { state.avatars[it] },
+        modifier = Modifier.alpha(if (epic.isDone) DONE_FACE_ALPHA else 1f),
+        size = size,
+        ring = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background,
+    )
 }
 
 @Composable
-private fun EpicPanelRow(
+internal fun EpicPanelRow(
     row: PhoneThreads.Row,
     state: RoomState,
+    roomId: String,
+    roomTitle: String,
+    roomIcon: Double?,
     selected: Boolean,
     onOpen: () -> Unit,
     onStatus: (String) -> Unit,
@@ -474,7 +480,7 @@ private fun EpicPanelRow(
             badge = row.badge,
             muted = epic.isDone,
             id = epic.id,
-            face = { OpenerFace(epic, state, AvatarSize.row) },
+            face = { OpenerFace(epic, state, roomId, roomTitle, roomIcon, selected, AvatarSize.row) },
             onClick = onOpen,
             onLongClick = { menu = true },
         )
