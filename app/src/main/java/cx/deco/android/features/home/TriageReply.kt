@@ -184,5 +184,5 @@ private fun suggestions(row: InboxBrief.Row): List<String> = when (row) {
         row.who?.let { stringResource(R.string.brief_remind_text, Brief.remindTag(it)) },
         stringResource(R.string.triage_s_still),
     )
-    is InboxBrief.Sweep -> listOf(R.string.triage_s_go, R.string.triage_s_look).map { stringResource(it) }
+    is InboxBrief.Sweep, is InboxBrief.Dismissed -> listOf(R.string.triage_s_go, R.string.triage_s_look).map { stringResource(it) }
 }

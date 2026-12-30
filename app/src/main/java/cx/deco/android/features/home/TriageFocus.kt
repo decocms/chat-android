@@ -56,6 +56,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,13 +77,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,15 +134,17 @@ import kotlin.math.min
 
 /**
  * "Triar agora" as a focus mode, phone layout (web `TriageFocus.svelte` max-md, decocms/chat #1618, #1643, #1648;
- * chat-ux `inbox.triage-focus`): a full-screen sheet over the Inbox, one item at a time. On top "‹ dots › k de n"
- * between Sair and "Abrir a thread"; the item: its room and what to do, the title (a tap opens the thread), "Resumo da
+ * chat-ux `inbox.triage-focus`): a full-screen sheet over the Inbox, one item at a time, a continuous queue
+ * (inbox.triage-continuous, decocms/chat#1763): on top "Feito hoje: N · N esperando" between Sair and "Abrir a thread"
+ * (a phone has no ‹ ›: the swipe moves); a thread that came back after you acted on it is the next item, with "voltou:
+ * nova resposta"; the item: its room and what to do, the title (a tap opens the thread), "Resumo da
  * thread" (the thread doc's **Agora:** from the server, else the brief's own line) and its files and pull requests;
  * then the thread itself, its newest messages drawn by the room's own [MessageRow], read-only, opened at the newest and
  * scrolling, with a quiet "Mensagens anteriores estão na thread" on top when it has older ones. The item follows the
  * finger sideways and a swipe past 70 dp moves to the next or previous one (web swipeStyle). At the bottom Concluir,
  * Adiar (Amanhã 9h · Segunda 9h · Escolher…), Responder (suggestions while you write; sending moves on), Dispensar (until
- * someone needs you; decocms/chat#1674) and Manter (a "parece concluída"; off elsewhere). The dots are one colour (mock
- * v5). The model ([InboxBriefModel]) keeps the state; Sair (or back) leaves it.
+ * someone needs you; decocms/chat#1674) and Manter (a "parece concluída"; off elsewhere); after each, "Desfazer" for
+ * 5 s above the buttons ([BriefUndoBar]). The model ([InboxBriefModel]) keeps the state; Sair (or back) leaves it.
  */
 @Composable
 fun TriageFocus(
@@ -165,54 +174,70 @@ fun TriageFocus(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+        var foot by remember { mutableIntStateOf(0) }
+        val moves = triageMoves(at, items.size, stringResource(R.string.triage_next), stringResource(R.string.triage_prev), model::go)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
             AnimatedVisibility(shown, enter = slideInVertically(Motion.enter()) { it } + fadeIn(Motion.enter())) {
-                Column(
-                    Modifier.fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(top = Spacing.xxl)
-                        .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
-                        .testTag(A11y.Triage.ROOT),
-                ) {
-                    Box(
-                        Modifier.padding(top = Spacing.md, bottom = Spacing.xs).align(Alignment.CenterHorizontally)
-                            .size(width = 36.dp, height = 6.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                    )
-                    Header(items, at, onExit = model::exit, onOpen = openThread, go = model::go)
-                    SwipeArea(
-                        key = item.key,
-                        at = at,
-                        count = items.size,
-                        go = model::go,
-                        modifier = Modifier.weight(1f),
+                Box(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(top = Spacing.xxl)
+                            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                            .testTag(A11y.Triage.ROOT),
                     ) {
-                        val reply = if (replying) replies.open(item.row) else replies.of(item.key)
-                        Item(item, state.peeks[item.key], state.threads, item.key in state.threads, icon, openThread, reply, replying)
-                    }
-                    // The footer line (mock v5): you can go back to an item and pick another action.
-                    if (!replying) Text(
-                        stringResource(R.string.triage_swipe_hint),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.sm).testTag(A11y.Triage.HINT),
-                    )
-                    if (state.focusFailed) {
-                        Text(
-                            stringResource(R.string.triage_reply_failed),
-                            Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs).testTag(A11y.Triage.ERROR),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = DecoColors.destructive,
+                        Box(
+                            Modifier.padding(top = Spacing.md, bottom = Spacing.xs).align(Alignment.CenterHorizontally)
+                                .size(width = 36.dp, height = 6.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
                         )
+                        Header(state.doneToday, state.queue.size, item.row.title, moves, onExit = model::exit, onOpen = openThread)
+                        SwipeArea(
+                            moves = moves,
+                            key = item.key,
+                            at = at,
+                            count = items.size,
+                            go = model::go,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            val reply = if (replying) replies.open(item.row) else replies.of(item.key)
+                            Item(item, state.peeks[item.key], state.threads, item.key in state.threads, icon, openThread, reply, replying, moves)
+                        }
+                        // The footer line (mock v5): you can go back to an item and pick another action.
+                        if (!replying) Text(
+                            stringResource(R.string.triage_swipe_hint),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.xl, vertical = Spacing.sm).testTag(A11y.Triage.HINT),
+                        )
+                        if (state.focusFailed) {
+                            Text(
+                                stringResource(R.string.triage_reply_failed),
+                                Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs).testTag(A11y.Triage.ERROR),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DecoColors.destructive,
+                            )
+                        }
+                        Column(Modifier.onSizeChanged { foot = it.height }) {
+                            HorizontalDivider()
+                            if (replying) {
+                                TriageComposer(replies.open(item.row), onCancel = { replying = false })
+                            } else {
+                                Actions(item, model = model, onReply = { replying = true })
+                            }
+                        }
                     }
-                    HorizontalDivider()
-                    if (replying) {
-                        TriageComposer(replies.open(item.row), onCancel = { replying = false })
-                    } else {
-                        Actions(item, model = model, onReply = { replying = true })
+                    // "Desfazer" (inbox.brief-undo): above the buttons, centred.
+                    state.undo?.let { undo ->
+                        BriefUndoBar(
+                            undo, model,
+                            Modifier.align(Alignment.BottomCenter)
+                                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+                                .padding(start = Spacing.lg, end = Spacing.lg, bottom = with(LocalDensity.current) { foot.toDp() } + Spacing.lg),
+                        )
                     }
                 }
             }
@@ -220,56 +245,48 @@ fun TriageFocus(
     }
 }
 
-/** "×" Sair, then ‹ dots "k de n" ›, then "Abrir a thread" (web: the sheet's header). */
+/**
+ * "×" Sair, then "Feito hoje: N · N esperando" (the queue has no size: what you did today and what still waits, the
+ * item on screen included; decocms/chat#1763), then "Abrir a thread". A phone has no ‹ ›: the swipe moves. TalkBack takes
+ * the swipe for itself, so the count is one stop for it: it reads the item on screen (again when it changes) and has
+ * "Próximo item" and "Item anterior" ([moves]) in its actions menu, as the title and the item have.
+ */
 @Composable
-private fun Header(items: List<InboxBriefModel.FocusItem>, at: Int, onExit: () -> Unit, onOpen: () -> Unit, go: (Int) -> Unit) {
+private fun Header(done: Int, waiting: Int, title: String, moves: List<CustomAccessibilityAction>, onExit: () -> Unit, onOpen: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onExit, Modifier.testTag(A11y.Triage.EXIT)) {
             Icon(painterResource(R.drawable.ic_chat_close), stringResource(R.string.triage_exit), Modifier.size(IconSize.md), tint = muted)
         }
         Row(
-            Modifier.weight(1f).testTag(A11y.Triage.PROGRESS),
+            Modifier.weight(1f).testTag(A11y.Triage.PROGRESS).semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+                stateDescription = title
+                customActions = moves
+            },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
-            IconButton(onClick = { go(at - 1) }, Modifier.size(32.dp).testTag(A11y.Triage.PREV), enabled = at > 0) {
-                Icon(painterResource(R.drawable.ic_files_chevron_left), stringResource(R.string.triage_prev), Modifier.size(IconSize.sm), tint = muted)
-            }
-            // One colour (mock v5): done and current filled, the current one wider; they shrink to fit a long triage
-            // (web phone: 10 px each, the current 20).
-            Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                items.forEachIndexed { i, it ->
-                    Box(
-                        Modifier.weight(if (i == at) 2f else 1f, fill = false).width(if (i == at) 20.dp else 10.dp).height(12.dp)
-                            .clickable { go(i) }.testTag(A11y.Triage.dot(i)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(
-                                if (i == at || it.did != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.width(Spacing.md))
             Text(
-                stringResource(R.string.brief_of, at + 1, items.size),
+                stringResource(R.string.brief_done_today, done),
                 Modifier.testTag(A11y.Triage.POSITION),
                 style = MaterialTheme.typography.bodySmall,
-                color = muted,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
             )
-            IconButton(onClick = { go(at + 1) }, Modifier.size(32.dp).testTag(A11y.Triage.NEXT), enabled = at < items.size - 1) {
-                Icon(painterResource(R.drawable.ic_files_chevron_right), stringResource(R.string.triage_next), Modifier.size(IconSize.sm), tint = muted)
-            }
+            Text("·", style = MaterialTheme.typography.bodySmall, color = muted)
+            Text(stringResource(R.string.brief_waiting, waiting), style = MaterialTheme.typography.bodySmall, color = muted, maxLines = 1)
         }
         IconButton(onClick = onOpen, Modifier.testTag(A11y.Triage.OPEN)) {
             Icon(painterResource(R.drawable.ic_triage_external), stringResource(R.string.triage_open), Modifier.size(18.dp), tint = muted)
         }
     }
 }
+
+/** The triage's moves without a swipe (TalkBack's actions): next and previous, only where there is such an item. */
+internal fun triageMoves(at: Int, count: Int, next: String, previous: String, go: (Int) -> Unit): List<CustomAccessibilityAction> =
+    listOf(next to at + 1, previous to at - 1).filter { it.second in 0 until count }
+        .map { (label, to) -> CustomAccessibilityAction(label) { go(to); true } }
 
 /** Swipe on a phone (web TriageFocus `down/move/up` + swipeStyle): past this the item moves. */
 private const val SWIPE_DP = 70
@@ -283,7 +300,7 @@ private const val LOCK_DP = 8
  * left to the thread's own scroll.
  */
 @Composable
-private fun SwipeArea(key: String, at: Int, count: Int, go: (Int) -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun SwipeArea(moves: List<CustomAccessibilityAction>, key: String, at: Int, count: Int, go: (Int) -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     val dx = remember { Animatable(0f) }
     val density = LocalDensity.current
@@ -292,7 +309,7 @@ private fun SwipeArea(key: String, at: Int, count: Int, go: (Int) -> Unit, modif
     val currentCount by rememberUpdatedState(count)
     val currentGo by rememberUpdatedState(go)
     Box(
-        modifier.fillMaxWidth().pointerInput(Unit) {
+        modifier.fillMaxWidth().semantics { customActions = moves }.pointerInput(Unit) {
             val swipe = SWIPE_DP.dp.toPx()
             val lockAt = LOCK_DP.dp.toPx()
             awaitEachGesture {
@@ -362,6 +379,7 @@ private fun ColumnScope.Item(
     onOpen: () -> Unit,
     reply: TriageReply?,
     replying: Boolean,
+    moves: List<CustomAccessibilityAction>,
 ) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val maxHead = maxHeight * 0.45f
@@ -381,7 +399,7 @@ private fun ColumnScope.Item(
                     .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.sm, bottom = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.lg),
             ) {
-                Head(item, peek, icon, onOpen)
+                Head(item, peek, icon, onOpen, moves)
             }
             Label(stringResource(R.string.triage_thread), Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs))
             ThreadPanel(item.row, threads[item.key], came, onOpen, Modifier.weight(1f).fillMaxWidth(), reply)
@@ -390,7 +408,7 @@ private fun ColumnScope.Item(
 }
 
 @Composable
-private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Composable (InboxBrief.Row) -> Unit, onOpen: () -> Unit) {
+private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Composable (InboxBrief.Row) -> Unit, onOpen: () -> Unit, moves: List<CustomAccessibilityAction>) {
     val row = item.row
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -405,8 +423,13 @@ private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Comp
         )
         item.did?.let { Stamp(it) }
     }
-    // A dismissed thread that came back says why (web data-triage-back).
-    (row as? InboxBrief.Need)?.takeIf { item.did == null }?.let(Brief::back)?.let { BackPill(it, Modifier.testTag(A11y.Triage.BACK)) }
+    // It came back with a new answer after you acted on it (decocms/chat#1763), or a dismissed thread came back and says
+    // why (web data-triage-back).
+    if (item.did == null && item.answered) {
+        BackPill(stringResource(R.string.brief_back_answer), Modifier.testTag(A11y.Triage.ANSWERED))
+    } else {
+        (row as? InboxBrief.Need)?.takeIf { item.did == null }?.let(Brief::back)?.let { BackPill(it, Modifier.testTag(A11y.Triage.BACK)) }
+    }
     if (item.failed) {
         Text(
             stringResource(R.string.triage_save_failed),
@@ -417,7 +440,7 @@ private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Comp
     }
     Text(
         row.title,
-        Modifier.clickable(onClick = onOpen).testTag(A11y.Triage.TITLE),
+        Modifier.clickable(onClick = onOpen).semantics { customActions = moves }.testTag(A11y.Triage.TITLE),
         style = MaterialTheme.typography.titleLarge,
     )
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -439,6 +462,8 @@ private fun place(row: InboxBrief.Row): String = when (row) {
     is InboxBrief.Stuck -> stringResource(R.string.brief_stuck_since, RelativeTime.relative(row.since))
     // A "Dispensar N paradas…" row is never a triage item; its verb, to be whole.
     is InboxBrief.Sweep -> verb(row.verb)
+    // A dismissed row is never a triage item either.
+    is InboxBrief.Dismissed -> stringResource(R.string.brief_undo_dismissed)
 }
 
 /** "Resumo da thread" without a doc summary: the brief's own line (web TriageFocus `summary`). */
@@ -450,7 +475,7 @@ private fun summary(row: InboxBrief.Row): String = when (row) {
         row.who?.let { stringResource(R.string.brief_waits, it.name) },
         row.line?.let { stringResource(R.string.brief_you, it) },
     ).joinToString(" · ").ifEmpty { row.title }
-    is InboxBrief.Sweep -> row.title
+    is InboxBrief.Sweep, is InboxBrief.Dismissed -> row.title
 }
 
 /** What was done to an item here, beside its room (web data-triage-stamp). */
@@ -552,7 +577,7 @@ private fun lastLine(row: InboxBrief.Row): Pair<String, String>? = when (row) {
     is InboxBrief.Need -> row.line?.let { (row.who ?: row.room) to it }
     is InboxBrief.Done -> row.quote?.let { row.room to it }
     is InboxBrief.Stuck -> row.line?.let { stringResource(R.string.triage_you) to it }
-    is InboxBrief.Sweep -> null
+    is InboxBrief.Sweep, is InboxBrief.Dismissed -> null
 }
 
 @Composable

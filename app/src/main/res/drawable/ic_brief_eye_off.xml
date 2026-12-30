@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ds.icons: Untitled UI "eye-off" (MIT), from decocms/chat web/lib/studio/icons.ts, drawn as web Icon.svelte (stroke 2, round). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M 10.743 5.092 C 11.149 5.032 11.569 5 12 5 C 17.105 5 20.455 9.505 21.58 11.287 C 21.717 11.502 21.785 11.61 21.823 11.777 A 1.16 1.16 0 0 1 21.823 12.224 C 21.785 12.39 21.716 12.498 21.579 12.716 C 21.279 13.19 20.822 13.857 20.216 14.581 M 6.724 6.715 C 4.562 8.182 3.094 10.219 2.421 11.285 C 2.284 11.502 2.216 11.61 2.178 11.777 A 1.173 1.173 0 0 0 2.178 12.223 C 2.216 12.39 2.284 12.497 2.42 12.713 C 3.546 14.495 6.895 19 12 19 C 14.059 19 15.832 18.268 17.289 17.277 M 3 3 L 21 21 M 9.88 9.879 A 3 3 0 1 0 14.123 14.122"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

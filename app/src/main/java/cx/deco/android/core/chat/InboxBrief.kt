@@ -29,6 +29,11 @@ data class InboxBrief(
      * server's conservative rule offers, also those past the card's 12, oldest first. Absent on a brief from before it.
      */
     val sweep: List<Sweep> = emptyList(),
+    /**
+     * "N dispensadas · ver" (decocms/chat#1763, deco.chat thread 1bc9d93e): what you dismissed privately today and is
+     * still out, newest first (at most 20). Absent on a brief from before it.
+     */
+    val dismissed: List<Dismissed> = emptyList(),
 ) {
     /** A row of the brief: one conversation (a thread of a room). */
     sealed interface Row {
@@ -59,7 +64,7 @@ data class InboxBrief(
         val msg: Long? = null,
         /**
          * You dismissed it and it came back (decocms/chat#1673 `BriefNeed.back`): mention | agent | review | task |
-         * reminder | broadcast, drawn as "voltou: …".
+         * reminder | broadcast | restored ("Trazer de volta", decocms/chat#1763), drawn as "voltou: …".
          */
         val back: String? = null,
     ) : Row
@@ -106,6 +111,17 @@ data class InboxBrief(
         val refs: List<String> = emptyList(),
     ) : Row
 
+    /** A thread you dismissed privately today that did not come back yet; [since] = when you dismissed it (ms). */
+    @Serializable
+    data class Dismissed(
+        override val key: String,
+        override val book: String,
+        override val room: String = "",
+        override val thread: String = MAIN_THREAD,
+        override val title: String = "",
+        override val since: Double = 0.0,
+    ) : Row
+
     @Serializable
     data class Person(val email: String, val name: String = "", val handle: String? = null)
 
@@ -132,10 +148,156 @@ data class InboxBrief(
  * the tests read the same rules.
  */
 object Brief {
-    /** A row that left the summary: what you did, for its receipt and the end's counts. */
-    data class Receipt(val key: String, val title: String, val did: Did, val n: Int? = null, val who: String? = null, val until: Long? = null)
+    /**
+     * A row that left the summary: what you did, for its receipt and the end's counts. [at]: when you did it ("Feito
+     * hoje", and a later line brings it back, [cameBack]); [refs] and [back]: what needed you then (a new ask, or a new
+     * "voltou", brings it back). A receipt from before them (no [at]) never brings one back.
+     */
+    @Serializable
+    data class Receipt(
+        val key: String,
+        val title: String,
+        val did: Did,
+        val n: Int? = null,
+        val who: String? = null,
+        val until: Long? = null,
+        val at: Long? = null,
+        val refs: List<String>? = null,
+        val back: String? = null,
+        /** A batch ("Concluir todas", "Dispensar N"): what each of its [n] rows needed then, so a new ask brings that row back. */
+        val rows: List<Stamp>? = null,
+    )
 
+    /** One row of a batch's [Receipt]. */
+    @Serializable
+    data class Stamp(val key: String, val refs: List<String>? = null, val back: String? = null)
+
+    @Serializable
     enum class Did { Done, Snoozed, Replied, Reminded, Kept, Dismissed }
+
+    /** How long "Desfazer" stays (mock v9: 5 s), and a failed one with "Tentar de novo" (web UNDO_MS, UNDO_FAILED_MS). */
+    const val UNDO_MS = 5_000L
+    const val UNDO_FAILED_MS = 10_000L
+
+    /** While the triage is open the summary is built again each minute, and this long after each action (web REFRESH_MS). */
+    const val REFRESH_MS = 60_000L
+    const val SETTLED_REFRESH_MS = 1_500L
+
+    /** A receipt for [row] now: when, and what needed you then (web SmartBrief `stampOf`). */
+    fun receipt(row: InboxBrief.Row, did: Did, nowMs: Long, until: Long? = null, who: String? = null): Receipt {
+        val s = stamp(row)
+        return Receipt(row.key, row.title, did, who = who, until = until, at = nowMs, refs = s.refs, back = s.back)
+    }
+
+    private fun stamp(row: InboxBrief.Row): Stamp = when (row) {
+        is InboxBrief.Need -> Stamp(row.key, row.refs, row.back)
+        is InboxBrief.Sweep -> Stamp(row.key, row.refs)
+        else -> Stamp(row.key)
+    }
+
+    /** One receipt for a batch: it counts each row ([doneToday]), and each can come back on its own ([returnedKeys]). */
+    fun batchReceipt(kind: String, rows: List<InboxBrief.Row>, did: Did, nowMs: Long): Receipt =
+        Receipt("$kind:${rows.size}:$nowMs", "", did, n = rows.size, at = nowMs, rows = rows.map(::stamp))
+
+    /** What you did with each of [keys], one receipt a thread (a batch's row as its own). */
+    fun receiptsOf(receipts: List<Receipt>, keys: Collection<String>): List<Receipt> = receipts.flatMap { r ->
+        r.rows?.filter { it.key in keys }?.map { Receipt(it.key, "", r.did, at = r.at, refs = it.refs, back = it.back) }
+            ?: listOf(r).filter { it.key in keys }
+    }
+
+    /** [receipts] without what you did with [keys]: a batch keeps, and counts, its other rows. */
+    fun without(receipts: List<Receipt>, keys: Collection<String>): List<Receipt> = receipts.mapNotNull { r ->
+        val rows = r.rows ?: return@mapNotNull r.takeIf { it.key !in keys }
+        val left = rows.filter { it.key !in keys }
+        when (left.size) {
+            rows.size -> r
+            0 -> null
+            else -> r.copy(n = left.size, rows = left)
+        }
+    }
+
+    /** "Feito hoje": what you did with this summary (a batch counts each row; web doneToday). */
+    fun doneToday(receipts: List<Receipt>): Int = receipts.sumOf { it.n ?: 1 }
+
+    /**
+     * A row of the summary as it is now came back after what you did with it (web brief.ts cameBack): what needs you
+     * has a new ask (a wait you did not have then) or a new "voltou"; what looks done or is stuck has a newer line.
+     */
+    fun cameBack(row: InboxBrief.Row, receipt: Receipt): Boolean {
+        val at = receipt.at ?: return false
+        if (row is InboxBrief.Need) {
+            val had = receipt.refs.orEmpty().toSet()
+            return row.refs.any { it !in had } || (row.back != null && row.back != receipt.back)
+        }
+        return row.since > at
+    }
+
+    /** The keys you acted on here ([gone]) that the summary, built again, has back (web returnedKeys). */
+    fun returnedKeys(brief: InboxBrief, gone: Collection<String>, receipts: List<Receipt>): List<String> {
+        val out = gone.toSet()
+        val last = receiptsOf(receipts, out).associateBy { it.key }
+        return triageRows(brief, emptyList()).mapNotNull { row ->
+            val r = last[row.key]
+            row.key.takeIf { it in out && r != null && cameBack(row, r) }
+        }
+    }
+
+    /**
+     * The continuous triage (Pamela, thread 1bc9d93e: "fila contínua mesmo"; web growQueue): [fresh] keys (new rows of
+     * the summary, and those that came back) go right after the item on screen, so they are next. One already in the
+     * queue moves there; the item on screen stays where it is.
+     */
+    fun growQueue(keys: List<String>, at: Int, fresh: List<String>): Pair<List<String>, Int> {
+        val cur = keys.getOrNull(at)
+        val move = LinkedHashSet(fresh.filter { it != cur })
+        if (move.isEmpty()) return keys to at
+        val rest = keys.filter { it !in move }
+        val i = if (cur == null) -1 else rest.indexOf(cur)
+        return (rest.take(i + 1) + move + rest.drop(i + 1)) to maxOf(0, i)
+    }
+
+    /**
+     * The way back of the 5 s "Desfazer" (web undoStep): a concluded thread opens again (the waits the done cleared do
+     * not come back), a private dismissal ends (`thread.undismiss`), a snooze ends now, "Manter aberta" is forgotten. A
+     * room's main is never done nor dismissed (its waits are cleared), and a reply stays in the thread: null.
+     */
+    enum class UndoStep { Reopen, Undismiss, Unsnooze, Unkeep }
+
+    fun undoStep(did: Did, thread: String): UndoStep? = when {
+        did == Did.Snoozed -> UndoStep.Unsnooze
+        did == Did.Kept -> UndoStep.Unkeep
+        thread == MAIN_THREAD -> null
+        did == Did.Done -> UndoStep.Reopen
+        did == Did.Dismissed -> UndoStep.Undismiss
+        else -> null
+    }
+
+    /**
+     * "N dispensadas · ver" (web dismissedList): what you dismissed privately today, newest first: what you dismissed
+     * here (one row, not a batch) and the summary's list, minus what you brought back ([restored]) or what is in the
+     * summary again. [rows]: the rows as you dismissed them (the summary built again no longer has them).
+     */
+    fun dismissedList(
+        brief: InboxBrief,
+        receipts: List<Receipt>,
+        gone: Collection<String>,
+        restored: Collection<String>,
+        rows: Map<String, InboxBrief.Row>,
+        nowMs: Long,
+    ): List<InboxBrief.Dismissed> {
+        val out = restored.toSet()
+        val goneSet = gone.toSet()
+        val shown = triageRows(brief, emptyList()).filter { it.key !in goneSet }.mapTo(HashSet()) { it.key }
+        val here = receipts.filter { it.did == Did.Dismissed && it.n == null }
+            .sortedByDescending { it.at ?: 0L }
+            .mapNotNull { r ->
+                val row = rows[r.key] ?: row(brief, r.key) ?: return@mapNotNull null
+                if (row.thread == MAIN_THREAD) return@mapNotNull null
+                InboxBrief.Dismissed(row.key, row.book, row.room, row.thread, row.title, (r.at ?: nowMs).toDouble())
+            }
+        val seen = HashSet<String>()
+        return (here + brief.dismissed).filter { it.key !in out && it.key !in shown && it.thread != MAIN_THREAD && seen.add(it.key) }
+    }
 
     /** How many rows each box shows before its "+N mais" (mock v5: every box at once, each one short; web BOX_ROWS). */
     const val ROWS_NEEDS = 3
@@ -167,7 +329,7 @@ object Brief {
     )
 
     /** Why a dismissed thread came back ("voltou: …"), as the server names it; null: a reason this app does not know. */
-    enum class Back { Mention, Agent, Review, Task, Reminder, Broadcast }
+    enum class Back { Mention, Agent, Review, Task, Reminder, Broadcast, Restored }
 
     fun back(need: InboxBrief.Need): Back? = when (need.back) {
         "mention" -> Back.Mention
@@ -176,6 +338,7 @@ object Brief {
         "task" -> Back.Task
         "reminder" -> Back.Reminder
         "broadcast" -> Back.Broadcast
+        "restored" -> Back.Restored
         else -> null
     }
 

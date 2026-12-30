@@ -735,15 +735,11 @@ object A11y {
         fun sweepRow(key: String) = "brief.sweep.$key"
         const val SWEEP_CANCEL = "brief.sweep.cancel"
         const val SWEEP_CONFIRM = "brief.sweep.confirm"
-        /** The end: "Tudo em dia" (card, then one line), or stopped midway. */
+        /** The end: "Tudo em dia" (card, then one line). */
         const val END_CARD = "brief.end.card"
-        const val END_PARTIAL = "brief.end.partial"
         const val COUNTS = "brief.counts"
         const val NEXT = "brief.next"
-        const val TALLY = "brief.tally"
-        const val CONTINUE = "brief.continue"
         const val BACK_LINK = "brief.backLink"
-        fun rest(key: String) = "brief.rest.$key"
         fun remind(key: String) = "brief.remind.$key"
         const val REMIND_CANCEL = "brief.remindCancel"
         const val REMIND_SEND = "brief.remindSend"
@@ -760,6 +756,15 @@ object A11y {
         const val END = "brief.end"
         const val BACK = "brief.back"
         const val ERROR = "brief.error"
+        /** decocms/chat#1763: the 5 s "Desfazer" bar, "N dispensadas · ver", "Dispensadas hoje", "Feito hoje". */
+        const val UNDO = "brief.undo"
+        const val DISMISSED_OPEN = "brief.dismissedOpen"
+        const val DISMISSED = "brief.dismissed"
+        const val DISMISSED_CLOSE = "brief.dismissed.close"
+        const val DISMISSED_LINK = "brief.dismissedLink"
+        fun dismissedRow(key: String) = "brief.dismissed.$key"
+        fun bringBack(key: String) = "brief.bringBack.$key"
+        const val DONE_TODAY = "brief.doneToday"
     }
 
     /** inbox.triage-focus: "Triar agora" as a focus mode (web data-triage-*, decocms/chat #1618/#1643/#1648). */
@@ -768,9 +773,6 @@ object A11y {
         fun item(key: String) = "triage.item.$key"
         const val PROGRESS = "triage.progress"
         const val POSITION = "triage.position"
-        fun dot(i: Int) = "triage.dot.$i"
-        const val PREV = "triage.prev"
-        const val NEXT = "triage.next"
         const val EXIT = "triage.exit"
         const val OPEN = "triage.open"
         const val TITLE = "triage.title"
@@ -785,6 +787,8 @@ object A11y {
         const val KEEP = "triage.key.M"
         const val DISMISS = "triage.key.D"
         const val BACK = "triage.back"
+        /** "voltou: nova resposta": it came back to the queue after you acted on it (decocms/chat#1763). */
+        const val ANSWERED = "triage.answered"
         const val HINT = "triage.hint"
         fun snoozeOption(i: Int) = "triage.snooze.$i"
         const val REPLY_FIELD = "triage.replyField"

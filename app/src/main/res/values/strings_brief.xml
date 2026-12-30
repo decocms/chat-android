@@ -47,7 +47,6 @@
     <string name="brief_cancel">Cancelar</string>
     <string name="brief_send">Enviar</string>
     <string name="brief_triage">Triar agora</string>
-    <string name="brief_of">%1$d de %2$d</string>
     <string name="brief_act_conclude">Concluir</string>
     <string name="brief_act_snooze">Adiar</string>
     <string name="brief_act_reply">Responder</string>
@@ -122,10 +121,6 @@
         <item quantity="other">%1$d dispensadas</item>
     </plurals>
     <string name="brief_done_here">Feito aqui: %1$s</string>
-    <string name="brief_done_list">Feito: %1$s</string>
-    <string name="brief_left">faltam %1$d</string>
-    <string name="brief_continue">Continuar (%1$d)</string>
-    <string name="brief_triaged_in">%1$d de %2$d triados em %3$d min</string>
     <string name="brief_next_title">O que vem agora.</string>
     <string name="brief_next_snoozed_one">A adiada volta amanhã às 9h, no próximo resumo.</string>
     <string name="brief_next_snoozed">As adiadas voltam amanhã às 9h, no próximo resumo.</string>
@@ -133,4 +128,29 @@
     <string name="brief_next_dismissed">As dispensadas voltam quando alguém precisar de você.</string>
     <string name="brief_next_default">O próximo resumo chega amanhã às 9h.</string>
     <string name="brief_back_to_summary">Voltar ao resumo</string>
+    <!-- A triagem em fila contínua, Desfazer 5 s e "N dispensadas · ver" (decocms/chat#1763, thread 1bc9d93e). -->
+    <string name="brief_done_today">Feito hoje: %1$d</string>
+    <string name="brief_waiting">%1$d esperando</string>
+    <string name="brief_done_waiting">Feito hoje: %1$d · %2$d esperando</string>
+    <string name="brief_continue_triage">Continuar triagem</string>
+    <string name="brief_back_restored">você trouxe de volta</string>
+    <string name="brief_back_answer">nova resposta</string>
+    <plurals name="brief_dismissed_open">
+        <item quantity="one">%1$d dispensada · ver</item>
+        <item quantity="many">%1$d dispensadas · ver</item>
+        <item quantity="other">%1$d dispensadas · ver</item>
+    </plurals>
+    <string name="brief_dismissed_see">Ver as dispensadas</string>
+    <string name="brief_dismissed_title">Dispensadas hoje</string>
+    <string name="brief_dismissed_hint">Saíram do Inbox só para você. Voltam sozinhas quando alguém precisar de você, ou agora, se trouxer de volta.</string>
+    <string name="brief_dismissed_since">dispensada %1$s</string>
+    <string name="brief_bring_back">Trazer de volta</string>
+    <string name="brief_failed_bring_back">Não deu para trazer de volta.</string>
+    <string name="brief_undo">Desfazer</string>
+    <string name="brief_undo_failed">Não deu para desfazer.</string>
+    <string name="brief_undo_done">Concluída</string>
+    <string name="brief_undo_snoozed">Adiada</string>
+    <string name="brief_undo_kept">Mantida aberta</string>
+    <string name="brief_undo_dismissed">Dispensada</string>
+    <string name="brief_undo_what">%1$s · %2$s</string>
 </resources>
