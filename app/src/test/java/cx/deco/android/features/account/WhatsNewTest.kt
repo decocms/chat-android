@@ -2,9 +2,13 @@ package cx.deco.android.features.account
 
 import cx.deco.android.core.chat.AppRelease
 import cx.deco.android.core.chat.ChatJson
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.io.IOException
 
 /** home.update-notes on a phone: what "O que há de novo" lists (web releaseNotes.ts `itemsAfter` with nothing seen). */
 class WhatsNewTest {
@@ -38,6 +42,14 @@ class WhatsNewTest {
         assertNull(WhatsNew.content(null, english = false))
         assertNull(WhatsNew.content(ChatJson.decodeFromString<AppRelease>("""{"version":"1.0.0","tag":"t","assets":{}}"""), english = false))
         assertNull(WhatsNew.content(release.copy(notes = listOf(AppRelease.Note("2.0.0", pt = listOf(" ")))), english = false))
+    }
+
+    @Test fun aFailedReadIsNotNoNotes() = runBlocking {
+        assertEquals(WhatsNew.Load.Failed, WhatsNew.read(english = false) { throw IOException("offline") })
+        assertEquals(WhatsNew.Load.Ready(null), WhatsNew.read(english = false) { AppRelease("1.0.0") })
+        // A closed sheet cancels its read: that is not a failure to show.
+        assertThrows(CancellationException::class.java) { runBlocking { WhatsNew.read(english = false) { throw CancellationException() } } }
+        Unit
     }
 
     @Test fun atMostTwelve() {

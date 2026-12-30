@@ -12,12 +12,15 @@ object A11y {
         const val ERROR = "auth.error"
     }
 
-    /** "O que há de novo" (home.update-notes; iOS `A11y.WhatsNew`). */
+    /** "O que há de novo" (home.update-notes; iOS `A11y.WhatsNew`, decocms/chat-ios#270). */
     object WhatsNew {
         const val SHEET = "whatsNew.sheet"
         const val LIST = "whatsNew.list"
         const val CLOSE = "whatsNew.close"
         const val EMPTY = "whatsNew.empty"
+        const val FAILED = "whatsNew.failed"
+        /** "Fechar", at the foot. */
+        const val DONE = "whatsNew.done"
     }
 
     object Home {

@@ -22,7 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -39,17 +42,19 @@ import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
 import cx.deco.android.core.chat.AppRelease
+import cx.deco.android.core.ui.FailureLine
 import cx.deco.android.designsystem.DecoButton
 import cx.deco.android.designsystem.DecoColors
 import cx.deco.android.designsystem.DecoSheet
 import cx.deco.android.designsystem.IconButton
+import cx.deco.android.features.chat.Warnings
 import kotlinx.coroutines.CancellationException
 
 /**
  * home.update-notes on a phone (Pam, deco.chat thread 1497d9bb msg 10775): no update banner here, only the "O que há de
  * novo" window, opened by Novidades in the guide's menu. The web's `WhatsNewDialog.svelte` as the phone sheet it becomes
  * there (decocms/chat#1762): Dex's launch art is the title, "O que há de novo" and the version on its sky, then one line
- * and one sentence per item; the art and the button stay, only the list scrolls. iOS: `WhatsNewSheet.swift`.
+ * and one sentence per item; the art and the button stay, only the list scrolls. iOS: `WhatsNewSheet.swift` (decocms/chat-ios#270).
  */
 object WhatsNew {
     /** Items in the window, at most (web releaseNotes.ts MAX). */
@@ -92,6 +97,18 @@ object WhatsNew {
     sealed interface Load {
         data object Loading : Load
         data class Ready(val content: Content?) : Load
+        /** The notes could not be read (offline, a refusal, a body that doesn't decode): not the same as no notes. */
+        data object Failed : Load
+    }
+
+    /** One read of the notes, and what the window shows for it; the reason of a failure only goes to the log. */
+    suspend fun read(english: Boolean, load: suspend () -> AppRelease): Load = try {
+        Load.Ready(content(load(), english))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Warnings.log("whats new", e)
+        Load.Failed
     }
 }
 
@@ -102,25 +119,19 @@ fun WhatsNewSheet(
     load: suspend () -> AppRelease = LocalAppContainer.current.api.let { api -> { api.appRelease() } },
 ) {
     val english = LocalConfiguration.current.locales[0].language == "en"
-    val state by produceState<WhatsNew.Load>(WhatsNew.Load.Loading) {
-        value = WhatsNew.Load.Ready(
-            try {
-                WhatsNew.content(load(), english)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            },
-        )
+    var attempt by remember { mutableIntStateOf(0) }
+    val state by produceState<WhatsNew.Load>(WhatsNew.Load.Loading, attempt) {
+        value = WhatsNew.Load.Loading
+        value = WhatsNew.read(english, load)
     }
     DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true, dragHandle = null, modifier = Modifier.testTag(A11y.WhatsNew.SHEET)) {
-        WhatsNewBody(state, onClose = { close() })
+        WhatsNewBody(state, onRetry = { attempt++ }, onClose = { close() })
     }
 }
 
 /** The sheet's inside: the art with the title, the list, and "Fechar". */
 @Composable
-fun WhatsNewBody(state: WhatsNew.Load, onClose: () -> Unit) {
+fun WhatsNewBody(state: WhatsNew.Load, onRetry: () -> Unit, onClose: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // 85% of the screen at most (the approved mock): the art and the button stay, the list scrolls between them.
     val max = LocalConfiguration.current.screenHeightDp.dp * 0.85f
@@ -165,6 +176,10 @@ fun WhatsNewBody(state: WhatsNew.Load, onClose: () -> Unit) {
                 WhatsNew.Load.Loading -> Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 }
+                WhatsNew.Load.Failed -> FailureLine(
+                    stringResource(R.string.whats_new_failed), onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).testTag(A11y.WhatsNew.FAILED),
+                )
                 is WhatsNew.Load.Ready -> {
                     val content = state.content
                     if (content == null) {
@@ -189,7 +204,7 @@ fun WhatsNewBody(state: WhatsNew.Load, onClose: () -> Unit) {
         HorizontalDivider()
         DecoButton.Base(
             onClick = onClose, variant = DecoButton.Variant.Secondary, size = DecoButton.Size.Lg,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 16.dp).testTag(A11y.WhatsNew.DONE),
         ) { Text(stringResource(R.string.whats_new_close)) }
     }
 }

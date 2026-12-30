@@ -74,7 +74,7 @@ import kotlinx.serialization.json.JsonObject
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery];
  * `--es welcome connect|wait`: the welcome's "Qual IA você usa?" and the wait after a pick, [WelcomeGallery];
- * `--es whatsNew few|many|none|loading`: "O que há de novo", [WhatsNewGallery];
+ * `--es whatsNew few|many|none|failed|loading`: "O que há de novo", [WhatsNewGallery];
  * `--es roomIcon dialog|off|picked|more|banner|menu|newroom|draft`: "Ícone da sala" and its places, [RoomIconGallery]).
  * Nothing here talks to a server.
  */
@@ -112,7 +112,7 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { WelcomeGallery(mode, lang, width) } }
             return
         }
-        // home.update-notes, "O que há de novo" (thread 1497d9bb): `--es whatsNew few|many|none|loading`, [WhatsNewGallery].
+        // home.update-notes, "O que há de novo" (thread 1497d9bb): `--es whatsNew few|many|none|failed|loading`, [WhatsNewGallery].
         intent.getStringExtra("whatsNew")?.let { mode ->
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { WhatsNewGallery(mode) } }
             return
