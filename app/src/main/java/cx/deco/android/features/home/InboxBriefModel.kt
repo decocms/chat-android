@@ -435,11 +435,11 @@ class InboxBriefModel(
 
     private fun act(keys: List<String>, receipts: List<Brief.Receipt>, failure: Failure, row: InboxBrief.Row? = null, run: suspend () -> Boolean) {
         // One receipt a thread: acting again on one that came back replaces its receipt ("Feito hoje" counts it once).
-        val earlier = _state.value.receipts.filter { it.key in keys }
+        val earlier = Brief.receiptsOf(_state.value.receipts, keys)
         val dismissed = receipts.any { it.did == Brief.Did.Dismissed }
         edit {
             it.copy(
-                gone = it.gone + keys, receipts = it.receipts.filterNot { r -> r.key in keys } + receipts, failure = null, held = null,
+                gone = it.gone + keys, receipts = Brief.without(it.receipts, keys) + receipts, failure = null, held = null,
                 rows = if (row != null) it.rows + (row.key to row) else it.rows,
                 // Dismissed again after "Trazer de volta": in "Dispensadas hoje" again.
                 restored = if (dismissed) it.restored - keys.toSet() else it.restored,
@@ -466,7 +466,7 @@ class InboxBriefModel(
     fun concludeAll() {
         val rows = _state.value.groups.done
         if (rows.isEmpty()) return
-        act(rows.map { it.key }, listOf(Brief.Receipt("batch:${rows.size}:${now()}", "", Brief.Did.Done, n = rows.size, at = now())), Failure.Done) {
+        act(rows.map { it.key }, listOf(Brief.batchReceipt("batch", rows, Brief.Did.Done, now())), Failure.Done) {
             port.done(rows)
         }
     }
@@ -538,7 +538,7 @@ class InboxBriefModel(
                 val open = st.copy(
                     undo = if (st.undo?.id == u.id) null else st.undo,
                     gone = st.gone - key,
-                    receipts = st.receipts.filterNot { it.key == key },
+                    receipts = Brief.without(st.receipts, listOf(key)),
                     saveFailed = st.saveFailed - key,
                 )
                 val t = open.triage
@@ -580,7 +580,7 @@ class InboxBriefModel(
                 if (!ok) return@edit b.copy(failure = Failure.BringBack)
                 var n = b.copy(restored = b.restored + d.key)
                 // Back in the summary at once (its receipt goes); the summary built again draws it with "voltou".
-                if (d.key in n.gone) n = n.copy(gone = n.gone - d.key, receipts = n.receipts.filterNot { it.key == d.key })
+                if (d.key in n.gone) n = n.copy(gone = n.gone - d.key, receipts = Brief.without(n.receipts, listOf(d.key)))
                 if (n.dismissed.isEmpty()) n = n.copy(showDismissed = false)
                 n
             }
@@ -607,7 +607,7 @@ class InboxBriefModel(
         if (rows.isEmpty()) return
         act(
             rows.map { it.key },
-            listOf(Brief.Receipt("sweep:${rows.size}:${now()}", "", Brief.Did.Dismissed, n = rows.size, at = now())),
+            listOf(Brief.batchReceipt("sweep", rows, Brief.Did.Dismissed, now())),
             Failure.Dismiss,
         ) { port.dismiss(rows, "sweep") }
     }
@@ -636,7 +636,7 @@ class InboxBriefModel(
                     sending = false,
                     asking = null,
                     gone = s.gone + row.key,
-                    receipts = s.receipts.filterNot { it.key == row.key } + Brief.receipt(row, Brief.Did.Reminded, now(), who = who.name),
+                    receipts = Brief.without(s.receipts, listOf(row.key)) + Brief.receipt(row, Brief.Did.Reminded, now(), who = who.name),
                     // A reminder has no "Desfazer": the one of the action before it goes.
                     undo = null,
                 )
@@ -725,7 +725,7 @@ class InboxBriefModel(
                     val n = st.copy(
                         saving = saving,
                         gone = if (row.key in st.gone) st.gone else st.gone + row.key,
-                        receipts = st.receipts.filterNot { it.key == row.key } + receipt,
+                        receipts = Brief.without(st.receipts, listOf(row.key)) + receipt,
                         refreshAsk = st.refreshAsk + 1,
                         restored = if (did == Brief.Did.Dismissed) st.restored - row.key else st.restored,
                     )
@@ -733,7 +733,7 @@ class InboxBriefModel(
                     n.copy(end = n.end || (n.triage == null && n.queue.isEmpty()))
                 } else {
                     // What it had was taken back and the rest did not go: it is open again.
-                    val receipts = if (back) st.receipts.filterNot { it.key == row.key } else st.receipts
+                    val receipts = if (back) Brief.without(st.receipts, listOf(row.key)) else st.receipts
                     st.copy(
                         saving = saving,
                         gone = if (back) st.gone - row.key else st.gone,
@@ -775,7 +775,7 @@ class InboxBriefModel(
                     sending = false,
                     saving = st.saving - key,
                     gone = if (key in st.gone) st.gone else st.gone + key,
-                    receipts = st.receipts.filterNot { it.key == key } + Brief.receipt(item.row, Brief.Did.Replied, now()),
+                    receipts = Brief.without(st.receipts, listOf(key)) + Brief.receipt(item.row, Brief.Did.Replied, now()),
                     saveFailed = st.saveFailed - key,
                     undo = null,
                     refreshAsk = st.refreshAsk + 1,
@@ -824,11 +824,13 @@ class InboxBriefModel(
             advanceJob?.cancel()
             advanceJob = scope.launch {
                 delay(END_DELAY_MS)
-                val tr = _state.value.triage
+                val st = _state.value
                 when {
-                    tr === t -> exit()
-                    // The queue grew while the last stamp showed: on to what came.
-                    tr != null && tr.keys != t.keys && tr.at == t.at -> advance()
+                    st.triage == null -> Unit
+                    st.items.all { it.key in st.gone } -> exit()
+                    // Something came while the last stamp showed (the queue may have moved around the item on screen:
+                    // one from before it goes after it): on to it. The item on screen itself open again: stay.
+                    st.items.getOrNull(st.at)?.key in st.gone -> advance()
                 }
             }
             return

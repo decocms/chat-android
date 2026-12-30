@@ -164,7 +164,13 @@ object Brief {
         val at: Long? = null,
         val refs: List<String>? = null,
         val back: String? = null,
+        /** A batch ("Concluir todas", "Dispensar N"): what each of its [n] rows needed then, so a new ask brings that row back. */
+        val rows: List<Stamp>? = null,
     )
+
+    /** One row of a batch's [Receipt]. */
+    @Serializable
+    data class Stamp(val key: String, val refs: List<String>? = null, val back: String? = null)
 
     @Serializable
     enum class Did { Done, Snoozed, Replied, Reminded, Kept, Dismissed }
@@ -179,8 +185,35 @@ object Brief {
 
     /** A receipt for [row] now: when, and what needed you then (web SmartBrief `stampOf`). */
     fun receipt(row: InboxBrief.Row, did: Did, nowMs: Long, until: Long? = null, who: String? = null): Receipt {
-        val need = row as? InboxBrief.Need
-        return Receipt(row.key, row.title, did, who = who, until = until, at = nowMs, refs = need?.refs, back = need?.back)
+        val s = stamp(row)
+        return Receipt(row.key, row.title, did, who = who, until = until, at = nowMs, refs = s.refs, back = s.back)
+    }
+
+    private fun stamp(row: InboxBrief.Row): Stamp = when (row) {
+        is InboxBrief.Need -> Stamp(row.key, row.refs, row.back)
+        is InboxBrief.Sweep -> Stamp(row.key, row.refs)
+        else -> Stamp(row.key)
+    }
+
+    /** One receipt for a batch: it counts each row ([doneToday]), and each can come back on its own ([returnedKeys]). */
+    fun batchReceipt(kind: String, rows: List<InboxBrief.Row>, did: Did, nowMs: Long): Receipt =
+        Receipt("$kind:${rows.size}:$nowMs", "", did, n = rows.size, at = nowMs, rows = rows.map(::stamp))
+
+    /** What you did with each of [keys], one receipt a thread (a batch's row as its own). */
+    fun receiptsOf(receipts: List<Receipt>, keys: Collection<String>): List<Receipt> = receipts.flatMap { r ->
+        r.rows?.filter { it.key in keys }?.map { Receipt(it.key, "", r.did, at = r.at, refs = it.refs, back = it.back) }
+            ?: listOf(r).filter { it.key in keys }
+    }
+
+    /** [receipts] without what you did with [keys]: a batch keeps, and counts, its other rows. */
+    fun without(receipts: List<Receipt>, keys: Collection<String>): List<Receipt> = receipts.mapNotNull { r ->
+        val rows = r.rows ?: return@mapNotNull r.takeIf { it.key !in keys }
+        val left = rows.filter { it.key !in keys }
+        when (left.size) {
+            rows.size -> r
+            0 -> null
+            else -> r.copy(n = left.size, rows = left)
+        }
     }
 
     /** "Feito hoje": what you did with this summary (a batch counts each row; web doneToday). */
@@ -202,7 +235,7 @@ object Brief {
     /** The keys you acted on here ([gone]) that the summary, built again, has back (web returnedKeys). */
     fun returnedKeys(brief: InboxBrief, gone: Collection<String>, receipts: List<Receipt>): List<String> {
         val out = gone.toSet()
-        val last = receipts.associateBy { it.key }
+        val last = receiptsOf(receipts, out).associateBy { it.key }
         return triageRows(brief, emptyList()).mapNotNull { row ->
             val r = last[row.key]
             row.key.takeIf { it in out && r != null && cameBack(row, r) }

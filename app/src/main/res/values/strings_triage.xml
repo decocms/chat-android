@@ -4,6 +4,9 @@
     <string name="triage_title">Triagem</string>
     <string name="triage_exit">Sair</string>
     <string name="triage_open">Abrir a thread</string>
+    <!-- TalkBack only: the triage's swipe, in the actions menu. -->
+    <string name="triage_next">Próximo item</string>
+    <string name="triage_prev">Item anterior</string>
     <string name="triage_summary">Resumo da thread</string>
     <string name="triage_files">Arquivos</string>
     <string name="triage_pr">Pull request</string>

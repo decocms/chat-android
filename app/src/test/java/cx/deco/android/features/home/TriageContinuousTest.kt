@@ -242,6 +242,107 @@ class TriageContinuousTest {
         m.exit()
     }
 
+    // ---- a batch's rows come back one by one ----
+
+    private val swept = InboxBrief.Sweep(need.key, need.book, need.room, need.thread, need.title, need.since, refs = need.refs)
+    private val withSweep = brief.copy(sweep = listOf(swept, InboxBrief.Sweep(need2.key, need2.book, need2.room, need2.thread, need2.title, need2.since, refs = need2.refs)))
+
+    @Test
+    fun aRowOfDispensarNComesBackOnANewAskOrVoltou() = runBlocking {
+        for (again in listOf(need.copy(refs = listOf("w1", "w9")), need.copy(back = "mention"))) {
+            val m = InboxBriefModel(withSweep, Port(), this, now = { 1_000L })
+            m.openSweep()
+            m.confirmSweep()
+            yield()
+            assertNull("a batch has no Desfazer", m.state.value.undo)
+            assertEquals(2, m.state.value.doneToday)
+            m.update(withSweep.copy(needs = listOf(need, need2, main), total = InboxBrief.Total(needs = 3, done = 1, stuck = 1)))
+            assertFalse("the same asks: still out", m.state.value.queue.any { it.key == need.key || it.key == need2.key })
+            m.update(withSweep.copy(needs = listOf(again, need2, main)))
+            assertTrue("what is new needs you", m.state.value.queue.any { it.key == need.key })
+            assertFalse("only that one", m.state.value.queue.any { it.key == need2.key })
+            assertEquals("the count keeps what you did", 2, m.state.value.doneToday)
+            m.conclude(again)
+            yield()
+            assertEquals("settled again: each thread once", 2, m.state.value.doneToday)
+        }
+    }
+
+    @Test
+    fun aRowOfConcluirTodasComesBackOnANewerLineOrAnAsk() = runBlocking {
+        val asks = InboxBrief.Need(done.key, done.book, done.room, done.thread, done.title, verb = "reply", refs = listOf("w4"))
+        for (again in listOf(brief.copy(done = listOf(done.copy(since = 2_000.0))), brief.copy(done = emptyList(), needs = brief.needs + asks))) {
+            val m = model(this, Port())
+            m.concludeAll()
+            yield()
+            m.update(brief.copy(total = InboxBrief.Total(needs = 3, done = 1, stuck = 1)))
+            assertFalse(m.state.value.queue.any { it.key == done.key })
+            m.update(again)
+            assertTrue(m.state.value.queue.any { it.key == done.key })
+        }
+    }
+
+    @Test
+    fun aRefusedActionOnABatchRowThatCameBackKeepsTheCount() = runBlocking {
+        val port = Port()
+        val m = InboxBriefModel(withSweep, port, this, now = { 1_000L })
+        m.openSweep()
+        m.confirmSweep()
+        yield()
+        val again = need.copy(refs = listOf("w1", "w9"))
+        m.update(withSweep.copy(needs = listOf(again, need2, main)))
+        port.ok = false
+        m.snooze(again)
+        yield()
+        assertEquals(2, m.state.value.doneToday)
+        assertTrue(m.state.value.queue.any { it.key == need.key })
+    }
+
+    @Test
+    fun aBatchRowComesBackAfterARestartToo() = runBlocking {
+        val store = CacheBriefStore(MemoryCache())
+        val m = InboxBriefModel(withSweep, Port(), this, now = { 1_000L }, store = store, id = "inbox:20")
+        m.openSweep()
+        m.confirmSweep()
+        yield()
+        withTimeout(10_000) { while (store.load("inbox:20")?.receipts?.size != 1) delay(5) }
+        val again = InboxBriefModel(withSweep, Port(), this, store = store, id = "inbox:20")
+        assertFalse("the same asks: still out", again.state.value.queue.any { it.key == need.key })
+        again.update(withSweep.copy(needs = listOf(need.copy(refs = listOf("w1", "w9")), need2, main)))
+        assertTrue(again.state.value.queue.any { it.key == need.key })
+    }
+
+    @Test
+    fun anEarlierItemThatComesBackBeforeTheEndIsNext() = runBlocking {
+        val three = InboxBrief(v = 1, needs = listOf(need, need2, main), done = emptyList(), stuck = emptyList())
+        val m = InboxBriefModel(three, Port(), this, now = { 1_000L })
+        m.startTriage()
+        repeat(3) {
+            m.settle(Brief.Did.Snoozed, 9L)
+            yield()
+        }
+        assertEquals("the last stamp shows", 2, m.state.value.at)
+        m.update(three.copy(needs = listOf(need.copy(refs = listOf("w1", "w9")), need2, main)))
+        delay(InboxBriefModel.END_DELAY_MS + 200)
+        val s = m.state.value
+        assertNotNull("not over", s.triage)
+        assertEquals("on to what came back", need.key, s.items[s.at].key)
+        assertNull(s.items[s.at].did)
+        m.exit()
+    }
+
+    @Test
+    fun talkBackMovesToTheItemsThereAre() {
+        val went = mutableListOf<Int>()
+        fun labels(at: Int, n: Int) = triageMoves(at, n, "next", "prev") { went += it }
+        assertEquals(listOf("next"), labels(0, 3).map { it.label })
+        assertEquals(listOf("next", "prev"), labels(1, 3).map { it.label })
+        assertEquals(listOf("prev"), labels(2, 3).map { it.label })
+        assertTrue(labels(0, 1).isEmpty())
+        labels(1, 3).forEach { it.action() }
+        assertEquals(listOf(2, 0), went)
+    }
+
     // ---- Desfazer ----
 
     @Test

@@ -83,10 +83,13 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -172,6 +175,7 @@ fun TriageFocus(
     ) {
         val shown = remember { MutableTransitionState(false).apply { targetState = true } }
         var foot by remember { mutableIntStateOf(0) }
+        val moves = triageMoves(at, items.size, stringResource(R.string.triage_next), stringResource(R.string.triage_prev), model::go)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
             AnimatedVisibility(shown, enter = slideInVertically(Motion.enter()) { it } + fadeIn(Motion.enter())) {
                 Box(Modifier.fillMaxSize()) {
@@ -189,8 +193,9 @@ fun TriageFocus(
                                 .size(width = 36.dp, height = 6.dp).clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
                         )
-                        Header(state.doneToday, state.queue.size, onExit = model::exit, onOpen = openThread)
+                        Header(state.doneToday, state.queue.size, item.row.title, moves, onExit = model::exit, onOpen = openThread)
                         SwipeArea(
+                            moves = moves,
                             key = item.key,
                             at = at,
                             count = items.size,
@@ -198,7 +203,7 @@ fun TriageFocus(
                             modifier = Modifier.weight(1f),
                         ) {
                             val reply = if (replying) replies.open(item.row) else replies.of(item.key)
-                            Item(item, state.peeks[item.key], state.threads, item.key in state.threads, icon, openThread, reply, replying)
+                            Item(item, state.peeks[item.key], state.threads, item.key in state.threads, icon, openThread, reply, replying, moves)
                         }
                         // The footer line (mock v5): you can go back to an item and pick another action.
                         if (!replying) Text(
@@ -242,17 +247,23 @@ fun TriageFocus(
 
 /**
  * "×" Sair, then "Feito hoje: N · N esperando" (the queue has no size: what you did today and what still waits, the
- * item on screen included; decocms/chat#1763), then "Abrir a thread". A phone has no ‹ ›: the swipe moves.
+ * item on screen included; decocms/chat#1763), then "Abrir a thread". A phone has no ‹ ›: the swipe moves. TalkBack takes
+ * the swipe for itself, so the count is one stop for it: it reads the item on screen (again when it changes) and has
+ * "Próximo item" and "Item anterior" ([moves]) in its actions menu, as the title and the item have.
  */
 @Composable
-private fun Header(done: Int, waiting: Int, onExit: () -> Unit, onOpen: () -> Unit) {
+private fun Header(done: Int, waiting: Int, title: String, moves: List<CustomAccessibilityAction>, onExit: () -> Unit, onOpen: () -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onExit, Modifier.testTag(A11y.Triage.EXIT)) {
             Icon(painterResource(R.drawable.ic_chat_close), stringResource(R.string.triage_exit), Modifier.size(IconSize.md), tint = muted)
         }
         Row(
-            Modifier.weight(1f).testTag(A11y.Triage.PROGRESS).semantics { liveRegion = LiveRegionMode.Polite },
+            Modifier.weight(1f).testTag(A11y.Triage.PROGRESS).semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+                stateDescription = title
+                customActions = moves
+            },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
@@ -272,6 +283,11 @@ private fun Header(done: Int, waiting: Int, onExit: () -> Unit, onOpen: () -> Un
     }
 }
 
+/** The triage's moves without a swipe (TalkBack's actions): next and previous, only where there is such an item. */
+internal fun triageMoves(at: Int, count: Int, next: String, previous: String, go: (Int) -> Unit): List<CustomAccessibilityAction> =
+    listOf(next to at + 1, previous to at - 1).filter { it.second in 0 until count }
+        .map { (label, to) -> CustomAccessibilityAction(label) { go(to); true } }
+
 /** Swipe on a phone (web TriageFocus `down/move/up` + swipeStyle): past this the item moves. */
 private const val SWIPE_DP = 70
 
@@ -284,7 +300,7 @@ private const val LOCK_DP = 8
  * left to the thread's own scroll.
  */
 @Composable
-private fun SwipeArea(key: String, at: Int, count: Int, go: (Int) -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun SwipeArea(moves: List<CustomAccessibilityAction>, key: String, at: Int, count: Int, go: (Int) -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     val dx = remember { Animatable(0f) }
     val density = LocalDensity.current
@@ -293,7 +309,7 @@ private fun SwipeArea(key: String, at: Int, count: Int, go: (Int) -> Unit, modif
     val currentCount by rememberUpdatedState(count)
     val currentGo by rememberUpdatedState(go)
     Box(
-        modifier.fillMaxWidth().pointerInput(Unit) {
+        modifier.fillMaxWidth().semantics { customActions = moves }.pointerInput(Unit) {
             val swipe = SWIPE_DP.dp.toPx()
             val lockAt = LOCK_DP.dp.toPx()
             awaitEachGesture {
@@ -363,6 +379,7 @@ private fun ColumnScope.Item(
     onOpen: () -> Unit,
     reply: TriageReply?,
     replying: Boolean,
+    moves: List<CustomAccessibilityAction>,
 ) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         val maxHead = maxHeight * 0.45f
@@ -382,7 +399,7 @@ private fun ColumnScope.Item(
                     .padding(start = Spacing.xl, end = Spacing.xl, top = Spacing.sm, bottom = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.lg),
             ) {
-                Head(item, peek, icon, onOpen)
+                Head(item, peek, icon, onOpen, moves)
             }
             Label(stringResource(R.string.triage_thread), Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.xs))
             ThreadPanel(item.row, threads[item.key], came, onOpen, Modifier.weight(1f).fillMaxWidth(), reply)
@@ -391,7 +408,7 @@ private fun ColumnScope.Item(
 }
 
 @Composable
-private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Composable (InboxBrief.Row) -> Unit, onOpen: () -> Unit) {
+private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Composable (InboxBrief.Row) -> Unit, onOpen: () -> Unit, moves: List<CustomAccessibilityAction>) {
     val row = item.row
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -423,7 +440,7 @@ private fun Head(item: InboxBriefModel.FocusItem, peek: TriagePeek?, icon: @Comp
     }
     Text(
         row.title,
-        Modifier.clickable(onClick = onOpen).testTag(A11y.Triage.TITLE),
+        Modifier.clickable(onClick = onOpen).semantics { customActions = moves }.testTag(A11y.Triage.TITLE),
         style = MaterialTheme.typography.titleLarge,
     )
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
