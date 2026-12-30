@@ -277,7 +277,7 @@ data class RoomState(
             unreadThreads = (unreadThreads - event.dismissed.toSet()) +
                 listOfNotNull(event.unread?.takeIf { it != openThread }),
         )
-        is RoomEvent.Ring, is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.History, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert, is RoomEvent.AgentsChanged, is RoomEvent.FollowingProjected, is RoomEvent.Typer -> this
+        is RoomEvent.Ring, is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.History, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert, is RoomEvent.AgentsChanged, is RoomEvent.FollowingProjected, is RoomEvent.Typer, is RoomEvent.OpenDoc -> this
     }
 
     private inline fun change(id: Long, transform: (Message) -> Message): RoomState {

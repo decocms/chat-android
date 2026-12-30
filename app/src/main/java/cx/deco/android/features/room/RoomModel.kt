@@ -8,7 +8,10 @@ import androidx.lifecycle.viewModelScope
 import cx.deco.android.R
 import cx.deco.android.core.chat.InboxThreadsPage
 import cx.deco.android.core.chat.MAIN_THREAD
+import cx.deco.android.core.chat.RoomEvent
 import cx.deco.android.core.chat.RoomSession
+import cx.deco.android.features.docs.CanvasPane
+import cx.deco.android.features.docs.DocPane
 import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.Optimistic
 import cx.deco.android.core.chat.SocketException
@@ -130,6 +133,8 @@ class RoomModel(
                 session.state.filter { it.loaded && (!it.cached || it.lost != null) }.debounce(SAVE_AFTER_MS).collect { persist.invoke(it) }
             }
         }
+        // open_doc / open_canvas: an agent opened a doc, or its canvas, for you (web room-scope `openAgentDocument`).
+        viewModelScope.launch { session.events.collect { if (it is RoomEvent.OpenDoc) openDoc(it) } }
         // The socket always opens on main: say where we are once it's up.
         if (thread != MAIN_THREAD) {
             viewModelScope.launch {
@@ -146,6 +151,16 @@ class RoomModel(
 
     fun openPane(id: String) {
         _pane.value = id
+    }
+
+    /**
+     * An agent's open_doc / open_canvas (web `openAgentDocument`): its thread opens, then the Doc or the Canvas tab on that
+     * thread's doc; epic "" = the room's doc, beside the thread on screen.
+     */
+    fun openDoc(event: RoomEvent.OpenDoc) {
+        if (event.epic.isNotEmpty()) open(event.epic)
+        DocPane.show(roomId, roomDoc = event.epic.isEmpty())
+        openPane(CanvasPane.paneOf(event))
     }
 
     fun closePane() {

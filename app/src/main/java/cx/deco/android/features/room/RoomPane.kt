@@ -198,6 +198,8 @@ object RoomPanes {
         cx.deco.android.features.call.CallPane,
         // Track E (docs/tasks/decisions/reminders)
         DocPane,
+        // chat.doc-canvas: the doc's canvas, a tab next to Doc and Equipe
+        cx.deco.android.features.docs.CanvasPane,
         // Track B
         PeoplePane,
         // Your Inbox's "Seus agents", where other rooms have Pessoas (decocms/chat #1238)

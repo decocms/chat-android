@@ -88,7 +88,7 @@ object DocPane : RoomPane("doc", R.string.pane_doc, R.drawable.ic_room_doc, Pane
     override fun badge(state: RoomState, thread: String): String? =
         state.epic(thread)?.takeIf { it.tasks.isNotEmpty() }?.let { "${it.tasksDone}/${it.tasks.size}" }
 
-    private val docRequests = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Boolean>?>(null)
+    internal val docRequests = kotlinx.coroutines.flow.MutableStateFlow<Pair<String, Boolean>?>(null)
 
     /**
      * Opens on [roomId]'s own doc ([roomDoc]) or on the thread's (a `#doc` / `#doc:<thread>` link, RoomLinks): taken
