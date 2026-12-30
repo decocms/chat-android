@@ -1,5 +1,6 @@
 package cx.deco.android.debug
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -46,20 +47,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  * agent's thread, nobody known, a DM and a message in main. A picture (a room's or a person's) is a plain colour. No
  * server.
  */
-@OptIn(DelicateCoilApi::class)
 @Composable
 fun ThreadRowsGallery(mode: String) {
     val context = LocalContext.current
-    remember {
-        SingletonImageLoader.setUnsafe(
-            ImageLoader.Builder(context).components {
-                add(Interceptor { chain ->
-                    val room = "/icon" in chain.request.data.toString()
-                    SuccessResult(ColorImage(if (room) 0xFF2B8AD9.toInt() else 0xFFE07B3A.toInt(), 200, 200), chain.request, DataSource.MEMORY)
-                })
-            }.build(),
-        )
-    }
     CompositionLocalProvider(LocalAppContainer provides context.deco, LocalChatOrigin provides "https://example.invalid/".toHttpUrl()) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
@@ -72,6 +62,17 @@ fun ThreadRowsGallery(mode: String) {
         }
     }
 }
+
+/** Every picture is a plain colour, a room's blue and a person's orange: called before [ThreadRowsGallery] draws. */
+@OptIn(DelicateCoilApi::class)
+fun plainPictures(context: Context) = SingletonImageLoader.setUnsafe(
+    ImageLoader.Builder(context).components {
+        add(Interceptor { chain ->
+            val room = "/icon" in chain.request.data.toString()
+            SuccessResult(ColorImage(if (room) 0xFF2B8AD9.toInt() else 0xFFE07B3A.toInt(), 200, 200), chain.request, DataSource.MEMORY)
+        })
+    }.build(),
+)
 
 private const val NOW = 1_764_590_400_000.0
 private const val LONG = "Um título de thread comprido demais para caber numa linha só do telefone"

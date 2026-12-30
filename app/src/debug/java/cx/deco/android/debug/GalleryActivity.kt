@@ -100,6 +100,7 @@ class GalleryActivity : ComponentActivity() {
         }
         // navigation.sidebar-box: `--es threadRows inbox|room|sidebar`, [ThreadRowsGallery].
         intent.getStringExtra("threadRows")?.let { mode ->
+            plainPictures(this)
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { ThreadRowsGallery(mode) } }
             return
         }
