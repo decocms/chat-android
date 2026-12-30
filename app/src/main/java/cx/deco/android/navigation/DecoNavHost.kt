@@ -425,6 +425,8 @@ private fun ShellRoom(
                     // car.notifications: the thread on screen loses its conversation notification.
                     alerts.openThread.value = route.roomId to thread
                 },
+                // room-shell.title-menu / icon-hint: the shell's own list of rooms (the same HomeModel as the rail's).
+                home = homeModel(container),
             )
         }
     }

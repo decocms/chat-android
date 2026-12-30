@@ -199,7 +199,7 @@ object AgentStatus {
     )
 
     private fun fill(text: String, vars: Map<String, String?>) =
-        Regex("""\{(\w+)}""").replace(text) { vars[it.groupValues[1]].orEmpty() }
+        Regex("""\{(\w+)\}""").replace(text) { vars[it.groupValues[1]].orEmpty() }
 
     /** The line of a status (web `agentStatusText`). With [machine], a status about the machine names it. */
     fun text(lang: String, kind: Kind, agent: String, machine: String? = null): String {

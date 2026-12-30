@@ -390,6 +390,11 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     suspend fun setIcon(bookId: String, png: ByteArray): Double? =
         decode<IconResult>(send("POST", url("api/books", bookId, "icon"), png.toRequestBody(PNG))).icon
 
+    /** "Tirar ícone": a JSON body takes the room's icon off (the same route, web home/api.ts `icon(id, null)`). */
+    suspend fun removeIcon(bookId: String) {
+        send("POST", url("api/books", bookId, "icon"), "{}".toRequestBody(JSON))
+    }
+
     /** Whether one of your Claudes is connected (onboarding waits for one). */
     suspend fun agentsConnected(): Boolean = grants().isNotEmpty()
 

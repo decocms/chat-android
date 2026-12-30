@@ -6,6 +6,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import cx.deco.android.features.home.HomeModel
+import cx.deco.android.features.home.RoomIconHost
+import cx.deco.android.features.home.RoomTitleMenu
+import cx.deco.android.features.rooms.IconHintStore
+import cx.deco.android.features.rooms.RoomIconHint
+import cx.deco.android.features.rooms.RoomIconIdeas
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.mutableIntStateOf
@@ -185,6 +196,11 @@ fun RoomScreen(
     railBeside: Boolean = inShell,
     /** navigation.rail: the thread on screen and whether a pane is open, so the shell knows when the rail steps aside. */
     onFocus: ((thread: String, paneOpen: Boolean) -> Unit)? = null,
+    /**
+     * The app's list of rooms (the shell's): with it, a long press on the room's name in the top bar opens the rail's
+     * room menu (room-shell.title-menu) and a new room of yours offers its icon (room-shell.icon-hint, "Ícone da sala").
+     */
+    home: HomeModel? = null,
 ) {
     val container = LocalAppContainer.current
     val model = viewModel(key = "room/$roomId") {
@@ -249,6 +265,10 @@ fun RoomScreen(
     val context = LocalContext.current
     val startPrefs = remember { RoomStartPrefs(context) }
     var startDismissed by remember(roomId) { mutableStateOf(startPrefs.startDismissed(roomId)) }
+    // room-shell.title-menu and "Ícone da sala" (decocms/chat#1759).
+    var titleMenu by remember(roomId) { mutableStateOf(false) }
+    var iconSheet by remember(roomId) { mutableStateOf(false) }
+    val iconHints = remember { IconHintStore.of(context) }
     // chat.scroll-anchor: the route's #m<id> scrolls the chat there.
     LaunchedEffect(model, messageId, asked) { if (messageId != null) model.session.focus.value = messageId }
     // call.persist: the "Na call" strip or Atender asked for this room's stage.
@@ -526,8 +546,14 @@ fun RoomScreen(
                             // room-shell.phone-sheet: a pane open on a phone puts its name on the title, the room under it.
                             val sheetPane = pane?.takeIf { layout.compact }
                             val sheetTitle = if (threadsPanel) stringResource(R.string.room_threads) else sheetPane?.let { stringResource(it.title) }
+                            // room-shell.title-menu (web RoomHeader `data-phone-title` roomMenuTrigger): not in a DM, a
+                            // group, your Inbox or chat, nor with a pane's name on the title.
+                            val menuOn = home != null && book != null && !conversation && !receiveOnly && !isSmartInbox &&
+                                !book.isChatChannel && sheetTitle == null
+                            Box(Modifier.weight(1f)) {
                             RoomTitle(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
+                                onLongPress = if (menuOn) ({ titleMenu = true }) else null,
                                 roomId = roomId,
                                 book = book,
                                 icon = roomIcon,
@@ -551,6 +577,10 @@ fun RoomScreen(
                                     { model.open(MAIN_THREAD); showThreads = threadsList }
                                 } else null,
                             )
+                            if (menuOn && home != null) {
+                                RoomTitleMenu(home, roomId, expanded = titleMenu, onDismiss = { titleMenu = false }, onNotice = { model.notify(it) })
+                            }
+                            }
                         },
                         actions = {
                             if (threadBar) ThreadMenu(
@@ -681,6 +711,24 @@ fun RoomScreen(
                                     Box(Modifier.weight(1f).fillMaxWidth()) { PaneBody(over, scope) }
                                 }
                             } else {
+                                // room-shell.icon-hint: a room you made in the last 7 days with no icon, in its main
+                                // conversation (web RoomScene, before the agent banners).
+                                val hintAccount = me?.email
+                                var hintHidden by remember(roomId, hintAccount) { mutableStateOf(hintAccount != null && iconHints.hidden(hintAccount, roomId)) }
+                                if (home != null && !receiveOnly && !isSmartInbox && !conversation && state.archived == null &&
+                                    book?.isChatChannel != true && thread == MAIN_THREAD &&
+                                    RoomIconIdeas.showsHint(book, hintAccount, System.currentTimeMillis(), hintHidden)
+                                ) {
+                                    RoomIconHint(
+                                        title = book?.title.orEmpty(),
+                                        tint = book?.tint,
+                                        onOpen = { iconSheet = true },
+                                        onClose = {
+                                            if (hintAccount != null) iconHints.hide(hintAccount, roomId)
+                                            hintHidden = true
+                                        },
+                                    )
+                                }
                                 if (!receiveOnly && !isSmartInbox && RoomStart.showStart(state, book, me?.email, thread, startDismissed)) {
                                     StartCard(
                                         state, me?.email,
@@ -750,6 +798,10 @@ fun RoomScreen(
                 }
             }
 
+            if (iconSheet && home != null) {
+                RoomIconHost(home, roomId, onDismiss = { iconSheet = false }, onNotice = { model.notify(it) })
+            }
+
             if (showSwitcher) {
                 RoomSwitcher(
                     current = roomId,
@@ -787,7 +839,7 @@ private fun PaneBody(pane: RoomPane, scope: RoomPaneScope) {
  * at least 12 above, under the status bar), a hairline under it; ←, the title, then the round 40 buttons.
  */
 @Composable
-private fun RoomBar(
+internal fun RoomBar(
     navigation: @Composable () -> Unit,
     title: @Composable RowScope.() -> Unit,
     actions: @Composable RowScope.() -> Unit,
@@ -813,7 +865,7 @@ private fun RoomBar(
 
 /** ← (40, round, arrow 20) with the count of what waits on you in your other rooms (room-shell.phone-header). */
 @Composable
-private fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
+internal fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
     // The count sits on the button's corner, outside its round clip (a BadgedBox inside an IconButton is cut off).
     Box {
         IconButton(onClick = onClick, modifier = Modifier.size(RoomLayout.barControl).testTag(A11y.Room.BACK)) {
@@ -839,8 +891,10 @@ private fun BackButton(waiting: Int, description: String, onClick: () -> Unit) {
  * [paneTitle]); line 2, 12/16 gray: [subtitle] (with a pane open, the room's name).
  */
 @Composable
-private fun RoomTitle(
+internal fun RoomTitle(
     modifier: Modifier,
+    /** room-shell.title-menu: a long press on the title opens the room's menu. */
+    onLongPress: (() -> Unit)? = null,
     roomId: String,
     book: Book?,
     /** The room's icon version ([cx.deco.android.core.chat.RoomIcons]). */
@@ -865,8 +919,20 @@ private fun RoomTitle(
     val mainDraft = (crumb || stacked) && thread != MAIN_THREAD && MAIN_THREAD in DraftMark.unsent(roomId, thread)
     val title = paneTitle ?: epic?.title ?: if (inboxChat) CHAT_NAME else roomTitle
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val haptics = LocalHapticFeedback.current
+    val menuLabel = stringResource(R.string.room_title_menu)
     Row(
         modifier
+            .then(
+                if (onLongPress == null) Modifier else Modifier
+                    .pointerInput(onLongPress) {
+                        detectTapGestures(onLongPress = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPress()
+                        })
+                    }
+                    .semantics { onLongClick(menuLabel) { onLongPress(); true } },
+            )
             .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
             .testTag(A11y.Room.TITLE),
         verticalAlignment = Alignment.CenterVertically,
