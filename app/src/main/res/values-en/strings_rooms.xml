@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="room_icon_title">Room icon</string>
+    <string name="room_icon_preview">Preview · save to use it</string>
+    <string name="room_icon_everyone">Everyone in the room sees this icon</string>
+    <string name="room_icon_none">No icon yet</string>
+    <string name="room_icon_agent">Create with your agent</string>
+    <string name="room_icon_agent_on">It draws 3 options on your machine and posts them here.</string>
+    <string name="room_icon_agent_off">Your agent is off in this room.</string>
+    <string name="room_icon_agent_missing">None of your agents is connected. Connect one in Your agents.</string>
+    <string name="room_icon_agent_ask">Ask for options</string>
+    <string name="room_icon_agent_switch">Turn on agent</string>
+    <string name="room_icon_agent_sent">Request sent to your agent</string>
+    <string name="room_icon_agent_not_on">Your agent is not on in this room. Turn it on and try again.</string>
+    <string name="room_icon_agent_failed">Couldn\'t send the request to your agent.</string>
+    <string name="room_icon_ideas">Ideas for this room</string>
+    <string name="room_icon_emoji">Emoji</string>
+    <string name="room_icon_initials">Initials</string>
+    <string name="room_icon_more">More ideas</string>
+    <string name="room_icon_upload">Upload image</string>
+    <string name="room_icon_remove">Remove icon</string>
+    <string name="room_icon_use">Use this icon</string>
+    <string name="room_icon_bad_image">Couldn\'t use that image.</string>
+    <string name="room_icon_save_failed">Couldn\'t change the icon.</string>
+    <string name="room_icon_field">Icon</string>
+    <string name="room_icon_choose">Choose icon</string>
+    <string name="room_icon_optional">optional</string>
+    <string name="room_icon_created_without">The room was created without an icon. Choose one in Edit room.</string>
+    <string name="room_icon_hint_title">Give this room a face</string>
+    <string name="room_icon_hint_body">Pick an icon. Everyone in the room sees it.</string>
+    <string name="room_icon_hint_open">See options</string>
+    <string name="room_icon_hint_close">Close</string>
+    <string name="room_title_menu">Room menu</string>
+</resources>
