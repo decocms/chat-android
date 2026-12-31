@@ -1,6 +1,7 @@
 package cx.deco.android.core.chat
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -302,7 +303,13 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** GET /api/archived: yours only (`books`), your company's for everyone (`org`), and the rest you're in (`rooms`). */
     suspend fun archived(): ArchivedList = decode(get(url("api/archived")))
 
-    suspend fun companyRooms(): CompanyRooms = decode(get(url("api/org/rooms")))
+    suspend fun companyRooms(): CompanyRooms =
+        decode<CompanyRooms>(get(url("api/org/rooms"))).also { r -> _companyIcons.update { RoomIcons.merged(it, r.rooms) } }
+
+    private val _companyIcons = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Double>>(emptyMap())
+
+    /** The company rooms' icons by id, from the last `/api/org/rooms`: a room outside your list draws its icon ([RoomIcons]). */
+    val companyIcons: kotlinx.coroutines.flow.StateFlow<Map<String, Double>> = _companyIcons
 
     /** A company room lets you in at once; otherwise this is an access request. */
     suspend fun join(bookId: String): Boolean =

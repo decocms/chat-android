@@ -107,6 +107,8 @@ fun ThreadsPanel(
     }
     val roomId = model.roomId
     val book = me?.books?.firstOrNull { it.id == roomId }
+    val companyIcons by LocalAppContainer.current.api.companyIcons.collectAsStateWithLifecycle()
+    val roomIcon = cx.deco.android.core.chat.RoomIcons.version(roomId, book, companyIcons)
     val context = LocalContext.current
     val origin = LocalAppContainer.current.api.origin.toString()
     // room-sidebar.tabs (RoomForYou.landing): the room opens on the pill you last picked, Pra você by default, also when
@@ -170,7 +172,7 @@ fun ThreadsPanel(
                 selected = thread == MAIN_THREAD,
                 badge = RoomShell.badge(me, roomId, MAIN_THREAD),
                 id = MAIN_THREAD,
-                face = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.row) },
+                face = { RoomIcon(roomId, roomTitle, roomIcon, book?.tint, size = AvatarSize.row) },
                 onClick = { onOpen(MAIN_THREAD) },
             )
         }

@@ -405,7 +405,10 @@ class MeRepository(
             when {
                 !up -> Unit
                 !connectedOnce -> { connectedOnce = true; scheduleLoad() }
-                pendingDue() == null -> readAt(now() + spread(MeReads.RECONNECT_SPREAD_MS))
+                else -> {
+                    cx.deco.android.core.Connectivity.reconnected()
+                    if (pendingDue() == null) readAt(now() + spread(MeReads.RECONNECT_SPREAD_MS))
+                }
             }
         }
         this.socket = socket

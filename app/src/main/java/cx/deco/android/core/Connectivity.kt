@@ -24,6 +24,18 @@ object Connectivity {
      */
     val roomsOnScreen = MutableStateFlow(0)
 
+    private val _reconnects = MutableStateFlow(0)
+
+    /**
+     * How many times /ws-me came back after a drop: a room icon that failed for a reason that may pass loads again on
+     * the next one (core/ui RoomIcon, deco.chat thread 13af137f).
+     */
+    val reconnects: StateFlow<Int> = _reconnects.asStateFlow()
+
+    fun reconnected() {
+        _reconnects.value += 1
+    }
+
     /** Call once from Application.onCreate. */
     fun install(context: Context) {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return

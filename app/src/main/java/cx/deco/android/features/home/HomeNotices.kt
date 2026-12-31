@@ -112,7 +112,7 @@ fun HomeNotices(
     ) {
         shown.invites.forEach { invite ->
             NoticeCard(
-                cover = { RoomIcon(invite.bookId, invite.title, null, null, size = AvatarSize.list) },
+                cover = { RoomIcon(invite.bookId, invite.title, invite.icon, null, size = AvatarSize.list) },
                 title = invite.title,
                 line = stringResource(R.string.home_invite_from, invite.inviterName ?: invite.inviter),
                 yes = stringResource(R.string.company_join),
@@ -138,8 +138,8 @@ fun HomeNotices(
         }
         shown.company.forEach { room ->
             NoticeCard(
-                // Not your room yet: its icon answers 403 to non-members, so its initial only (web CompanyRoomRow).
-                cover = { RoomIcon(room.id, room.title, null, null, size = AvatarSize.list) },
+                // Not your room yet, but a company room's icon loads for its domain (decocms/chat#1570).
+                cover = { RoomIcon(room.id, room.title, room.icon, null, size = AvatarSize.list) },
                 title = room.title,
                 line = pluralStringResource(R.plurals.company_people, room.people, room.people),
                 yes = stringResource(R.string.company_join),
