@@ -1,6 +1,7 @@
 package cx.deco.android.core.chat
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -163,17 +164,35 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     }
 
     /** "Adiar" in chat's summary of the smart Inbox: the row is hidden until [untilMs] (`POST /api/smart-inbox/snooze`). */
-    suspend fun snoozeBrief(bookId: String, thread: String, untilMs: Long) {
-        send("POST", url("api/smart-inbox/snooze"), json { put("book_id", bookId); put("thread", thread); put("until", untilMs) })
+    suspend fun snoozeBrief(bookId: String, thread: String, untilMs: Long, undo: Boolean = false) {
+        send("POST", url("api/smart-inbox/snooze"), json {
+            put("book_id", bookId)
+            put("thread", thread)
+            put("until", untilMs)
+            // The 5 s "Desfazer" of a snooze (until = now), counted apart (decocms/chat#1763).
+            if (undo) put("undo", true)
+        })
     }
 
     /**
      * "Não fechar" on a "parece concluída" row of the summary (decocms/chat #1379): the thread is not offered as done
      * again until it has a newer line. 403 when [bookId] is not in your Inbox.
      */
-    suspend fun keepBrief(bookId: String, thread: String) {
-        send("POST", url("api/smart-inbox/keep"), json { put("book_id", bookId); put("thread", thread) })
+    suspend fun keepBrief(bookId: String, thread: String, undo: Boolean = false) {
+        send("POST", url("api/smart-inbox/keep"), json {
+            put("book_id", bookId)
+            put("thread", thread)
+            // The 5 s "Desfazer" (decocms/chat#1763): the thread can be offered as done again.
+            if (undo) put("undo", true)
+        })
     }
+
+    /**
+     * The continuous triage (decocms/chat#1763, `Book.briefRefresh`): your smart Inbox's summary of the day built again
+     * now. The card changes in place, through the room (a `msg.edit`); the answer only says how
+     * (posted | updated | same | skip).
+     */
+    suspend fun refreshBrief(): String = decode<BriefRefreshResult>(send("POST", url("api/smart-inbox/brief"), json {})).brief
 
     /**
      * The triage's look at its rows (`POST /api/smart-inbox/triage`, decocms/chat #1643): the **Agora:** summary, PRs
@@ -284,7 +303,13 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
     /** GET /api/archived: yours only (`books`), your company's for everyone (`org`), and the rest you're in (`rooms`). */
     suspend fun archived(): ArchivedList = decode(get(url("api/archived")))
 
-    suspend fun companyRooms(): CompanyRooms = decode(get(url("api/org/rooms")))
+    suspend fun companyRooms(): CompanyRooms =
+        decode<CompanyRooms>(get(url("api/org/rooms"))).also { r -> _companyIcons.update { RoomIcons.merged(it, r.rooms) } }
+
+    private val _companyIcons = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Double>>(emptyMap())
+
+    /** The company rooms' icons by id, from the last `/api/org/rooms`: a room outside your list draws its icon ([RoomIcons]). */
+    val companyIcons: kotlinx.coroutines.flow.StateFlow<Map<String, Double>> = _companyIcons
 
     /** A company room lets you in at once; otherwise this is an access request. */
     suspend fun join(bookId: String): Boolean =

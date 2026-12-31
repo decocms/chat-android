@@ -291,6 +291,13 @@ fun RoomScreen(
     // Your Inbox's row in /api/me is a DM with chat (decocms/chat #1460, for the lists' "chat"); open, it stays your
     // Inbox's room (its panes, its threads, its bar), not a DM.
     val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }
+    // A room outside your list (a company room opened by "Ver", one just joined) draws the company list's icon.
+    val companyIcons by container.api.companyIcons.collectAsStateWithLifecycle()
+    val roomIcon = cx.deco.android.core.chat.RoomIcons.version(roomId, book, companyIcons)
+    val outside = me != null && book == null && !receiveOnly && !isSmartInboxId(roomId)
+    LaunchedEffect(roomId, outside) {
+        if (outside && roomId !in container.api.companyIcons.value) runCatching { container.api.companyRooms() }
+    }
     val isDm = book?.isDM == true
     val roomTitle = if (receiveOnly) CHAT_NAME else state.title.ifEmpty { book?.peerName ?: book?.title.orEmpty() }
     // navigation.search-recent: the place on screen, with its names as they are now (web visits.enter → place), for
@@ -549,6 +556,7 @@ fun RoomScreen(
                                 onLongPress = if (menuOn) ({ titleMenu = true }) else null,
                                 roomId = roomId,
                                 book = book,
+                                icon = roomIcon,
                                 me = me?.email,
                                 state = state,
                                 roomTitle = roomTitle,
@@ -889,6 +897,8 @@ internal fun RoomTitle(
     onLongPress: (() -> Unit)? = null,
     roomId: String,
     book: Book?,
+    /** The room's icon version ([cx.deco.android.core.chat.RoomIcons]). */
+    icon: Double?,
     me: String?,
     state: RoomState,
     roomTitle: String,
@@ -951,10 +961,10 @@ internal fun RoomTitle(
                         .testTag(A11y.Room.ROOM_THREADS_LINK),
                     contentAlignment = Alignment.Center,
                 ) {
-                    RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
+                    RoomIcon(roomId, roomTitle, icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
                 }
             }
-            else -> RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
+            else -> RoomIcon(roomId, roomTitle, icon, book?.tint, size = AvatarSize.bar, corner = RoomLayout.barIconCorner)
         }
         if (stacked) {
             ThreadCrumb(crumbRoom, title, subtitle as? RoomShell.Subtitle.Thread, Modifier.weight(1f), mainDraft)

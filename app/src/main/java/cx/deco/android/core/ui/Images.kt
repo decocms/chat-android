@@ -56,3 +56,20 @@ object ChatImages {
 
 /** The deco.chat origin images load from; provided next to [cx.deco.android.core.LocalAppContainer]. Null = draw fallbacks only. */
 val LocalChatOrigin = staticCompositionLocalOf<HttpUrl?> { null }
+
+/** How a room icon's load stands (deco.chat thread 13af137f): what [RoomIcon] draws and whether it loads again. */
+enum class IconLoad {
+    LOADING, SHOWN,
+    /** Failed for a reason that may pass (offline, a 5xx): loads again on the next reconnect. */
+    FAILED,
+    /** The server said no (403) or the icon is gone (404): a retry would only repeat it, so the marble stays. */
+    REFUSED;
+
+    /** The marble its title draws shows unless the icon is on screen: a transparent icon must not show it through. */
+    val marble: Boolean get() = this != SHOWN
+
+    companion object {
+        fun failed(error: Throwable): IconLoad =
+            if ((error as? coil3.network.HttpException)?.response?.code in setOf(403, 404)) REFUSED else FAILED
+    }
+}

@@ -42,7 +42,6 @@
     <string name="brief_cancel">Cancel</string>
     <string name="brief_send">Send</string>
     <string name="brief_triage">Triage now</string>
-    <string name="brief_of">%1$d of %2$d</string>
     <string name="brief_act_conclude">Complete</string>
     <string name="brief_act_snooze">Snooze</string>
     <string name="brief_act_reply">Reply</string>
@@ -109,10 +108,6 @@
         <item quantity="other">%1$d dismissed</item>
     </plurals>
     <string name="brief_done_here">Done here: %1$s</string>
-    <string name="brief_done_list">Done: %1$s</string>
-    <string name="brief_left">%1$d left</string>
-    <string name="brief_continue">Continue (%1$d)</string>
-    <string name="brief_triaged_in">%1$d of %2$d triaged in %3$d min</string>
     <string name="brief_next_title">What comes next.</string>
     <string name="brief_next_snoozed_one">The snoozed one comes back tomorrow at 9am, in the next summary.</string>
     <string name="brief_next_snoozed">The snoozed ones come back tomorrow at 9am, in the next summary.</string>
@@ -120,4 +115,28 @@
     <string name="brief_next_dismissed">The dismissed ones come back when someone needs you.</string>
     <string name="brief_next_default">The next summary arrives tomorrow at 9am.</string>
     <string name="brief_back_to_summary">Back to the summary</string>
+    <!-- The continuous triage, 5 s Desfazer and "N dismissed · view" (decocms/chat#1763, thread 1bc9d93e). -->
+    <string name="brief_done_today">Done today: %1$d</string>
+    <string name="brief_waiting">%1$d waiting</string>
+    <string name="brief_done_waiting">Done today: %1$d · %2$d waiting</string>
+    <string name="brief_continue_triage">Continue triage</string>
+    <string name="brief_back_restored">you brought it back</string>
+    <string name="brief_back_answer">new answer</string>
+    <plurals name="brief_dismissed_open">
+        <item quantity="one">%1$d dismissed · view</item>
+        <item quantity="other">%1$d dismissed · view</item>
+    </plurals>
+    <string name="brief_dismissed_see">See the dismissed ones</string>
+    <string name="brief_dismissed_title">Dismissed today</string>
+    <string name="brief_dismissed_hint">They left the Inbox for you only. They come back by themselves when someone needs you, or now, if you bring them back.</string>
+    <string name="brief_dismissed_since">dismissed %1$s</string>
+    <string name="brief_bring_back">Bring back</string>
+    <string name="brief_failed_bring_back">Could not bring it back.</string>
+    <string name="brief_undo">Undo</string>
+    <string name="brief_undo_failed">Could not undo.</string>
+    <string name="brief_undo_done">Done</string>
+    <string name="brief_undo_snoozed">Snoozed</string>
+    <string name="brief_undo_kept">Kept open</string>
+    <string name="brief_undo_dismissed">Dismissed</string>
+    <string name="brief_undo_what">%1$s · %2$s</string>
 </resources>

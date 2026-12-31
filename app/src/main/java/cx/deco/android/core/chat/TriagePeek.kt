@@ -40,6 +40,10 @@ data class TriagePeek(
 @Serializable
 data class TriagePeekResult(val items: List<TriagePeek> = emptyList())
 
+/** `POST /api/smart-inbox/brief` (decocms/chat#1763 `BriefRefreshResult`): posted | updated | same | skip. */
+@Serializable
+data class BriefRefreshResult(val brief: String = "same")
+
 /**
  * One row's thread for the triage's preview (`POST /api/smart-inbox/triage/thread`, decocms/chat #1648): its newest
  * messages as the room sends them, oldest first (at least the last 30, all of the last 2 days when there are more, up

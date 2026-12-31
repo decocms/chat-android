@@ -129,7 +129,8 @@ class TriageFocusTest {
         m.exit()
         val s = m.state.value
         assertNull(s.triage)
-        assertTrue("the receipts and the end line", s.end)
+        assertFalse("something still waits: the summary, with Continuar triagem (decocms/chat#1763)", s.end)
+        assertEquals(2, s.doneToday)
         assertEquals(Brief.Counts(done = 1, snoozed = 1, replied = 0, kept = 0), s.counts)
         assertNull(s.failure)
         delay(60)
@@ -139,7 +140,7 @@ class TriageFocusTest {
     @Test
     fun goingBackKeepsTheStampAndAnotherActionTakesItsPlace() = runBlocking {
         val port = Port()
-        val m = model(this, port)
+        val m = InboxBriefModel(brief, port, this, now = { 1_000L })
         m.startTriage()
         m.settle(Brief.Did.Done)
         yield()
@@ -153,7 +154,7 @@ class TriageFocusTest {
         m.settle(Brief.Did.Snoozed, 123L)
         yield()
         assertEquals("the concluded thread opens again first", listOf("done:${need.key}", "reopen:${need.key}", "snooze:${need.key}"), port.sent)
-        assertEquals("one receipt an item: the last", listOf(Brief.Receipt(need.key, need.title, Brief.Did.Snoozed, until = 123L)), m.state.value.receipts)
+        assertEquals("one receipt an item: the last", listOf(Brief.receipt(need, Brief.Did.Snoozed, 1_000L, until = 123L)), m.state.value.receipts)
         m.go(0)
         m.settle(Brief.Did.Snoozed, 456L)
         yield()

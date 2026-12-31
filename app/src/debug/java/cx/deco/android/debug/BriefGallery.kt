@@ -30,6 +30,7 @@ import cx.deco.android.features.home.BriefPort
 import cx.deco.android.features.home.InboxBriefModel
 import cx.deco.android.features.home.InboxBriefView
 import cx.deco.android.features.home.InboxBriefs
+import cx.deco.android.features.home.LocalBriefUndoHold
 import kotlinx.coroutines.awaitCancellation
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -55,14 +56,18 @@ import kotlinx.serialization.json.JsonObject
  * an item already concluded (another action reopens it); `dismissed`: back on an item dismissed with D (only Concluir
  * left); `saving`: Concluir on its way (the server does not answer: no stamp, the actions wait); `failed`: Concluir
  * refused ("Não deu para salvar"); `end`: "Tudo em dia" after a whole triage; `endline`: the same once seen (one line);
- * `partial`: stopped midway ("X de Y · faltam N", Continuar). `replyat`: Responder open, the room's composer with its @
+ * `partial`: stopped midway (the summary with "Continuar triagem" and "Feito hoje: N · N esperando"). decocms/chat#1763:
+ * `queue`: the triage's top after two actions ("Feito hoje: 2 · N esperando"); `answered`: a thread that got a new ask
+ * after Concluir is back next, "voltou: nova resposta"; `undo`: "Desfazer" after Concluir on a row of the summary;
+ * `triageundo`: the same over the triage; `undofail`: "Não deu para desfazer." with "Tentar de novo"; `dismissedlist`:
+ * "Dispensadas hoje" open; `restored`: a row brought back, "voltou: você trouxe de volta". `replyat`: Responder open, the room's composer with its @
  * list; `replysending`: a reply on its way ("enviando…", the actions wait); `replyfailed`: refused ("Não enviada", Tentar
  * de novo, Apagar); `replysent`: taken (the server's copy in the thread, "respondida"; shown back on the item).
  */
 @Composable
 fun BriefGallery(activity: ComponentActivity, mode: String) {
     val now = remember { System.currentTimeMillis() }
-    val brief = remember { sample(now) }
+    val brief = remember { sample(now, restored = mode == "restored") }
     val message = remember { Message(id = 1, author = "ai", ts = now.toDouble() - 60_000, text = "") }
     val replied = remember { mutableStateOf(false) }
     val model = remember(mode) {
@@ -70,6 +75,7 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
             when (mode) {
                 "saving" -> Nowhere({ awaitCancellation() })
                 "failed" -> Nowhere({ false })
+                "undofail" -> Nowhere({ true }, undo = { false })
                 else -> Nowhere({ true }, replied = { replied.value })
             }
         }
@@ -85,6 +91,7 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
                 model.startTriage()
                 model.settle(Brief.Did.Dismissed)
                 model.go(0)
+                model.closeUndo()
             }
             "saving", "failed" -> {
                 model.startTriage()
@@ -94,6 +101,7 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
                 model.startTriage()
                 model.settle(Brief.Did.Done)
                 model.go(0)
+                model.closeUndo()
             }
             "end", "endline" -> {
                 model.startTriage()
@@ -103,6 +111,7 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
                     model.settle(if (item.row is InboxBrief.Done && i % 2 == 0) Brief.Did.Kept else dids[i % dids.size])
                 }
                 model.exit()
+                model.closeUndo()
                 if (mode == "endline") model.endShown()
             }
             "partial" -> {
@@ -111,11 +120,40 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
                 model.settle(Brief.Did.Dismissed)
                 model.settle(Brief.Did.Snoozed)
                 model.exit()
+                model.closeUndo()
             }
+            "queue" -> {
+                model.startTriage()
+                model.settle(Brief.Did.Done)
+                model.settle(Brief.Did.Snoozed, Brief.tomorrowAt9(now))
+                model.closeUndo()
+            }
+            "answered" -> {
+                model.startTriage()
+                model.settle(Brief.Did.Done)
+                model.closeUndo()
+                // The summary built again: the concluded thread got a new ask, so it is back, next.
+                val first = brief.needs.first()
+                model.update(brief.copy(needs = listOf(first.copy(refs = first.refs + "m1b", since = now - 2 * 60_000.0)) + brief.needs.drop(1)))
+                model.go(model.state.value.items.indexOfFirst { it.key == first.key })
+            }
+            "undo", "undofail" -> {
+                model.conclude(brief.needs.first())
+                if (mode == "undofail") model.runUndo()
+            }
+            "triageundo" -> {
+                model.startTriage()
+                model.settle(Brief.Did.Done)
+            }
+            "dismissedlist" -> model.showDismissed(true)
         }
         true
     }
-    CompositionLocalProvider(LocalAppContainer provides activity.deco, LocalTriageRooms provides rooms.takeIf { mode.startsWith("reply") }) {
+    CompositionLocalProvider(
+        LocalAppContainer provides activity.deco,
+        LocalTriageRooms provides rooms.takeIf { mode.startsWith("reply") },
+        LocalBriefUndoHold provides true,
+    ) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -133,10 +171,19 @@ fun BriefGallery(activity: ComponentActivity, mode: String) {
 
 private const val ROOM = "si0123456789abcdef0123"
 
-/** [save]: how the server answers E, S and M (and the reopen before another action). */
-private class Nowhere(private val save: suspend () -> Boolean, private val replied: () -> Boolean = { false }) : BriefPort {
-    override suspend fun reopen(row: InboxBrief.Row) = save()
-    override suspend fun done(rows: List<InboxBrief.Row>) = save()
+/** [save]: how the server answers E, S and M (and the reopen before another action); [undo]: how it answers "Desfazer". */
+private class Nowhere(
+    private val save: suspend () -> Boolean,
+    private val replied: () -> Boolean = { false },
+    private val undo: suspend () -> Boolean = save,
+) : BriefPort {
+    private var concluded = false
+    override suspend fun reopen(row: InboxBrief.Row) = if (concluded) undo() else save()
+    override suspend fun unsnooze(row: InboxBrief.Row, nowMs: Long) = undo()
+    override suspend fun unkeep(row: InboxBrief.Row) = undo()
+    override val canUndismiss get() = true
+    override suspend fun undismiss(row: InboxBrief.Row, via: String) = undo()
+    override suspend fun done(rows: List<InboxBrief.Row>) = save().also { concluded = it }
     override suspend fun snooze(row: InboxBrief.Row, untilMs: Long) = save()
     override suspend fun dismiss(rows: List<InboxBrief.Row>, via: String) = save()
     override suspend fun remind(row: InboxBrief.Row, text: String) = true
@@ -177,7 +224,7 @@ private class Nowhere(private val save: suspend () -> Boolean, private val repli
     }
 }
 
-private fun sample(now: Long): InboxBrief {
+private fun sample(now: Long, restored: Boolean = false): InboxBrief {
     val min = 60_000.0
     val hour = 60 * min
     val day = 24 * hour
@@ -189,7 +236,7 @@ private fun sample(now: Long): InboxBrief {
     )
     fun sweep(n: InboxBrief.Need, why: String) = InboxBrief.Sweep(n.key, n.book, n.room, n.thread, n.title, n.since, n.verb, why, n.refs)
     val needs = listOf(
-        need(1, "Plano do Q1: três frentes", "Vendas", "decide", 2 * day, "Qual das três frentes seguimos?"),
+        need(1, "Plano do Q1: três frentes", "Vendas", "decide", 2 * day, "Qual das três frentes seguimos?", back = if (restored) "restored" else null),
         need(2, "Frete grátis acima de R$ 199", "Loja Aurora", "approve", 5 * hour, "Seu Claude pede permissão para publicar", back = "agent"),
         need(3, "Copy do onboarding", "Produto", "reply", 5 * day, "Ficou bom assim?"),
         need(4, "Revisar o mock do Inbox", "deco.chat", "review", 1 * day, "Revisar o v5"),
@@ -212,6 +259,10 @@ private fun sample(now: Long): InboxBrief {
         ),
         total = InboxBrief.Total(needs = 7, done = 3, stuck = 3),
         sweep = listOf(sweep(needs[2], "read"), sweep(needs[4], "moved"), beyond),
+        dismissed = listOf(
+            InboxBrief.Dismissed("b15/ep15", "b15", "Marketing", "ep15", "Pauta da reunião de sexta", now - 40 * min),
+            InboxBrief.Dismissed("b16/ep16", "b16", "Loja Aurora", "ep16", "Fotos novas da coleção de verão", now - 3 * hour),
+        ),
     )
 }
 

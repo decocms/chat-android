@@ -113,6 +113,8 @@ data class Me(
         val title: String = "",
         val inviter: String = "",
         @SerialName("inviter_name") val inviterName: String? = null,
+        /** The room icon's version (null = none); a pending invitee may load it (decocms/chat, deco.chat thread 13af137f). */
+        val icon: Double? = null,
     )
 
     @Serializable
@@ -706,6 +708,8 @@ data class ArchivedRoom(
     @SerialName("archived_by_name") val archivedByName: String? = null,
     /** Whether you are a member (a company room is listed to its whole domain). True for `books`. */
     @Serializable(with = FlexBool::class) val member: Boolean = true,
+    /** The room icon's version (null = none). `books` carries it only on newer servers (absent = none). */
+    val icon: Double? = null,
 )
 
 /** GET /api/archived (shared/schemas.ts ArchivedResult). */
