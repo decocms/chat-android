@@ -245,7 +245,10 @@ features/home/             Home (rooms list, chips, search, room menu, sheets), 
                            Desfazer, Lembrar after a confirm; "Triar agora" = TriageFocus (inbox.triage-focus, decocms/chat
                            #1618/#1643/#1648): a full-screen focus over the Inbox, the item follows the finger, the thread
                            drawn by the room's own MessageRow from POST /api/smart-inbox/triage(/thread), E/S/M/R sent at
-                           once (no Desfazer at the end; back on an item, another action); debug `--es brief summary|remind|triage|stamp|end|shortcut`
+                           once (back on an item, another action). It is a continuous queue (decocms/chat#1763): the
+                           summary is rebuilt while it is open (POST /api/smart-inbox/brief) and InboxBriefModel.merge puts
+                           what came back next; BriefUndo = the 5 s Desfazer; "Feito hoje" in inbox-brief.json (BriefStore);
+                           debug `--es brief summary|triage|queue|answered|undo|triageundo|undofail|dismissedlist|end|…`
                            ShellHome = the phone home (web #1484/#1485): only the search on top, the floating + (HomeFab,
                            the rail's + menu), "Você" last on the bar (PhoneTabsBar → Settings); HomeNotices = invites,
                            requests and company rooms as one-line cards, 2 at most ("Ver todos", "Salas da empresa")

@@ -54,7 +54,11 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.LocalAppContainer
@@ -86,20 +90,42 @@ import java.time.ZoneId
  * is its title and "what · since" ("voltou: …" when a dismissed thread came back); a tap opens its thread and a long
  * press opens its actions in a sheet (Abrir a thread, Concluir, Adiar até amanhã 9h, Dispensar até precisar de você or
  * Não fechar, Cancelar). "Dispensar N paradas…" opens a list to review in place. Every action goes to the server at
- * once, with no "Desfazer". "Triar agora" opens the focus mode ([TriageFocus], inbox.triage-focus); its end takes the
- * summary's place: "Tudo em dia" with Dex (one line once seen) or, stopped midway, "X de Y · faltam N" and "Continuar".
+ * once; one row's Concluir, Adiar, Dispensar or Manter aberta has 5 s of "Desfazer" ([BriefUndoBar], decocms/chat#1763).
+ * "N dispensadas · ver" at the foot of Precisa de você opens "Dispensadas hoje" with "Trazer de volta". "Triar agora"
+ * opens the focus mode ([TriageFocus], inbox.triage-focus), a continuous queue (inbox.triage-continuous): while it is
+ * open the summary is built again each minute and soon after each action. Back from it, the button says "Continuar
+ * triagem" with "Feito hoje: N · N esperando"; "Tudo em dia" with Dex (one line once seen) only when nothing waits.
  */
 @Composable
 fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
     val container = LocalAppContainer.current
     val navigator = LocalChatNavigator.current
     val model = remember(roomId, message.id) {
-        InboxBriefs.model(roomId, message.id, brief) { ApiBriefPort(container.api, container.realtime, container.me) }
+        InboxBriefs.model(roomId, message.id, brief, CacheBriefStore(container.cache)) { ApiBriefPort(container.api, container.realtime, container.me) }
     }
     LaunchedEffect(model, brief) { model.update(brief) }
     // "Tudo em dia" seen once is one line from the next time on (web SmartBrief endShown).
     DisposableEffect(model) { onDispose { model.endShown() } }
     val state by model.state.collectAsStateWithLifecycle()
+    // The continuous triage (decocms/chat#1763): while it is open the summary is built again each minute, and
+    // [Brief.SETTLED_REFRESH_MS] after each action (on open: the model). The card comes back in place, through the room.
+    val triaging = state.triage != null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(model, triaging, lifecycle) {
+        if (!triaging) return@LaunchedEffect
+        // Only while the app is on screen.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(Brief.REFRESH_MS)
+                model.refresh()
+            }
+        }
+    }
+    LaunchedEffect(model, state.refreshAsk) {
+        if (state.refreshAsk == 0) return@LaunchedEffect
+        delay(Brief.SETTLED_REFRESH_MS)
+        model.refresh()
+    }
     val meState by container.me.state.collectAsStateWithLifecycle()
     val books = meState.me?.books.orEmpty()
     // As every open: at what you last read, under the line, else the end; never at the need's message (decocms/chat#1502,
@@ -117,7 +143,6 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
         when (state.endKind) {
             InboxBriefModel.End.Card -> EndCard(model, state)
             InboxBriefModel.End.Line -> EndLine(state, onBack = model::back)
-            InboxBriefModel.End.Partial -> EndPartial(model, state, icon)
             null -> Summary(model, state, icon, open)
         }
         // "Triar agora": the focus mode over the Inbox (inbox.triage-focus).
@@ -131,6 +156,7 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
                         InboxBriefModel.Failure.Dismiss -> R.string.brief_failed_dismiss
                         InboxBriefModel.Failure.Keep -> R.string.brief_failed_keep
                         InboxBriefModel.Failure.Save -> R.string.brief_failed
+                        InboxBriefModel.Failure.BringBack -> R.string.brief_failed_bring_back
                     },
                 ),
                 Modifier.testTag(A11y.Brief.ERROR),
@@ -140,6 +166,8 @@ fun InboxBriefView(message: Message, brief: InboxBrief, roomId: String) {
         }
     }
     state.heldRow?.let { row -> RowSheet(model, row, open) }
+    // "Desfazer": at the window's foot over the summary; over the triage, the triage draws it above its buttons.
+    if (state.triage == null) state.undo?.let { BriefUndoPopup(it, model) }
 }
 
 @Composable
@@ -154,7 +182,7 @@ private fun Headline(message: Message, state: InboxBriefModel.State) {
     }
     val and = stringResource(R.string.brief_and)
     val none = stringResource(R.string.brief_none)
-    val triaging = state.end
+    val triaging = state.endKind != null
     val text = buildAnnotatedString {
         append(hello)
         state.brief.name?.let { append(", $it") }
@@ -286,12 +314,17 @@ internal fun backText(back: Brief.Back): String = stringResource(
         Brief.Back.Task -> R.string.brief_back_task
         Brief.Back.Reminder -> R.string.brief_back_reminder
         Brief.Back.Broadcast -> R.string.brief_back_broadcast
+        Brief.Back.Restored -> R.string.brief_back_restored
     },
 )
 
 /** "↩ voltou: seu agent pede ok": a pill in the link colour (web data-brief-back). */
 @Composable
-internal fun BackPill(back: Brief.Back, modifier: Modifier = Modifier) {
+internal fun BackPill(back: Brief.Back, modifier: Modifier = Modifier) = BackPill(backText(back), modifier)
+
+/** "↩ voltou: [reason]" ("nova resposta" in the triage, decocms/chat#1763). */
+@Composable
+internal fun BackPill(reason: String, modifier: Modifier = Modifier) {
     val link = MaterialTheme.colorScheme.primary
     Row(
         modifier.clip(CircleShape).background(link.copy(alpha = 0.15f)).padding(horizontal = 6.dp, vertical = 1.dp),
@@ -300,7 +333,7 @@ internal fun BackPill(back: Brief.Back, modifier: Modifier = Modifier) {
     ) {
         Icon(painterResource(R.drawable.ic_brief_back), null, Modifier.size(11.dp), tint = link)
         Text(
-            stringResource(R.string.brief_back_reason, backText(back)),
+            stringResource(R.string.brief_back_reason, reason),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 16.sp),
             color = link,
             maxLines = 1,
@@ -344,8 +377,9 @@ private fun Summary(
     var moreStuck by rememberSaveable { mutableStateOf(false) }
     val now = System.currentTimeMillis()
 
-    // "Triar agora" on top, optional (mock v5, note 1).
+    // "Triar agora" on top, optional (mock v5, note 1); "Continuar triagem" once something was done today (decocms/chat#1763).
     val queue = state.queue
+    val doneToday = state.doneToday
     if (queue.isNotEmpty()) {
         BriefBox(Modifier.testTag(A11y.Brief.CTA)) {
             FlowRow(
@@ -361,10 +395,15 @@ private fun Summary(
                     size = DecoButton.Size.Lg,
                 ) {
                     Icon(painterResource(R.drawable.ic_brief_list), null, Modifier.size(IconSize.xs))
-                    Text(stringResource(R.string.brief_triage))
+                    Text(stringResource(if (doneToday > 0) R.string.brief_continue_triage else R.string.brief_triage))
                 }
                 Text(
-                    pluralStringResource(R.plurals.brief_triage_items_optional, queue.size, queue.size, Brief.triageMinutes(queue.size)),
+                    if (doneToday > 0) {
+                        stringResource(R.string.brief_done_waiting, doneToday, queue.size)
+                    } else {
+                        pluralStringResource(R.plurals.brief_triage_items_optional, queue.size, queue.size, Brief.triageMinutes(queue.size))
+                    },
+                    Modifier.testTag(A11y.Brief.DONE_TODAY),
                     style = MaterialTheme.typography.bodySmall, color = muted,
                 )
             }
@@ -380,6 +419,7 @@ private fun Summary(
     }
 
     val sweep = state.sweep
+    val dismissed = state.dismissed
     if (groups.needs.isNotEmpty()) {
         BriefBox(Modifier.testTag(A11y.Brief.NEEDS)) {
             BoxHead(R.drawable.ic_room_alert_circle, stringResource(R.string.brief_needs_head, groups.total.needs))
@@ -403,10 +443,18 @@ private fun Summary(
                     A11y.Brief.SWEEP_OPEN, R.drawable.ic_room_bell_off, model::openSweep,
                 )
             }
+            if (dismissed.isNotEmpty() && !state.showDismissed) {
+                if (sweep.isNotEmpty() && !state.sweeping || groups.needs.size > Brief.ROWS_NEEDS) HorizontalDivider()
+                DismissedOpen(dismissed.size) { model.showDismissed(true) }
+            }
         }
+    } else if (dismissed.isNotEmpty() && !state.showDismissed) {
+        // Nothing needs you: the line stands alone, with no box.
+        DismissedOpen(dismissed.size) { model.showDismissed(true) }
     }
 
     if (state.sweeping && sweep.isNotEmpty()) SweepBox(model, state, icon)
+    if (state.showDismissed && dismissed.isNotEmpty()) DismissedBox(model, state, icon)
 
     if (groups.done.isNotEmpty()) {
         BriefBox(Modifier.testTag(A11y.Brief.DONE_LIST)) {
@@ -635,7 +683,6 @@ private fun SheetAction(iconRes: Int, label: String, tag: String, onClick: () ->
 @Composable
 private fun EndCard(model: InboxBriefModel, state: InboxBriefModel.State) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val p = state.progress
     val c = state.counts
     val counts = countLine(c)
     BriefBox(Modifier.testTag(A11y.Brief.END_CARD)) {
@@ -646,9 +693,12 @@ private fun EndCard(model: InboxBriefModel, state: InboxBriefModel.State) {
                 modifier = Modifier.padding(bottom = Spacing.sm).width(116.dp),
             )
             Text(stringResource(R.string.brief_all_clear), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            if (p.total > 0) {
-                Text(stringResource(R.string.brief_triaged_in, p.done, p.total, state.last?.took ?: 1), style = MaterialTheme.typography.bodySmall, color = muted)
-            }
+            Text(
+                stringResource(R.string.brief_done_today, state.doneToday),
+                Modifier.testTag(A11y.Brief.DONE_TODAY),
+                style = MaterialTheme.typography.bodySmall,
+                color = muted,
+            )
             if (counts.isNotEmpty()) Text(counts, Modifier.testTag(A11y.Brief.COUNTS), style = MaterialTheme.typography.bodySmall, color = muted)
         }
         HorizontalDivider()
@@ -665,6 +715,8 @@ private fun EndCard(model: InboxBriefModel, state: InboxBriefModel.State) {
                     else -> null
                 },
             ).joinToString(" ").ifEmpty { stringResource(R.string.brief_next_default) }
+            val see = stringResource(R.string.brief_dismissed_see)
+            val dismissed = state.dismissed.isNotEmpty()
             Row(Modifier.testTag(A11y.Brief.NEXT), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(painterResource(R.drawable.ic_brief_sun), null, Modifier.padding(top = 2.dp).size(IconSize.sm), tint = muted)
                 Text(
@@ -672,7 +724,16 @@ private fun EndCard(model: InboxBriefModel, state: InboxBriefModel.State) {
                         withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)) { append(stringResource(R.string.brief_next_title)) }
                         append(" ")
                         append(next)
+                        // "Ver as dispensadas" (decocms/chat#1763): back to the summary, with "Dispensadas hoje" open.
+                        if (dismissed) {
+                            append(" ")
+                            withLink(LinkAnnotation.Clickable("dismissed", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) {
+                                model.back()
+                                model.showDismissed(true)
+                            }) { append(see) }
+                        }
                     },
+                    Modifier.then(if (dismissed) Modifier.testTag(A11y.Brief.DISMISSED_LINK) else Modifier),
                     style = MaterialTheme.typography.bodySmall,
                     color = muted,
                 )
@@ -709,82 +770,56 @@ private fun EndLine(state: InboxBriefModel.State, onBack: () -> Unit) {
     }
 }
 
-/**
- * Stopped midway (mock v5, note 8): "X de Y · faltam N", what is left (one line each: room, title, what to do), "Feito:
- * …" and "Continuar (N)" (the triage on what is left), or "voltar ao resumo".
- */
-@OptIn(ExperimentalLayoutApi::class)
+/** "N dispensadas · ver": a quiet line (eye-off) at the foot of Precisa de você, or alone when that box is empty. */
 @Composable
-private fun EndPartial(model: InboxBriefModel, state: InboxBriefModel.State, icon: @Composable (InboxBrief.Row) -> Unit) {
+private fun DismissedOpen(n: Int, onClick: () -> Unit) =
+    FootLine(pluralStringResource(R.plurals.brief_dismissed_open, n, n), A11y.Brief.DISMISSED_OPEN, R.drawable.ic_brief_eye_off, onClick)
+
+/**
+ * "Dispensadas hoje" (inbox.brief-dismissed, mock v9): in place, what you dismissed privately today and is still out,
+ * each with its room, "dispensada há X" and "Trazer de volta" (`thread.undismiss` via list: its row then says "voltou:
+ * você trouxe de volta"); the ✕ closes it.
+ */
+@Composable
+private fun DismissedBox(model: InboxBriefModel, state: InboxBriefModel.State, icon: @Composable (InboxBrief.Row) -> Unit) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    val p = state.progress
-    val counts = countLine(state.counts)
-    val back = stringResource(R.string.brief_back)
-    BriefBox(Modifier.testTag(A11y.Brief.END_PARTIAL)) {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)) {
-                    append(stringResource(R.string.brief_of, p.done, p.total))
-                }
-                append(" · ")
-                append(stringResource(R.string.brief_left, p.rest.size))
-            },
-            Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            style = MaterialTheme.typography.bodyLarge,
-            color = muted,
-        )
+    val now = System.currentTimeMillis()
+    BriefBox(Modifier.testTag(A11y.Brief.DISMISSED)) {
+        Row(Modifier.fillMaxWidth().padding(start = Spacing.lg, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.sm), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.brief_dismissed_title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.brief_dismissed_hint), style = MaterialTheme.typography.labelSmall, color = muted)
+            }
+            cx.deco.android.designsystem.IconButton(onClick = { model.showDismissed(false) }, Modifier.testTag(A11y.Brief.DISMISSED_CLOSE)) {
+                Icon(painterResource(R.drawable.ic_chat_close), stringResource(R.string.chat_close), Modifier.size(IconSize.sm), tint = muted)
+            }
+        }
         HorizontalDivider()
-        for (r in p.rest) {
+        for (d in state.dismissed) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = Spacing.lg, vertical = Spacing.xs).testTag(A11y.Brief.rest(r.key)),
+                Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                    .padding(start = Spacing.lg, end = Spacing.md, top = Spacing.sm, bottom = Spacing.sm)
+                    .testTag(A11y.Brief.dismissedRow(d.key)),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                icon(r)
-                Text(r.title, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    when (r) {
-                        is InboxBrief.Need -> verb(r.verb)
-                        is InboxBrief.Done -> stringResource(R.string.brief_looks_done)
-                        is InboxBrief.Stuck -> r.who?.let { stringResource(R.string.brief_waits, it.name) } ?: stringResource(R.string.brief_stuck_since, RelativeTime.relative(r.since))
-                        else -> ""
-                    },
-                    Modifier.widthIn(max = 120.dp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = muted,
-                    textAlign = TextAlign.End,
-                )
+                icon(d)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(d.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(R.string.brief_dismissed_since, RelativeTime.relative(d.since, now)),
+                        style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                DecoButton.Base(
+                    onClick = { model.bringBack(d) },
+                    variant = DecoButton.Variant.Outline,
+                    modifier = Modifier.testTag(A11y.Brief.bringBack(d.key)),
+                    size = DecoButton.Size.Sm,
+                    enabled = d.key !in state.bringing,
+                ) { Text(stringResource(R.string.brief_bring_back), maxLines = 1) }
             }
             HorizontalDivider()
-        }
-        if (counts.isNotEmpty()) {
-            Text(
-                stringResource(R.string.brief_done_list, counts),
-                Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = 10.dp).testTag(A11y.Brief.TALLY),
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.5.sp),
-                color = muted,
-            )
-        }
-        FlowRow(
-            Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            DecoButton.Base(
-                onClick = { model.startTriage(resume = true) },
-                variant = DecoButton.Variant.Default,
-                modifier = Modifier.testTag(A11y.Brief.CONTINUE),
-                size = DecoButton.Size.Lg,
-            ) { Text(stringResource(R.string.brief_continue, p.rest.size)) }
-            Text(
-                buildAnnotatedString {
-                    withLink(LinkAnnotation.Clickable("back", TextLinkStyles(SpanStyle(textDecoration = TextDecoration.Underline))) { model.back() }) { append(back) }
-                },
-                Modifier.testTag(A11y.Brief.BACK_LINK),
-                style = MaterialTheme.typography.bodyMedium,
-                color = muted,
-            )
         }
     }
 }

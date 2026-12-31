@@ -99,7 +99,10 @@ class WelcomeSession(
 
     fun pick(agent: String) = save(_state.value.progress.copy(pick = agent, pickedAt = now(), skipped = false))
 
-    /** Pular: the guide goes on to the rooms and the last step; the first run is over when you land in a room. */
+    /**
+     * "Conectar depois", on the picker or while waiting (the AI you picked stays picked, so the later connect opens on
+     * it): the guide goes on to the rooms and the last step; the first run is over when you land in a room.
+     */
     fun skip() = save(_state.value.progress.copy(skipped = true))
 
     /** One tap: your computer's app opens the picked agent in your Inbox room. */

@@ -15,9 +15,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The summary v5 (decocms/chat#1673/#1674, mock v5, Pamela m7690): row actions at once with no undo, "Dispensar" (private;
- * a main clears its waits), "voltou: …", "Dispensar N paradas…", and the end ("Tudo em dia" once, then one line; "X de Y ·
- * faltam N" with "Continuar").
+ * The summary v5 (decocms/chat#1673/#1674, mock v5, Pamela m7690): row actions at once, "Dispensar" (private; a main
+ * clears its waits), "voltou: …", "Dispensar N paradas…", and the end ("Tudo em dia" once, then one line; stopped midway:
+ * the summary with "Continuar triagem", decocms/chat#1763).
  */
 class InboxBriefV5Test {
     private val need = InboxBrief.Need("b1/e1", "b1", "Produto", "e1", "Plano", verb = "decide", refs = listOf("w1"))
@@ -142,8 +142,7 @@ class InboxBriefV5Test {
         m.exit()
         var s = m.state.value
         assertEquals(InboxBriefModel.End.Card, s.endKind)
-        assertEquals(InboxBriefModel.Progress(5, 5, emptyList()), s.progress)
-        assertEquals(4, s.last?.took)
+        assertEquals("Feito hoje", 5, s.doneToday)
         m.endShown()
         s = m.state.value
         assertEquals("seen once: one line", InboxBriefModel.End.Line, s.endKind)
@@ -152,9 +151,8 @@ class InboxBriefV5Test {
     }
 
     @Test
-    fun stoppedMidwayShowsWhatIsLeftAndContinuarKeepsItsStart() = runBlocking {
-        var clock = 1_000L
-        val m = InboxBriefModel(brief, Port(), this, now = { clock })
+    fun stoppedMidwayIsTheSummaryWithContinuarTriagem() = runBlocking {
+        val m = InboxBriefModel(brief, Port(), this)
         m.startTriage()
         m.settle(Brief.Did.Done)
         yield()
@@ -162,18 +160,13 @@ class InboxBriefV5Test {
         yield()
         m.exit()
         var s = m.state.value
-        assertEquals(InboxBriefModel.End.Partial, s.endKind)
-        assertEquals(5, s.progress.total)
-        assertEquals(2, s.progress.done)
-        assertEquals(listOf(back.key, done.key, stuck.key), s.progress.rest.map { it.key })
-        m.endShown()
-        assertEquals("midway is not 'seen'", InboxBriefModel.End.Partial, m.state.value.endKind)
-        clock = 9_000L
-        m.startTriage(resume = true)
+        assertNull("no 'X de Y' card: the summary as it is", s.endKind)
+        assertEquals(2, s.doneToday)
+        assertEquals(listOf(back.key, done.key, stuck.key), s.queue.map { it.key })
+        m.startTriage()
         s = m.state.value
-        assertEquals(listOf(back.key, done.key, stuck.key), s.triage?.keys)
-        assertEquals("a continue keeps its first start", 1_000L, s.last?.started)
-        assertEquals(5, s.last?.keys?.size)
+        assertEquals("Continuar triagem: what still waits", listOf(back.key, done.key, stuck.key), s.triage?.keys)
+        assertEquals("the count goes on", 2, s.doneToday)
     }
 
     @Test

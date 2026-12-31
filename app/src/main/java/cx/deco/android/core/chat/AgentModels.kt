@@ -21,6 +21,8 @@ data class AgentsRoom(
      * and the ones opened by hand, with their switch. null = a server from before it ([personas]).
      */
     val mine: List<RoomAgentRow>? = null,
+    /** Everyone's agents here by the tag that names them ([RosterAgent.handle]): "Criar com o seu agent" mentions yours. */
+    val roster: List<RosterAgent> = emptyList(),
 )
 
 /** One of your computers (`deco-chat herdr`) or sandboxes in this room, with its switch here. */

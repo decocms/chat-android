@@ -109,6 +109,31 @@ object A11y {
     }
 
     /** The phone's bar at the foot: Inbox · Threads · Salas · DMs (iOS A11y.Tabs). */
+    /**
+     * "Ícone da sala" (navigation.room-icon-picker), its banner (room-shell.icon-hint) and Nova sala's row
+     * (home.new-room-icon): the web's `data-room-icon-*` / `data-new-room-icon` (decocms/chat#1759).
+     */
+    object RoomIcon {
+        const val SHEET = "roomIcon.sheet"
+        const val PREVIEW = "roomIcon.preview"
+        const val AGENT = "roomIcon.agent"
+        const val AGENT_ASK = "roomIcon.agentAsk"
+        const val AGENT_ON = "roomIcon.agentOn"
+        const val IDEAS = "roomIcon.ideas"
+        fun idea(at: Int) = "roomIcon.idea.$at"
+        const val MORE = "roomIcon.more"
+        const val UPLOAD = "roomIcon.upload"
+        const val REMOVE = "roomIcon.remove"
+        const val SAVE = "roomIcon.save"
+        const val ISSUE = "roomIcon.issue"
+        /** Editar sala's icon row: "Trocar ícone" / "Escolher ícone". */
+        const val FIELD = "roomIcon.field"
+        const val NEW_ROOM = "roomIcon.newRoom"
+        const val HINT = "roomIcon.hint"
+        const val HINT_OPEN = "roomIcon.hintOpen"
+        const val HINT_CLOSE = "roomIcon.hintClose"
+    }
+
     object Tabs {
         const val BAR = "tabs.bar"
         /** "Você", the bar's last item: your settings (web PhoneTabs `profile`). */
@@ -717,15 +742,11 @@ object A11y {
         fun sweepRow(key: String) = "brief.sweep.$key"
         const val SWEEP_CANCEL = "brief.sweep.cancel"
         const val SWEEP_CONFIRM = "brief.sweep.confirm"
-        /** The end: "Tudo em dia" (card, then one line), or stopped midway. */
+        /** The end: "Tudo em dia" (card, then one line). */
         const val END_CARD = "brief.end.card"
-        const val END_PARTIAL = "brief.end.partial"
         const val COUNTS = "brief.counts"
         const val NEXT = "brief.next"
-        const val TALLY = "brief.tally"
-        const val CONTINUE = "brief.continue"
         const val BACK_LINK = "brief.backLink"
-        fun rest(key: String) = "brief.rest.$key"
         fun remind(key: String) = "brief.remind.$key"
         const val REMIND_CANCEL = "brief.remindCancel"
         const val REMIND_SEND = "brief.remindSend"
@@ -742,6 +763,15 @@ object A11y {
         const val END = "brief.end"
         const val BACK = "brief.back"
         const val ERROR = "brief.error"
+        /** decocms/chat#1763: the 5 s "Desfazer" bar, "N dispensadas · ver", "Dispensadas hoje", "Feito hoje". */
+        const val UNDO = "brief.undo"
+        const val DISMISSED_OPEN = "brief.dismissedOpen"
+        const val DISMISSED = "brief.dismissed"
+        const val DISMISSED_CLOSE = "brief.dismissed.close"
+        const val DISMISSED_LINK = "brief.dismissedLink"
+        fun dismissedRow(key: String) = "brief.dismissed.$key"
+        fun bringBack(key: String) = "brief.bringBack.$key"
+        const val DONE_TODAY = "brief.doneToday"
     }
 
     /** inbox.triage-focus: "Triar agora" as a focus mode (web data-triage-*, decocms/chat #1618/#1643/#1648). */
@@ -750,9 +780,6 @@ object A11y {
         fun item(key: String) = "triage.item.$key"
         const val PROGRESS = "triage.progress"
         const val POSITION = "triage.position"
-        fun dot(i: Int) = "triage.dot.$i"
-        const val PREV = "triage.prev"
-        const val NEXT = "triage.next"
         const val EXIT = "triage.exit"
         const val OPEN = "triage.open"
         const val TITLE = "triage.title"
@@ -767,6 +794,8 @@ object A11y {
         const val KEEP = "triage.key.M"
         const val DISMISS = "triage.key.D"
         const val BACK = "triage.back"
+        /** "voltou: nova resposta": it came back to the queue after you acted on it (decocms/chat#1763). */
+        const val ANSWERED = "triage.answered"
         const val HINT = "triage.hint"
         fun snoozeOption(i: Int) = "triage.snooze.$i"
         const val REPLY_FIELD = "triage.replyField"

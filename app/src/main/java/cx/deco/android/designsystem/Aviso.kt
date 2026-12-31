@@ -85,6 +85,8 @@ fun DecoSnackbar(
     modifier: Modifier = Modifier,
     action: String? = null,
     onAction: () -> Unit = {},
+    /** Its icon: `info-circle`, or what was done ("Concluída · Desfazer": `check`). */
+    icon: Int = R.drawable.ic_info_circle,
 ) {
     val dark = decoDark()
     val fill = if (dark) DecoColors.Dark.foreground else DecoColors.Light.foreground
@@ -102,7 +104,7 @@ fun DecoSnackbar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Aviso.GAP),
     ) {
-        Icon(painterResource(R.drawable.ic_info_circle), null, Modifier.size(Aviso.ICON), tint = ink)
+        Icon(painterResource(icon), null, Modifier.size(Aviso.ICON), tint = ink)
         Text(
             text,
             Modifier.weight(1f, fill = false),
