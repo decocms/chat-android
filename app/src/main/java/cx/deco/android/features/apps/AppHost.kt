@@ -1,6 +1,7 @@
 package cx.deco.android.features.apps
 
 import cx.deco.android.core.chat.ApiException
+import cx.deco.android.core.chat.ChatApi
 import cx.deco.android.core.chat.isChatChannelId
 import cx.deco.android.core.chat.ChatJson
 import cx.deco.android.core.chat.Connection
@@ -64,10 +65,7 @@ interface AppEnv {
     val locale: String
     suspend fun roomAudio(fileId: String): Pair<String, ByteArray>
     suspend fun roomFile(fileId: String): String
-    suspend fun appUI(connection: String, tool: String): String
-
-    /** The app's HTML and its tool's inputSchema (apps.default-args keeps only the keys it declares). */
-    suspend fun appUIAndSchema(connection: String, tool: String): Pair<String, JsonElement?> = appUI(connection, tool) to null
+    suspend fun appUI(connection: String, tool: String): ChatApi.AppUi
     suspend fun callTool(connection: String, name: String, arguments: JsonElement): JsonElement
     suspend fun setContext(connection: String, tool: String, text: String)
     suspend fun connections(): List<Connection>
@@ -142,6 +140,8 @@ class AppHost(
     /** The arguments of the first call (its default args), sent as ui/notifications/tool-input. */
     private var firstInput: JsonObject = JsonObject(emptyMap())
 
+    private var openingTool: JsonObject? = null
+
     /** Container width in dp, for hostContext. */
     var width: Int = 360
 
@@ -157,7 +157,17 @@ class AppHost(
                     first = CompletableDeferred(textResult(roomRead()))
                 }
                 is AppSource.Connection -> {
-                    val (html, schema) = env.appUIAndSchema(source.id, source.tool)
+                    val (html, tool) = env.appUI(source.id, source.tool)
+                    val descriptor = tool as? JsonObject
+                    val schema = (descriptor?.get("inputSchema") as? JsonObject)
+                        ?.takeIf { it["type"] == JsonPrimitive("object") }
+                    val name = (descriptor?.get("name") as? JsonPrimitive)
+                        ?.takeIf { it.isString }?.content
+                    openingTool = if (!name.isNullOrEmpty() && schema != null) descriptor else buildJsonObject {
+                        put("name", source.tool)
+                        put("title", source.title.ifEmpty { source.tool })
+                        put("inputSchema", schema ?: buildJsonObject { put("type", "object") })
+                    }
                     val input = AppArgs.input(source.args, schema)
                     firstInput = input
                     first = scope.async { runCatching { env.callTool(source.id, source.tool, input) }.getOrElse { toolError(it.message) } }
@@ -236,7 +246,7 @@ class AppHost(
                 val me = env.state.me.orEmpty()
                 putJsonObject("user") { put("email", me); put("name", env.state.displayName(me)) }
                 putJsonObject("room") { put("id", env.roomId); put("title", env.state.title) }
-                putJsonObject("toolInfo") { put("tool", source.title) }
+                openingTool?.let { tool -> putJsonObject("toolInfo") { put("tool", tool) } }
                 if (env.canCompose) {
                     put(APP_COMPOSE, true)
                     put(OLD_APP_COMPOSE, true)
