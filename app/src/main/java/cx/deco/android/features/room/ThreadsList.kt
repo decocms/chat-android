@@ -121,6 +121,8 @@ fun ThreadsList(
     val container = LocalAppContainer.current
     val origin = container.api.origin.toString()
     val book = me?.books?.firstOrNull { it.id == roomId }
+    val companyIcons by LocalAppContainer.current.api.companyIcons.collectAsStateWithLifecycle()
+    val roomIcon = cx.deco.android.core.chat.RoomIcons.version(roomId, book, companyIcons)
     // pins.list: the same as a tap in Fixados (features/pins).
     val openPin = rememberOpenPin(roomId, state.files, { state.displayName(it) }, model::openPane, model::notify)
     // room-sidebar.draft-row: the threads with an unsent draft here, but the open one (web Sidebar `unsent`).
@@ -169,7 +171,7 @@ fun ThreadsList(
             ThreadRow(
                 title = roomTitle,
                 subtitle = stringResource(R.string.room_main_conversation),
-                leading = { RoomIcon(roomId, roomTitle, book?.icon, book?.tint, size = AvatarSize.sm) },
+                leading = { RoomIcon(roomId, roomTitle, roomIcon, book?.tint, size = AvatarSize.sm) },
                 unread = MAIN_THREAD in state.unreadThreads,
                 selected = thread == MAIN_THREAD,
                 badge = RoomShell.badge(me, roomId, MAIN_THREAD),
