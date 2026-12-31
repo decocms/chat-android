@@ -787,17 +787,9 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         send("POST", url("api/books", bookId, "connections", id, "signout"), json {})
     }
 
-    /** An app's UI: its HTML (the server already put its CSP in it). */
-    suspend fun appUI(bookId: String, connection: String, tool: String): String =
-        decode<ConnectionUiResult>(
-            get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()),
-        ).html
-
-    /** The app's HTML and its tool's inputSchema (apps.default-args). */
-    suspend fun appUIAndSchema(bookId: String, connection: String, tool: String): Pair<String, JsonElement?> =
-        decode<ConnectionUiResult>(
-            get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()),
-        ).let { it.html to it.tool?.inputSchema }
+    /** An app's HTML with its CSP, and the MCP tool descriptor returned by the server. */
+    suspend fun appUI(bookId: String, connection: String, tool: String): AppUi =
+        decode(get(url("api/books", bookId, "connections", connection, "ui").newBuilder().addQueryParameter("tool", tool).build()))
 
     /** A connection's tool; the answer is the MCP CallToolResult, as JSON. */
     suspend fun callTool(bookId: String, connection: String, name: String, arguments: JsonElement): JsonElement {
@@ -913,8 +905,7 @@ class ChatApi(val origin: HttpUrl, private val http: OkHttpClient) {
         @Serializable data class ReminderResult(val ok: Boolean = true, val error: String? = null)
     }
     @Serializable private data class ConnectionsResult(val connections: List<Connection> = emptyList())
-    @Serializable private data class ConnectionUiResult(val html: String = "", val tool: ConnectionUiTool? = null)
-    @Serializable private data class ConnectionUiTool(val inputSchema: JsonElement? = null)
+    @Serializable data class AppUi(val html: String = "", val tool: JsonElement? = null)
     @Serializable private data class CreateConnectionResult(val connection: NewConnection? = null)
 
     /** A new connection: [Connection] plus `needs_sign_in`. */
