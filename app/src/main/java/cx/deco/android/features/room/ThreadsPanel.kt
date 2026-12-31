@@ -222,7 +222,7 @@ fun ThreadsPanel(
                 state = state,
                 roomId = roomId,
                 roomTitle = roomTitle,
-                roomIcon = book?.icon,
+                roomIcon = roomIcon,
                 selected = thread == row.epic.id,
                 onOpen = { onOpen(row.epic.id) },
                 onStatus = { model.setStatus(row.epic.id, it) },

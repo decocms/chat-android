@@ -232,7 +232,7 @@ fun ThreadsList(
                 state = state,
                 roomId = roomId,
                 roomTitle = roomTitle,
-                roomIcon = book?.icon,
+                roomIcon = roomIcon,
                 selected = thread == epic.id,
                 draft = unsent[epic.id],
                 onOpen = { onOpen(epic.id) },
