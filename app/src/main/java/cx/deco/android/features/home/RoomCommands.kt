@@ -10,7 +10,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * One command on a room the app doesn't have open (an inbox task, a rename):
- * connect, wait for the room's first frame, send, close. iOS: `RoomSocket.once`.
+ * connect, wait for the room's first frame, send, close. iOS: `RoomSocket.once`. The socket is a peek
+ * ([ChatRealtime.peek]): a command from a list does not read the room or move "seen" on main (decocms/chat#1627).
  */
 fun interface RoomCommands {
     suspend fun send(roomId: String, method: String, params: JsonObject)
@@ -18,7 +19,7 @@ fun interface RoomCommands {
 
 class SocketRoomCommands(private val realtime: ChatRealtime, private val readyMs: Long = 8_000) : RoomCommands {
     override suspend fun send(roomId: String, method: String, params: JsonObject) = coroutineScope {
-        val socket = realtime.room(roomId)
+        val socket = realtime.peek(roomId)
         val ready = CompletableDeferred<Unit>()
         socket.onEvent = { event ->
             when (event) {

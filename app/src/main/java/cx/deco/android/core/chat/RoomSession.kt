@@ -44,8 +44,17 @@ class ChatRealtime(
     /** The person's channel: `me`, `presence`, `alert`. */
     fun me(): RoomSocket = RoomSocket(http, origin, "/ws-me", token = token, backoff = backoff, unauthorized = unauthorized)
 
-    /** A room; the server opens it on main (`thread.open` moves it). */
+    /** A room; on main unless [RoomSocket.thread] says another (RoomSession: the thread on screen; `thread.open` moves it). */
     fun room(roomId: String): RoomSocket = RoomSocket(http, origin, "/ws/$roomId", thread = MAIN_THREAD, token = token, backoff = backoff, unauthorized = unauthorized)
+
+    /**
+     * A room seen from the Home (the Inbox, the triage, a command from a list): `peek=1` and no `reads=1`, so the
+     * server does not read the room or the `?t=` thread when it opens, does not count it as looking (Book
+     * threadViewers) and moves no "seen" (decocms/chat#1627). Commands and posts still work; a post reads its thread
+     * for its author. Showing a thread in the triage is not reading it (Dex, deco.chat thread 91d2d2bb).
+     */
+    fun peek(roomId: String, thread: String = MAIN_THREAD): RoomSocket =
+        RoomSocket(http, origin, "/ws/$roomId", thread = thread, token = token, backoff = backoff, unauthorized = unauthorized, query = mapOf("peek" to "1"))
 
     /**
      * The call's own socket to a room (`call=1`, decocms/chat Book.isCallSocket): it hears only the
@@ -63,7 +72,7 @@ class ChatRealtime(
      * [SocketException.Unconfirmed] / [SocketException.Refused] as [RoomSocket.send].
      */
     suspend fun once(roomId: String, thread: String, method: String, params: JsonObject, openTimeoutMs: Long = 8_000) {
-        val socket = RoomSocket(http, origin, "/ws/$roomId", thread = thread, token = token, backoff = backoff, unauthorized = unauthorized, query = mapOf("peek" to "1"))
+        val socket = peek(roomId, thread)
         val ready = CompletableDeferred<Unit>()
         socket.onEvent = { if (it is RoomEvent.State) ready.complete(Unit) }
         coroutineScope {
@@ -140,8 +149,11 @@ class RoomSession(
         socket.onEvent = ::apply
         // navigation.room-cache: a socket that already has the room (a reconnect, a copy from the device) resumes from it.
         socket.resume = { _state.value.resumeQuery() }
+        // Every upgrade opens on the thread on screen: the server reads the `?t=` thread as you looking at it ("seen",
+        // decocms/chat#1627), so opening on main marked main as seen for a person on another thread at each reconnect.
+        socket.thread = { _thread.value }
         socket.onConnected = { up ->
-            // The server opens on main after every reconnect: tell it where we are.
+            // A thread opened while the upgrade was on its way: tell the server where we are now.
             if (up && everConnected && _thread.value != MAIN_THREAD) {
                 scope.launch { runCatching { socket.send("thread.open", params { put("thread", _thread.value) }) } }
             }

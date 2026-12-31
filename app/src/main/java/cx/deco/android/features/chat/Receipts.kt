@@ -104,7 +104,7 @@ internal fun joinNames(names: List<String>): String = when (names.size) {
 
 /**
  * chat.receipts: who saw up to this message, as the web draws it. On a phone one face and "+N", wider three;
- * the ✓ (delivered) or ✓✓ (read) tucked into the last; a tap opens "Visto por".
+ * the ✓ (delivered, or read only by agents) or ✓✓ (a person read it) tucked into the last; a tap opens "Visto por".
  */
 @Composable
 fun SeenFaces(state: RoomState, message: Message, footer: Footers.Footer, now: Long) {
@@ -171,7 +171,7 @@ fun SeenFaces(state: RoomState, message: Message, footer: Footers.Footer, now: L
                         .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (read > 0) "✓✓" else "✓", style = glyph(7.sp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = (-1).sp)
+                    Text(if (footer.personRead) "✓✓" else "✓", style = glyph(7.sp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = (-1).sp)
                 }
             }
         }
