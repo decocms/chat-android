@@ -84,6 +84,13 @@ class RoomSocket(
      */
     var resume: (() -> Map<String, String>)? = null
 
+    /**
+     * Read before every upgrade: the thread on screen, sent as `t` in place of the one given at construction. The
+     * server reads that thread for you when the socket opens (decocms/chat Book `readThread` on `?t=`), so a room
+     * socket must open on the thread you look at, never on main by default (deco.chat thread 91d2d2bb). Null = [thread].
+     */
+    var thread: (() -> String)? = null
+
     private val _connected = MutableStateFlow(false)
     /** True from the handshake until the socket drops. */
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -170,7 +177,9 @@ class RoomSocket(
             var used: String? = null
             try {
                 val extra = resume?.invoke().orEmpty()
-                val target = if (lastClose == 0 && extra.isEmpty()) url else url.newBuilder().apply {
+                val shown = thread?.invoke()
+                val target = if (lastClose == 0 && extra.isEmpty() && shown == null) url else url.newBuilder().apply {
+                    shown?.let { setQueryParameter("t", it) }
                     if (lastClose != 0) addQueryParameter("rc", lastClose.toString())
                     extra.forEach { (k, v) -> addQueryParameter(k, v) }
                 }.build()

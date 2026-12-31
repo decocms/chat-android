@@ -1,13 +1,17 @@
 package cx.deco.android.features.home
 
+import cx.deco.android.core.AppContainer
 import cx.deco.android.core.chat.Book
+import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomSession
+import cx.deco.android.core.chat.RoomState
 import cx.deco.android.core.chat.isOfficialChatId
 import cx.deco.android.core.chat.isSmartInboxId
 import cx.deco.android.core.chat.params
 import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.features.chat.ChatRoom
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.put
@@ -70,6 +74,19 @@ class NewThreadRoom(
  * as web app-navigation/newThread.ts and newThreadLauncher.ts. The sheet is [NewThreadLauncherSheet].
  */
 object NewThreadLauncher {
+    /**
+     * The picked room's session while the launcher shows its composer, outside a room (a room's + reuses the room's
+     * own): a peek on main, started. Opening "Nova thread" is not looking at main, so it reads nothing and moves no
+     * "seen" (Dex, deco.chat thread 91d2d2bb); the first message reads the new thread for its author, and opening the
+     * thread afterwards is the room's normal session.
+     */
+    fun session(container: AppContainer, roomId: String, scope: CoroutineScope): RoomSession =
+        container.roomSession(
+            roomId, MAIN_THREAD, scope,
+            initial = container.rooms.load(container.me.state.value.me?.email, roomId) ?: RoomState(),
+            peek = true,
+        ).also { it.start(container.foreground) }
+
     /** web RECENT_SLOTS: the recent rooms that ⌘1…⌘9 pick. */
     const val RECENT_SLOTS = 9
 

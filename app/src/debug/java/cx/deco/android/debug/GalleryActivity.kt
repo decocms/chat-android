@@ -75,7 +75,8 @@ import kotlinx.serialization.json.JsonObject
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery];
  * `--es welcome connect|wait`: the welcome's "Qual IA você usa?" and the wait after a pick, [WelcomeGallery];
- * `--es roomIcon dialog|off|picked|more|banner|menu|newroom|draft`: "Ícone da sala" and its places, [RoomIconGallery]).
+ * `--es roomIcon dialog|off|picked|more|banner|menu|newroom|draft`: "Ícone da sala" and its places, [RoomIconGallery];
+ * `--es seen on`: the faces and ✓/✓✓ under a thread's message, per thread, [SeenGallery]).
  * Nothing here talks to a server.
  */
 class GalleryActivity : ComponentActivity() {
@@ -131,6 +132,11 @@ class GalleryActivity : ComponentActivity() {
         // In-room links (deco.chat thread 84ea1892): `--es links on`, [LinksGallery].
         if (intent.hasExtra("links")) {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { LinksGallery(deco) } }
+            return
+        }
+        // chat.receipts per thread (deco.chat thread 91d2d2bb): `--es seen on`, [SeenGallery].
+        if (intent.hasExtra("seen")) {
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { SeenGallery() } }
             return
         }
         // The new Inbox (decocms/chat #1238): the bar, Salas and "Seus agents", full screen (they scroll themselves).

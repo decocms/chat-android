@@ -177,6 +177,8 @@ object Footers {
     data class Footer(val statuses: List<Status>, val readers: List<Reader>, val passed: List<Status>) {
         val isEmpty get() = statuses.isEmpty() && readers.isEmpty() && passed.isEmpty()
         val readCount get() = readers.count { it.read }
+        /** ✓✓: a person read it (decocms/chat#1627). An agent's read (its Claude's read_room) is its own face, with ✓. */
+        val personRead get() = readers.any { it.read && it.receipt.person == true }
     }
 
     /** Which agent an ack or a receipt is: its @name here, else its model (older rows). */
@@ -233,7 +235,7 @@ object Footers {
         }
         val list = state.messages(thread).filter { it.tag != "fire" && !Timeline.isHidden(it, state.me) }
         val merged = LinkedHashMap<String, Receipt>()
-        for (r in state.receipts) {
+        for (r in state.receiptsIn(thread)) {
             val key = "${agentOf(r.name, r.who)}|${r.email}"
             val previous = merged[key]
             merged[key] = if (previous == null) r else r.copy(read = maxOf(previous.read, r.read), delivered = maxOf(previous.delivered, r.delivered))
