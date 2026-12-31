@@ -230,6 +230,9 @@ fun ThreadsList(
                 modifier = rowSlide(slide),
                 row = row,
                 state = state,
+                roomId = roomId,
+                roomTitle = roomTitle,
+                roomIcon = roomIcon,
                 selected = thread == epic.id,
                 draft = unsent[epic.id],
                 onOpen = { onOpen(epic.id) },
@@ -315,15 +318,18 @@ internal fun SectionTitle(text: String) {
 }
 
 /**
- * room-sidebar.thread-row: the opener's face (OpenerFace, 45% when done), the title (bold when unread, muted when done),
+ * room-sidebar.thread-row: the room and the opener (OpenerFace, 45% when done), the title (bold when unread, muted when done),
  * "d/n tarefas" with its bar or the last line, the red badge; a long press opens the thread menu
  * (room-sidebar.thread-menu).
  */
 @Composable
-private fun EpicRow(
+internal fun EpicRow(
     modifier: Modifier,
     row: PhoneThreads.Row,
     state: RoomState,
+    roomId: String,
+    roomTitle: String,
+    roomIcon: Double?,
     selected: Boolean,
     draft: String?,
     onOpen: () -> Unit,
@@ -351,7 +357,7 @@ private fun EpicRow(
         ThreadRow(
             title = epic.title,
             subtitle = subtitle,
-            leading = { OpenerFace(epic, state, AvatarSize.sm) },
+            leading = { OpenerFace(epic, state, roomId, roomTitle, roomIcon, selected, AvatarSize.sm) },
             unread = row.unread,
             selected = selected,
             draft = draft,
