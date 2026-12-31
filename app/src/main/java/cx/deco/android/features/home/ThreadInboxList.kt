@@ -17,13 +17,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.shape.RoundedCornerShape
 import cx.deco.android.designsystem.CircularProgressIndicator
 import cx.deco.android.designsystem.DropdownMenu
 import cx.deco.android.designsystem.DropdownMenuItem
@@ -64,7 +62,8 @@ import cx.deco.android.core.chat.stripMarkdownForPreview
 import cx.deco.android.core.ui.Avatar
 import cx.deco.android.core.ui.AvatarSize
 import cx.deco.android.core.ui.RelativeTime
-import cx.deco.android.core.ui.RoomIcon
+import cx.deco.android.core.ui.ThreadIcon
+import cx.deco.android.core.ui.ThreadRowIcon
 import cx.deco.android.core.ui.Spacing
 import cx.deco.android.features.chat.broadcastDoneLabel
 import cx.deco.android.features.chat.broadcastWaitLabel
@@ -374,16 +373,7 @@ internal fun ThreadInboxRow(
                 modifier = Modifier.testTag(A11y.Inbox.DONE),
             )
         }
-        Box {
-            Face(item, me)
-            val book = me?.books?.firstOrNull { it.id == item.bookId }
-            Box(
-                Modifier.align(Alignment.BottomEnd).offset(x = 5.dp, y = 5.dp)
-                    .background(MaterialTheme.colorScheme.background, RoundedCornerShape(7.dp)).padding(2.dp),
-            ) {
-                RoomIcon(item.bookId, book?.title ?: item.room, book?.icon, book?.tint, size = 20.dp, corner = 5.dp)
-            }
-        }
+        Face(item, me)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -448,17 +438,26 @@ private fun askView(ask: ThreadInbox.Ask): AskView {
     return AskView(reason, ask.text, next + more, stringResource(R.string.ask_next_label))
 }
 
-/** Who spoke last (an agent: its tile), else whoever opened the thread. */
+/**
+ * The room and the person who opened the thread ([ThreadRowIcon]); a DM's row, or a message in a room's main: who spoke
+ * last, whole (an agent: its tile).
+ */
 @Composable
 private fun Face(item: InboxThread, me: Me?) {
+    val book = me?.books?.firstOrNull { it.id == item.bookId }
     val last = item.last
-    val agent = last?.let { it.kind == "agent" } ?: (item.creatorAgent != null)
-    if (agent) {
-        AgentTile(last?.via ?: item.creatorAgent?.via.orEmpty(), AvatarSize.row)
+    fun photo(email: String) = if (email == me?.email) me.avatar else me?.people?.firstOrNull { it.email == email }?.avatar
+    if (ThreadIcon.isSplit(item.thread, dm = book?.dm ?: item.room.isEmpty())) {
+        val opener = ThreadIcon.opener(item.creator)
+        ThreadRowIcon(
+            item.bookId, book?.title ?: item.room, book?.icon,
+            email = opener, name = opener.orEmpty().substringBefore('@'), photoVersion = opener?.let(::photo),
+        )
+    } else if (last?.kind == "agent") {
+        AgentTile(last.via.orEmpty(), AvatarSize.row)
     } else {
         val email = last?.author ?: item.creator.orEmpty()
-        val photo = if (email == me?.email) me?.avatar else me?.people?.firstOrNull { it.email == email }?.avatar
-        Avatar(email, last?.authorName ?: email.substringBefore('@'), size = AvatarSize.row, photoVersion = photo)
+        Avatar(email, last?.authorName ?: email.substringBefore('@'), size = AvatarSize.row, photoVersion = photo(email))
     }
 }
 
