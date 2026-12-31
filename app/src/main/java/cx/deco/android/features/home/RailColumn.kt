@@ -673,10 +673,12 @@ private fun RailButton(icon: Int, label: String, tag: String, onClick: () -> Uni
     }
 }
 
-/** You, at the foot (Discord's account corner): Configurações, Arquivadas, Guia, Sair. */
+/** You, at the foot (Discord's account corner): Configurações, Arquivadas, Guia, Ver o tour, Novidades, Sair. */
 @Composable
 private fun AccountTile(me: Me?, onOpenSettings: () -> Unit, onOpenArchived: () -> Unit, onGuide: () -> Unit, onSignOut: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    var whatsNew by remember { mutableStateOf(false) }
+    if (whatsNew) cx.deco.android.features.account.WhatsNewSheet(onDismiss = { whatsNew = false })
     val account = stringResource(R.string.home_account)
     Box(Modifier.padding(vertical = Spacing.xs)) {
         Box(
@@ -701,6 +703,9 @@ private fun AccountTile(me: Me?, onOpenSettings: () -> Unit, onOpenArchived: () 
             // onboarding.tour: "Ver o tour" (web AppNavigation's guide menu).
             DropdownMenuItem(text = { Text(stringResource(R.string.tour_show)) }, onClick = { menu = false; cx.deco.android.features.onboarding.Tour.start() },
                 modifier = Modifier.testTag("rail.tour"))
+            // home.update-notes: "O que há de novo" (thread 1497d9bb), as on the phone's guide menu.
+            DropdownMenuItem(text = { Text(stringResource(R.string.home_whats_new)) }, onClick = { menu = false; whatsNew = true },
+                modifier = Modifier.testTag(A11y.Rail.WHATS_NEW))
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_sign_out_device), color = DecoColors.destructive) },
