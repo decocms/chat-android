@@ -105,7 +105,7 @@ internal fun copy(context: Context, text: String) {
 /**
  * ✻ Agents (agents.*): your agent's state here, Ligar / Desligar, your agents
  * with their delivery switch, rename and remove, other people's agents, the
- * context and limits of each, your queue, Adicionar agent (the two-step wizard,
+ * context and limits of each, your queue, Adicionar agent (one tap or a prompt,
  * [AddAgentWizard]) and the "Conecte seu agent" card. iOS: `AgentsPane`.
  */
 object AgentsPane : RoomPane("agents", R.string.pane_agents, R.drawable.ic_room_sparkles) {

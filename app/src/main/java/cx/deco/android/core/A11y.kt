@@ -455,6 +455,11 @@ object A11y {
         const val WIZARD_BACK = "agents.wizardBack"
         const val WIZARD_CLOSE = "agents.wizardClose"
         const val MORE = "agents.more"
+        /** agents.add-dialog (web data-agent-wizard-off, data-prompt-copy, data-agent-tutorial; data-agent-way is [way]). */
+        const val WIZARD_OFF = "agents.wizardOff"
+        const val WIZARD_SEND = "agents.wizardSend"
+        const val WIZARD_DOWNLOAD = "agents.wizardDownload"
+        const val TUTORIAL = "agents.tutorial"
         /** The in-app connect prompt's line (web data-welcome-prompt). */
         const val PROMPT_LINE = "agents.promptLine"
         fun pick(machine: String, kind: String) = "agents.pick.$machine.$kind"

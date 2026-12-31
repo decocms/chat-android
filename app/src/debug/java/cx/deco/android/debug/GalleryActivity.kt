@@ -70,7 +70,7 @@ import kotlinx.serialization.json.JsonObject
  * `--es folders on`: rename, move, new and delete folders, [FolderGallery]; `--es rail on`: the rail's active rooms and
  * "Outras salas (N)", [RailGallery]; `--es parity <screen>`: the parity sweep's screens, [ParityGallery];
  * `--es threadNews on|read`: "N novas" on thread cards, [ThreadNewsGallery];
- * `--es addAgent on`: "Adicionar agent", [AddAgentGallery];
+ * `--es addAgent on|bringing|failed|noAi|listOff|none|prompt|sent`: "Adicionar agent", [AddAgentGallery];
  * `--es links on`: a tap on `#doc:<thread>` / `#doc` / `#e` / `#m` links in the real chat and Doc panes, [LinksGallery];
  * `--es review one|many|inbox`: "Pedido de ok", the review chip and the Inbox row that go to the agent's ask, [ReviewGallery];
  * `--es welcome connect|wait`: the welcome's "Qual IA você usa?" and the wait after a pick, [WelcomeGallery];
@@ -111,9 +111,9 @@ class GalleryActivity : ComponentActivity() {
             setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { WelcomeGallery(mode, lang, width) } }
             return
         }
-        // "Adicionar agent" with the in-app prompt line (thread 84a670d1): `--es addAgent on`, [AddAgentGallery].
+        // "Adicionar agent" (thread 0d4fa0f9): `--es addAgent on`, [AddAgentGallery].
         if (intent.hasExtra("addAgent")) {
-            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { AddAgentGallery(deco) } }
+            setContent { DecoTheme(dark = forceDark ?: isSystemInDarkTheme()) { AddAgentGallery(deco, intent.getStringExtra("addAgent") ?: "on") } }
             return
         }
         // chat.day-pill (thread a87db314): `--es dayPill main|thread|dm|inbox`, [DayPillGallery].

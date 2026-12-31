@@ -1,7 +1,8 @@
 package cx.deco.android.features.agents
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,179 +10,151 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import cx.deco.android.designsystem.Button
-import cx.deco.android.designsystem.CircularProgressIndicator
-import cx.deco.android.designsystem.FilledTonalButton
 import androidx.compose.material3.Icon
-import cx.deco.android.designsystem.IconButton
 import androidx.compose.material3.MaterialTheme
-import cx.deco.android.designsystem.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import cx.deco.android.designsystem.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cx.deco.android.R
 import cx.deco.android.core.A11y
 import cx.deco.android.core.chat.AgentsRoom
-import cx.deco.android.features.welcome.rememberInAppPrompt
-import cx.deco.android.core.ui.IconSize
-import cx.deco.android.core.ui.ONLINE
-import cx.deco.android.core.ui.Radius
-import cx.deco.android.core.ui.BadgeSize
 import cx.deco.android.core.ui.AvatarSize
-import cx.deco.android.core.ui.ControlSize
+import cx.deco.android.core.ui.IconSize
+import cx.deco.android.core.ui.Radius
 import cx.deco.android.core.ui.RelativeTime
 import cx.deco.android.core.ui.Spacing
+import cx.deco.android.core.ui.glyph
+import cx.deco.android.designsystem.AgentColors
+import cx.deco.android.designsystem.AgentKind
+import cx.deco.android.designsystem.Button
+import cx.deco.android.designsystem.CircularProgressIndicator
+import cx.deco.android.designsystem.DecoButton
 import cx.deco.android.designsystem.DecoColors
+import cx.deco.android.designsystem.DecoFonts
 import cx.deco.android.designsystem.DecoSheet
-import cx.deco.android.designsystem.SheetScope
+import cx.deco.android.designsystem.IconButton
+import cx.deco.android.designsystem.decoDark
 import cx.deco.android.features.room.RoomPaneScope
-import kotlinx.coroutines.delay
 
-private enum class WizardStep { Pick, Name, Other }
+private enum class AddWay { Bring, Prompt }
 
 /**
- * agents.add-wizard: "Adicionar agent" in two steps, as a bottom sheet (the web's phone drawer).
- * 1. One card per computer of yours with the agents installed on it; a tap on one picks the agent
- *    and the computer. Offline and agent-less computers are disabled, at the end. "Outras formas
- *    de conectar" opens the other ways (another computer, a session, the cloud) in the same sheet.
- * 2. The name, filled with your next free one; Adicionar adds it on in this room
- *    (`POST /api/books/:id/room-agents`). Web: AgentAddWizard.svelte; iOS: `AddAgentSheet`.
+ * agents.add-dialog: "Adicionar agent" (Gimenes, deco.chat thread 0d4fa0f9; web AgentAddWizard.svelte, decocms/chat#1780),
+ * a bottom sheet with two ways and one text button at its foot that goes from one to the other.
+ * - Bring, when one of your computers can open an agent: every computer with each agent it can run. One tap adds it with
+ *   the next free name and closes the sheet; it shows in "Seus agents" as it opens. The computers that are off are one
+ *   muted line (folded when there are more).
+ * - Prompt, when none can: the short prompt for this room, a film of what to do with it ([AgentTutorial]) and the share
+ *   sheet. When an agent of yours arrives, the sheet closes on it.
  */
 @Composable
-internal fun AddAgentWizard(agents: AgentsRoom, room: RoomPaneScope, model: AgentsModel, onDismiss: () -> Unit) {
-    val ui by model.state.collectAsStateWithLifecycle()
+internal fun AddAgentWizard(agents: AgentsRoom, room: RoomPaneScope, model: AgentsModel, onDismiss: () -> Unit, gallery: AddAgentGalleryState? = null) {
+    val live by model.state.collectAsStateWithLifecycle()
+    val ui = gallery?.ui ?: live
     val roomState by room.session.state.collectAsStateWithLifecycle()
     val cards = Agents.wizardCards(agents.machines)
-    var step by rememberSaveable { mutableStateOf(WizardStep.Pick) }
-    var machine by rememberSaveable { mutableStateOf<String?>(null) }
-    var kind by rememberSaveable { mutableStateOf("claude") }
-    var name by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
-    LaunchedEffect(Unit) { model.clearError() }
+    val origin = room.api.origin.toString()
+    val prompt = Agents.connectPrompt(origin, room.roomId)
+    val context = LocalContext.current
+    var way by rememberSaveable {
+        mutableStateOf(if (gallery?.prompt ?: cards.none { it.state == Agents.CardState.Ready }) AddWay.Prompt else AddWay.Bring)
+    }
+    var showOff by rememberSaveable { mutableStateOf(gallery?.showOff == true) }
+    var sent by rememberSaveable { mutableStateOf(gallery?.sent == true) }
+    val known = rememberSaveable { ArrayList(Agents.mineIds(agents)) }
+    // Once per opening, not per rotation: an add that ended meanwhile still closes the sheet.
+    var opened by rememberSaveable { mutableStateOf(false) }
 
     DecoSheet(onDismiss = onDismiss, skipPartiallyExpanded = true) {
+        LaunchedEffect(Unit) {
+            if (!opened) model.clearAdd()
+            opened = true
+        }
+        LaunchedEffect(ui.added, opened) { if (opened && model.state.value.added != null) close { model.clearAdd() } }
+        val arrived = way == AddWay.Prompt && Agents.mineIds(agents).any { it !in known }
+        LaunchedEffect(arrived) { if (arrived) close() }
+
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.xl).padding(bottom = Spacing.xl).testTag(A11y.Agents.WIZARD),
-            verticalArrangement = Arrangement.spacedBy(Spacing.xl),
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.xl).padding(bottom = Spacing.lg).testTag(A11y.Agents.WIZARD),
+            verticalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
-            Top(step, onBack = { model.clearError(); step = WizardStep.Pick }, onClose = { close() })
-            when (step) {
-                WizardStep.Pick -> PickStep(
-                    cards,
-                    onPick = { m, k ->
-                        val free = Agents.freeName(k, Agents.takenNames(agents, roomState.me))
-                        machine = m
-                        kind = k
-                        name = TextFieldValue(free, selection = TextRange(0, free.length))
-                        model.clearError()
-                        step = WizardStep.Name
-                    },
-                    onOther = { step = WizardStep.Other },
-                    onCancel = { close() },
-                )
-                WizardStep.Name -> {
-                    val card = cards.firstOrNull { it.machine.id == machine }
-                    NameStep(
-                        card = card,
-                        kind = kind,
-                        name = name,
-                        onName = { name = it.copy(text = it.text.lowercase().replace(' ', '-')) },
-                        busy = AgentsModel.ADD in ui.busy,
-                        error = ui.error?.let { Agents.addError(it.status) },
-                        onBack = { model.clearError(); step = WizardStep.Pick },
-                        onAdd = {
-                            val m = machine
-                            if (m != null && name.text.isNotBlank()) model.addOnComputer(m, kind, name.text) { close() }
-                        },
-                    )
+            Heading(
+                stringResource(R.string.agents_add),
+                stringResource(if (way == AddWay.Bring) R.string.agents_add_pick else R.string.agents_add_prompt),
+                onClose = { close() },
+            )
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                when (way) {
+                    AddWay.Bring -> Computers(cards, ui, showOff, onToggleOff = { showOff = !showOff }, download = "${origin.trimEnd('/')}/download") { machine, kind ->
+                        model.addOnComputer(machine, kind, Agents.takenNames(agents, roomState.me))
+                    }
+                    AddWay.Prompt -> {
+                        AgentTutorial(prompt)
+                        PromptBox(prompt) {
+                            share(context, prompt)
+                            sent = true
+                        }
+                    }
                 }
-                WizardStep.Other -> OtherStep(room)
+            }
+            Foot(way, enabled = ui.adding == null, waiting = way == AddWay.Prompt && sent) {
+                model.clearAdd()
+                way = if (way == AddWay.Bring) AddWay.Prompt else AddWay.Bring
             }
         }
     }
 }
 
-/** ‹ (not on step 1), the two-step bar with "Passo n de 2" (not on the other ways), ×. */
+/** A picture for GalleryActivity, without a server: the model's [ui] and what the sheet would remember. */
+internal data class AddAgentGalleryState(
+    val ui: AgentsModel.State = AgentsModel.State(),
+    val prompt: Boolean = false,
+    val showOff: Boolean = false,
+    val sent: Boolean = false,
+)
+
 @Composable
-private fun Top(step: WizardStep, onBack: () -> Unit, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = ControlSize.iconButton), verticalAlignment = Alignment.CenterVertically) {
-        if (step != WizardStep.Pick) {
-            IconButton(onClick = onBack, modifier = Modifier.size(ControlSize.iconButton).testTag(A11y.Agents.WIZARD_BACK)) {
-                Icon(
-                    painterResource(R.drawable.ic_files_chevron_left),
-                    contentDescription = stringResource(R.string.agents_wiz_back),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+private fun Heading(title: String, description: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (step != WizardStep.Other) {
-            val n = if (step == WizardStep.Pick) 1 else 2
-            Row(
-                Modifier.testTag(A11y.Agents.WIZARD_STEP),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                for (i in 1..2) {
-                    Box(
-                        Modifier.width(22.dp).height(4.dp).clip(CircleShape).background(
-                            if (i <= n) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                        ),
-                    )
-                }
-                Text(
-                    stringResource(R.string.agents_wiz_step, n),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = Spacing.xs),
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
         IconButton(onClick = onClose, modifier = Modifier.testTag(A11y.Agents.WIZARD_CLOSE)) {
             Icon(
                 painterResource(R.drawable.ic_close),
@@ -193,337 +166,223 @@ private fun Top(step: WizardStep, onBack: () -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun Heading(title: String, description: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** A muted note inside a card. */
-@Composable
-private fun Note(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.control), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Column(Modifier.padding(horizontal = Spacing.md + Spacing.xxs, vertical = Spacing.md)) { content() }
-    }
-}
-
-@Composable
-private fun PickStep(
+private fun Computers(
     cards: List<Agents.WizardCard>,
-    onPick: (machine: String, kind: String) -> Unit,
-    onOther: () -> Unit,
-    onCancel: () -> Unit,
+    ui: AgentsModel.State,
+    showOff: Boolean,
+    onToggleOff: () -> Unit,
+    download: String,
+    onBring: (String, String) -> Unit,
 ) {
-    Heading(stringResource(R.string.agents_add), stringResource(R.string.agents_wiz_pick_desc))
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md + Spacing.xxs)) {
-        if (cards.isEmpty()) {
-            Note {
-                Text(stringResource(R.string.agents_wiz_no_machine), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        cards.forEach { card -> MachineCard(card, onPick) }
-    }
-    // "+ Outras formas de conectar ›", the dashed card.
-    val dash = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.surface))
-            .drawBehind {
-                drawRoundRect(
-                    color = dash,
-                    style = Stroke(width = 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
-                    cornerRadius = CornerRadius(Radius.surface.toPx()),
-                )
-            }
-            .clickable(onClick = onOther)
-            .padding(horizontal = Spacing.lg + Spacing.xxs, vertical = Spacing.lg)
-            .testTag(A11y.Agents.MORE),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
-    ) {
-        Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.sm))
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.agents_wiz_other), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val (off, on) = cards.partition { it.state == Agents.CardState.Offline }
+    on.forEach { ComputerCard(it, ui, onBring) }
+    if (cards.isEmpty()) NoComputer(download)
+    if (off.size > 1) {
+        Row(
+            Modifier.heightIn(min = TOUCH).clip(RoundedCornerShape(Radius.md)).clickable(role = Role.Button, onClick = onToggleOff)
+                .semantics { if (showOff) collapse { onToggleOff(); true } else expand { onToggleOff(); true } }
+                .padding(horizontal = Spacing.xs).testTag(A11y.Agents.WIZARD_OFF),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            Icon(
+                painterResource(if (showOff) R.drawable.ic_room_chevron_down else R.drawable.ic_files_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(IconSize.sm),
+            )
             Text(
-                stringResource(R.string.agents_wiz_other_sub),
+                pluralStringResource(R.plurals.agents_add_off_count, off.size, off.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(painterResource(R.drawable.ic_files_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(IconSize.sm))
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        TextButton(onClick = onCancel) { Text(stringResource(R.string.agents_cancel)) }
-    }
+    if (showOff || off.size == 1) off.forEach { ComputerCard(it, ui, onBring) }
 }
 
-/** A computer: laptop with its online dot, its name, online / visto há…, then its agents or why it can't be used. */
+/** The muted box a computer, or having none, is in. */
 @Composable
-private fun MachineCard(card: Agents.WizardCard, onPick: (machine: String, kind: String) -> Unit) {
-    val off = card.state != Agents.CardState.Ready
-    val m = card.machine
-    val shape = RoundedCornerShape(Radius.surface)
-    val outline = MaterialTheme.colorScheme.outlineVariant
+private fun MutedBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(shape)
-            .then(if (off) Modifier.border(1.dp, outline, shape) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh))
-            .padding(Spacing.sm)
-            .semantics { if (off) disabled() }
-            .testTag(A11y.Agents.wizardMachine(m.id)),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = Spacing.md, end = Spacing.md, top = Spacing.xs, bottom = Spacing.xxs),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md + Spacing.xxs),
-        ) {
-            Box {
-                Box(
-                    // A computer's tile: as big as the ways' tiles in "Outras formas" (AvatarSize.list), not 28.
-                    Modifier.size(AvatarSize.list).alpha(if (off) 0.55f else 1f).clip(RoundedCornerShape(Radius.control)).background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(R.drawable.ic_agents_laptop), contentDescription = null, modifier = Modifier.size(IconSize.md)) }
-                Box(
-                    Modifier.align(Alignment.BottomEnd).offset(BadgeSize.ring, BadgeSize.ring).size(BadgeSize.dot).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(BadgeSize.ring).clip(CircleShape)
-                        .background(if (m.online) ONLINE else MaterialTheme.colorScheme.onSurfaceVariant),
-                )
-            }
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        modifier.fillMaxWidth().clip(Radius.cardShape).background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = Spacing.lg, vertical = Spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) { content() }
+}
+
+/** A computer: its name, and each agent it can run as a button that brings it. Off, or with no agent: one line. */
+@Composable
+private fun ComputerCard(card: Agents.WizardCard, ui: AgentsModel.State, onBring: (String, String) -> Unit) {
+    val m = card.machine
+    val off = card.state == Agents.CardState.Offline
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    MutedBox(Modifier.testTag(A11y.Agents.wizardMachine(m.id))) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            val ink = if (off) muted else MaterialTheme.colorScheme.onSurface
+            Icon(painterResource(R.drawable.ic_agents_laptop), contentDescription = null, tint = ink, modifier = Modifier.size(IconSize.sm))
+            Text(
+                Agents.machineLabel(m.name, stringResource(R.string.agents_computer)),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (off) {
                 Text(
-                    Agents.machineLabel(m.name, stringResource(R.string.agents_computer)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    m.seenAt?.let { stringResource(R.string.agents_row_seen, RelativeTime.relative(it)) } ?: stringResource(R.string.agents_computer_offline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = muted,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).alpha(if (off) 0.55f else 1f),
-                )
-                val seen = when {
-                    m.online -> stringResource(R.string.agents_wiz_online)
-                    m.seenAt != null -> stringResource(R.string.agents_row_seen, RelativeTime.relative(m.seenAt!!))
-                    else -> null
-                }
-                if (seen != null) Text(seen, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
-            if (card.state == Agents.CardState.Offline) {
-                Text(
-                    stringResource(R.string.agents_computer_offline),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = Spacing.md, vertical = Spacing.xxs),
                 )
             }
         }
         when (card.state) {
-            Agents.CardState.Offline -> {
-                val had = card.agents.filter { it.version != null }
-                val list = if (had.isNotEmpty() && !card.oldApp) {
-                    had.joinToString(" · ") { Agents.kindName(it.kind) + if (it.version.isNullOrEmpty()) "" else " v${it.version}" } + ". "
-                } else {
-                    ""
+            Agents.CardState.Ready -> Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                val kinds = card.agents.filter { it.ok }.map { it.kind }
+                kinds.forEach { kind ->
+                    BringButton(kind, spins = ui.adding == AgentsModel.Adding(m.id, kind), enabled = ui.adding == null, Modifier.weight(1f).testTag(A11y.Agents.pick(m.id, kind))) {
+                        onBring(m.id, kind)
+                    }
                 }
-                Note(Modifier.padding(horizontal = Spacing.md).padding(bottom = Spacing.xs)) {
-                    Text(list + stringResource(R.string.agents_wiz_offline_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                // Two columns, as the web: one agent takes half.
+                if (kinds.size == 1) Spacer(Modifier.weight(1f))
             }
-            Agents.CardState.Empty -> Note(Modifier.padding(horizontal = Spacing.md).padding(bottom = Spacing.xs)) {
-                Text(stringResource(R.string.agents_wiz_empty), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                Text(stringResource(R.string.agents_wiz_empty_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Agents.CardState.Ready -> {
-                card.agents.forEach { agent -> AgentChoice(m.id, agent, onPick) }
-                if (card.oldApp) {
-                    Text(
-                        stringResource(R.string.agents_wiz_old_app),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = Spacing.md).padding(bottom = Spacing.xs),
-                    )
-                }
-            }
+            Agents.CardState.Empty -> Text(stringResource(R.string.agents_add_no_ai), style = MaterialTheme.typography.bodySmall, color = muted)
+            Agents.CardState.Offline -> Unit
         }
+        ui.addFailed?.takeIf { it.machine == m.id }?.let { ErrorLine(it.error) }
     }
 }
 
-/** ✻ Claude Code · v2.1.334 ›, or dimmed with "não instalado". */
 @Composable
-private fun AgentChoice(machine: String, agent: Agents.WizardAgent, onPick: (machine: String, kind: String) -> Unit) {
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = ControlSize.button).clip(RoundedCornerShape(Radius.md))
-            .clickable(enabled = agent.ok) { onPick(machine, agent.kind) }
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
-            .testTag(A11y.Agents.pick(machine, agent.kind)),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md + Spacing.xxs),
+private fun BringButton(kind: String, spins: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    DecoButton.Base(
+        onClick = onClick,
+        variant = DecoButton.Variant.Outline,
+        modifier = modifier,
+        enabled = enabled,
+        size = DecoButton.Size.Lg,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Spacing.md),
     ) {
-        Icon(
-            painterResource(R.drawable.ic_room_sparkles),
-            contentDescription = null,
-            tint = if (agent.ok) MaterialTheme.colorScheme.onSurface else muted.copy(alpha = 0.55f),
-            modifier = Modifier.size(IconSize.sm),
-        )
+        AgentLogo(kind)
+        Text(Agents.kindName(kind), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (spins) CircularProgressIndicator(Modifier.size(IconSize.xs), strokeWidth = 1.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** An agent's logo (24): its client's mark on its colour, as the desktop and the web draw it (✻ Claude, ◎ Codex). */
+@Composable
+private fun AgentLogo(kind: String) {
+    val k = AgentKind.of(kind)
+    val dark = decoDark()
+    Box(
+        Modifier.size(AvatarSize.sm).clip(RoundedCornerShape(Radius.sm)).background(AgentColors.tile(k, dark)),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(
-            Agents.kindName(agent.kind),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (agent.ok) MaterialTheme.colorScheme.onSurface else muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        val version = when {
-            agent.version == null -> stringResource(R.string.agents_wiz_missing)
-            agent.version.isNotEmpty() -> "v${agent.version}"
-            else -> ""
-        }
-        if (version.isNotEmpty()) Text(version, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
-        Icon(
-            painterResource(R.drawable.ic_files_chevron_right),
-            contentDescription = null,
-            tint = muted,
-            modifier = Modifier.size(IconSize.sm).alpha(if (agent.ok) 1f else 0f),
+            if (k == AgentKind.CODEX) "◎" else "✻",
+            color = AgentColors.onTile(k, dark),
+            fontWeight = FontWeight.Bold,
+            // ◎ draws small in the fallback font: a size up, as wide as ✻.
+            style = glyph(if (k == AgentKind.CODEX) 17.sp else 12.sp),
         )
     }
 }
 
 @Composable
-private fun NameStep(
-    card: Agents.WizardCard?,
-    kind: String,
-    name: TextFieldValue,
-    onName: (TextFieldValue) -> Unit,
-    busy: Boolean,
-    error: Agents.AddError?,
-    onBack: () -> Unit,
-    onAdd: () -> Unit,
-) {
-    val focus = remember { FocusRequester() }
-    // Step 2 starts in the name, the suggestion selected to type over it.
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Heading(stringResource(R.string.agents_wiz_name_title), stringResource(R.string.agents_wiz_name_desc))
-    // What was picked: ✻ Claude Code v2.1 · 💻 MacBook.
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(Radius.control), color = MaterialTheme.colorScheme.surfaceVariant) {
-        Row(
-            Modifier.padding(horizontal = Spacing.md + Spacing.xxs, vertical = Spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-        ) {
-            val version = card?.agents?.firstOrNull { it.kind == kind }?.version.orEmpty()
-            Icon(painterResource(R.drawable.ic_room_sparkles), contentDescription = null, modifier = Modifier.size(IconSize.sm))
-            Text(Agents.kindName(kind), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            if (version.isNotEmpty()) Text("v$version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text("·", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Icon(painterResource(R.drawable.ic_agents_laptop), contentDescription = null, modifier = Modifier.size(IconSize.sm))
-            Text(
-                Agents.machineLabel(card?.machine?.name.orEmpty(), stringResource(R.string.agents_computer)),
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+private fun NoComputer(download: String) {
+    val uri = LocalUriHandler.current
+    MutedBox {
+        Column {
+            Text(stringResource(R.string.agents_add_no_computer), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.agents_add_no_computer_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LinkText(stringResource(R.string.agents_add_download), A11y.Agents.WIZARD_DOWNLOAD) { runCatching { uri.openUri(download) } }
         }
     }
-    OutlinedTextField(
-        value = name,
-        onValueChange = onName,
-        label = { Text(stringResource(R.string.agents_wiz_name)) },
-        prefix = { Text("@", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        singleLine = true,
-        isError = error != null,
-        supportingText = { Text(stringResource(R.string.agents_name_bad)) },
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { if (!busy && name.text.isNotBlank()) onAdd() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(A11y.Agents.NAME),
+}
+
+@Composable
+private fun ErrorLine(error: Agents.AddError) {
+    Text(
+        stringResource(
+            when (error) {
+                Agents.AddError.Taken -> R.string.agents_name_taken
+                Agents.AddError.BadName -> R.string.agents_name_bad
+                Agents.AddError.Failed -> R.string.agents_add_failed
+            },
+        ),
+        color = DecoColors.destructiveText,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(A11y.Agents.ERROR),
     )
-    if (error != null) {
+}
+
+/** An underlined small link (web AgentAddWizard `LINK`), with a whole touch target. */
+@Composable
+private fun LinkText(text: String, tag: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        modifier.heightIn(min = TOUCH).clip(RoundedCornerShape(Radius.md)).clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         Text(
-            stringResource(
-                when (error) {
-                    Agents.AddError.Taken -> R.string.agents_name_taken
-                    Agents.AddError.BadName -> R.string.agents_name_bad
-                    Agents.AddError.Failed -> R.string.agents_add_failed
-                },
-            ),
-            color = DecoColors.destructive,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.testTag(A11y.Agents.ERROR),
+            text,
+            style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.Underline),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = onBack) { Text(stringResource(R.string.agents_wiz_back)) }
-        Button(onClick = onAdd, enabled = !busy && name.text.isNotBlank(), modifier = Modifier.testTag(A11y.Agents.CREATE)) {
-            if (busy) {
-                CircularProgressIndicator(Modifier.size(IconSize.sm), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                Spacer(Modifier.width(Spacing.md))
-            }
-            Text(stringResource(R.string.agents_wiz_add))
-        }
-    }
 }
 
-/**
- * Outras formas de conectar: another computer (the onboarding's prompt line: its AI installs and connects everything,
- * no terminal; web AgentAddWizard's PromptLine, decocms/chat#1657, in place of the setup command and of "Numa sessão
- * aberta", the same prompt twice), the cloud.
- */
+/** The other way, and the wait once the prompt was sent. */
 @Composable
-private fun SheetScope.OtherStep(room: RoomPaneScope) {
-    val prompt = rememberInAppPrompt(room.api.origin.toString(), room.roomId)
-    Heading(stringResource(R.string.agents_wiz_other), stringResource(R.string.agents_wiz_other_desc))
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md + Spacing.xxs)) {
-        Way("computer", R.drawable.ic_agents_laptop, stringResource(R.string.agents_computer), stringResource(R.string.agents_wiz_computer_sub), stringResource(R.string.agents_wiz_computer_body)) {
-            Command(prompt, stringResource(R.string.agents_wiz_copy_prompt), Modifier.testTag(A11y.Agents.PROMPT_LINE))
-        }
-        Way("sandbox", R.drawable.ic_room_cloud, stringResource(R.string.agents_place_cloud), stringResource(R.string.agents_wiz_cloud_sub), stringResource(R.string.agents_wiz_cloud_body)) {
-            FilledTonalButton(onClick = { close { room.openPane(SandboxesPane.id) } }) { Text(stringResource(R.string.agents_wiz_set_up)) }
-        }
-    }
-}
-
-@Composable
-private fun Way(key: String, icon: Int, title: String, hint: String, body: String, action: @Composable () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().testTag(A11y.Agents.way(key)),
-        shape = RoundedCornerShape(Radius.surface),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(Modifier.padding(Spacing.lg + Spacing.xxs), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-            Box(
-                Modifier.size(AvatarSize.list).clip(RoundedCornerShape(Radius.control)).background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(IconSize.md)) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                action()
+private fun Foot(way: AddWay, enabled: Boolean, waiting: Boolean, onSwitch: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        LinkText(
+            stringResource(if (way == AddWay.Bring) R.string.agents_add_use_prompt else R.string.agents_add_use_computers),
+            A11y.Agents.way(if (way == AddWay.Bring) "prompt" else "bring"),
+            enabled = enabled,
+            onClick = onSwitch,
+        )
+        Spacer(Modifier.weight(1f))
+        if (waiting) {
+            Row(
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                CircularProgressIndicator(Modifier.size(IconSize.xs), strokeWidth = 1.5.dp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.agents_add_waiting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 }
 
-/** A line to copy, with its button ("Copiado" for a moment). */
+/** The prompt, up to four lines and then it scrolls, and "Mandar pro meu computador" under it; a tap on the box sends too. */
 @Composable
-private fun Command(value: String, action: String, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    var copied by remember { mutableStateOf(false) }
-    LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
-    val copiedLabel = stringResource(R.string.agents_copied)
-    Row(
-        Modifier.fillMaxWidth().padding(top = Spacing.sm).clip(RoundedCornerShape(Radius.md)).background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(start = Spacing.md + Spacing.xxs, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Text(value, fontFamily = cx.deco.android.designsystem.DecoFonts.mono, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).then(modifier))
-        FilledTonalButton(
-            onClick = { copy(context, value); copied = true },
-            modifier = Modifier.semantics { contentDescription = if (copied) copiedLabel else action },
-        ) { Text(if (copied) copiedLabel else action, maxLines = 1) }
+private fun PromptBox(prompt: String, onSend: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Text(
+            prompt,
+            fontFamily = DecoFonts.mono,
+            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 22.sp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable(role = Role.Button, onClick = onSend).testTag(A11y.Agents.PROMPT_LINE)
+                .heightIn(max = 104.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+        )
+        Button(onClick = onSend, modifier = Modifier.fillMaxWidth().testTag(A11y.Agents.WIZARD_SEND)) {
+            Icon(painterResource(R.drawable.ic_files_share), contentDescription = null, modifier = Modifier.size(IconSize.xs))
+            Text(stringResource(R.string.agents_add_send), maxLines = 1)
+        }
     }
 }
+
+/** The share sheet with the prompt. */
+private fun share(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+private val TOUCH = 48.dp

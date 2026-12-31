@@ -1,6 +1,7 @@
 package cx.deco.android.features.agents
 
 import cx.deco.android.core.chat.AgentsRoom
+import cx.deco.android.core.chat.ApiException
 import cx.deco.android.core.chat.Message
 import cx.deco.android.core.chat.RoomAgent
 import cx.deco.android.core.chat.RoomAgentRow
@@ -287,6 +288,35 @@ object Agents {
     fun takenNames(room: AgentsRoom, me: String?): Set<String> =
         (room.mine.orEmpty().map { it.name } + room.personas.map { it.name } + room.callable.filter { it.email == me }.map { it.name })
             .filter { it.isNotBlank() }.toSet()
+
+    /** The names tried before a clash is said (web `bring`). */
+    const val NAME_TRIES = 5
+
+    /**
+     * One tap adds with the next free name; a name in use that the list does not show (409, e.g. a person's) goes to
+     * the next one, up to [NAME_TRIES] times. Returns the name it got; any other refusal is thrown.
+     */
+    suspend fun addWithFreeName(kind: String, taken: Set<String>, add: suspend (String) -> String?): String {
+        val refused = mutableSetOf<String>()
+        while (true) {
+            val name = freeName(kind, taken + refused)
+            try {
+                return add(name) ?: name
+            } catch (e: ApiException) {
+                refused += name
+                if (e.status != 409 || refused.size >= NAME_TRIES) throw e
+            }
+        }
+    }
+
+    /** Your agents here, by id: one more while the prompt waits means yours arrived (web `known`). */
+    fun mineIds(room: AgentsRoom): Set<String> = (room.mine?.map { it.id } ?: room.personas.map { it.id }).toSet()
+
+    /** The short prompt of "Adicionar agent" (web model.ts `connectPrompt`): llms.txt has the steps. */
+    fun connectPrompt(origin: String, roomId: String): String {
+        val base = origin.trimEnd('/')
+        return "Read $base/llms.txt and set up deco.chat for this project. Room: $base/b/$roomId"
+    }
 
     /** What a refused add says (web errorText): 409 the name is yours already, 400 a bad name. */
     enum class AddError { Taken, BadName, Failed }
