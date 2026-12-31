@@ -30,7 +30,7 @@
     <string name="agents_remove_title">Remove @%1$s?</string>
     <string name="agents_remove_body">The agent leaves every room. The conversations stay.</string>
     <string name="agents_name_help">Lowercase letters, digits and -. It becomes its @ in every room.</string>
-    <string name="agents_name_taken">You already have an agent with this name.</string>
+    <string name="agents_name_taken">That name is taken.</string>
     <string name="agents_name_bad">Use lowercase letters, digits and -.</string>
     <string name="agents_read_failed">Couldn\'t load the agents.</string>
     <string name="agents_retry">Try again</string>
@@ -52,7 +52,6 @@
     <string name="agents_queue_reviewed">I checked the current state</string>
     <string name="agents_queue_dismissed">Removed from the queue</string>
     <string name="agents_add">Add agent</string>
-    <string name="agents_place_cloud">Cloud</string>
     <string name="agents_computer">Computer</string>
     <string name="agents_computer_offline">offline</string>
     <string name="agents_setup_title">Connect your agent</string>
@@ -116,30 +115,7 @@
     <string name="sandboxes_terminal_input">Type into the terminal</string>
     <string name="sandboxes_terminal_send">Enter ↵</string>
     <!-- agents.add-wizard (web AgentAddWizard / roomCopy.ts) -->
-    <string name="agents_wiz_step">Step %1$d of 2</string>
-    <string name="agents_wiz_pick_desc">Pick the agent and the computer it runs on. Each computer shows the agents installed on it.</string>
-    <string name="agents_wiz_no_machine">No computer with the deco.chat app yet.</string>
-    <string name="agents_wiz_online">online</string>
-    <string name="agents_wiz_offline_body">Open the deco.chat app on it to use it.</string>
-    <string name="agents_wiz_empty">No agent found</string>
-    <string name="agents_wiz_empty_hint">Install Claude Code or Codex on this computer and it shows up here.</string>
-    <string name="agents_wiz_missing">not installed</string>
-    <string name="agents_wiz_old_app">Update the deco.chat app on this computer to see its agents.</string>
-    <string name="agents_wiz_other">Other ways to connect</string>
-    <string name="agents_wiz_other_sub">Another computer or the cloud</string>
-    <string name="agents_wiz_other_desc">It listens to this room and answers when someone calls it.</string>
-    <string name="agents_wiz_name_title">Give it a name</string>
-    <string name="agents_wiz_name_desc">It is its @ in every room. It starts on in this room.</string>
-    <string name="agents_wiz_name">Name</string>
-    <string name="agents_wiz_add">Add</string>
-    <string name="agents_wiz_back">Back</string>
     <string name="agents_wiz_close">Close</string>
-    <string name="agents_wiz_computer_sub">While your computer is on</string>
-    <string name="agents_wiz_computer_body">Another computer? Paste the prompt in its AI.</string>
-    <string name="agents_wiz_copy_prompt">Copy prompt</string>
-    <string name="agents_wiz_cloud_sub">24/7 · about US$0.13/h</string>
-    <string name="agents_wiz_cloud_body">Your Claude running in the cloud, one machine per room. It runs on your freestyle.sh; paused, only the disk.</string>
-    <string name="agents_wiz_set_up">Set up</string>
     <string name="agents_stage_lang" translatable="false">en</string>
     <!-- chat-interactive.permission-rules (web agents/AgentQueue.svelte, roomCopy.ts, composer/asks.ts ruleText) -->
     <string name="agents_rules_title">Always approve</string>
@@ -149,43 +125,23 @@
     <string name="agents_rule_unused">not used yet</string>
     <string name="agents_rule_on_host">%1$s on %2$s</string>
     <string name="agents_rule_any">%1$s, any input</string>
-    <!-- "Adicionar agent" as 1B (deco.chat thread 0d4fa0f9; web AgentAddWizard) -->
-    <string name="agents_1b_bring_title">Bring your agent to this room</string>
-    <string name="agents_1b_bring">Bring</string>
-    <string name="agents_1b_bringing">Bringing</string>
-    <string name="agents_1b_retry">Try again</string>
-    <string name="agents_1b_on">on %1$s</string>
-    <string name="agents_1b_line">%1$s · %2$s · online</string>
-    <string name="agents_1b_use">Use %1$s</string>
-    <string name="agents_1b_other_computer">Another computer</string>
-    <string name="agents_1b_other_ways">Other ways</string>
-    <string name="agents_1b_path_prompt">On another computer</string>
-    <string name="agents_1b_path_prompt_sub">Copy a prompt and paste it in its AI</string>
-    <string name="agents_1b_path_cloud_sub">No computer on · ~US$0.13/h</string>
-    <string name="agents_1b_bringing_line">Starting on %1$s. It takes a few seconds; you can close this.</string>
-    <string name="agents_1b_list_title">Pick the computer</string>
-    <string name="agents_1b_list_desc">The agent runs on the computer, not here.</string>
-    <plurals name="agents_1b_off_count">
+    <!-- agents.add-dialog: "Adicionar agent" (web roomCopy.ts add*, tut*, wiz*; decocms/chat#1780) -->
+    <string name="agents_add_pick">Pick where it runs. One click brings it to this room.</string>
+    <string name="agents_add_prompt">Send this to your computer and paste it in Claude Code or Codex.</string>
+    <string name="agents_add_use_prompt">Use a prompt instead</string>
+    <string name="agents_add_use_computers">Use my computers instead</string>
+    <string name="agents_add_no_computer">No computer connected yet</string>
+    <string name="agents_add_no_computer_sub">Open the deco.chat app on your computer and it shows up here.</string>
+    <string name="agents_add_download">Download</string>
+    <string name="agents_add_no_ai">Install Claude Code or Codex on it.</string>
+    <string name="agents_add_waiting">Waiting for your agent…</string>
+    <string name="agents_add_send">Send to my computer</string>
+    <string name="agents_add_tutorial">Open Claude Code, paste the prompt, press Enter and click Allow in the browser.</string>
+    <plurals name="agents_add_off_count">
         <item quantity="one">%d offline</item>
         <item quantity="other">%d offline</item>
     </plurals>
-    <string name="agents_1b_no_agent_meta">no agent</string>
-    <string name="agents_1b_phone_box">Continue on your computer</string>
-    <string name="agents_1b_phone_sub">Send yourself this room\'s link</string>
-    <string name="agents_1b_send">Send</string>
-    <string name="agents_1b_phone_wait">If you open the app on your computer, Bring shows up here.</string>
-    <string name="agents_1b_sheet_title">Connect your agent</string>
-    <string name="agents_1b_sheet_desc">Paste this prompt in the other computer\'s AI: it installs, joins this room and listens.</string>
-    <string name="agents_1b_sheet_1">Open Claude Code or Codex on the other computer.</string>
-    <string name="agents_1b_sheet_2">Paste the prompt.</string>
-    <string name="agents_1b_sheet_3">When deco.chat opens in the browser, click Allow.</string>
-    <string name="agents_1b_waiting">Waiting for your agent… you can close this, I\'ll tell you when it arrives.</string>
-    <string name="agents_1b_cloud_desc">A machine just for this room. It runs with your computer off.</string>
-    <string name="agents_1b_cloud_1">Paid by the hour: about US$0.13, on your freestyle.sh account.</string>
-    <string name="agents_1b_cloud_2">It asks for the freestyle.sh key and the Claude login once.</string>
-    <string name="agents_1b_cloud_go">Set up the cloud</string>
-    <string name="agents_1b_arrived">@%1$s is on its way</string>
-    <string name="agents_1b_arrived_desc">It is opening on the computer and starts listening to this room. Call it with @%1$s.</string>
-    <string name="agents_1b_where_runs">See where it runs</string>
-    <string name="agents_1b_where_body">The deco.chat app opened the agent in a terminal on %1$s.</string>
+    <string name="agents_tut_connecting">Connecting to deco.chat…</string>
+    <string name="agents_tut_allow">Click Allow in the browser</string>
+    <string name="agents_tut_done">Connected. Listening to this room.</string>
 </resources>

@@ -51,7 +51,17 @@ class AgentsModel(
         val busy: Set<String> = emptySet(),
         /** The setup card was up and an agent of yours just connected: "✓ Seu agent conectou". */
         val justConnected: Boolean = false,
+        /** "Adicionar agent": the button on its way. Here, not in the sheet, so a rotation or a closed sheet keeps it. */
+        val adding: Adding? = null,
+        /** The computer the last add failed on, and why. */
+        val addFailed: AddFailed? = null,
+        /** The agent just added: the sheet closes on it. */
+        val added: String? = null,
     )
+
+    data class Adding(val machine: String, val kind: String)
+
+    data class AddFailed(val machine: String, val error: Agents.AddError)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -122,14 +132,28 @@ class AgentsModel(
     }
 
     /**
-     * agents.add-wizard › Adicionar: an agent of yours on that machine, on in this room
-     * (`POST /api/books/:id/room-agents`). A refusal stays in [State.error] with its status.
+     * agents.add-dialog: one tap adds that agent on that computer, on in this room, with the next free name
+     * ([Agents.addWithFreeName]; `POST /api/books/:id/room-agents`).
      */
-    fun addOnComputer(machine: String, kind: String, name: String, done: () -> Unit) =
-        act(ADD, R.string.agents_add_failed) { api.addRoomAgent(roomId, machine, kind, name.trim().removePrefix("@").ifBlank { null }); done() }
+    fun addOnComputer(machine: String, kind: String, taken: Set<String>) {
+        if (_state.value.adding != null) return
+        _state.update { it.copy(adding = Adding(machine, kind), addFailed = null, added = null) }
+        viewModelScope.launch {
+            try {
+                val name = Agents.addWithFreeName(kind, taken) { api.addRoomAgent(roomId, machine, kind, it).name }
+                _state.update { it.copy(adding = null, added = name) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val failure = e.failure(R.string.agents_add_failed)
+                _state.update { it.copy(adding = null, addFailed = AddFailed(machine, Agents.addError(failure.status))) }
+            }
+            refresh()
+        }
+    }
 
-    /** Adicionar agent › Nuvem: a sandbox for this room. */
-    fun addInCloud(name: String, done: () -> Unit) = act(ADD, R.string.agents_add_failed) { api.createSandbox(roomId, name.trim().ifBlank { null }); done() }
+    /** The sheet opens, or its way changes: what the last add said goes away. */
+    fun clearAdd() = _state.update { it.copy(addFailed = null, added = null) }
 
     fun clearError() = _state.update { it.copy(error = null) }
 
@@ -153,7 +177,6 @@ class AgentsModel(
 
     companion object {
         const val TOGGLE = "toggle"
-        const val ADD = "add"
     }
 }
 

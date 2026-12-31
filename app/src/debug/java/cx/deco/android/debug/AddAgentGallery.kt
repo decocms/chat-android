@@ -16,16 +16,18 @@ import cx.deco.android.core.chat.AgentsRoom
 import cx.deco.android.core.chat.MAIN_THREAD
 import cx.deco.android.core.chat.RoomMachine
 import cx.deco.android.core.chat.RoomState
+import cx.deco.android.features.agents.AddAgentGalleryState
 import cx.deco.android.features.agents.AddAgentWizard
+import cx.deco.android.features.agents.Agents
 import cx.deco.android.features.agents.AgentsModel
 import cx.deco.android.features.room.LocalRoomActions
 import cx.deco.android.features.room.RoomActions
 import cx.deco.android.features.room.RoomPaneScope
 
 /**
- * "Adicionar agent" as 1B (`--es addAgent on|codex|list|listOff|sheet|cloud|bringing|failed|arrived|none`): the real
- * sheet over a made-up room with two computers on and one off (`none`: only the off one), opened on that state, so its
- * look can be checked without signing in. Nothing here talks to a server.
+ * "Adicionar agent" (`--es addAgent on|bringing|failed|noAi|listOff|none|prompt|sent`): the real sheet over a made-up
+ * room with two computers on and two off (`noAi`: one on without an agent; `none`: no computer), opened on that state,
+ * so its look can be checked without signing in. Nothing here talks to a server.
  */
 @Composable
 fun AddAgentGallery(container: AppContainer, state: String = "on") {
@@ -46,18 +48,28 @@ fun AddAgentGallery(container: AppContainer, state: String = "on") {
     val agents = AgentsRoom(
         claudeOn = true,
         machines = when (state) {
-            // no computer that can open an agent: one off, so "Continuar no computador" and its wait
-            "none" -> listOf(RoomMachine(id = "m3", name = "iMac", kind = "herdr-app", online = false, kinds = mapOf("claude" to "2.1.300")))
+            "none" -> emptyList()
+            "noAi" -> listOf(RoomMachine(id = "m1", name = "MacBook", kind = "herdr-app", online = true, kinds = emptyMap()))
             else -> listOf(
                 RoomMachine(id = "m1", name = "MacBook", kind = "herdr-app", online = true, kinds = mapOf("claude" to "2.1.334", "codex" to "0.48.0")),
                 RoomMachine(id = "m2", name = "Mac mini", kind = "herdr-app", online = true, kinds = mapOf("claude" to "2.1.330")),
                 RoomMachine(id = "m3", name = "iMac", kind = "herdr-app", online = false, kinds = mapOf("claude" to "2.1.300")),
+                RoomMachine(id = "m4", name = "Mac Studio", kind = "herdr-app", online = false, kinds = mapOf("claude" to "2.1.300")),
             )
         },
     )
+    val gallery = AddAgentGalleryState(
+        ui = AgentsModel.State(
+            adding = AgentsModel.Adding("m1", "claude").takeIf { state == "bringing" },
+            addFailed = AgentsModel.AddFailed("m1", Agents.AddError.Failed).takeIf { state == "failed" },
+        ),
+        prompt = state == "prompt" || state == "sent",
+        showOff = state == "listOff",
+        sent = state == "sent",
+    )
     CompositionLocalProvider(LocalAppContainer provides container, LocalRoomSession provides session, LocalRoomActions provides actions) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-            AddAgentWizard(agents, paneScope, model, onDismiss = {}, gallery = state)
+            AddAgentWizard(agents, paneScope, model, onDismiss = {}, gallery = gallery)
         }
     }
 }
