@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -28,14 +31,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cx.deco.android.R
@@ -67,18 +73,20 @@ object WhatsNew {
     data class Content(val version: String, val items: List<Item>)
 
     /**
-     * The newest version's items (web `itemsAfter` with nothing seen, which the web's Novidades opens too), in English
-     * when the phone is and the notes have it, pt otherwise; a repeated line once, at most [MAX]. null: no notes.
+     * The items for phones ([AppRelease.Note.phone]) of the newest version, by number, that has any; in English when the
+     * phone is and the notes have it, pt otherwise; a repeated line once, at most [MAX]. null: no news for a phone.
      */
-    fun content(release: AppRelease?, english: Boolean): Content? {
-        val newest = release?.notes?.maxWithOrNull { a, b -> compareVersions(a.version, b.version) } ?: return null
+    fun content(release: AppRelease?, english: Boolean): Content? =
+        release?.notes?.sortedWith { a, b -> compareVersions(b.version, a.version) }?.firstNotNullOfOrNull { content(it, english) }
+
+    private fun content(newest: AppRelease.Note, english: Boolean): Content? {
         val en = english && newest.en.isNotEmpty()
         val lines = if (en) newest.en else newest.pt
         val descs = if (en) newest.enDesc else newest.ptDesc
         val items = mutableListOf<Item>()
         lines.forEachIndexed { i, title ->
             val t = title.trim()
-            if (t.isNotEmpty() && items.size < MAX && items.none { it.title == t }) items += Item(t, descs.getOrNull(i)?.trim().orEmpty())
+            if (newest.phone.getOrNull(i) == true && t.isNotEmpty() && items.size < MAX && items.none { it.title == t }) items += Item(t, descs.getOrNull(i)?.trim().orEmpty())
         }
         return if (items.isEmpty()) null else Content(newest.version, items)
     }
@@ -129,6 +137,18 @@ fun WhatsNewSheet(
     }
 }
 
+/** The header: Dex's drawing (144) under 44 of plain sky, the ✕'s place, so it never covers the rocket (Pam). */
+private val HEADER = 188.dp
+
+/** The art at its one size, 0.24 of its pixels (3000 × 784): a wider sheet shows more of the sky on its left. */
+private val ART_WIDTH = 720.dp
+
+/** From Dex's back to the art's right edge: the title wraps before it. */
+private val DRAWING = 150.dp
+
+/** The header's type grows up to where two lines and the version still fit in the sky; the list has no limit. */
+private const val HEADER_FONT_SCALE = 1.6f
+
 /** The sheet's inside: the art with the title, the list, and "Fechar". */
 @Composable
 fun WhatsNewBody(state: WhatsNew.Load, onRetry: () -> Unit, onClose: () -> Unit) {
@@ -136,32 +156,41 @@ fun WhatsNewBody(state: WhatsNew.Load, onRetry: () -> Unit, onClose: () -> Unit)
     // 85% of the screen at most (the approved mock): the art and the button stay, the list scrolls between them.
     val max = LocalConfiguration.current.screenHeightDp.dp * 0.85f
     Column(Modifier.fillMaxWidth().heightIn(max = max)) {
-        Box(Modifier.fillMaxWidth().height(144.dp)) {
-            // The sky on the art's left holds the text; a narrower screen crops it from the left (web `bg-cover bg-right`).
+        Box(Modifier.fillMaxWidth().height(HEADER).clipToBounds()) {
+            // The sky on the art's left holds the text; a narrower screen crops it from the left.
             Image(
                 painterResource(R.drawable.whats_new_dex_launch), contentDescription = null,
-                contentScale = ContentScale.Crop, alignment = Alignment.CenterEnd,
-                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.align(Alignment.BottomEnd).wrapContentSize(Alignment.BottomEnd, unbounded = true).requiredWidth(ART_WIDTH),
             )
             // The sheet's handle over the art (Pam, 10454: no white band above it).
             Box(
                 Modifier.align(Alignment.TopCenter).padding(top = 8.dp).width(32.dp).height(4.dp)
                     .background(DecoColors.brandGreen.copy(alpha = 0.35f), RoundedCornerShape(2.dp)),
             )
-            Column(Modifier.align(Alignment.CenterStart).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    stringResource(R.string.whats_new_title), color = DecoColors.brandGreen,
-                    fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
-                    modifier = Modifier.semantics { heading() },
-                )
-                val version = (state as? WhatsNew.Load.Ready)?.content?.version
-                if (!version.isNullOrEmpty()) {
-                    Text(stringResource(R.string.whats_new_version, version), color = DecoColors.brandGreen.copy(alpha = 0.8f), fontSize = 14.sp)
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(HEADER_FONT_SCALE))) {
+                Column(
+                    Modifier.align(Alignment.CenterStart).padding(start = 24.dp, end = DRAWING, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.whats_new_title), color = DecoColors.brandGreen,
+                        fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    val version = (state as? WhatsNew.Load.Ready)?.content?.version
+                    if (!version.isNullOrEmpty()) {
+                        Text(
+                            stringResource(R.string.whats_new_version, version), color = DecoColors.brandGreen.copy(alpha = 0.8f),
+                            fontSize = 14.sp, lineHeight = 20.sp,
+                        )
+                    }
                 }
             }
             val cardColor = MaterialTheme.colorScheme.surface
             // ✕ on a card/70 circle the size of the button (web `bg-card/70`); its touch area stays 48.
-            Box(Modifier.align(Alignment.TopEnd).padding(4.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.TopEnd).padding(end = 4.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(DecoButton.ICON).background(cardColor.copy(alpha = 0.7f), CircleShape))
                 IconButton(onClick = onClose, modifier = Modifier.testTag(A11y.WhatsNew.CLOSE)) {
                     Icon(

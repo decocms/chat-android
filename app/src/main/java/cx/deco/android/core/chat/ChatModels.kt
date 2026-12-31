@@ -901,7 +901,11 @@ data class AppRelease(
     /** Newest first: decocms/chat-desktop's release-notes/<version>.json, 1-3 lines per version in pt and en. */
     val notes: List<Note> = emptyList(),
 ) {
-    /** `pt_desc`/`en_desc` (optional, thread 1497d9bb): one sentence under each line, by position; "" = none. */
+    /**
+     * `pt_desc`/`en_desc` (optional, thread 1497d9bb): one sentence under each line, by position; "" = none.
+     * `phone`, by position too: the line's news is in the phone apps. The notes are the desktop's, so a line without
+     * `true` is not listed on a phone (decocms/chat-ux home.update-notes).
+     */
     @Serializable
     data class Note(
         val version: String = "",
@@ -909,6 +913,7 @@ data class AppRelease(
         val en: List<String> = emptyList(),
         @SerialName("pt_desc") val ptDesc: List<String> = emptyList(),
         @SerialName("en_desc") val enDesc: List<String> = emptyList(),
+        val phone: List<Boolean> = emptyList(),
     )
 }
 
