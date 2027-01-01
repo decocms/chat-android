@@ -148,6 +148,8 @@ dependencies {
     implementation(libs.mlkit.selfie)
 
     testImplementation(libs.junit)
+    // A ViewModel in a JVM test: Dispatchers.setMain.
+    testImplementation(libs.kotlinx.coroutines.test)
 
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
