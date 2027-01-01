@@ -17,6 +17,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -28,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.DataInputStream
 import java.net.InetAddress
@@ -113,9 +116,14 @@ class ListKeepsMainUnreadTest {
     private val scope = CoroutineScope(SupervisorJob() + app)
     private val http = OkHttpClient()
 
+    /** The room model's own work runs on the main thread. */
+    @Before
+    fun main() = Dispatchers.setMain(app)
+
     @After
     fun end() {
         scope.cancel()
+        Dispatchers.resetMain()
         room.close()
         http.dispatcher.executorService.shutdown()
         http.connectionPool.evictAll()
