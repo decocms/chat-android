@@ -223,7 +223,7 @@ fun RoomScreen(
                 }
             },
         ) { scope ->
-            container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState()).also { session ->
+            container.roomSession(roomId, start, scope, initial = rooms.load(account, roomId) ?: RoomState(), listOver = threads).also { session ->
                 // chat.unread-divider: what you had read here, before this open's socket reads the room: the one read
                 // point (ReadPoint, decocms/chat#1537), so a read a moment ago counts before /api/me has it.
                 // The account's saved copy has older read points than the room's (decocms/chat#1538): none from it.
@@ -252,9 +252,9 @@ fun RoomScreen(
         model.followed = asked
         if (inShell && (threadId == null || threadId == MAIN_THREAD) && messageId == null && pane == null) {
             model.closePane()
-            model.open(MAIN_THREAD, record = false)
+            model.open(MAIN_THREAD, record = false, list = threads)
         } else {
-            model.open(threadId ?: MAIN_THREAD)
+            model.open(threadId ?: MAIN_THREAD, list = threads)
         }
     }
     val receiveOnly = isChatChannelId(roomId)
@@ -287,7 +287,11 @@ fun RoomScreen(
     // (web session.ts `readNow`, decocms/chat#1504), so Back does not sort them again when /api/me comes back.
     // decocms/chat#1535: up to its newest line, also each new one while it is open, so it is plain in every list.
     val newest = remember(roomState, thread) { roomState.byId.values.filter { it.thread == thread }.maxOfOrNull { it.id } ?: 0L }
-    LaunchedEffect(roomId, thread, newest) { container.me.readNow(roomId, thread, newest) }
+    // Under the threads list main is not read (RoomSession.covered), unless the server says you saw it.
+    val covered by model.session.covered.collectAsStateWithLifecycle()
+    val saw = remember(roomState) { roomState.sawAll(MAIN_THREAD) }
+    val looked = !covered || saw
+    LaunchedEffect(roomId, thread, newest, looked) { if (looked) container.me.readNow(roomId, thread, newest) }
     // Your Inbox's row in /api/me is a DM with chat (decocms/chat #1460, for the lists' "chat"); open, it stays your
     // Inbox's room (its panes, its threads, its bar), not a DM.
     val book = me?.books?.firstOrNull { it.id == roomId && !isSmartInboxId(it.id) }
@@ -460,7 +464,10 @@ fun RoomScreen(
                     PhoneThreads.unread(model.session.state.value, container.me.state.value.me, roomId, thread)
                 override fun setThreadRead(thread: String, read: Boolean) {
                     // The open thread marked unread: back to the room's list (a phone) or main, as ← does.
-                    if (!read && thread == model.session.thread.value && compact) showThreads = threadsListShown
+                    if (!read && thread == model.session.thread.value && compact) {
+                        showThreads = threadsListShown
+                        model.session.showList(threadsListShown)
+                    }
                     model.setRead(thread, read)
                 }
             }
@@ -468,6 +475,8 @@ fun RoomScreen(
         val scope = remember(model, isDm) { RoomPaneScope(roomId, model.session, container.api, isDm, actions) }
         val threadsList = !receiveOnly && !conversation && !isSmartInbox
         val threadsPanel = showThreads && layout.compact && threadsList
+        // The list's word to the room, after each ask and when the list comes or goes by any other way (Chat, a wider window).
+        LaunchedEffect(model, asked, threadsPanel) { model.session.showList(threadsPanel) }
         // The list over main is the room's page, not a panel to close: ← goes back as from the main chat.
         val listPage = threadsPanel && thread == MAIN_THREAD
         val back = RoomShell.back(paneOpenAlone = layout.compact && (pane != null || (threadsPanel && !listPage)), thread = thread, previous = previous != null)
@@ -482,7 +491,7 @@ fun RoomScreen(
                 }
                 // A thread with nothing before it: the room's threads list (web RoomScene back's fallback, #1522).
                 RoomShell.Back.MainThread -> {
-                    model.open(MAIN_THREAD, record = false)
+                    model.open(MAIN_THREAD, record = false, list = threadsList && layout.compact)
                     showThreads = threadsList
                 }
                 RoomShell.Back.LeaveRoom -> if (inShell) onOpenHome() else onBack()
@@ -574,7 +583,7 @@ fun RoomScreen(
                                 // does (web RoomCrumbLink, decocms/chat#1522; Gimenes, deco.chat msgs 4039, 4096): a
                                 // new history entry, so ← returns to the thread.
                                 onRoomThreads = if (sheetTitle == null && !receiveOnly && RoomShell.roomCrumb(conversation, thread)) {
-                                    { model.open(MAIN_THREAD); showThreads = threadsList }
+                                    { model.open(MAIN_THREAD, list = threadsList && layout.compact); showThreads = threadsList }
                                 } else null,
                             )
                             if (menuOn && home != null) {

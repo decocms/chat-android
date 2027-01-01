@@ -155,9 +155,17 @@ class RoomModel(
     /**
      * Switches the thread on screen (RoomSession.open: the server reads it for
      * you). [record] = it enters the history, so back returns to the one before. [fromList] = opened from the room's
-     * threads list over main, so back returns to the list.
+     * threads list over main, so back returns to the list. [list] = the room's threads list shows there (true) or not
+     * (false); null = the screen says it ([RoomSession.showList]). The list comes before main opens under it, and goes
+     * after another thread opened, so main is not read on the way.
      */
-    fun open(thread: String, record: Boolean = true, fromList: Boolean = false) {
+    fun open(thread: String, record: Boolean = true, fromList: Boolean = false, list: Boolean? = null) {
+        if (list == true) session.showList(true)
+        move(thread, record, fromList)
+        if (list == false) session.showList(false)
+    }
+
+    private fun move(thread: String, record: Boolean, fromList: Boolean) {
         val current = session.thread.value
         if (thread == current) return
         if (record) {
@@ -187,6 +195,7 @@ class RoomModel(
 
     /** navigation.history: back to the thread before; false when there is none. */
     fun back(): Boolean {
+        if (backToList) session.showList(true)
         val thread = history.removeLastOrNull() ?: return false
         _previous.value = history.lastOrNull()
         session.open(thread)

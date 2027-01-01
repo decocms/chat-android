@@ -294,6 +294,12 @@ data class RoomState(
         is RoomEvent.Ring, is RoomEvent.DocStale, RoomEvent.MeChanged, is RoomEvent.History, is RoomEvent.Reply, is RoomEvent.Presence, is RoomEvent.Alert, is RoomEvent.AgentsChanged, is RoomEvent.FollowingProjected, is RoomEvent.Typer -> this
     }
 
+    /** The server says you saw [thread] up to its newest line here ([seen]). */
+    fun sawAll(thread: String): Boolean {
+        val newest = byId.values.filter { it.thread == thread }.maxOfOrNull { it.id } ?: return false
+        return seen?.any { it.thread == thread && it.read >= newest && it.email.equals(me, ignoreCase = true) } == true
+    }
+
     private inline fun change(id: Long, transform: (Message) -> Message): RoomState {
         val current = byId[id] ?: return this
         return copy(byId = byId + (id to transform(current)))

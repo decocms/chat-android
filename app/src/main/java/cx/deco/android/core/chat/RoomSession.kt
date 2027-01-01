@@ -100,6 +100,8 @@ class RoomSession(
     initial: RoomState = RoomState(),
     /** A hidden app reads nothing (decocms/chat#1502): the socket lives only while the app is seen. Null = as [start]'s flow says (tests). */
     private val hiddenHere: HiddenHere? = null,
+    /** The room opens on its threads list, over its main chat ([showList]). */
+    listOver: Boolean = false,
 ) {
     private val _state = MutableStateFlow(initial)
     val state: StateFlow<RoomState> = _state.asStateFlow()
@@ -107,6 +109,15 @@ class RoomSession(
     private val _thread = MutableStateFlow(thread)
     /** The thread on screen: "main" or an epic id. */
     val thread: StateFlow<String> = _thread.asStateFlow()
+
+    private var list = listOver
+    private val _covered = MutableStateFlow(listOver && thread == MAIN_THREAD)
+    /**
+     * A phone's threads list is over the main chat: main is the room's open thread and nobody sees it. The server is told
+     * (`covered`, decocms/chat#1861): you are online, and it reads nothing until main shows or a thread opens. A server
+     * without it ignores the word and reads main as before ([RoomState.sawAll] then says so).
+     */
+    val covered: StateFlow<Boolean> = _covered.asStateFlow()
 
     private val _loadingOlder = MutableStateFlow(false)
     val loadingOlder: StateFlow<Boolean> = _loadingOlder.asStateFlow()
@@ -148,14 +159,19 @@ class RoomSession(
         if (job != null) return
         socket.onEvent = ::apply
         // navigation.room-cache: a socket that already has the room (a reconnect, a copy from the device) resumes from it.
-        socket.resume = { _state.value.resumeQuery() }
+        var openedCovered = false
+        socket.resume = {
+            openedCovered = _covered.value
+            _state.value.resumeQuery() + if (openedCovered) mapOf("covered" to "1") else emptyMap()
+        }
         // Every upgrade opens on the thread on screen: the server reads the `?t=` thread as you looking at it ("seen",
         // decocms/chat#1627), so opening on main marked main as seen for a person on another thread at each reconnect.
         socket.thread = { _thread.value }
         socket.onConnected = { up ->
-            // A thread opened while the upgrade was on its way: tell the server where we are now.
-            if (up && everConnected && _thread.value != MAIN_THREAD) {
-                scope.launch { runCatching { socket.send("thread.open", params { put("thread", _thread.value) }) } }
+            // A thread opened (or the list went) while the upgrade was on its way: tell the server where we are now.
+            if (up && ((everConnected && _thread.value != MAIN_THREAD) || _covered.value != openedCovered)) {
+                val now = here()
+                scope.launch { runCatching { socket.send("thread.open", now) } }
             }
             if (up) everConnected = true
         }
@@ -173,7 +189,11 @@ class RoomSession(
         if (event is RoomEvent.DocStale && state.value.docs.containsKey(event.epic ?: "")) {
             scope.launch { runCatching { socket.send("doc.get", docParams(event.epic)) } }
         }
-        _state.update { it.apply(event, _thread.value) }
+        // Under the list, main is not on screen: its new line is unread, unless the server says you saw it.
+        _state.update {
+            val next = it.apply(event, if (_covered.value) "" else _thread.value)
+            if (_covered.value && next.sawAll(MAIN_THREAD)) next.copy(unreadThreads = next.unreadThreads - MAIN_THREAD) else next
+        }
         _events.tryEmit(event)
     }
 
@@ -183,14 +203,36 @@ class RoomSession(
      */
     fun open(thread: String) {
         _thread.value = thread
-        _state.update { it.copy(unreadThreads = it.unreadThreads - thread) }
+        _covered.value = list && thread == MAIN_THREAD
+        if (!_covered.value) _state.update { it.copy(unreadThreads = it.unreadThreads - thread) }
+        val now = here()
         scope.launch {
             runCatching {
-                socket.send("thread.open", params { put("thread", thread) })
+                socket.send("thread.open", now)
                 val s = state.value
                 if (s.hasOlder(thread) && s.messages(thread).size < 20) socket.send("older", params { put("thread", thread) })
             }
         }
+    }
+
+    /** The thread on screen, as `thread.open` says it. */
+    private fun here() = params {
+        put("thread", _thread.value)
+        if (_covered.value) put("covered", true)
+    }
+
+    /**
+     * The room's threads list shows ([on]) or not. Over the main chat it covers it ([covered]); when the chat shows, it
+     * is read. To go to another thread, [open] it first: main is then not read on the way.
+     */
+    fun showList(on: Boolean) {
+        list = on
+        val over = on && _thread.value == MAIN_THREAD
+        if (over == _covered.value) return
+        _covered.value = over
+        if (!over) _state.update { it.copy(unreadThreads = it.unreadThreads - MAIN_THREAD) }
+        val now = here()
+        scope.launch { runCatching { socket.send("thread.open", now) } }
     }
 
     /**

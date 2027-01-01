@@ -43,13 +43,14 @@ interface AppContainer {
     val rooms: RoomCache get() = RoomCache(cache)
 
     /** [peek]: a room seen from the Home, not looked at ([ChatRealtime.peek]): it reads nothing and sends no room.here. */
-    fun roomSession(roomId: String, thread: String, scope: CoroutineScope, initial: RoomState = RoomState(), peek: Boolean = false): RoomSession =
+    fun roomSession(roomId: String, thread: String, scope: CoroutineScope, initial: RoomState = RoomState(), peek: Boolean = false, listOver: Boolean = false): RoomSession =
         if (peek) {
             RoomSession(roomId, realtime.peek(roomId, thread), scope, thread, initial)
         } else {
             RoomSession(
                 roomId, realtime.room(roomId), scope, thread, initial,
                 hiddenHere = HiddenHere(AppForeground.mode, post = { room, t, here, visible -> api.roomHere(room, t, here, visible) }),
+                listOver = listOver,
             )
         }
 }
